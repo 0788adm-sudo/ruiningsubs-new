@@ -23700,13 +23700,11 @@ function pendingRouletteTasks(){
         var isSeen=Number(seen[String(u).toLowerCase()]||0)>=Number(last.at||0);
         var thumb=last.thumb||last.thumb_url||last.url||last.media_url||'';
         var isVid=typeof isVideoUrl==='function'&&isVideoUrl(thumb);
-        var views=Number(last.views||0)||0;
-        var likes=Number(last.likes||0)||0;
+        // Exterior Feed strip: avatar + username + ring only. Views/likes stay inside the viewer.
         return '<button type="button" class="ws-item" onclick="openStoryUser(\''+String(u).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
           +'<div class="ws-ring'+(isSeen?' seen':'')+'">'
           +(isVid?'<div class="ws-av" style="display:flex;align-items:center;justify-content:center;font-size:22px">▶</div>':'<img class="ws-av" src="'+esc(typeof feedThumb==='function'?feedThumb(thumb,120):thumb)+'" alt=""/>')
-          +'</div><div class="ws-name">@'+esc(u)+'</div>'
-          +'<div class="ws-stats">👁 '+views+(likes?' · ♥ '+likes:'')+'</div></button>';
+          +'</div><div class="ws-name">@'+esc(u)+'</div></button>';
       }).join('');
       return html;
     }
