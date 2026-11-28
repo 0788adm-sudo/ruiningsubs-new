@@ -52,6 +52,26 @@ assert(
 assert(html.indexOf('resolveHomeStripFive();') < 0 || !/function fillHomeRandomStrip\(\)\{[\s\S]{0,200}resolveHomeStripFive\(\)/.test(html),
   'fillHomeRandomStrip no longer paints random five photos');
 
+// Exterior Stories strip: avatar + name + ring only — no views/likes under bubbles.
+assert(
+  !/function storiesCarouselHtml[\s\S]{0,2200}ws-stats/.test(html),
+  'stories carousel does not render ws-stats under bubbles'
+);
+assert(
+  !/function storiesCarouselHtml[\s\S]{0,2200}👁 /.test(html),
+  'stories carousel has no exterior view counts'
+);
+assert(html.indexOf('function paintStoryActions') >= 0, 'in-viewer story actions still present');
+assert(
+  /function paintStoryActions[\s\S]{0,900}👁 /.test(html) || /function paintStoryActions[\s\S]{0,900}viewN/.test(html),
+  'viewer still shows view count'
+);
+assert(
+  /function paintStoryActions[\s\S]{0,900}likeN/.test(html),
+  'viewer still shows like count'
+);
+assert(html.indexOf('function openStoryViews') >= 0, 'owner Stats sheet still present');
+
 // Live API checks against Supabase via lib (no Vercel deploy required)
 var stories = require(path.join(root, 'lib', 'stories'));
 assert(typeof stories.listStories === 'function', 'listStories export');
