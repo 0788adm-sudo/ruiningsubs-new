@@ -42,7 +42,10 @@ assert(html.includes('warmVisibleLazyVideos(featBox)'), 'Spotlight warms lazy vi
 
 // 4) Feed cards use a real player, not a static img pretending to be video
 assert(!/if\(poster && !isVideoUrl\(poster\)\) media='<img src="'\+esc\(poster\)/.test(html), 'postCardHtml no longer replaces video with static poster img');
-assert(/isVideoPost[\s\S]{0,500}lazyVideoHtml\(vsrc,poster/.test(html), 'postCardHtml uses lazyVideoHtml for videos');
+assert(
+  /function postCardHtml[\s\S]{0,3500}isVideoPost[\s\S]{0,1200}lazyVideoHtml\(vsrc,poster/.test(html),
+  'postCardHtml uses lazyVideoHtml for videos'
+);
 
 // 5) Durable poster tag for SB (no thumb_url column)
 assert(html.includes('function parseVthumbTag') && html.includes('function withVthumbTag'), 'vthumb tag helpers');
@@ -53,7 +56,7 @@ assert(html.includes("t.indexOf('vthumb:')===0") || html.includes("indexOf('vthu
 
 // 6) Poster resolution reads tag + cache
 assert(/function videoPosterOf[\s\S]{0,800}parseVthumbTag/.test(html), 'videoPosterOf reads vthumb tag');
-assert(/function sanitizeVideoPostMedia[\s\S]{0,900}parseVthumbTag/.test(html), 'sanitizeVideoPostMedia reads vthumb');
+assert(/function sanitizeVideoPostMedia[\s\S]{0,1600}parseVthumbTag/.test(html), 'sanitizeVideoPostMedia reads vthumb');
 
 // 7) Detail + Wall paths
 assert(html.includes('videoPosterOf(post, imgs[0]') || html.includes('videoPosterOf(post, imgs[0]||post.media_url'), 'openDetail uses videoPosterOf');

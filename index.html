@@ -7001,7 +7001,14 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       try{if(p.media_url) pool.push(p.media_url)}catch(e){}
       try{if(p.video) pool.push(p.video)}catch(e){}
       var split=splitVideoAndPoster(pool);
-      var vsrc=split.videos[0]||'';
+      // Prefer a single original clip — never keep original + optv as a 2-item gallery.
+      var vsrc='';
+      try{
+        var collapsed=typeof collapseFeedVideoGallery==='function'
+          ? collapseFeedVideoGallery(split.videos.concat([p.media_url,p.video]), p)
+          : split.videos;
+        vsrc=(collapsed&&collapsed[0])||split.videos[0]||'';
+      }catch(e){ vsrc=split.videos[0]||''; }
       var tagged=typeof parseVthumbTag==='function'?parseVthumbTag(p.tags):'';
       var poster=publicMediaUrl(p.thumb_url||p.poster||tagged||split.posters[0]||'');
       if(poster && (typeof isVideoUrl==='function' && isVideoUrl(poster))) poster='';
@@ -7010,6 +7017,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         p.video=vsrc;
         p.image=vsrc;
         p.images=[vsrc];
+        if(p._allImgs) p._allImgs=[vsrc];
         p.media_type='video';
         p._kind='video';
       }else if(split.posters.length && !p.media_url){
@@ -7470,24 +7478,42 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       var loadEl=el.querySelector('.lv-loading');
       var playBtn=el.querySelector('.lv-play');
       var errEl=el.querySelector('.lv-error');
+      // Inline display:flex on .lv-loading can beat the bare [hidden] attribute in
+      // some WebViews — always drive visibility via style.display as well.
+      function hideLoad(){
+        if(!loadEl)return;
+        loadEl.hidden=true;
+        loadEl.style.display='none';
+        loadEl.setAttribute('data-lv-state','ready');
+      }
+      function showLoad(text){
+        if(!loadEl)return;
+        loadEl.hidden=false;
+        loadEl.style.display='flex';
+        loadEl.setAttribute('data-lv-state','loading');
+        loadEl.textContent=text||'Preparing video…';
+      }
       if(mode==='ready'||mode==='playing'){
-        if(loadEl){loadEl.hidden=true;loadEl.setAttribute('data-lv-state','ready')}
-        if(errEl) errEl.hidden=true;
+        hideLoad();
+        if(errEl){ errEl.hidden=true; errEl.style.display='none'; }
+        el.setAttribute('data-lv-playing', mode==='playing'?'1':'0');
         if(playBtn && mode==='ready') playBtn.style.display='';
         if(playBtn && mode==='playing') playBtn.style.display='none';
         return;
       }
       if(mode==='loading'){
-        if(errEl) errEl.hidden=true;
-        if(loadEl){
-          loadEl.hidden=false;
-          loadEl.setAttribute('data-lv-state','loading');
-          loadEl.textContent=detail||'Preparing video…';
+        // Never re-show a loading chip once this element has real playback.
+        if(el.getAttribute('data-lv-playing')==='1' && el.getAttribute('data-lv-active')==='1'){
+          hideLoad();
+          return;
         }
+        if(errEl){ errEl.hidden=true; errEl.style.display='none'; }
+        showLoad(detail||'Preparing video…');
         return;
       }
       if(mode==='error'){
-        if(loadEl) loadEl.hidden=true;
+        hideLoad();
+        el.removeAttribute('data-lv-playing');
         if(playBtn) playBtn.style.display='none';
         if(!errEl){
           errEl=document.createElement('div');
@@ -7496,6 +7522,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           el.appendChild(errEl);
         }
         errEl.hidden=false;
+        errEl.style.display='flex';
         var msg=String(detail||'Video failed to load');
         errEl.innerHTML='<div style="font-size:13px;font-weight:800;max-width:90%">'+esc(msg)+'</div>'
           +'<button type="button" class="lv-retry btn btn-secondary btn-sm" style="pointer-events:auto;min-height:36px;padding:8px 14px;font-weight:800">Retry</button>';
@@ -7505,12 +7532,19 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             try{ev.preventDefault();ev.stopPropagation()}catch(e){}
             el.removeAttribute('data-lv-active');
             el.removeAttribute('data-warmed');
+            el.removeAttribute('data-lv-playing');
             el.classList.remove('lv-playing');
-            try{errEl.hidden=true}catch(e){}
+            try{errEl.hidden=true;errEl.style.display='none'}catch(e){}
             try{activateLazyVideo(el)}catch(e){}
           };
         }
       }
+    }
+    function lvAbortBound(v){
+      try{
+        if(v && v.__lvAbort){ v.__lvAbort.abort(); v.__lvAbort=null; }
+      }catch(e){}
+      try{ if(v) v.removeAttribute('data-lv-bound'); }catch(e){}
     }
     function bindLazyVideoEvents(v, el, opts){
       opts=opts||{};
@@ -7518,27 +7552,50 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       var done=false;
       var waitTimer=null;
       var lastT=0;
+      // Drop any previous warm/activate listeners so they cannot resurrect Starting…
+      // after real playback has begun.
+      lvAbortBound(v);
+      var ac=typeof AbortController!=='undefined'?new AbortController():null;
+      if(ac) v.__lvAbort=ac;
+      var sig=ac?{signal:ac.signal}:undefined;
       function hideReady(){
         if(done&&opts.onceReady)return;
         done=true;
+        // Warm/preview only — never fight an active player that is already Starting.
+        if(el.getAttribute('data-lv-active')==='1' && !opts.autoplay) return;
         lvSetStatus(el,'ready');
         if(typeof opts.onReady==='function') try{opts.onReady()}catch(e){}
       }
       function onPlaying(){
         try{clearTimeout(waitTimer)}catch(e){}
+        el.setAttribute('data-lv-playing','1');
         lvSetStatus(el,'playing');
         if(typeof opts.onPlaying==='function') try{opts.onPlaying()}catch(e){}
       }
       function onWaiting(){
         if(el.getAttribute('data-lv-active')!=='1') return;
+        // Already decoding frames — do not resurrect Starting/Preparing overlays.
+        try{
+          if(!v.paused && (v.currentTime>0.05 || el.getAttribute('data-lv-playing')==='1')){
+            lvSetStatus(el,'playing');
+            return;
+          }
+        }catch(e){}
         try{clearTimeout(waitTimer)}catch(e){}
-        // Debounce: brief stalls are normal; only flash Buffering after 900ms.
+        // Debounce: brief stalls are normal; only flash Buffering after a real stall.
         waitTimer=setTimeout(function(){
           if(el.getAttribute('data-lv-active')!=='1') return;
+          try{
+            if(!v.paused && (v.currentTime>0.05 || v.readyState>=2)){
+              lvSetStatus(el,'playing');
+              return;
+            }
+          }catch(e){}
           if(v.paused && v.readyState>=2){ lvSetStatus(el,'ready'); return; }
-          if(!v.paused && v.readyState>=3){ lvSetStatus(el,'playing'); return; }
+          // Only show Buffering when truly stuck before first frame.
+          if(el.getAttribute('data-lv-playing')==='1'){ lvSetStatus(el,'playing'); return; }
           lvSetStatus(el,'loading','Buffering…');
-        }, 900);
+        }, 1400);
       }
       function onError(){
         var code=(v.error&&v.error.code)||0;
@@ -7556,42 +7613,56 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         lvSetStatus(el,'error', opts.errorLabel||('Playback failed · '+detail));
         if(typeof opts.onError==='function') try{opts.onError(detail)}catch(e){}
       }
-      // Avoid stacking duplicate listeners on re-activate.
-      if(v.getAttribute('data-lv-bound')==='1'){
-        try{ if(v.readyState>=1) hideReady(); }catch(e){}
+      function onTimeUpdate(){
+        try{
+          if(v.currentTime>0.05 && Math.abs(v.currentTime-lastT)>0.03){
+            lastT=v.currentTime;
+            try{clearTimeout(waitTimer)}catch(e){}
+            if(el.getAttribute('data-lv-active')==='1') lvSetStatus(el,'playing');
+            else lvSetStatus(el,'ready');
+          }
+        }catch(e){}
+      }
+      function onEnded(){
+        try{clearTimeout(waitTimer)}catch(e){}
+        el.removeAttribute('data-lv-playing');
+        lvSetStatus(el,'ready');
+      }
+      function onStalled(){
+        if(tries++<1 && opts.src && el.getAttribute('data-lv-active')==='1'){
+          try{ if(opts.autoplay) v.play().catch(function(){}) }catch(e){}
+          return;
+        }
+        onWaiting();
+      }
+      v.setAttribute('data-lv-bound','1');
+      if(sig){
+        v.addEventListener('loadedmetadata', hideReady, sig);
+        v.addEventListener('loadeddata', hideReady, sig);
+        v.addEventListener('canplay', hideReady, sig);
+        v.addEventListener('playing', onPlaying, sig);
+        v.addEventListener('waiting', onWaiting, sig);
+        v.addEventListener('timeupdate', onTimeUpdate, sig);
+        v.addEventListener('ended', onEnded, sig);
+        v.addEventListener('stalled', onStalled, sig);
+        v.addEventListener('error', onError, sig);
       }else{
-        v.setAttribute('data-lv-bound','1');
         v.addEventListener('loadedmetadata', hideReady);
         v.addEventListener('loadeddata', hideReady);
         v.addEventListener('canplay', hideReady);
         v.addEventListener('playing', onPlaying);
         v.addEventListener('waiting', onWaiting);
-        v.addEventListener('timeupdate', function(){
-          try{
-            if(v.currentTime>0.15 && Math.abs(v.currentTime-lastT)>0.05){
-              lastT=v.currentTime;
-              try{clearTimeout(waitTimer)}catch(e){}
-              if(el.getAttribute('data-lv-active')==='1') lvSetStatus(el,'playing');
-              else lvSetStatus(el,'ready');
-            }
-          }catch(e){}
-        });
-        v.addEventListener('ended', function(){
-          try{clearTimeout(waitTimer)}catch(e){}
-          lvSetStatus(el,'ready');
-        });
-        v.addEventListener('stalled', function(){
-          if(tries++<1 && opts.src && el.getAttribute('data-lv-active')==='1'){
-            try{ if(opts.autoplay) v.play().catch(function(){}) }catch(e){}
-            return;
-          }
-          onWaiting();
-        });
+        v.addEventListener('timeupdate', onTimeUpdate);
+        v.addEventListener('ended', onEnded);
+        v.addEventListener('stalled', onStalled);
         v.addEventListener('error', onError);
       }
       // Race: metadata may already be available before listeners attach.
       try{
         if(v.readyState>=1) hideReady();
+      }catch(e){}
+      try{
+        if(!v.paused && (v.currentTime>0 || v.readyState>=2)) onPlaying();
       }catch(e){}
       try{clearTimeout(el.__lvTimer)}catch(e){}
       el.__lvTimer=setTimeout(function(){
@@ -7617,6 +7688,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             // If a prior activate left an empty src, recover instead of no-op.
             var have=String(v0.currentSrc||v0.src||'').split('#')[0];
             if(have && have.indexOf('http')===0){
+              try{v0.muted=false;v0.volume=1}catch(e){}
               lvSetStatus(el,'playing');
               try{v0.play().catch(function(){})}catch(e){}
               return;
@@ -7637,18 +7709,26 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         poster=typeof publicMediaUrl==='function'?publicMediaUrl(poster):poster;
         if(poster && typeof isVideoUrl==='function' && isVideoUrl(poster)) poster='';
         el.setAttribute('data-lv-active','1');
+        el.removeAttribute('data-lv-playing');
         el.classList.add('lv-playing');
         lvSetStatus(el,'loading','Starting…');
         var playBtn=el.querySelector('.lv-play');
         if(playBtn) playBtn.style.display='none';
-        var v=v0;
-        if(!v){
-          v=document.createElement('video');
-          v.className='lv-player';
+        // Replace the <video> node so warm-path listeners cannot leak Starting overlays
+        // or keep the element muted after activate (Feed/Wall/Spotlight only — not GoonTok).
+        var v=document.createElement('video');
+        v.className='lv-player';
+        if(v0&&v0.parentNode===el){
+          try{ lvAbortBound(v0); }catch(e){}
+          try{ v0.removeAttribute('src'); v0.removeAttribute('srcObject'); v0.load(); }catch(e){}
+          el.replaceChild(v, v0);
+        }else if(v0){
+          try{ lvAbortBound(v0); }catch(e){}
+          el.insertBefore(v, el.firstChild);
+        }else{
           el.insertBefore(v, el.firstChild);
         }
         // Safari/WebKit: playsInline + Range-friendly progressive src on R2 (no # fragment).
-        v.classList.add('lv-player');
         v.controls=true;
         v.playsInline=true;
         v.setAttribute('playsinline','');
@@ -7656,12 +7736,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         v.setAttribute('x-webkit-airplay','allow');
         v.setAttribute('data-src',src);
         v.preload='auto';
+        // User tapped — keep audio. Do not fall back to muted autoplay on this path.
         v.muted=false;
+        v.defaultMuted=false;
+        try{v.volume=1}catch(e){}
         v.removeAttribute('loop');
         v.style.cssText='position:relative;z-index:1;width:100%;max-height:70vh;min-height:180px;background:#000;display:block;object-fit:contain';
         if(poster){ try{v.setAttribute('poster',poster);v.poster=poster}catch(e){} }
-        // Assign playback URL before binding events / calling load.
-        try{ v.pause(); }catch(e){}
         try{
           v.src=src;
           v.setAttribute('src',src);
@@ -7675,7 +7756,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           lvSetStatus(el,'error','Could not attach video URL · tap Retry');
           return;
         }
-        v.removeAttribute('data-lv-bound');
         bindLazyVideoEvents(v, el, {
           src:src,
           autoplay:true,
@@ -7685,16 +7765,16 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         });
         function kick(){
           try{
+            v.muted=false;
+            v.defaultMuted=false;
+            try{v.volume=1}catch(e){}
             var p=v.play();
             if(p&&p.then){
               p.then(function(){ lvSetStatus(el,'playing'); }).catch(function(){
-                try{
-                  v.muted=true;
-                  v.play().then(function(){ lvSetStatus(el,'playing'); }).catch(function(){
-                    if(v.readyState>=1) lvSetStatus(el,'ready');
-                    else lvSetStatus(el,'error','Autoplay blocked · tap ▶ on the player');
-                  });
-                }catch(e){}
+                // Gesture-started play should keep audio. Re-assert unmuted and show controls.
+                try{v.muted=false;v.defaultMuted=false;v.volume=1}catch(e){}
+                if(v.readyState>=1) lvSetStatus(el,'ready');
+                else lvSetStatus(el,'error','Tap ▶ on the player to start');
               });
             }else if(v.readyState>=1) lvSetStatus(el,'playing');
           }catch(e){}
@@ -7756,6 +7836,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           onceReady:true,
           onReady:function(){
             try{
+              if(el.getAttribute('data-lv-active')==='1') return;
               if(v.videoWidth){
                 var data=typeof capturePosterFromVideoEl==='function'?capturePosterFromVideoEl(v,src):'';
                 if(data){
@@ -7810,32 +7891,100 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       var posterAttr=poster?' poster="'+esc(poster)+'"':'';
       return '<div class="lazy-video" data-video-src="'+esc(src)+'" data-video-poster="'+esc(poster)+'" data-pid="'+esc(String(pid||''))+'" data-lv-born="'+Date.now()+'" onclick="event.stopPropagation();activateLazyVideo(this)" style="position:relative;width:100%;min-height:180px;background:#0a0a0a;border-radius:12px;overflow:hidden;cursor:pointer">'+
         '<video class="lv-player" muted playsinline webkit-playsinline preload="none"'+posterAttr+' data-src="'+esc(src)+'" style="position:relative;z-index:1;width:100%;min-height:180px;max-height:70vh;object-fit:contain;display:block;background:#0a0a0a"></video>'+
-        '<div class="lv-loading" hidden style="position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#ddd;font-size:12px;font-weight:700;letter-spacing:.4px;pointer-events:none">Preparing video…</div>'+
+        '<div class="lv-loading" hidden style="position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#ddd;font-size:12px;font-weight:700;letter-spacing:.4px;pointer-events:none">Preparing video…</div>'+
         '<div class="lv-play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:23px;box-shadow:0 6px 25px rgba(0,0,0,.4);z-index:3;pointer-events:none">▶</div>'+
       '</div>';
     }
-    // Safety net: never leave Preparing visible on idle cards.
+    // Safety net: never leave Preparing/Starting visible once frames are moving.
     if(!window.__lvPrepSweep){
       window.__lvPrepSweep=setInterval(function(){
         try{
-          document.querySelectorAll('.lazy-video:not([data-lv-active="1"]) .lv-loading:not([hidden])').forEach(function(loadEl){
+          document.querySelectorAll('.lazy-video .lv-loading').forEach(function(loadEl){
+            if(loadEl.hidden && loadEl.style.display==='none') return;
             var el=loadEl.parentNode;
-            var v=el&&el.querySelector('video');
-            if(v && v.readyState>=1){ loadEl.hidden=true; return; }
-            var born=Number(el&&el.getAttribute('data-lv-born')||0);
-            if(born && Date.now()-born>8000) loadEl.hidden=true;
+            if(!el)return;
+            var v=el.querySelector('video');
+            var playing=false;
+            try{ playing=!!(v && !v.paused && (v.currentTime>0.05 || v.readyState>=2)); }catch(e){}
+            if(playing || el.getAttribute('data-lv-playing')==='1'){
+              loadEl.hidden=true;
+              loadEl.style.display='none';
+              return;
+            }
+            if(el.getAttribute('data-lv-active')==='1') return;
+            if(v && v.readyState>=1){ loadEl.hidden=true; loadEl.style.display='none'; return; }
+            var born=Number(el.getAttribute('data-lv-born')||0);
+            if(born && Date.now()-born>8000){ loadEl.hidden=true; loadEl.style.display='none'; }
           });
         }catch(e){}
-      }, 2000);
+      }, 1200);
     }
 
+    function mediaUrlDedupeKey(u){
+      u=String(u||'');
+      try{ if(typeof publicMediaUrl==='function') u=publicMediaUrl(u); }catch(e){}
+      try{ if(typeof mediaObjectKey==='function'){ var k=mediaObjectKey(u); if(k) return k.toLowerCase(); } }catch(e){}
+      return String(u||'').split('?')[0].split('#')[0].toLowerCase();
+    }
+    // Feed/Wall/Spotlight gallery: one clip per logical video (original + optv + poster ≠ 2 thumbs).
+    // Does not mutate historical DB rows — display-only collapse.
+    function collapseFeedVideoGallery(images, post){
+      images=(images||[]).filter(Boolean).map(String);
+      if(!images.length) return images;
+      var split=typeof splitVideoAndPoster==='function'
+        ? splitVideoAndPoster(images)
+        : {videos:images.filter(function(u){return typeof isVideoUrl==='function'&&isVideoUrl(u)}),posters:[]};
+      var videos=split.videos||[];
+      var posters=split.posters||[];
+      if(!videos.length){
+        // Still de-dupe identical photo URLs.
+        var seenP={}, outP=[];
+        images.forEach(function(u){
+          var k=mediaUrlDedupeKey(u); if(!k||seenP[k])return; seenP[k]=1; outP.push(u);
+        });
+        return outP;
+      }
+      var prefer='';
+      try{
+        var cand=[post&&post.media_url, post&&post.video, post&&post.image].concat(videos);
+        for(var i=0;i<cand.length;i++){
+          var u=cand[i];
+          if(!u) continue;
+          u=typeof publicMediaUrl==='function'?publicMediaUrl(String(u).split('#')[0]):String(u).split('#')[0];
+          if(typeof isVideoUrl==='function' && !isVideoUrl(u)) continue;
+          // Prefer original MP4 over background-optimized WebM/optv clones.
+          var isOpt=false;
+          try{
+            var opt=post&&(post.optimized_url||(typeof parseOptTag==='function'?parseOptTag(post.tags):''));
+            if(opt && mediaUrlDedupeKey(opt)===mediaUrlDedupeKey(u)) isOpt=true;
+          }catch(e){}
+          if(isOpt) continue;
+          if(/\.(mp4|m4v|mov)(\?|#|$)/i.test(u)){ prefer=u; break; }
+          if(!prefer) prefer=u;
+        }
+      }catch(e){}
+      if(!prefer){
+        // Fall back to first unique video key (still a single gallery item).
+        var seenV={}, uniq=[];
+        videos.forEach(function(u){
+          var k=mediaUrlDedupeKey(u); if(!k||seenV[k])return; seenV[k]=1; uniq.push(u);
+        });
+        prefer=uniq[0]||videos[0];
+      }
+      // One video element only. Posters stay out of the gallery (used via posterHint).
+      return prefer?[prefer]:[];
+    }
+    window.collapseFeedVideoGallery=collapseFeedVideoGallery;
     function limitMediaVideos(images, maxVideos){
       maxVideos=maxVideos==null?2:maxVideos;
       images=images||[];
-      var vids=0, out=[];
+      var vids=0, out=[], seen={};
       for(var i=0;i<images.length;i++){
         var u=images[i];
         if(!u)continue;
+        var key=mediaUrlDedupeKey(u);
+        if(key && seen[key]) continue;
+        if(key) seen[key]=1;
         var isVid=(typeof isVideoUrl==='function'&&isVideoUrl(u))||/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(String(u));
         if(isVid){
           if(vids>=maxVideos) continue;
@@ -7846,6 +7995,20 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       return out;
     }
     function mediaHtml(images, postId, enableLb, posterHint, altHint){
+      // Collapse original+optimized video clones before rendering thumbs (1/2 · 2/2 bug).
+      try{
+        var postRef=null;
+        if(postId!=null){
+          try{postRef=typeof findPostAnywhere==='function'?findPostAnywhere(postId):null}catch(e){}
+          if(!postRef) try{postRef=(posts||[]).concat(window.__videoCache||[]).find(function(x){return String(x.id)===String(postId)})}catch(e){}
+        }
+        var looksVid=false;
+        try{
+          looksVid=!!(postRef && typeof isVideoPost==='function' && isVideoPost(postRef));
+          if(!looksVid) looksVid=(images||[]).some(function(u){return typeof isVideoUrl==='function'&&isVideoUrl(u)});
+        }catch(e){}
+        if(looksVid) images=collapseFeedVideoGallery(images, postRef);
+      }catch(e){}
       images=limitMediaVideos(images||[], 2);
       if(!images.length)return '<div class="photo-grid g1" style="min-height:160px;background:#141414;display:flex;align-items:center;justify-content:center;color:#555;font-size:13px">No photo</div>';
       var list=images.slice(0,5);
@@ -19964,9 +20127,12 @@ function pendingRouletteTasks(){
 
     async function compressVideoForUpload(file, opts){
       // Best-effort mobile-friendly re-encode for huge originals (keeps payments/publish flow intact).
-      // Skip if already small, or if MediaRecorder/captureStream unavailable.
-      // opts.silent: background optimize must NEVER show the upload progress modal
-      // (that ghost "Compressing video… 12%" UI was leaking onto Map / other routes).
+      // CRITICAL: never publish a recompressed clip that drops/kills the audio track.
+      // Prior MediaRecorder path muted the source element → MediaElementSource went silent after
+      // ~1–2s (or entirely), which matched "audio disappears after 2 seconds" on Wall/Feed.
+      // Prefer returning the original (Fast Start remux preserves AAC/audio bit-exact) unless
+      // we can verify the output kept a live audio track for the full duration.
+      // opts.silent: background optimize must NEVER show the upload progress modal.
       opts=opts||{};
       var showUi=!!opts.showProgress || (!opts.silent && !!window.__publishingVideo);
       function prog(title,status,pct){
@@ -19978,12 +20144,24 @@ function pendingRouletteTasks(){
         if(typeof MediaRecorder==='undefined')return file;
         var url=URL.createObjectURL(file);
         var v=document.createElement('video');
-        v.muted=true;v.playsInline=true;v.src=url;
+        // Must NOT stay muted — muted elements feed silence into MediaElementSource.
+        v.muted=false;v.volume=0.0001;v.playsInline=true;v.src=url;
         await new Promise(function(res,rej){
           v.onloadedmetadata=function(){res()};
           v.onerror=function(){rej(new Error('meta'))};
           setTimeout(function(){rej(new Error('meta timeout'))},8000);
         });
+        var inputHasAudio=false;
+        try{
+          // captureStream exposes tracks when the element has decoded an audio stream.
+          if(typeof v.captureStream==='function'){
+            var probe=v.captureStream();
+            inputHasAudio=!!(probe&&probe.getAudioTracks&&probe.getAudioTracks().length);
+            try{probe.getTracks().forEach(function(t){t.stop()})}catch(e){}
+          }
+        }catch(e){}
+        // Heuristic: most phone camera uploads include audio; assume yes unless proven empty.
+        if(!inputHasAudio) inputHasAudio=true;
         var maxW=720;
         var vw=v.videoWidth||720, vh=v.videoHeight||1280;
         var w=vw, h=vh;
@@ -19994,42 +20172,95 @@ function pendingRouletteTasks(){
         if(!v.captureStream && !canvas.captureStream){URL.revokeObjectURL(url);return file}
         var stream=canvas.captureStream?canvas.captureStream(24):null;
         if(!stream){URL.revokeObjectURL(url);return file}
+        var audioOk=false;
+        var aCtx=null;
         try{
-          var aCtx=new (window.AudioContext||window.webkitAudioContext)();
-          var src=aCtx.createMediaElementSource(v);
+          aCtx=new (window.AudioContext||window.webkitAudioContext)();
+          try{ if(aCtx.state==='suspended') await aCtx.resume(); }catch(e){}
+          var srcNode=aCtx.createMediaElementSource(v);
           var dest=aCtx.createMediaStreamDestination();
-          src.connect(dest);src.connect(aCtx.destination);
-          dest.stream.getAudioTracks().forEach(function(t){stream.addTrack(t)});
-        }catch(e){}
+          // Do NOT connect to aCtx.destination (avoids speaker feedback / ducking).
+          srcNode.connect(dest);
+          var aTracks=dest.stream.getAudioTracks?dest.stream.getAudioTracks():[];
+          if(aTracks&&aTracks.length){
+            aTracks.forEach(function(t){stream.addTrack(t)});
+            audioOk=true;
+          }
+        }catch(e){ audioOk=false; }
+        // If we cannot attach a real audio track, keep the original file intact
+        // (Fast Start remux still runs later and preserves AAC/audio fully).
+        if(inputHasAudio && !audioOk){
+          try{URL.revokeObjectURL(url)}catch(e){}
+          try{ if(aCtx) aCtx.close(); }catch(e){}
+          return file;
+        }
         var mime='';
-        ['video/webm;codecs=vp8,opus','video/webm','video/mp4'].forEach(function(m){
+        // Prefer codecs that keep an audio stream. Avoid bare video/webm / video/mp4
+        // that some engines accept as video-only.
+        ['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/mp4'].forEach(function(m){
           if(!mime && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) mime=m;
         });
-        if(!mime){URL.revokeObjectURL(url);return file}
+        if(!mime){URL.revokeObjectURL(url);try{if(aCtx)aCtx.close()}catch(e){}return file}
+        // If the only supported mime has no audio codec token and input has audio, skip.
+        if(inputHasAudio && /webm/i.test(mime) && !/opus|vorbis/i.test(mime)){
+          URL.revokeObjectURL(url);try{if(aCtx)aCtx.close()}catch(e){}return file;
+        }
         var chunks=[];
         var rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1800000});
         rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data)};
         var done=new Promise(function(res){rec.onstop=function(){res()}});
-        prog('Compressing video…','Making a mobile-friendly copy',12);
+        prog('Compressing video…','Making a mobile-friendly copy (keeping audio)',12);
         rec.start(250);
         v.playbackRate=1;
         await v.play().catch(function(){});
+        // Keep element unmuted for the audio graph; tiny volume avoids speaker bleed.
+        try{v.muted=false;v.volume=0.0001}catch(e){}
         var draw=function(){
           if(v.paused||v.ended)return;
           ctx.drawImage(v,0,0,w,h);
           requestAnimationFrame(draw);
         };
         draw();
+        var fullMs=Math.min(90000, (v.duration||30)*1000+500);
         await new Promise(function(res){
           v.onended=function(){res()};
-          setTimeout(function(){try{v.pause()}catch(e){}res()}, Math.min(90000, (v.duration||30)*1000+500));
+          setTimeout(function(){try{v.pause()}catch(e){}res()}, fullMs);
         });
         try{rec.stop()}catch(e){}
         await done;
-        URL.revokeObjectURL(url);
+        try{URL.revokeObjectURL(url)}catch(e){}
+        try{ if(aCtx) aCtx.close(); }catch(e){}
         if(!chunks.length)return file;
         var blob=new Blob(chunks,{type:mime});
         if(blob.size<50000 || blob.size>file.size*0.98)return file;
+        // Verify the recompressed clip still has an audio track when the source did.
+        if(inputHasAudio){
+          var kept=false;
+          try{
+            var checkUrl=URL.createObjectURL(blob);
+            var cv=document.createElement('video');
+            cv.muted=true;cv.preload='metadata';cv.src=checkUrl;
+            await new Promise(function(res){
+              var to=setTimeout(function(){res()},5000);
+              cv.onloadedmetadata=function(){clearTimeout(to);res()};
+              cv.onerror=function(){clearTimeout(to);res()};
+            });
+            try{
+              if(typeof cv.captureStream==='function'){
+                try{await cv.play()}catch(e){}
+                var cs=cv.captureStream();
+                kept=!!(cs&&cs.getAudioTracks&&cs.getAudioTracks().length);
+                try{cv.pause()}catch(e){}
+                try{cs.getTracks().forEach(function(t){t.stop()})}catch(e){}
+              }
+            }catch(e){}
+            try{URL.revokeObjectURL(checkUrl)}catch(e){}
+          }catch(e){kept=false}
+          if(!kept){
+            console.warn('video compress discarded — output missing audio track');
+            return file;
+          }
+        }
         var ext=mime.indexOf('webm')>=0?'webm':'mp4';
         prog('Compression done','Uploading optimized clip',28);
         var outFile=new File([blob],'gt_'+Date.now()+'.'+ext,{type:mime});
@@ -30322,8 +30553,11 @@ function postCardHtml(p, compact){
           var isVid=!!(post._kind==='video'||post.media_type==='video'||(typeof isVideoPost==='function'&&isVideoPost(post)));
           if(isVid){
             var sp=typeof splitVideoAndPoster==='function'?splitVideoAndPoster(all.concat([post.media_url,post.video])):{videos:[],posters:[]};
-            all=sp.videos.length?sp.videos:(post.media_url||post.video?[post.media_url||post.video]:[]);
             if(!post.poster && sp.posters[0]) post.poster=sp.posters[0];
+            // One gallery item for the clip — never original + optv as 1/2 · 2/2.
+            all=typeof collapseFeedVideoGallery==='function'
+              ? collapseFeedVideoGallery((sp.videos||[]).concat([post.media_url,post.video]), post)
+              : (sp.videos.length?[sp.videos[0]]:(post.media_url||post.video?[post.media_url||post.video]:[]));
           }
           var hold=document.getElementById('detail-content');
           if(!hold)return;
@@ -30397,12 +30631,14 @@ function postCardHtml(p, compact){
       try{detailIsVideo=!!(post._kind==='video' || post.media_type==='video' || (typeof isVideoPost==='function' && isVideoPost(post)))}catch(e){detailIsVideo=false}
       var imgs=(post.images&&post.images.length>1)?post.images:mergePostImages(post.image, post.tags, (post.images||[]).concat(extractAlbumMarker(post.desc)));
       if(post._allImgs&&post._allImgs.length>imgs.length) imgs=post._allImgs.slice();
-      // Video posts: only the original clip in the gallery; thumb is poster, never a 2nd photo.
+      // Video posts: only the original clip in the gallery; thumb is poster, never a 2nd photo/optv clone.
       if(detailIsVideo){
         var splitD=typeof splitVideoAndPoster==='function'?splitVideoAndPoster(imgs.concat([post.media_url,post.video,post.image])):{videos:[],posters:[]};
-        imgs=splitD.videos.length?splitD.videos:(post.media_url||post.video?[post.media_url||post.video]:[]);
         if(!post.poster && splitD.posters[0]) post.poster=splitD.posters[0];
         if(!post.thumb_url && post.poster) post.thumb_url=post.poster;
+        imgs=typeof collapseFeedVideoGallery==='function'
+          ? collapseFeedVideoGallery((splitD.videos||[]).concat([post.media_url,post.video,post.image]), post)
+          : (splitD.videos.length?[splitD.videos[0]]:(post.media_url||post.video?[post.media_url||post.video]:[]));
         permanent=true;
         timedLive=false;
         rem=0;
