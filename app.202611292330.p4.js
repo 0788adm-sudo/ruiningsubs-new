@@ -1,4 +1,36 @@
-/* Ruinexpose app chunk 5/7 build 202611292230 */
+/* Ruinexpose app chunk 5/7 build 202611292330 */
+    function paintProfileRetention(){
+      var card=document.getElementById('profile-level-card');
+      var row=document.getElementById('profile-badges-row');
+      if(!card)return;
+      if(!isRegistered()||!currentUser||!currentUser.name){
+        card.style.display='none';
+        if(row)row.style.display='none';
+        return;
+      }
+      if(window.__rsPaintRetentionBusy) return;
+      window.__rsPaintRetentionBusy=1;
+      try{
+      // Tick only when not already inside tick (avoids tick↔paint recursion).
+      if(!window.__rsTickRetentionBusy){
+        try{tickDailyRetention()}catch(eTick){}
+      }
+      var xp=getUserXp();
+      var st=getStreakState(currentUser.name);
+      var badges=userBadges(currentUser.name);
+      card.style.display='block';
+      card.innerHTML=retentionCardHtml(xp,st,badges);
+      if(row){
+        var ids=dedupeBadgeIds(badges);
+        var html=ids.map(function(id){
+          var def=RS_BADGE_DEFS[id]||{icon:'*',label:id};
+          return '<span class="rs-badge-pill" data-badge-id="'+esc(id)+'">'+(def.icon||'*')+' '+esc(def.label)+'</span>';
+        }).join('');
+        row.innerHTML=html;
+        row.style.display=html?'flex':'none';
+      }
+      }finally{ window.__rsPaintRetentionBusy=0; }
+    }
     async function loadXpFromProfile(){
       if(!sb||!isRegistered()||!currentUser||!currentUser.name)return;
       try{await mergeRemoteXpEventsIntoLedger()}catch(e){}

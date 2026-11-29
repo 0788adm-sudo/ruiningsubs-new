@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611292230 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
+/* Ruinexpose app bundle build 202611292330 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292330';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1658,6 +1658,50 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
         try{ localStorage.removeItem('sb-snlpdolzhzcbbdyxqlnb-auth-token-code-verifier'); }catch(e3){}
       }catch(e4){}
     }
+    /** True when persisted sb-*-auth-token cannot be a usable session (malformed JWT).
+     *  Does NOT clear merely-expired tokens that still have a refresh_token — those
+     *  may still restore a valid session. */
+    function storedSupabaseSessionCorrupt(){
+      try{
+        var raw=localStorage.getItem('sb-snlpdolzhzcbbdyxqlnb-auth-token');
+        if(!raw){
+          for(var i=0;i<localStorage.length;i++){
+            var k=localStorage.key(i);
+            if(k && /^sb-.*-auth-token$/i.test(k)){ raw=localStorage.getItem(k); break; }
+          }
+        }
+        if(!raw) return false;
+        var j=JSON.parse(raw);
+        var at=j && j.access_token;
+        if(!at || typeof at!=='string') return true;
+        var parts=at.split('.');
+        if(parts.length!==3) return true;
+        try{
+          var b64=parts[1].replace(/-/g,'+').replace(/_/g,'/');
+          while(b64.length%4) b64+='=';
+          var payload=JSON.parse(atob(b64));
+          if(!payload || typeof payload!=='object') return true;
+          // Completely unusable user JWT (no sub) — not anon/service either.
+          var role=String(payload.role||'');
+          if(!payload.sub && role!=='anon' && role!=='service_role') return true;
+          // Authenticated sessions must carry a UUID subject — "poison"/garbage subs
+          // are restored by createClient and 401 every posts query (Incognito-ok path).
+          if(role!=='anon' && role!=='service_role'){
+            if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(payload.sub||''))) return true;
+          }
+          return false;
+        }catch(eDec){ return true; }
+      }catch(e){ return true; }
+    }
+    function scrubCorruptSupabaseSession(reason){
+      try{
+        if(!storedSupabaseSessionCorrupt()) return false;
+        try{window.__rsTrace && window.__rsTrace('jwt-scrub', reason||'corrupt-store')}catch(eT){}
+        clearPersistedSupabaseAuth();
+        window.__rsAuthSessionOk=false;
+        return true;
+      }catch(e){ return false; }
+    }
     function recoverBadSupabaseJwt(reason){
       if(Date.now()-__rsJwtRecoverAt<8000) return __rsJwtRecoverInflight;
       __rsJwtRecoverAt=Date.now();
@@ -1697,14 +1741,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
         if(sb&&sb.auth) return sb;
         if(window.sb&&window.sb.auth){ sb=window.sb; bindSbAuthListener(sb); return sb; }
         if(!(window.supabase&&window.supabase.createClient)) return null;
+        // Scrub undecodeable/malformed tokens BEFORE createClient restores them.
+        // Valid sessions (including expired+refreshable) are preserved.
+        try{ scrubCorruptSupabaseSession('pre-create'); }catch(eScrub){}
         sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
           auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true},
           global:{
             fetch:function(url, options){
               return fetch(url, options).then(function(res){
                 try{
-                  if(res && res.status===401 && String(url||'').indexOf(SUPABASE_URL)===0){
-                    recoverBadSupabaseJwt('fetch-401');
+                  var u=String(url||'');
+                  if(res && u.indexOf(SUPABASE_URL)===0){
+                    if(res.status===401){
+                      recoverBadSupabaseJwt('fetch-401');
+                    } else if(res.status===400 && /\/auth\/v1\/token/i.test(u)){
+                      // Failed refresh_token grant — persisted session is dead.
+                      recoverBadSupabaseJwt('refresh-400');
+                    }
                   }
                 }catch(e){}
                 return res;
@@ -21073,31 +21126,49 @@ function pendingRouletteTasks(){
         // missing column returns HTTP 400 and empties the whole Live Feed. Tier still
         // resolves from del:* tags via parseDeletionTierTag when mapping rows.
         var SB_FEED_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+        // CRITICAL (normal vs Incognito): CF /feed often returns []. The live feed
+        // therefore depends on Supabase posts. The session-bound `sb` client sends
+        // Authorization: <user JWT>. A stale/malformed JWT in a normal browser makes
+        // EVERY posts query 401/PGRST301 while Incognito (anon key) works.
+        // Public feed reads MUST use the anon key directly — never the user session.
+        async function fetchPublicSbPosts(extraQs, limit){
+          try{
+            if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return [];
+            var qs='select='+encodeURIComponent(SB_FEED_COLS);
+            if(extraQs) qs+='&'+extraQs;
+            qs+='&limit='+encodeURIComponent(String(limit||120));
+            var r=await fetchWithTimeout(SUPABASE_URL+'/rest/v1/posts?'+qs,{
+              headers:{
+                apikey:SUPABASE_KEY,
+                Authorization:'Bearer '+SUPABASE_KEY,
+                Accept:'application/json'
+              },
+              cache:'no-store'
+            },7000);
+            if(!r||!r.ok){
+              if(r&&(r.status===401||r.status===403)){
+                try{if(typeof recoverBadSupabaseJwt==='function') recoverBadSupabaseJwt('anon-feed-'+r.status)}catch(eR){}
+              }
+              return [];
+            }
+            var j=await r.json().catch(function(){return []});
+            return Array.isArray(j)?j:[];
+          }catch(e){
+            try{if(typeof noteSupabaseOutage==='function') noteSupabaseOutage(e)}catch(e2){}
+            return [];
+          }
+        }
         // Fetch a wide first page so Extend can scroll well past 100 live exposures
         // without an artificial 60-post ceiling. Client windowing still paints in chunks.
         window.__feedNetDone=false;
         var cfP=sbQueryTimeout(Promise.resolve(fetchCfFeed('', 160)).catch(function(){return[]}),8000,[]);
         var featP=sbQueryTimeout(Promise.resolve(fetchCfFeed('featured', 20)).catch(function(){return[]}),8000,[]);
-        var timedP=Promise.resolve([]);
-        var recentP=Promise.resolve([]);
-        if(typeof sb!=='undefined' && sb && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
-          timedP=sbQueryTimeout(
-            sb.from('posts').select(SB_FEED_COLS).gt('expires_at', nowIso).order('expires_at',{ascending:false}).limit(160).then(function(r){
-              if(r&&r.error){ noteSupabaseOutage(r.error); throw r.error; }
-              return (r&&r.data)||[];
-            }),
-            7000,
-            []
-          );
-          recentP=sbQueryTimeout(
-            sb.from('posts').select(SB_FEED_COLS).order('created_at',{ascending:false}).limit(120).then(function(r){
-              if(r&&r.error){ noteSupabaseOutage(r.error); throw r.error; }
-              return (r&&r.data)||[];
-            }),
-            7000,
-            []
-          );
-        }
+        // Anon REST — immune to poison user JWT / auth-lock refresh hangs.
+        var timedP=fetchPublicSbPosts(
+          'expires_at=gt.'+encodeURIComponent(nowIso)+'&order=expires_at.desc',
+          160
+        );
+        var recentP=fetchPublicSbPosts('order=created_at.desc', 120);
         // Paint CF as soon as it arrives (don't wait on Supabase).
         cfP.then(function(rows){
           try{

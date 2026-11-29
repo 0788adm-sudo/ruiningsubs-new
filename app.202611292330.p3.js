@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/7 build 202611292230 */
+/* Ruinexpose app chunk 4/7 build 202611292330 */
     function retryGoonTokSlide(id){
       id=String(id||'');
       var box=document.getElementById('gt-scroller');
@@ -4205,31 +4205,49 @@
         // missing column returns HTTP 400 and empties the whole Live Feed. Tier still
         // resolves from del:* tags via parseDeletionTierTag when mapping rows.
         var SB_FEED_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+        // CRITICAL (normal vs Incognito): CF /feed often returns []. The live feed
+        // therefore depends on Supabase posts. The session-bound `sb` client sends
+        // Authorization: <user JWT>. A stale/malformed JWT in a normal browser makes
+        // EVERY posts query 401/PGRST301 while Incognito (anon key) works.
+        // Public feed reads MUST use the anon key directly — never the user session.
+        async function fetchPublicSbPosts(extraQs, limit){
+          try{
+            if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return [];
+            var qs='select='+encodeURIComponent(SB_FEED_COLS);
+            if(extraQs) qs+='&'+extraQs;
+            qs+='&limit='+encodeURIComponent(String(limit||120));
+            var r=await fetchWithTimeout(SUPABASE_URL+'/rest/v1/posts?'+qs,{
+              headers:{
+                apikey:SUPABASE_KEY,
+                Authorization:'Bearer '+SUPABASE_KEY,
+                Accept:'application/json'
+              },
+              cache:'no-store'
+            },7000);
+            if(!r||!r.ok){
+              if(r&&(r.status===401||r.status===403)){
+                try{if(typeof recoverBadSupabaseJwt==='function') recoverBadSupabaseJwt('anon-feed-'+r.status)}catch(eR){}
+              }
+              return [];
+            }
+            var j=await r.json().catch(function(){return []});
+            return Array.isArray(j)?j:[];
+          }catch(e){
+            try{if(typeof noteSupabaseOutage==='function') noteSupabaseOutage(e)}catch(e2){}
+            return [];
+          }
+        }
         // Fetch a wide first page so Extend can scroll well past 100 live exposures
         // without an artificial 60-post ceiling. Client windowing still paints in chunks.
         window.__feedNetDone=false;
         var cfP=sbQueryTimeout(Promise.resolve(fetchCfFeed('', 160)).catch(function(){return[]}),8000,[]);
         var featP=sbQueryTimeout(Promise.resolve(fetchCfFeed('featured', 20)).catch(function(){return[]}),8000,[]);
-        var timedP=Promise.resolve([]);
-        var recentP=Promise.resolve([]);
-        if(typeof sb!=='undefined' && sb && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
-          timedP=sbQueryTimeout(
-            sb.from('posts').select(SB_FEED_COLS).gt('expires_at', nowIso).order('expires_at',{ascending:false}).limit(160).then(function(r){
-              if(r&&r.error){ noteSupabaseOutage(r.error); throw r.error; }
-              return (r&&r.data)||[];
-            }),
-            7000,
-            []
-          );
-          recentP=sbQueryTimeout(
-            sb.from('posts').select(SB_FEED_COLS).order('created_at',{ascending:false}).limit(120).then(function(r){
-              if(r&&r.error){ noteSupabaseOutage(r.error); throw r.error; }
-              return (r&&r.data)||[];
-            }),
-            7000,
-            []
-          );
-        }
+        // Anon REST — immune to poison user JWT / auth-lock refresh hangs.
+        var timedP=fetchPublicSbPosts(
+          'expires_at=gt.'+encodeURIComponent(nowIso)+'&order=expires_at.desc',
+          160
+        );
+        var recentP=fetchPublicSbPosts('order=created_at.desc', 120);
         // Paint CF as soon as it arrives (don't wait on Supabase).
         cfP.then(function(rows){
           try{
@@ -5702,36 +5720,4 @@ function profileStatsHtml(userPosts, extra){
           try{await pushNotif(f,currentUser.name,'post',postId,msg)}catch(e){}
         }
       }catch(e){}
-    }
-    function paintProfileRetention(){
-      var card=document.getElementById('profile-level-card');
-      var row=document.getElementById('profile-badges-row');
-      if(!card)return;
-      if(!isRegistered()||!currentUser||!currentUser.name){
-        card.style.display='none';
-        if(row)row.style.display='none';
-        return;
-      }
-      if(window.__rsPaintRetentionBusy) return;
-      window.__rsPaintRetentionBusy=1;
-      try{
-      // Tick only when not already inside tick (avoids tick↔paint recursion).
-      if(!window.__rsTickRetentionBusy){
-        try{tickDailyRetention()}catch(eTick){}
-      }
-      var xp=getUserXp();
-      var st=getStreakState(currentUser.name);
-      var badges=userBadges(currentUser.name);
-      card.style.display='block';
-      card.innerHTML=retentionCardHtml(xp,st,badges);
-      if(row){
-        var ids=dedupeBadgeIds(badges);
-        var html=ids.map(function(id){
-          var def=RS_BADGE_DEFS[id]||{icon:'*',label:id};
-          return '<span class="rs-badge-pill" data-badge-id="'+esc(id)+'">'+(def.icon||'*')+' '+esc(def.label)+'</span>';
-        }).join('');
-        row.innerHTML=html;
-        row.style.display=html?'flex':'none';
-      }
-      }finally{ window.__rsPaintRetentionBusy=0; }
     }

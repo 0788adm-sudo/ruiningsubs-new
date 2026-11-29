@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/7 build 202611292230 */
-/* Ruinexpose app bundle build 202611292230 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
+/* Ruinexpose app chunk 1/7 build 202611292330 */
+/* Ruinexpose app bundle build 202611292330 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292330';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1659,6 +1659,50 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
         try{ localStorage.removeItem('sb-snlpdolzhzcbbdyxqlnb-auth-token-code-verifier'); }catch(e3){}
       }catch(e4){}
     }
+    /** True when persisted sb-*-auth-token cannot be a usable session (malformed JWT).
+     *  Does NOT clear merely-expired tokens that still have a refresh_token — those
+     *  may still restore a valid session. */
+    function storedSupabaseSessionCorrupt(){
+      try{
+        var raw=localStorage.getItem('sb-snlpdolzhzcbbdyxqlnb-auth-token');
+        if(!raw){
+          for(var i=0;i<localStorage.length;i++){
+            var k=localStorage.key(i);
+            if(k && /^sb-.*-auth-token$/i.test(k)){ raw=localStorage.getItem(k); break; }
+          }
+        }
+        if(!raw) return false;
+        var j=JSON.parse(raw);
+        var at=j && j.access_token;
+        if(!at || typeof at!=='string') return true;
+        var parts=at.split('.');
+        if(parts.length!==3) return true;
+        try{
+          var b64=parts[1].replace(/-/g,'+').replace(/_/g,'/');
+          while(b64.length%4) b64+='=';
+          var payload=JSON.parse(atob(b64));
+          if(!payload || typeof payload!=='object') return true;
+          // Completely unusable user JWT (no sub) — not anon/service either.
+          var role=String(payload.role||'');
+          if(!payload.sub && role!=='anon' && role!=='service_role') return true;
+          // Authenticated sessions must carry a UUID subject — "poison"/garbage subs
+          // are restored by createClient and 401 every posts query (Incognito-ok path).
+          if(role!=='anon' && role!=='service_role'){
+            if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(payload.sub||''))) return true;
+          }
+          return false;
+        }catch(eDec){ return true; }
+      }catch(e){ return true; }
+    }
+    function scrubCorruptSupabaseSession(reason){
+      try{
+        if(!storedSupabaseSessionCorrupt()) return false;
+        try{window.__rsTrace && window.__rsTrace('jwt-scrub', reason||'corrupt-store')}catch(eT){}
+        clearPersistedSupabaseAuth();
+        window.__rsAuthSessionOk=false;
+        return true;
+      }catch(e){ return false; }
+    }
     function recoverBadSupabaseJwt(reason){
       if(Date.now()-__rsJwtRecoverAt<8000) return __rsJwtRecoverInflight;
       __rsJwtRecoverAt=Date.now();
@@ -1698,14 +1742,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
         if(sb&&sb.auth) return sb;
         if(window.sb&&window.sb.auth){ sb=window.sb; bindSbAuthListener(sb); return sb; }
         if(!(window.supabase&&window.supabase.createClient)) return null;
+        // Scrub undecodeable/malformed tokens BEFORE createClient restores them.
+        // Valid sessions (including expired+refreshable) are preserved.
+        try{ scrubCorruptSupabaseSession('pre-create'); }catch(eScrub){}
         sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
           auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true},
           global:{
             fetch:function(url, options){
               return fetch(url, options).then(function(res){
                 try{
-                  if(res && res.status===401 && String(url||'').indexOf(SUPABASE_URL)===0){
-                    recoverBadSupabaseJwt('fetch-401');
+                  var u=String(url||'');
+                  if(res && u.indexOf(SUPABASE_URL)===0){
+                    if(res.status===401){
+                      recoverBadSupabaseJwt('fetch-401');
+                    } else if(res.status===400 && /\/auth\/v1\/token/i.test(u)){
+                      // Failed refresh_token grant — persisted session is dead.
+                      recoverBadSupabaseJwt('refresh-400');
+                    }
                   }
                 }catch(e){}
                 return res;
@@ -5798,70 +5851,3 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
       if(el) el.textContent=n+' / 5 selected · '+(n<1?'need at least 1':(n>5?'too many':'ok'));
       try{refreshPrintPayStatus()}catch(e){}
     }
-    function setupPublicExposureForm(){
-      try{syncPrintOrderCodeUI()}catch(e){}
-      var input=document.getElementById('pe-photos');
-      if(input)input.onchange=function(e){
-        var files=Array.prototype.slice.call(e.target.files||[]);
-        if(files.length>5){toast('Max 5 flyer photos');files=files.slice(0,5)}
-        pePhotosData=[];
-        var preview=document.getElementById('pe-photos-preview');
-        if(preview)preview.innerHTML='';
-        files.forEach(function(f){
-          var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
-          if(!ok){toast('Use a photo from your camera roll');return}
-          if(f.size>30*1024*1024){toast('That file is too heavy — pick a smaller photo');return}
-          var r=new FileReader();
-          r.onload=function(){
-            pePhotosData.push(r.result);
-            updatePePhotosCount();
-            if(preview)preview.innerHTML+='<img src="'+r.result+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>';
-          };
-          r.readAsDataURL(f);
-        });
-        updatePePhotosCount();
-      };
-      var proof=document.getElementById('pe-proof');
-      if(proof)proof.onchange=function(e){
-        var f=(e.target.files&&e.target.files[0])||null;
-        peProofData='';
-        window.__peProofData='';
-        if(window.__printPayMethod==='throne') window.__printPayMethod='';
-        var preview=document.getElementById('pe-proof-preview');
-        if(preview)preview.innerHTML='';
-        if(!f){refreshPrintPayStatus();return}
-        var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
-        if(!ok){toast('Payment proof must be a screenshot/photo');e.target.value='';refreshPrintPayStatus();return}
-        if(f.size>30*1024*1024){toast('Screenshot too heavy');e.target.value='';refreshPrintPayStatus();return}
-        var r=new FileReader();
-        r.onload=function(){
-          peProofData=r.result;
-          window.__peProofData=peProofData;
-          window.__printPayMethod='throne';
-          if(preview)preview.innerHTML='<div style="font-size:11px;color:#22c55e;margin-bottom:6px">Payment screenshot ready</div><img src="'+r.result+'" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;border:1px solid #f5c518;background:#000"/>';
-          refreshPrintPayStatus();
-        };
-        r.readAsDataURL(f);
-      };
-      var copyBtn=document.getElementById('btn-pe-copy-code');
-      if(copyBtn)copyBtn.onclick=copyPrintOrderCode;
-      function remindCodeBeforeThrone(ev){
-        try{
-          var code=ensurePrintOrderCode();
-          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function(){});
-          toast('Order code '+code+' copied — paste it in Throne note, then upload the screenshot');
-        }catch(e){}
-      }
-      ['pe-pay-link','pe-pay-throne-top'].forEach(function(id){
-        var a=document.getElementById(id);
-        if(a) a.addEventListener('click', remindCodeBeforeThrone);
-      });
-      var consent=document.getElementById('consent-pe');
-      if(consent) consent.addEventListener('change', function(){try{refreshPrintPayStatus()}catch(e){}});
-      var sub=document.getElementById('btn-pe-submit');
-      if(sub)sub.onclick=submitPublicExposureRequest;
-      var adb=document.getElementById('btn-pe-admin-post');
-      if(adb)adb.onclick=submitAdminPrintFollowup;
-      try{refreshPrintPayStatus()}catch(e){}
-    }
-

@@ -1,6 +1,6 @@
 {
-  "build": "202611292230",
+  "build": "202611292330",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "P0 emergency session epoch 202611292230 — forces local re-login; Cache-Control: no-store"
+  "note": "Normal vs Incognito feed fix — anon public posts; Cache-Control: no-store"
 }
