@@ -1,5 +1,5 @@
 {
-  "build": "202611270115",
+  "build": "202611291745",
   "app": "ruinexpose",
   "note": "Lightweight freshness probe — must stay Cache-Control: no-store so clients detect new deploys without re-downloading index.html"
 }

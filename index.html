@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611270115"/>
+  <meta name="rs-app-build" content="202611291745"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -55,10 +55,11 @@
   <!-- Recover sticky/buggy Service Workers WITHOUT clearing user sessions.
        Critical: update the SAME /sw.js URL in-place (never ?v=…). Unregistering
        before update() leaves the old controller hanging navigations forever.
-       Reload only on controllerchange/message — never on every paint (Telegram
-       WebViews often lack durable sessionStorage and would infinite-loop). -->
+       Alive pages MUST ACK RS_SW_NOOP_READY so the worker does not client.navigate
+       a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
+       navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611270115';
+  window.__RS_APP_BUILD='202611291745';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -70,12 +71,29 @@
     }catch(e){}
   };
   try{window.__rsTrace('head-start', location.pathname)}catch(e){}
+  /* Safe ephemeral-cache migration only — never touches auth/session keys. */
+  (function(){
+    try{
+      var SCHEMA='rs_storage_schema';
+      var WANT='5';
+      if(localStorage.getItem(SCHEMA)===WANT) return;
+      var EPHEMERAL=[
+        'rs_home_cache','rs_wall_cache','rs_videos','rs_home_cache_v2','rs_wall_cache_v2',
+        'rs_feed_cache','rs_boot_trace'
+      ];
+      for(var i=0;i<EPHEMERAL.length;i++){
+        try{ localStorage.removeItem(EPHEMERAL[i]); }catch(e){}
+      }
+      localStorage.setItem(SCHEMA, WANT);
+      try{window.__rsTrace('storage-schema', WANT)}catch(e2){}
+    }catch(e){}
+  })();
   (function(){
     try{
       if(!('serviceWorker' in navigator)) return;
       // localStorage primary — Safari private / ITP can drop sessionStorage across
       // navigations and re-arm SW recovery forever (stuck spinner + dead taps).
-      var RECOVERED_KEY='rs_sw_recovered_v4';
+      var RECOVERED_KEY='rs_sw_recovered_v5';
       var reloadArmed=false;
       function wipeCaches(){
         try{
@@ -89,8 +107,11 @@
         if(window.__rsSwRecovered) return true;
         try{ if(localStorage.getItem(RECOVERED_KEY)) return true; }catch(e){}
         try{ if(sessionStorage.getItem(RECOVERED_KEY)) return true; }catch(e2){}
-        // Honor prior v3 flag so returning clients do not re-register.
-        try{ if(localStorage.getItem('rs_sw_recovered_v3') || sessionStorage.getItem('rs_sw_recovered_v3')) return true; }catch(e3){}
+        // Honor prior recovery flags so healthy returning clients do not re-register.
+        try{
+          if(localStorage.getItem('rs_sw_recovered_v4') || sessionStorage.getItem('rs_sw_recovered_v4')) return true;
+          if(localStorage.getItem('rs_sw_recovered_v3') || sessionStorage.getItem('rs_sw_recovered_v3')) return true;
+        }catch(e3){}
         return false;
       }
       function markRecovered(){
@@ -98,8 +119,37 @@
         try{ localStorage.setItem(RECOVERED_KEY,'1'); }catch(e){}
         try{ sessionStorage.setItem(RECOVERED_KEY,'1'); }catch(e2){}
       }
+      function realShellPresent(){
+        try{
+          if(window.__rsBootPainted) return true;
+          if(document.getElementById('age-gate') && document.getElementById('app')) return true;
+          if(document.getElementById('rs-critical-paint')) return true;
+        }catch(e){}
+        return false;
+      }
+      function ackSw(ev){
+        try{
+          var src=(ev && ev.source) || (navigator.serviceWorker && navigator.serviceWorker.controller);
+          if(src && typeof src.postMessage==='function'){
+            src.postMessage({ type:'RS_SW_ACK', v:5 });
+          }else if(navigator.serviceWorker && navigator.serviceWorker.controller){
+            navigator.serviceWorker.controller.postMessage({ type:'RS_SW_ACK', v:5 });
+          }
+        }catch(e){}
+      }
+      function sweepUnregister(){
+        return navigator.serviceWorker.getRegistrations().then(function(regs){
+          return Promise.all((regs||[]).map(function(r){ try{ return r.unregister(); }catch(e){ return null; } }));
+        }).then(wipeCaches).catch(function(){});
+      }
       function oneReload(){
         if(reloadArmed || alreadyRecovered()) return;
+        // Live SPA already painted — do not mid-session reload (Safari freeze).
+        if(realShellPresent() && (window.__rsBootPainted || document.getElementById('age-gate'))){
+          markRecovered();
+          sweepUnregister();
+          return;
+        }
         reloadArmed=true;
         markRecovered();
         try{window.__rsTrace('sw-reload')}catch(e){}
@@ -111,21 +161,32 @@
           try{
             var t=ev && ev.data && ev.data.type;
             if(t==='RS_SW_NOOP_READY' || t==='RS_SW_KILLED'){
+              // Always ACK first so SW skips force-navigate on this live document.
+              ackSw(ev);
               wipeCaches();
+              if(realShellPresent()){
+                markRecovered();
+                sweepUnregister();
+                return;
+              }
               oneReload();
             }
           }catch(e){}
         });
         navigator.serviceWorker.addEventListener('controllerchange', function(){
-          // New no-op claimed — one reload so a hung/blank navigation is abandoned.
+          // New no-op claimed. Alive shell → ACK path already handles; blank
+          // documents never reach this listener (SW navigate recovers them).
+          if(realShellPresent()){
+            markRecovered();
+            sweepUnregister();
+            return;
+          }
           oneReload();
         });
       }catch(e){}
       if(alreadyRecovered()){
-        // Prior pass already reloaded this tab life / session — just sweep. Never re-register.
-        navigator.serviceWorker.getRegistrations().then(function(regs){
-          return Promise.all((regs||[]).map(function(r){ try{ return r.unregister(); }catch(e){ return null; } }));
-        }).then(wipeCaches).catch(function(){});
+        // Prior pass already recovered — just sweep. Never re-register.
+        sweepUnregister();
         return;
       }
       navigator.serviceWorker.getRegistrations().then(function(regs){
@@ -145,10 +206,10 @@
         });
         updates.push(navigator.serviceWorker.register('/sw.js').catch(function(){}));
         Promise.all(updates).then(function(){
-          // 2) After update has been requested, wait briefly for activate+claim,
+          // 2) After update has been requested, wait briefly for activate+claim+ACK,
           //    THEN unregister. Never unregister before update — that strands the
           //    buggy controller with no replacement path.
-          return new Promise(function(resolve){ setTimeout(resolve, 900); });
+          return new Promise(function(resolve){ setTimeout(resolve, 1100); });
         }).then(function(){
           return navigator.serviceWorker.getRegistrations();
         }).then(function(regs2){
@@ -4790,7 +4851,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611270115';
+    window.__RS_APP_BUILD='202611291745';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){

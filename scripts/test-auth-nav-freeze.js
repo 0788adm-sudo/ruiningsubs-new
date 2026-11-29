@@ -54,8 +54,15 @@ ok(html.indexOf('NEVER cover a painted #app with a fullscreen rescue') >= 0 ||
   html.indexOf('Never cover a painted #app') >= 0 ||
   html.indexOf('NEVER cover a painted #app') >= 0,
   'boot rescue must not cover painted app / profile');
-ok(!/client\.navigate\s*\(/.test(fs.readFileSync(path.join(root, 'sw.js'), 'utf8')),
-  'SW must not client.navigate (Safari stuck spinner + dead taps)');
+(function(){
+  var swSrc=fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  ok(/__rsAcked/.test(swSrc) && /RS_SW_ACK/.test(swSrc),
+    'SW ACK gate present (live SPA not force-navigated)');
+  ok(/client\.navigate/.test(swSrc),
+    'SW may navigate blank no-ACK tabs only');
+  ok(html.indexOf('RS_SW_ACK') >= 0,
+    'page ACKs SW before any mid-session navigate risk');
+})();
 
 console.log('\nStatic auth-nav freeze checks passed.');
 

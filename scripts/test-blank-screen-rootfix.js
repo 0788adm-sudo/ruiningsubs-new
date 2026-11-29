@@ -6,7 +6,7 @@
  *  A) Blank navigate-intercepting SW → empty document (Incognito works, normal fails)
  *  B) Auto-enter (rs_age_ok) must never leave a pure black empty #app
  *  C) Static: no render-blocking Google Fonts, no document.write, critical paint CSS,
- *     async CDN loader, SW postMessage recovery (no client.navigate), boot trace
+ *     async CDN loader, SW postMessage + ACK, navigate-only-if-no-ACK, boot trace
  */
 'use strict';
 var fs = require('fs');
@@ -39,16 +39,20 @@ assert(html.indexOf('__rsSbReady') >= 0 && html.indexOf('loadWithFallback') >= 0
 assert(html.indexOf("cdn.jsdelivr.net/npm/@supabase") > html.indexOf('id="age-gate"') ||
   html.indexOf('__rsSbReady') > 0,
   'CDN does not block age-gate parse');
-assert(html.indexOf('rs_sw_recovered_v4') >= 0, 'SW recovery key bumped to v4 (localStorage)');
+assert(html.indexOf('rs_sw_recovered_v5') >= 0, 'SW recovery key bumped to v5 (localStorage)');
+assert(html.indexOf('RS_SW_ACK') >= 0, 'page ACKs SW so live SPA is not force-navigated');
+assert(html.indexOf('rs_storage_schema') >= 0, 'ephemeral storage schema migration present');
 assert(html.indexOf('rs_boot_trace') >= 0 && html.indexOf('__rsTrace') >= 0, 'boot trace instrumentation');
 assert(html.indexOf('Never leave a pure black #app') >= 0 || html.indexOf('pure black #app') >= 0,
   'enterSite paints loading shell before boot');
 assert(html.indexOf('function ensureSbClient') >= 0, 'ensureSbClient defers createClient until CDN ready');
-// client.navigate left Safari mid-navigation (stuck spinner + dead taps after login).
-assert(!/client\.navigate\s*\(/.test(sw), 'SW must NOT client.navigate (page oneReload only)');
-assert(/postMessage[\s\S]{0,80}RS_SW_NOOP_READY/.test(sw), 'SW signals page via postMessage');
+// Navigate ONLY for non-ACK (blank) clients — never blanket-navigate every client.
+assert(/__rsAcked/.test(sw) && /RS_SW_ACK/.test(sw), 'SW tracks ACKs from live pages');
+assert(/client\.navigate/.test(sw), 'SW can navigate blank (no-ACK) documents');
+assert(/if\s*\(.*__rsAcked/.test(sw) || /__rsAcked\[/.test(sw), 'navigate skipped when client ACKed');
+assert(/postMessage[\s\S]{0,120}RS_SW_NOOP_READY/.test(sw), 'SW signals page via postMessage');
 assert(!/addEventListener\(\s*['"]fetch['"]/.test(sw), 'SW still has no fetch handler');
-assert(String(build.build) === '202611270115' || html.indexOf(build.build) >= 0, 'build id synced');
+assert(String(build.build) === '202611291745' || html.indexOf(build.build) >= 0, 'build id synced');
 assert(html.indexOf('content="' + build.build + '"') >= 0, 'meta build matches build.json');
 
 var rootHdr = (vercel.headers || []).find(function (h) { return h.source === '/'; });
@@ -194,11 +198,28 @@ function waitCdp(port, n) {
   await withChrome(async function (send) {
     mode = 'noop';
     await send('Page.navigate', { url: 'http://127.0.0.1:' + PORT + '/' });
-    await sleep(800);
+    // Large monolithic HTML — wait until the early boot script actually ran.
+    for (var i = 0; i < 40; i++) {
+      var ready = await send('Runtime.evaluate', {
+        returnByValue: true,
+        expression: '!!(window.__RS_APP_BUILD && document.getElementById("age-gate"))'
+      });
+      if (ready && ready.result && ready.result.value) break;
+      await sleep(250);
+    }
     await send('Runtime.evaluate', {
       expression: 'localStorage.setItem("rs_age_ok","1"); location.reload();'
     });
-    await sleep(4500);
+    await sleep(500);
+    for (var j = 0; j < 50; j++) {
+      var ready2 = await send('Runtime.evaluate', {
+        returnByValue: true,
+        expression: '!!(window.__RS_APP_BUILD && document.body)'
+      });
+      if (ready2 && ready2.result && ready2.result.value) break;
+      await sleep(250);
+    }
+    await sleep(2000);
     var st = await send('Runtime.evaluate', {
       returnByValue: true,
       expression:
@@ -210,11 +231,11 @@ function waitCdp(port, n) {
         'var text=((feed&&feed.textContent)||"").trim();' +
         'var alive=!!(window.__rsBootPainted || (feed&&feed.querySelector("article.post")) || /Loading/i.test(text) || (gate&&!gate.classList.contains("hidden")) || rescue);' +
         'var bg=getComputedStyle(document.body).backgroundColor;' +
-        'return{alive:alive,appShow:!!(app&&app.classList.contains("show")),text:text.slice(0,60),bg:bg,trace:(window.__rsBootTrace||[]).map(function(x){return x.s}).slice(0,12),build:window.__RS_APP_BUILD||""};' +
+        'return{alive:alive,appShow:!!(app&&app.classList.contains("show")),text:text.slice(0,60),bg:bg,trace:(window.__rsBootTrace||[]).map(function(x){return x.s}).slice(0,12),build:window.__RS_APP_BUILD||"",href:location.href,ready:document.readyState};' +
         '})()'
     });
     var v = st.result.value;
-    assert(v.build === build.build, 'build id present after reload');
+    assert(v.build === build.build, 'build id present after reload: ' + JSON.stringify(v));
     assert(v.alive, 'returning visit is not an empty black shell: ' + JSON.stringify(v));
     assert(Array.isArray(v.trace) && v.trace.length > 0, 'boot trace recorded');
     console.log('  · returning visit', JSON.stringify(v));
