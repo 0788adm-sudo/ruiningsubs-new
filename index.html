@@ -1538,6 +1538,34 @@
       .dx-contact{font-size:11px}
       .dx-contact-links{flex-direction:column;align-items:flex-start;gap:4px}
     }
+    /* Free Removal CTA — compact purple accent, shared across feed/detail/footer */
+    .free-removal-cta{
+      display:block;width:100%;max-width:420px;margin:10px auto;padding:12px 14px;text-align:left;cursor:pointer;
+      border-radius:14px;border:1px solid rgba(124,58,237,.38);
+      background:linear-gradient(135deg,rgba(124,58,237,.16),rgba(10,10,12,.92) 55%,rgba(76,29,149,.14));
+      color:var(--text);box-shadow:0 0 0 1px rgba(124,58,237,.08);
+      transition:border-color .18s ease, transform .18s ease, background .18s ease;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .free-removal-cta:hover,.free-removal-cta:focus{border-color:rgba(167,139,250,.55);outline:none;transform:translateY(-1px)}
+    .free-removal-cta:active{transform:scale(.99)}
+    .free-removal-cta .frc-title{display:block;font-size:14px;font-weight:800;letter-spacing:.2px;color:#e9e0ff;line-height:1.25}
+    .free-removal-cta .frc-sub{display:block;margin-top:3px;font-size:11px;line-height:1.35;color:#a89cc4;font-weight:500}
+    .free-removal-cta.frc-compact{margin:8px 0;max-width:none}
+    .free-removal-cta.frc-footer{margin:12px auto 0;max-width:360px}
+    #free-removal-modal .modal{max-width:420px;width:100%;max-height:min(92vh,720px);overflow:auto}
+    #free-removal-modal .form-group{margin-bottom:12px}
+    #free-removal-modal label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:700}
+    #free-removal-modal input,#free-removal-modal select,#free-removal-modal textarea{
+      width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text)
+    }
+    #free-removal-modal .frc-hp{position:absolute;left:-9999px;opacity:0;height:0;width:0;overflow:hidden}
+    #free-removal-confirm{display:none;padding:8px 2px 4px}
+    #free-removal-confirm p{font-size:14px;line-height:1.5;color:#d4d4dc;margin:0 0 14px}
+    .admin-fr-card{margin-bottom:10px}
+    .admin-fr-meta{font-size:12px;color:var(--muted);line-height:1.45;margin-top:4px;word-break:break-word}
+    .admin-fr-email{color:#c4b5fd;font-weight:700}
+    .admin-fr-priority{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.4px;padding:2px 7px;border-radius:999px;background:rgba(124,58,237,.2);color:#c4b5fd;border:1px solid rgba(124,58,237,.35);margin-left:6px}
     .dx-row{
       width:100%;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:13px 10px;cursor:pointer;
       font-weight:800;font-size:13px;color:#eee;background:#17171c;text-align:center;
@@ -4372,6 +4400,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <button type="button" class="tab active" data-asec="pinned">Pins<span class="admin-badge" id="ab-pinned" hidden>0</span></button>
             <button type="button" class="tab" data-asec="pinreq">Pin req<span class="admin-badge" id="ab-pinreq" hidden>0</span></button>
             <button type="button" class="tab" data-asec="removereq">DELETE REQUESTS<span class="admin-badge" id="ab-removereq" hidden>0</span></button>
+            <button type="button" class="tab" data-asec="freeremoval">Removal Requests<span class="admin-badge" id="ab-freeremoval" hidden>0</span></button>
             <button type="button" class="tab" data-asec="stories">Stories<span class="admin-badge" id="ab-stories" hidden>0</span></button>
             <button type="button" class="tab" data-asec="print">Print<span class="admin-badge" id="ab-print" hidden>0</span></button>
             <button type="button" class="tab" data-asec="coins">Reloads<span class="admin-badge" id="ab-coins" hidden>0</span></button>
@@ -4412,6 +4441,19 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Recent approve / reject actions (local log · post IDs exact).</p>
               <div id="admin-req-remove-hist"><div class="empty">No history yet</div></div>
             </div>
+          </div>
+
+          <div class="admin-sec" id="asec-freeremoval" style="display:none">
+            <div class="admin-card" style="margin-bottom:10px">
+              <strong>Removal Requests</strong>
+              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Free, no-account reports of non-consensual content, blackmail, or harassment. Priority reasons sort first. <b>Approve &amp; permanently delete</b> removes the publication from the database and deletes exclusive R2 media. Requests stay in <b>cleanup pending</b> until every object is verified gone.</p>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminFreeRemovals()">↻ Refresh</button>
+                <button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalProcessQueue()">Retry cleanup queue</button>
+              </div>
+            </div>
+            <div id="admin-free-removal-list"><div class="empty">Open to load…</div></div>
+            <div id="admin-free-removal-detail" style="display:none;margin-top:12px"></div>
           </div>
 
           <div class="admin-sec" id="asec-stories" style="display:none">
@@ -4559,6 +4601,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         <p style="margin:8px 0">The operator does not create, check, or take responsibility for user posts, comments, chats, or payments between users. Do not upload anyone else without clear permission.</p>
         <p style="margin:8px 0">18+ only. Pins, removals, prints, and coins are requests, not a guaranteed result. Coins are site credit used inside the board.</p>
         <p style="margin:8px 0">Public prints: weekdays aim for 24 hours. Saturday and Sunday are not recorded. Max window is 48 hours. A photo of the printed image is sent in chat right away, or as soon as it is ready. By using the site you release the operator from claims about content you or other users publish.</p>
+        <div id="legal-free-removal-slot"></div>
       </div>
     </main>
 
@@ -4636,6 +4679,49 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <button class="btn btn-secondary" type="button" style="width:100%;margin-bottom:10px;padding:14px;font-weight:800;background:linear-gradient(90deg,#14532d,#166534);color:#dcfce7;border:1px solid #15803d" id="btn-remove-paid" onclick="confirmWallRemovePaid()">I paid $5 — pending admin verification</button>
       <button class="btn btn-secondary" type="button" style="display:none;width:100%;margin-bottom:10px" id="btn-remove-buycoins" onclick="closeModals();openNeedCoins({cost:10,why:'delete',action:'delete'})">Recharge Coins · $5 → 60</button>
       <button class="btn btn-ghost" style="width:100%" id="btn-cancel-rm" type="button">Cancel</button>
+    </div>
+  </div>
+  <div class="modal-bg" id="free-removal-modal" role="dialog" aria-modal="true" aria-labelledby="free-removal-title">
+    <div class="modal" style="position:relative">
+      <button class="modal-x" type="button" id="btn-free-removal-x" aria-label="Close">✕</button>
+      <div id="free-removal-form-wrap">
+        <h3 id="free-removal-title" style="margin-bottom:4px">Request Free Removal</h3>
+        <p style="font-size:13px;line-height:1.45;color:var(--muted);margin:0 0 14px">Report non-consensual content, blackmail or harassment. No account or payment required.</p>
+        <div class="form-group">
+          <label for="fr-content-url">Content URL or publication link *</label>
+          <input type="url" id="fr-content-url" name="content_url" required placeholder="https://www.ruinexpose.com/post/…" autocomplete="url"/>
+        </div>
+        <div class="form-group">
+          <label for="fr-email">Contact email *</label>
+          <input type="email" id="fr-email" name="contact_email" required placeholder="you@example.com" autocomplete="email"/>
+        </div>
+        <div class="form-group">
+          <label for="fr-reason">Reason for removal *</label>
+          <select id="fr-reason" name="reason" required>
+            <option value="">Select a reason…</option>
+            <option value="posted_without_consent">Posted without my consent</option>
+            <option value="intimate_without_permission">Intimate content shared without my permission</option>
+            <option value="blackmail_extortion">Blackmail or extortion</option>
+            <option value="harassment_threats">Harassment or threats</option>
+            <option value="other_privacy">Other privacy violation</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="fr-info">Additional information (optional)</label>
+          <textarea id="fr-info" name="additional_info" rows="3" placeholder="Any details that help us locate or verify the content"></textarea>
+        </div>
+        <div class="frc-hp" aria-hidden="true">
+          <label for="fr-website">Website</label>
+          <input type="text" id="fr-website" name="website" tabindex="-1" autocomplete="off"/>
+        </div>
+        <button class="btn btn-primary" type="button" id="btn-free-removal-submit" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#7c3aed,#5b21b6);border:0">Submit free removal request</button>
+        <button class="btn btn-ghost" type="button" id="btn-free-removal-cancel" style="width:100%">Cancel</button>
+      </div>
+      <div id="free-removal-confirm">
+        <h3 style="margin-bottom:8px">Request received</h3>
+        <p id="free-removal-confirm-msg">Your removal request has been received. Our team will review it as soon as possible. Requests involving non-consensual intimate content, blackmail or threats receive priority attention.</p>
+        <button class="btn btn-primary" type="button" id="btn-free-removal-done" style="width:100%">Close</button>
+      </div>
     </div>
   </div>
   <div class="modal-bg" id="pin-modal">
@@ -16219,7 +16305,7 @@ function pendingRouletteTasks(){
       window.__adminSec=sec;
       var tabs=document.querySelectorAll('#admin-tabs .tab');
       tabs.forEach(function(t){t.classList.toggle('active', t.getAttribute('data-asec')===sec)});
-      ['pinned','pinreq','removereq','stories','print','coins','users','more'].forEach(function(id){
+      ['pinned','pinreq','removereq','freeremoval','stories','print','coins','users','more'].forEach(function(id){
         var el=document.getElementById('asec-'+id);
         if(el) el.style.display = (id===sec) ? 'block' : 'none';
       });
@@ -16227,6 +16313,7 @@ function pendingRouletteTasks(){
         if(sec==='pinned') await renderAdminPinnedList();
         else if(sec==='pinreq'){ window.__adminReqTab='pin'; await renderAdminReqTab('pin'); }
         else if(sec==='removereq'){ window.__adminReqTab='remove'; await renderAdminReqTab('remove'); }
+        else if(sec==='freeremoval'){ await renderAdminFreeRemovals(); }
         else if(sec==='stories'){ await renderAdminStories(); }
         else if(sec==='print'){ window.__adminReqTab='print'; await renderAdminReqTab('print'); }
         else if(sec==='coins'){
@@ -16357,6 +16444,19 @@ function pendingRouletteTasks(){
         var pays=await cfAdminRequests('pending','coins');
         setAdminBadge('ab-coins', (pays||[]).length);
       }catch(e){setAdminBadge('ab-coins', 0)}
+      try{
+        var frN=0;
+        var tok='';
+        try{tok=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(tok){
+          var frRes=await fetchWithTimeout('/api/removal-request?status=open&limit=80',{
+            headers:{Authorization:'Bearer '+tok},cache:'no-store'
+          },8000);
+          var frJ=await frRes.json().catch(function(){return{}});
+          if(frJ&&frJ.ok&&Array.isArray(frJ.requests)) frN=frJ.requests.length;
+        }
+        setAdminBadge('ab-freeremoval', frN);
+      }catch(e){setAdminBadge('ab-freeremoval', 0)}
     }
     window.refreshAdminBadges=refreshAdminBadges;
 
@@ -16550,6 +16650,7 @@ function pendingRouletteTasks(){
       try{ setupRouletteUI(); }catch(e){ console.warn('roulette', e); }
       try{ setupSideMenu(); }catch(e){ console.warn('side menu', e); }
       try{ setupAdminSections(); }catch(e){}
+      try{ setupFreeRemovalUi(); }catch(e){}
       try{ setupFeedSearch(); }catch(e){}
       var b=document.getElementById('btn-open-tasks');
       if(b)b.onclick=function(){openTasks()};
@@ -20977,6 +21078,7 @@ function pendingRouletteTasks(){
         if(!p||p.id==null)return;
         var k=String(p.id);
         if(seen[k]||(typeof isDeletedId==='function'&&isDeletedId(k)))return;
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p))return;
         if(isVideoHiddenFromGoonTok(k))return;
         // Strict: must resolve to a real playable video URL (not photo albums).
         var media=goontokPrimaryVideo(p);
@@ -23274,6 +23376,7 @@ function pendingRouletteTasks(){
       var list=dedupePostList(mixed.slice()).filter(function(p){
         if(!p||p.id==null)return false;
         if(typeof isDeletedId==='function'&&isDeletedId(p.id))return false;
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return false;
         if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
         var exp=Number(p.expires||0);
         if(exp>0 && exp<=Date.now() && exp<Date.now()+60*24*3600*1000) return false;
@@ -23282,7 +23385,7 @@ function pendingRouletteTasks(){
         try{
           var tags=p.tags||[];
           if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-          if(Array.isArray(tags) && (tags.indexOf('__story__')>=0||tags.indexOf('story_deleted')>=0||tags.indexOf('pin_request')>=0||tags.indexOf('print_request')>=0)) return false;
+          if(Array.isArray(tags) && (tags.indexOf('__story__')>=0||tags.indexOf('story_deleted')>=0||tags.indexOf('pin_request')>=0||tags.indexOf('print_request')>=0||tags.indexOf('admin_hidden')>=0)) return false;
           var title=String(p.title||'').toUpperCase();
           if(title.indexOf('PIN REQUEST')===0||title.indexOf('PRINT REQUEST')===0) return false;
         }catch(e){}
@@ -29270,6 +29373,14 @@ function profileStatsHtml(userPosts, extra){
       if(/withheld\s+for\s+privacy\s+llc/.test(blob) && /hack/.test(blob)) return true;
       return false;
     }
+    function isAdminHiddenPost(p){
+      if(!p) return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg)) return false;
+      return tg.indexOf('admin_hidden')>=0;
+    }
+    window.isAdminHiddenPost=isAdminHiddenPost;
     function clearFeaturedForPost(id){
       id=String(id||'');
       if(!id)return;
@@ -30128,6 +30239,7 @@ function postCardHtml(p, compact){
       // Generated IDs & PEAs have no timer and must never appear here.
       var list=posts.slice().filter(function(p){
         if(!p||isDeletedId(p.id))return false;
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return false;
         if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
         if(isBlockedPinContent(p)){
           try{markDeleted(p.id);clearFeaturedForPost(p.id)}catch(e){}
@@ -30452,7 +30564,8 @@ function postCardHtml(p, compact){
         +'<div class="dx-contact-links">'
         +'<a href="mailto:0788adm@gmail.com"><span class="dx-contact-ico" aria-hidden="true">✉</span>0788adm@gmail.com</a>'
         +'<a href="https://t.me/mastersan01" target="_blank" rel="noopener noreferrer"><span class="dx-contact-ico" aria-hidden="true">✈</span>Telegram: @mastersan01</a>'
-        +'</div></aside>';
+        +'</div></aside>'
+        +(typeof freeRemovalCtaHtml==='function'?freeRemovalCtaHtml({compact:true,context:'detail'}):'');
     }
     window.postDetailContactNoticeHtml=postDetailContactNoticeHtml;
     async function openDetail(id, focusComment){
@@ -30473,6 +30586,12 @@ function postCardHtml(p, compact){
       }catch(e){}
 
       if(isDeletedId(id)){showPostGone(id);return;}
+      try{
+        var _pre=typeof findPostAnywhere==='function'?findPostAnywhere(id):null;
+        if(_pre && typeof isAdminHiddenPost==='function' && isAdminHiddenPost(_pre) && !(typeof isSiteAdmin==='function' && isSiteAdmin())){
+          showPostGone(id);return;
+        }
+      }catch(e){}
       try{saveFeedScroll()}catch(e){}
       try{
         if(document.body.classList.contains('gt-on') || (window.__detailFrom==='goontok')) saveGoonTokScroll();
@@ -34995,7 +35114,7 @@ async function onIdFace(e){
     }
     function closeModals(){
       window.__blockFeedTap=Date.now()+250;
-      ['extend-modal','remove-modal','pin-modal','donate-modal','game-pack-modal'].forEach(function(id){
+      ['extend-modal','remove-modal','free-removal-modal','pin-modal','donate-modal','game-pack-modal'].forEach(function(id){
         try{
           var m=document.getElementById(id);
           if(!m)return;
@@ -35645,6 +35764,275 @@ async function onIdFace(e){
     }
     window.confirmRemoveRights=confirmRemoveRights;
     window.submitRemoveRequest=submitRemoveRequest;
+
+    /* —— Request Free Removal (public intake + admin permanent delete) —— */
+    var FREE_REMOVAL_REASON_LABELS={
+      posted_without_consent:'Posted without my consent',
+      intimate_without_permission:'Intimate content shared without my permission',
+      blackmail_extortion:'Blackmail or extortion',
+      harassment_threats:'Harassment or threats',
+      other_privacy:'Other privacy violation'
+    };
+    function freeRemovalCtaHtml(opts){
+      opts=opts||{};
+      var cls='free-removal-cta'+(opts.compact?' frc-compact':'')+(opts.footer?' frc-footer':'');
+      var postAttr=opts.postId?(' data-post-id="'+String(opts.postId).replace(/"/g,'')+'"'):'';
+      return '<button type="button" class="'+cls+'"'+postAttr+' onclick="openFreeRemovalForm(this.getAttribute(\'data-post-id\')||null)">'
+        +'<span class="frc-title">Request Free Removal</span>'
+        +'<span class="frc-sub">Report non-consensual content, blackmail or harassment.</span>'
+        +'</button>';
+    }
+    window.freeRemovalCtaHtml=freeRemovalCtaHtml;
+    function mountFreeRemovalSlots(){
+      try{
+        var legal=document.getElementById('legal-free-removal-slot');
+        if(legal && !legal.querySelector('.free-removal-cta')) legal.innerHTML=freeRemovalCtaHtml({footer:true});
+      }catch(e){}
+      try{
+        var foot=document.getElementById('site-free-removal-slot');
+        if(foot && !foot.querySelector('.free-removal-cta')) foot.innerHTML=freeRemovalCtaHtml({footer:true});
+      }catch(e){}
+    }
+    function openFreeRemovalForm(postId){
+      try{closeModals()}catch(e){}
+      var m=document.getElementById('free-removal-modal');
+      if(!m){toast('Removal form unavailable');return}
+      var wrap=document.getElementById('free-removal-form-wrap');
+      var conf=document.getElementById('free-removal-confirm');
+      if(wrap) wrap.style.display='block';
+      if(conf) conf.style.display='none';
+      var urlEl=document.getElementById('fr-content-url');
+      var emailEl=document.getElementById('fr-email');
+      var reasonEl=document.getElementById('fr-reason');
+      var infoEl=document.getElementById('fr-info');
+      var hp=document.getElementById('fr-website');
+      if(emailEl) emailEl.value='';
+      if(reasonEl) reasonEl.value='';
+      if(infoEl) infoEl.value='';
+      if(hp) hp.value='';
+      var pid=postId||window.__removePostId||currentDetailId||'';
+      if(urlEl){
+        if(pid) urlEl.value=(location.origin||'https://www.ruinexpose.com')+'/post/'+encodeURIComponent(String(pid));
+        else urlEl.value=String(location.href||'').split('#')[0];
+      }
+      window.__freeRemovalPostId=pid||'';
+      m.classList.add('show');
+      m.style.display='flex';
+      try{urlEl&&urlEl.focus()}catch(e){}
+    }
+    window.openFreeRemovalForm=openFreeRemovalForm;
+    async function submitFreeRemovalForm(){
+      var btn=document.getElementById('btn-free-removal-submit');
+      if(btn && btn.disabled) return;
+      var contentUrl=String((document.getElementById('fr-content-url')||{}).value||'').trim();
+      var email=String((document.getElementById('fr-email')||{}).value||'').trim();
+      var reason=String((document.getElementById('fr-reason')||{}).value||'').trim();
+      var info=String((document.getElementById('fr-info')||{}).value||'').trim();
+      var website=String((document.getElementById('fr-website')||{}).value||'').trim();
+      if(!contentUrl){toast('Content URL is required');return}
+      if(!email||email.indexOf('@')<0){toast('Contact email is required');return}
+      if(!reason){toast('Select a reason');return}
+      if(btn){btn.disabled=true;btn.textContent='Sending…'}
+      try{
+        var r=await fetchWithTimeout('/api/removal-request',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            action:'submit',
+            content_url:contentUrl,
+            contact_email:email,
+            reason:reason,
+            additional_info:info,
+            post_id:window.__freeRemovalPostId||'',
+            website:website
+          }),
+          cache:'no-store'
+        },20000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok){
+          toast((j&&j.error)||'Could not submit request');
+          return;
+        }
+        var wrap=document.getElementById('free-removal-form-wrap');
+        var conf=document.getElementById('free-removal-confirm');
+        var msg=document.getElementById('free-removal-confirm-msg');
+        if(msg&&j.message) msg.textContent=j.message;
+        if(wrap) wrap.style.display='none';
+        if(conf) conf.style.display='block';
+      }catch(e){
+        toast((e&&e.message)||'Network error — try again');
+      }finally{
+        if(btn){btn.disabled=false;btn.textContent='Submit free removal request'}
+      }
+    }
+    window.submitFreeRemovalForm=submitFreeRemovalForm;
+    function setupFreeRemovalUi(){
+      mountFreeRemovalSlots();
+      var m=document.getElementById('free-removal-modal');
+      if(m) m.onclick=function(e){if(e.target===m)closeModals()};
+      var x=document.getElementById('btn-free-removal-x');
+      if(x) x.onclick=closeModals;
+      var c=document.getElementById('btn-free-removal-cancel');
+      if(c) c.onclick=closeModals;
+      var d=document.getElementById('btn-free-removal-done');
+      if(d) d.onclick=closeModals;
+      var s=document.getElementById('btn-free-removal-submit');
+      if(s) s.onclick=function(){submitFreeRemovalForm()};
+    }
+    async function adminFreeRemovalAuthHeaders(){
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      if(!token){
+        try{token=await cfAdminLogin()}catch(e){token=''}
+      }
+      if(!token) throw new Error('Admin login required');
+      return {Authorization:'Bearer '+token,'Content-Type':'application/json'};
+    }
+    async function adminFreeRemovalApi(body){
+      var headers=await adminFreeRemovalAuthHeaders();
+      var r=await fetchWithTimeout('/api/removal-request',{
+        method:'POST',headers:headers,body:JSON.stringify(body||{}),cache:'no-store'
+      },55000);
+      var j=await r.json().catch(function(){return{}});
+      if(r.status===401){
+        try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
+        headers=await adminFreeRemovalAuthHeaders();
+        r=await fetchWithTimeout('/api/removal-request',{
+          method:'POST',headers:headers,body:JSON.stringify(body||{}),cache:'no-store'
+        },55000);
+        j=await r.json().catch(function(){return{}});
+      }
+      if(!r.ok||(j&&j.ok===false&&!j.status)) throw new Error((j&&j.error)||('HTTP '+r.status));
+      return j;
+    }
+    async function renderAdminFreeRemovals(){
+      var box=document.getElementById('admin-free-removal-list');
+      var detail=document.getElementById('admin-free-removal-detail');
+      if(detail){detail.style.display='none';detail.innerHTML=''}
+      if(!box) return;
+      box.innerHTML='<div class="empty">Loading Removal Requests…</div>';
+      try{
+        var headers=await adminFreeRemovalAuthHeaders();
+        var r=await fetchWithTimeout('/api/removal-request?status=open&limit=80',{headers:headers,cache:'no-store'},12000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok){
+          box.innerHTML='<div class="empty">Could not load requests<br><span style="font-size:12px">'+(esc((j&&j.error)||('HTTP '+r.status)))+'</span></div>';
+          return;
+        }
+        var rows=j.requests||[];
+        setAdminBadge('ab-freeremoval', rows.length);
+        if(!rows.length){
+          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Request Free Removal” submissions appear here.</span></div>';
+          return;
+        }
+        box.innerHTML=rows.map(function(row){
+          var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
+          var pri=Number(row.priority||0)>=70?'<span class="admin-fr-priority">PRIORITY</span>':'';
+          var when=row.created_at?new Date(row.created_at).toLocaleString():'';
+          var st=String(row.status||'pending').toUpperCase();
+          return '<div class="admin-card admin-fr-card" data-fr-id="'+esc(String(row.id))+'">'
+            +'<div style="font-weight:900">Request #'+esc(String(row.id))+pri
+            +' <span class="admin-status '+(row.status==='cleanup_pending'?'pending':(row.status==='completed'?'ok':'pending'))+'">'+esc(st)+'</span></div>'
+            +'<div class="admin-fr-meta">'+esc(when)+' · '+esc(reason)+'</div>'
+            +'<div class="admin-fr-meta">URL: <a href="'+esc(row.content_url||'#')+'" target="_blank" rel="noopener" style="color:#c4b5fd">'+(esc(String(row.content_url||'').slice(0,90)))+'</a></div>'
+            +'<div class="admin-fr-meta">Email: <span class="admin-fr-email">'+esc(row.contact_email||'')+'</span>'
+            +(row.post_id?' · Post #'+esc(String(row.post_id)):'')+'</div>'
+            +'<div class="admin-actions" style="margin-top:8px">'
+            +'<button class="btn btn-secondary btn-sm" type="button" onclick="openAdminFreeRemovalDetail('+Number(row.id)+')">Open</button>'
+            +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View post</button>':'')
+            +'</div></div>';
+        }).join('');
+      }catch(e){
+        box.innerHTML='<div class="empty">Could not load Removal Requests<br><span style="font-size:12px">'+esc((e&&e.message)||'error')+'</span></div>';
+      }
+    }
+    window.renderAdminFreeRemovals=renderAdminFreeRemovals;
+    async function openAdminFreeRemovalDetail(id){
+      var detail=document.getElementById('admin-free-removal-detail');
+      if(!detail) return;
+      detail.style.display='block';
+      detail.innerHTML='<div class="empty">Loading request #'+esc(String(id))+'…</div>';
+      try{
+        var headers=await adminFreeRemovalAuthHeaders();
+        var r=await fetchWithTimeout('/api/removal-request?id='+encodeURIComponent(String(id)),{headers:headers,cache:'no-store'},12000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok||!j.request){
+          detail.innerHTML='<div class="empty">'+esc((j&&j.error)||'not found')+'</div>';
+          return;
+        }
+        var row=j.request;
+        var post=j.post;
+        var keys=j.media_keys||row.media_keys||[];
+        var remaining=row.remaining_keys||[];
+        var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
+        var del=row.deletion_result&&typeof row.deletion_result==='object'?row.deletion_result:{};
+        detail.innerHTML='<div class="admin-card">'
+          +'<strong>Request #'+esc(String(row.id))+'</strong>'
+          +'<div class="admin-fr-meta">Status: <b>'+esc(String(row.status||''))+'</b> · Submitted '+esc(row.created_at?new Date(row.created_at).toLocaleString():'')+'</div>'
+          +'<div class="admin-fr-meta">Public ID: '+esc(String(row.public_id||''))+'</div>'
+          +'<div class="admin-fr-meta">Reported URL: <a href="'+esc(row.content_url||'#')+'" target="_blank" rel="noopener" style="color:#c4b5fd">'+esc(row.content_url||'')+'</a></div>'
+          +'<div class="admin-fr-meta">Contact: <span class="admin-fr-email">'+esc(row.contact_email||'')+'</span></div>'
+          +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
+          +'<div class="admin-fr-meta">Additional: '+esc(row.additional_info||'—')+'</div>'
+          +'<div class="admin-fr-meta">Post ID: '+(row.post_id?('#'+esc(String(row.post_id))+(post?' · @'+esc(post.username||'')+' · '+esc(String(post.title||'').slice(0,60)):' · not found')):'not identified')+'</div>'
+          +'<div class="admin-fr-meta">Associated media keys ('+keys.length+'): <code style="font-size:11px;color:#bbb">'+(keys.length?esc(keys.join(', ')):'none')+'</code></div>'
+          +(remaining.length?'<div class="admin-fr-meta" style="color:#fbbf24">Remaining to delete: <code>'+esc(remaining.join(', '))+'</code></div>':'')
+          +(row.admin_notes?'<div class="admin-fr-meta">Notes:<br><pre style="white-space:pre-wrap;font-size:11px;color:#ccc;margin:4px 0 0">'+esc(row.admin_notes)+'</pre></div>':'')
+          +(del&&del.failed&&del.failed.length?'<div class="admin-fr-meta" style="color:#f87171">Failures: '+esc(JSON.stringify(del.failed).slice(0,500))+'</div>':'')
+          +(del&&del.skipped_shared&&del.skipped_shared.length?'<div class="admin-fr-meta">Skipped shared keys: '+esc(del.skipped_shared.join(', '))+'</div>':'')
+          +'<div class="form-group" style="margin-top:10px"><label>Internal note</label><textarea id="fr-admin-note" rows="2" placeholder="Admin note…"></textarea></div>'
+          +'<div class="admin-actions">'
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick="adminFreeRemovalAction(\'add_note\','+Number(row.id)+')">Save note</button>'
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick="adminFreeRemovalAction(\'update_status\','+Number(row.id)+',\'under_review\')">Under Review</button>'
+          +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick="adminFreeRemovalAction(\'hide\','+Number(row.id)+')">Hide while reviewing</button>':'')
+          +(row.hidden_during_review?'<button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalAction(\'unhide\','+Number(row.id)+')">Unhide</button>':'')
+          +'<button class="btn btn-danger btn-sm" type="button" onclick="adminFreeRemovalAction(\'approve_delete\','+Number(row.id)+')">Approve &amp; permanently delete</button>'
+          +(row.status==='cleanup_pending'?'<button class="btn btn-danger btn-sm" type="button" onclick="adminFreeRemovalAction(\'retry_cleanup\','+Number(row.id)+')">Retry cleanup</button>':'')
+          +'<button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalAction(\'reject\','+Number(row.id)+')">Reject</button>'
+          +'</div></div>';
+        try{detail.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}
+      }catch(e){
+        detail.innerHTML='<div class="empty">'+esc((e&&e.message)||'error')+'</div>';
+      }
+    }
+    window.openAdminFreeRemovalDetail=openAdminFreeRemovalDetail;
+    async function adminFreeRemovalAction(action, id, status){
+      try{
+        if(action==='approve_delete'){
+          if(!confirm('Permanently delete this publication and all exclusive R2 media under our control? This cannot be undone.')) return;
+          toast('Running permanent deletion…');
+        }
+        var body={action:action,id:id};
+        if(action==='update_status') body.status=status||'under_review';
+        if(action==='add_note'||action==='reject'){
+          var noteEl=document.getElementById('fr-admin-note');
+          body.note=noteEl?String(noteEl.value||''):'';
+        }
+        var j=await adminFreeRemovalApi(body);
+        if(action==='approve_delete'||action==='retry_cleanup'){
+          var rem=(j.remaining_keys||[]).length;
+          if(j.status==='completed') toast('Deletion verified · request completed');
+          else toast('Cleanup pending · '+rem+' object(s) remain');
+        }else{
+          toast(action==='reject'?'Request rejected':'Updated');
+        }
+        await renderAdminFreeRemovals();
+        if(action!=='reject') await openAdminFreeRemovalDetail(id);
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){
+        toast((e&&e.message)||'Action failed');
+      }
+    }
+    window.adminFreeRemovalAction=adminFreeRemovalAction;
+    async function adminFreeRemovalProcessQueue(){
+      try{
+        toast('Processing cleanup queue…');
+        var j=await adminFreeRemovalApi({action:'process_cleanup_queue'});
+        toast('Processed '+(j.processed||0)+' cleanup job(s)');
+        await renderAdminFreeRemovals();
+      }catch(e){toast((e&&e.message)||'Queue failed')}
+    }
+    window.adminFreeRemovalProcessQueue=adminFreeRemovalProcessQueue;
 
     async function remindRemovePayment(id, username){
       if(!username){toast('No user');return}
@@ -39661,7 +40049,10 @@ async function onIdFace(e){
 
 
   <div id="msg-toast" role="button"></div>
-  <div style="text-align:center;padding:18px 12px 90px;font-size:11px;color:#6a6a74"><button type="button" onclick="var el=document.getElementById('legal-end');if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}" style="background:none;border:0;color:#00FF41;font-size:11px;cursor:pointer">Privacy & security</button></div>
+  <div style="text-align:center;padding:18px 12px 90px;font-size:11px;color:#6a6a74">
+    <div id="site-free-removal-slot" style="padding:0 12px 10px"></div>
+    <button type="button" onclick="var el=document.getElementById('legal-end');if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}" style="background:none;border:0;color:#00FF41;font-size:11px;cursor:pointer">Privacy & security</button>
+  </div>
   <div id="side-menu-bg"></div>
   <div id="side-menu" aria-hidden="true">
     <div class="sm-head">
@@ -39739,6 +40130,10 @@ async function onIdFace(e){
       <span class="entry-ico" style="color:#2dd4bf;border-color:rgba(45,212,191,.55);box-shadow:0 0 16px rgba(45,212,191,.4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l1.92-1.92a5 5 0 0 0-7.07-7.07L10.8 6.1"/><path d="M14 11a5 5 0 0 0-7.54-.54L4.54 12.4a5 5 0 0 0 7.07 7.07L13.2 17.9"/></svg></span>
       <div><strong>Linktree</strong><span class="sub">All official links · Socials · Community</span></div>
     </a>
+    <button type="button" class="sm-item" onclick="closeSideMenu();openFreeRemovalForm(null)">
+      <span class="entry-ico" style="color:#a78bfa;border-color:rgba(124,58,237,.45)">⚠</span>
+      <div><strong>Request Free Removal</strong><span class="sub">Non-consensual · blackmail · harassment</span></div>
+    </button>
     <button type="button" class="sm-item" onclick="closeSideMenu();var el=document.getElementById('legal-end');if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}">
       <span class="entry-ico" style="color:#39ff14;border-color:rgba(57,255,20,.45)">✓</span>
       <div><strong>Privacy & security</strong><span class="sub">Who is responsible</span></div>

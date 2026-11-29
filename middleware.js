@@ -133,19 +133,42 @@ function isUuidPostId(id) {
   );
 }
 
+function tagsIncludeAdminHidden(tags) {
+  try {
+    if (!tags) return false;
+    var arr = tags;
+    if (typeof tags === 'string') {
+      try {
+        arr = JSON.parse(tags);
+      } catch (e) {
+        return String(tags).indexOf('admin_hidden') >= 0;
+      }
+    }
+    if (!Array.isArray(arr)) return false;
+    for (var i = 0; i < arr.length; i++) {
+      if (String(arr[i]) === 'admin_hidden') return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 async function lookupSupabase(id) {
   const sbUrl =
     SUPABASE_URL +
     '/rest/v1/posts?id=eq.' +
     encodeURIComponent(id) +
-    '&select=id&limit=1';
+    '&select=id,tags&limit=1';
   const rows = await fetchJson(sbUrl, {
     apikey: SUPABASE_ANON,
     Authorization: 'Bearer ' + SUPABASE_ANON,
     Accept: 'application/json'
   });
   if (!Array.isArray(rows)) return null; // request failed
-  if (rows.length > 0 && rows[0] && rows[0].id != null) return true;
+  if (rows.length > 0 && rows[0] && rows[0].id != null) {
+    // Temporarily hidden during free-removal review → treat as unavailable.
+    if (tagsIncludeAdminHidden(rows[0].tags)) return false;
+    return true;
+  }
   return false; // confirmed empty
 }
 

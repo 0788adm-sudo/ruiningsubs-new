@@ -19,6 +19,7 @@ function assert(cond, msg) {
 assert(html.indexOf('data-asec="pinned"') >= 0, 'Pins tab');
 assert(html.indexOf('data-asec="pinreq"') >= 0, 'Pin requests tab');
 assert(html.indexOf('data-asec="removereq"') >= 0, 'Delete requests tab');
+assert(html.indexOf('data-asec="freeremoval"') >= 0 && html.indexOf('asec-freeremoval') >= 0, 'Free Removal Requests tab');
 assert(html.indexOf('data-asec="print"') >= 0, 'Print tab');
 assert(html.indexOf('data-asec="coins"') >= 0, 'Reloads tab');
 assert(html.indexOf('data-asec="users"') >= 0, 'Users tab');
