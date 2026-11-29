@@ -683,8 +683,8 @@
     .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:1000;display:none;align-items:flex-end;justify-content:center;padding:16px}
     .modal-bg.show{display:flex}
     .modal{background:var(--card);border:1px solid var(--border);border-radius:20px 20px 14px 14px;width:100%;max-width:400px;padding:22px;max-height:80vh;overflow-y:auto}
-    /* Delete modal must sit above bottom-nav (z=5000) so Cancel / $5 CTAs stay tappable on mobile + Telegram WebView */
-    #remove-modal.modal-bg,#pin-modal.modal-bg{z-index:6000;align-items:center;padding:12px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+    /* Delete / pin / content-removal modals must sit above bottom-nav (z=5000) so CTAs stay tappable on mobile + Telegram WebView */
+    #remove-modal.modal-bg,#pin-modal.modal-bg,#free-removal-modal.modal-bg{z-index:6000;align-items:center;padding:12px 16px calc(18px + env(safe-area-inset-bottom,0px))}
     #remove-modal .modal,#pin-modal .modal{max-height:min(88vh,760px);padding-bottom:26px;-webkit-overflow-scrolling:touch}
     #btn-pin-fc.btn-remove-fc-pay{
       width:100%;margin-bottom:10px;padding:14px;font-weight:800;border:0;
@@ -4522,7 +4522,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           <div class="admin-sec" id="asec-freeremoval" style="display:none">
             <div class="admin-card" style="margin-bottom:10px">
               <strong>Removal Requests</strong>
-              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Free, no-account reports of non-consensual content, blackmail, or harassment. Priority reasons sort first. <b>Approve &amp; permanently delete</b> removes the publication from the database and deletes exclusive R2 media. Requests stay in <b>cleanup pending</b> until every object is verified gone.</p>
+              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Anonymous reports of blackmail, harassment, or non-consensual content (no account, email optional). Statuses: <b>Pending</b>, <b>Under review</b>, <b>Resolved</b>, <b>Rejected</b>. Priority reasons sort first. <b>Approve &amp; permanently delete</b> removes the publication from the database and deletes exclusive R2 media.</p>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminFreeRemovals()">↻ Refresh</button>
                 <button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalProcessQueue()">Retry cleanup queue</button>
@@ -4761,42 +4761,43 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     <div class="modal" style="position:relative">
       <button class="modal-x" type="button" id="btn-free-removal-x" aria-label="Close">✕</button>
       <div id="free-removal-form-wrap">
-        <h3 id="free-removal-title" style="margin-bottom:4px">Request Free Removal</h3>
-        <p style="font-size:13px;line-height:1.45;color:var(--muted);margin:0 0 14px">Report non-consensual content, blackmail or harassment. No account or payment required.</p>
+        <h3 id="free-removal-title" style="margin-bottom:4px">Solicitar eliminación por chantaje o acoso</h3>
+        <p style="font-size:13px;line-height:1.45;color:var(--muted);margin:0 0 14px">Reporta contenido publicado sin tu consentimiento, chantaje o acoso. No necesitas crear una cuenta ni realizar ningún pago.</p>
         <div class="form-group">
-          <label for="fr-content-url">Content URL or publication link *</label>
+          <label for="fr-content-url">URL del contenido o enlace de la publicación *</label>
           <input type="url" id="fr-content-url" name="content_url" required placeholder="https://www.ruinexpose.com/post/…" autocomplete="url"/>
         </div>
         <div class="form-group">
-          <label for="fr-email">Contact email *</label>
-          <input type="email" id="fr-email" name="contact_email" required placeholder="you@example.com" autocomplete="email"/>
+          <label for="fr-email">Correo de contacto (opcional)</label>
+          <input type="email" id="fr-email" name="contact_email" placeholder="opcional@ejemplo.com" autocomplete="email"/>
         </div>
         <div class="form-group">
-          <label for="fr-reason">Reason for removal *</label>
+          <label for="fr-reason">Motivo de la eliminación *</label>
           <select id="fr-reason" name="reason" required>
-            <option value="">Select a reason…</option>
-            <option value="posted_without_consent">Posted without my consent</option>
-            <option value="intimate_without_permission">Intimate content shared without my permission</option>
-            <option value="blackmail_extortion">Blackmail or extortion</option>
-            <option value="harassment_threats">Harassment or threats</option>
-            <option value="other_privacy">Other privacy violation</option>
+            <option value="">Selecciona un motivo…</option>
+            <option value="posted_without_consent">Published without my consent.</option>
+            <option value="blackmail_extortion">Blackmail or extortion.</option>
+            <option value="harassment_threats">Harassment or intimidation.</option>
+            <option value="intimate_without_permission">Non-consensual intimate content.</option>
+            <option value="other_privacy">Other.</option>
           </select>
         </div>
         <div class="form-group">
-          <label for="fr-info">Additional information (optional)</label>
-          <textarea id="fr-info" name="additional_info" rows="3" placeholder="Any details that help us locate or verify the content"></textarea>
+          <label for="fr-info">Información adicional (opcional)</label>
+          <textarea id="fr-info" name="additional_info" rows="3" placeholder="Cualquier detalle que nos ayude a localizar o verificar el contenido"></textarea>
         </div>
         <div class="frc-hp" aria-hidden="true">
           <label for="fr-website">Website</label>
           <input type="text" id="fr-website" name="website" tabindex="-1" autocomplete="off"/>
         </div>
-        <button class="btn btn-primary" type="button" id="btn-free-removal-submit" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#7c3aed,#5b21b6);border:0">Submit free removal request</button>
-        <button class="btn btn-ghost" type="button" id="btn-free-removal-cancel" style="width:100%">Cancel</button>
+        <p id="free-removal-error" style="display:none;font-size:13px;color:#f87171;margin:0 0 10px;line-height:1.4" role="alert"></p>
+        <button class="btn btn-primary" type="button" id="btn-free-removal-submit" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#7c3aed,#5b21b6);border:0">Enviar solicitud</button>
+        <button class="btn btn-ghost" type="button" id="btn-free-removal-cancel" style="width:100%">Cancelar</button>
       </div>
       <div id="free-removal-confirm">
-        <h3 style="margin-bottom:8px">Request received</h3>
-        <p id="free-removal-confirm-msg">Your removal request has been received. Our team will review it as soon as possible. Requests involving non-consensual intimate content, blackmail or threats receive priority attention.</p>
-        <button class="btn btn-primary" type="button" id="btn-free-removal-done" style="width:100%">Close</button>
+        <h3 style="margin-bottom:8px">Solicitud recibida</h3>
+        <p id="free-removal-confirm-msg">Solicitud enviada correctamente. Revisaremos tu reporte.</p>
+        <button class="btn btn-primary" type="button" id="btn-free-removal-done" style="width:100%">Cerrar</button>
       </div>
     </div>
   </div>
@@ -5215,7 +5216,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     </a>
     <button type="button" class="sm-item" onclick="closeSideMenu();openFreeRemovalForm(null)">
       <span class="entry-ico" style="color:#a78bfa;border-color:rgba(124,58,237,.45)">⚠</span>
-      <div><strong>Request Free Removal</strong><span class="sub">Non-consensual · blackmail · harassment</span></div>
+      <div><strong>Solicitar eliminación por chantaje o acoso</strong><span class="sub">Chantaje · acoso · sin consentimiento</span></div>
     </button>
     <button type="button" class="sm-item" onclick="closeSideMenu();var el=document.getElementById('legal-end');if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}">
       <span class="entry-ico" style="color:#39ff14;border-color:rgba(57,255,20,.45)">✓</span>

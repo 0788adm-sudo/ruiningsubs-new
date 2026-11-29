@@ -62,6 +62,7 @@ var apiMap = {
   '/api/fc-spend': '../api/fc-spend.js',
   '/api/admin-request': '../api/admin-request.js',
   '/api/delete-post': '../api/delete-post.js',
+  '/api/removal-request': '../api/removal-request.js',
   '/api/videos': '../api/videos.js',
   // Hobby plan ≤12 functions: /api/media is rewritten onto videos.js
   '/api/media': '../api/videos.js'

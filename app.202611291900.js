@@ -30875,21 +30875,34 @@ async function onIdFace(e){
     window.confirmRemoveRights=confirmRemoveRights;
     window.submitRemoveRequest=submitRemoveRequest;
 
-    /* —— Request Free Removal (public intake + admin permanent delete) —— */
+    /* —— Content removal request (public intake + admin permanent delete) —— */
     var FREE_REMOVAL_REASON_LABELS={
-      posted_without_consent:'Posted without my consent',
-      intimate_without_permission:'Intimate content shared without my permission',
+      posted_without_consent:'Published without my consent',
+      intimate_without_permission:'Non-consensual intimate content',
       blackmail_extortion:'Blackmail or extortion',
-      harassment_threats:'Harassment or threats',
-      other_privacy:'Other privacy violation'
+      harassment_threats:'Harassment or intimidation',
+      other_privacy:'Other'
     };
+    var FREE_REMOVAL_STATUS_LABELS={
+      pending:'Pending',
+      under_review:'Under review',
+      approved:'Under review',
+      cleanup_pending:'Under review',
+      completed:'Resolved',
+      resolved:'Resolved',
+      rejected:'Rejected'
+    };
+    function freeRemovalStatusLabel(st){
+      st=String(st||'pending');
+      return FREE_REMOVAL_STATUS_LABELS[st]||st;
+    }
     function freeRemovalCtaHtml(opts){
       opts=opts||{};
       var cls='free-removal-cta'+(opts.compact?' frc-compact':'')+(opts.footer?' frc-footer':'');
       var postAttr=opts.postId?(' data-post-id="'+String(opts.postId).replace(/"/g,'')+'"'):'';
       return '<button type="button" class="'+cls+'"'+postAttr+' onclick="openFreeRemovalForm(this.getAttribute(\'data-post-id\')||null)">'
-        +'<span class="frc-title">Request Free Removal</span>'
-        +'<span class="frc-sub">Report non-consensual content, blackmail or harassment.</span>'
+        +'<span class="frc-title">Solicitar eliminación por chantaje o acoso</span>'
+        +'<span class="frc-sub">Si estás siendo víctima de chantaje, acoso o publicación de contenido sin tu consentimiento, puedes enviarnos una solicitud.</span>'
         +'</button>';
     }
     window.freeRemovalCtaHtml=freeRemovalCtaHtml;
@@ -30906,11 +30919,12 @@ async function onIdFace(e){
     function openFreeRemovalForm(postId){
       try{closeModals()}catch(e){}
       var m=document.getElementById('free-removal-modal');
-      if(!m){toast('Removal form unavailable');return}
+      if(!m){toast('Formulario de eliminación no disponible');return}
       var wrap=document.getElementById('free-removal-form-wrap');
       var conf=document.getElementById('free-removal-confirm');
       if(wrap) wrap.style.display='block';
       if(conf) conf.style.display='none';
+      try{setFreeRemovalError('')}catch(e){}
       var urlEl=document.getElementById('fr-content-url');
       var emailEl=document.getElementById('fr-email');
       var reasonEl=document.getElementById('fr-reason');
@@ -30931,6 +30945,13 @@ async function onIdFace(e){
       try{urlEl&&urlEl.focus()}catch(e){}
     }
     window.openFreeRemovalForm=openFreeRemovalForm;
+    function setFreeRemovalError(text){
+      var el=document.getElementById('free-removal-error');
+      if(!el){ if(text) toast(text); return; }
+      if(!text){ el.style.display='none'; el.textContent=''; return; }
+      el.style.display='block';
+      el.textContent=text;
+    }
     async function submitFreeRemovalForm(){
       var btn=document.getElementById('btn-free-removal-submit');
       if(btn && btn.disabled) return;
@@ -30939,10 +30960,12 @@ async function onIdFace(e){
       var reason=String((document.getElementById('fr-reason')||{}).value||'').trim();
       var info=String((document.getElementById('fr-info')||{}).value||'').trim();
       var website=String((document.getElementById('fr-website')||{}).value||'').trim();
-      if(!contentUrl){toast('Content URL is required');return}
-      if(!email||email.indexOf('@')<0){toast('Contact email is required');return}
-      if(!reason){toast('Select a reason');return}
-      if(btn){btn.disabled=true;btn.textContent='Sending…'}
+      setFreeRemovalError('');
+      if(!contentUrl){setFreeRemovalError('La URL del contenido es obligatoria.');toast('La URL del contenido es obligatoria.');return}
+      // Email is OPTIONAL — only validate format when the user typed something.
+      if(email && email.indexOf('@')<0){setFreeRemovalError('El correo no es válido. Déjalo vacío o escribe uno correcto.');toast('El correo no es válido.');return}
+      if(!reason){setFreeRemovalError('Selecciona un motivo de eliminación.');toast('Selecciona un motivo.');return}
+      if(btn){btn.disabled=true;btn.textContent='Enviando…'}
       try{
         var r=await fetchWithTimeout('/api/removal-request',{
           method:'POST',
@@ -30950,7 +30973,7 @@ async function onIdFace(e){
           body:JSON.stringify({
             action:'submit',
             content_url:contentUrl,
-            contact_email:email,
+            contact_email:email||'',
             reason:reason,
             additional_info:info,
             post_id:window.__freeRemovalPostId||'',
@@ -30960,19 +30983,26 @@ async function onIdFace(e){
         },20000);
         var j=await r.json().catch(function(){return{}});
         if(!r.ok||!j||!j.ok){
-          toast((j&&j.error)||'Could not submit request');
+          var errEs=(j&&(j.message||j.error))||'No se pudo enviar la solicitud. Intenta de nuevo.';
+          if(j&&j.error==='persist_failed') errEs=j.message||'No se pudo guardar la solicitud. Intenta de nuevo.';
+          try{console.error('[removal-request] submit failed', j||{status:r.status})}catch(eLog){}
+          setFreeRemovalError(errEs);
+          toast(errEs);
           return;
         }
         var wrap=document.getElementById('free-removal-form-wrap');
         var conf=document.getElementById('free-removal-confirm');
         var msg=document.getElementById('free-removal-confirm-msg');
-        if(msg&&j.message) msg.textContent=j.message;
+        if(msg) msg.textContent=(j&&j.message)||'Solicitud enviada correctamente. Revisaremos tu reporte.';
         if(wrap) wrap.style.display='none';
         if(conf) conf.style.display='block';
       }catch(e){
-        toast((e&&e.message)||'Network error — try again');
+        var netErr='Error de red. Conservamos tus datos — intenta de nuevo.';
+        try{console.error('[removal-request] network error', e)}catch(eLog2){}
+        setFreeRemovalError(netErr);
+        toast(netErr);
       }finally{
-        if(btn){btn.disabled=false;btn.textContent='Submit free removal request'}
+        if(btn){btn.disabled=false;btn.textContent='Enviar solicitud'}
       }
     }
     window.submitFreeRemovalForm=submitFreeRemovalForm;
@@ -31032,23 +31062,25 @@ async function onIdFace(e){
         var rows=j.requests||[];
         setAdminBadge('ab-freeremoval', rows.length);
         if(!rows.length){
-          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Request Free Removal” submissions appear here.</span></div>';
+          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Solicitar eliminación por chantaje o acoso” submissions appear here.</span></div>';
           return;
         }
         box.innerHTML=rows.map(function(row){
           var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
           var pri=Number(row.priority||0)>=70?'<span class="admin-fr-priority">PRIORITY</span>':'';
           var when=row.created_at?new Date(row.created_at).toLocaleString():'';
-          var st=String(row.status||'pending').toUpperCase();
+          var st=freeRemovalStatusLabel(row.status||row.status_label||'pending');
+          var idAttr=JSON.stringify(String(row.id));
+          var stClass=(row.status==='rejected'?'bad':(row.status==='completed'||row.status==='resolved'?'ok':'pending'));
           return '<div class="admin-card admin-fr-card" data-fr-id="'+esc(String(row.id))+'">'
             +'<div style="font-weight:900">Request #'+esc(String(row.id))+pri
-            +' <span class="admin-status '+(row.status==='cleanup_pending'?'pending':(row.status==='completed'?'ok':'pending'))+'">'+esc(st)+'</span></div>'
+            +' <span class="admin-status '+stClass+'">'+esc(st)+'</span></div>'
             +'<div class="admin-fr-meta">'+esc(when)+' · '+esc(reason)+'</div>'
             +'<div class="admin-fr-meta">URL: <a href="'+esc(row.content_url||'#')+'" target="_blank" rel="noopener" style="color:#c4b5fd">'+(esc(String(row.content_url||'').slice(0,90)))+'</a></div>'
-            +'<div class="admin-fr-meta">Email: <span class="admin-fr-email">'+esc(row.contact_email||'')+'</span>'
+            +'<div class="admin-fr-meta">Email: <span class="admin-fr-email">'+esc(row.contact_email||'(not provided)')+'</span>'
             +(row.post_id?' · Post #'+esc(String(row.post_id)):'')+'</div>'
             +'<div class="admin-actions" style="margin-top:8px">'
-            +'<button class="btn btn-secondary btn-sm" type="button" onclick="openAdminFreeRemovalDetail('+Number(row.id)+')">Open</button>'
+            +'<button class="btn btn-secondary btn-sm" type="button" onclick="openAdminFreeRemovalDetail('+idAttr+')">Open</button>'
             +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View post</button>':'')
             +'</div></div>';
         }).join('');
@@ -31067,7 +31099,7 @@ async function onIdFace(e){
         var r=await fetchWithTimeout('/api/removal-request?id='+encodeURIComponent(String(id)),{headers:headers,cache:'no-store'},12000);
         var j=await r.json().catch(function(){return{}});
         if(!r.ok||!j||!j.ok||!j.request){
-          detail.innerHTML='<div class="empty">'+esc((j&&j.error)||'not found')+'</div>';
+          detail.innerHTML='<div class="empty">'+esc((j&&(j.message||j.error))||'not found')+'</div>';
           return;
         }
         var row=j.request;
@@ -31076,12 +31108,14 @@ async function onIdFace(e){
         var remaining=row.remaining_keys||[];
         var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
         var del=row.deletion_result&&typeof row.deletion_result==='object'?row.deletion_result:{};
+        var idLit=JSON.stringify(String(row.id));
+        var stLabel=freeRemovalStatusLabel(row.status_label||row.status||'pending');
         detail.innerHTML='<div class="admin-card">'
           +'<strong>Request #'+esc(String(row.id))+'</strong>'
-          +'<div class="admin-fr-meta">Status: <b>'+esc(String(row.status||''))+'</b> · Submitted '+esc(row.created_at?new Date(row.created_at).toLocaleString():'')+'</div>'
+          +'<div class="admin-fr-meta">Status: <b>'+esc(stLabel)+'</b> · Submitted '+esc(row.created_at?new Date(row.created_at).toLocaleString():'')+'</div>'
           +'<div class="admin-fr-meta">Public ID: '+esc(String(row.public_id||''))+'</div>'
           +'<div class="admin-fr-meta">Reported URL: <a href="'+esc(row.content_url||'#')+'" target="_blank" rel="noopener" style="color:#c4b5fd">'+esc(row.content_url||'')+'</a></div>'
-          +'<div class="admin-fr-meta">Contact: <span class="admin-fr-email">'+esc(row.contact_email||'')+'</span></div>'
+          +'<div class="admin-fr-meta">Contact: <span class="admin-fr-email">'+esc(row.contact_email||'(not provided)')+'</span></div>'
           +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
           +'<div class="admin-fr-meta">Additional: '+esc(row.additional_info||'—')+'</div>'
           +'<div class="admin-fr-meta">Post ID: '+(row.post_id?('#'+esc(String(row.post_id))+(post?' · @'+esc(post.username||'')+' · '+esc(String(post.title||'').slice(0,60)):' · not found')):'not identified')+'</div>'
@@ -31092,13 +31126,13 @@ async function onIdFace(e){
           +(del&&del.skipped_shared&&del.skipped_shared.length?'<div class="admin-fr-meta">Skipped shared keys: '+esc(del.skipped_shared.join(', '))+'</div>':'')
           +'<div class="form-group" style="margin-top:10px"><label>Internal note</label><textarea id="fr-admin-note" rows="2" placeholder="Admin note…"></textarea></div>'
           +'<div class="admin-actions">'
-          +'<button class="btn btn-secondary btn-sm" type="button" onclick="adminFreeRemovalAction(\'add_note\','+Number(row.id)+')">Save note</button>'
-          +'<button class="btn btn-secondary btn-sm" type="button" onclick="adminFreeRemovalAction(\'update_status\','+Number(row.id)+',\'under_review\')">Under Review</button>'
-          +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick="adminFreeRemovalAction(\'hide\','+Number(row.id)+')">Hide while reviewing</button>':'')
-          +(row.hidden_during_review?'<button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalAction(\'unhide\','+Number(row.id)+')">Unhide</button>':'')
-          +'<button class="btn btn-danger btn-sm" type="button" onclick="adminFreeRemovalAction(\'approve_delete\','+Number(row.id)+')">Approve &amp; permanently delete</button>'
-          +(row.status==='cleanup_pending'?'<button class="btn btn-danger btn-sm" type="button" onclick="adminFreeRemovalAction(\'retry_cleanup\','+Number(row.id)+')">Retry cleanup</button>':'')
-          +'<button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalAction(\'reject\','+Number(row.id)+')">Reject</button>'
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("add_note",'+idLit+')\'>Save note</button>'
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("update_status",'+idLit+',"under_review")\'>Under review</button>'
+          +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("hide",'+idLit+')\'>Hide while reviewing</button>':'')
+          +(row.hidden_during_review?'<button class="btn btn-ghost btn-sm" type="button" onclick=\'adminFreeRemovalAction("unhide",'+idLit+')\'>Unhide</button>':'')
+          +'<button class="btn btn-danger btn-sm" type="button" onclick=\'adminFreeRemovalAction("approve_delete",'+idLit+')\'>Approve &amp; permanently delete</button>'
+          +(row.status==='cleanup_pending'?'<button class="btn btn-danger btn-sm" type="button" onclick=\'adminFreeRemovalAction("retry_cleanup",'+idLit+')\'>Retry cleanup</button>':'')
+          +'<button class="btn btn-ghost btn-sm" type="button" onclick=\'adminFreeRemovalAction("reject",'+idLit+')\'>Reject</button>'
           +'</div></div>';
         try{detail.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}
       }catch(e){
@@ -31121,7 +31155,7 @@ async function onIdFace(e){
         var j=await adminFreeRemovalApi(body);
         if(action==='approve_delete'||action==='retry_cleanup'){
           var rem=(j.remaining_keys||[]).length;
-          if(j.status==='completed') toast('Deletion verified · request completed');
+          if(j.status==='completed'||j.status==='resolved') toast('Deletion verified · request resolved');
           else toast('Cleanup pending · '+rem+' object(s) remain');
         }else{
           toast(action==='reject'?'Request rejected':'Updated');
