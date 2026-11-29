@@ -1,4 +1,104 @@
-/* Ruinexpose app chunk 7/7 build 202611292350 */
+/* Ruinexpose app chunk 7/7 build 202611292405 */
+    function closePinRequestProgress(){try{var ov=document.getElementById('pin-request-progress');if(ov)ov.remove()}catch(e){}}
+    async function confirmPinPaid(id){
+      id=id||window.__pinPostId||(typeof currentDetailId!=='undefined'?currentDetailId:null);
+      if(!id){toast('Open the post first');return}
+      var key=String(id);
+      try{
+        if(typeof ensureAnonIdentity==='function' && (!currentUser||!currentUser.name||(typeof isAnonymousAccount==='function'&&isAnonymousAccount()))){
+          try{await ensureAnonIdentity(false)}catch(e){}
+        }
+      }catch(e){}
+      var user=typeof resolveRemoveRequesterId==='function'?resolveRemoveRequesterId():((currentUser&&currentUser.name)||'anon');
+      user=String(user||'anon').replace(/^@/,'')||'anon';
+      if(!user || user==='guest' || user==='anon'){
+        toast('Could not start a guest session. Try again.');
+        return;
+      }
+      if(__pinRequestLocks[key]){toast('Your pin request is already being sent. Please wait.');return}
+      // Block duplicate pending pin claims for the same post + requester (mirrors Delete).
+      try{
+        var existingPin=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
+        var dupPin=existingPin.find(function(x){
+          return String(x.id)===key
+            && String(x.user||x.requester||'').toLowerCase()===String(user).toLowerCase()
+            && /pending|claim/i.test(String(x.status||'pending'));
+        });
+        if(dupPin){
+          toast('You already have a pending pin request for this post. Wait for admin review.');
+          try{showPinRequestStatus(key)}catch(e){}
+          return;
+        }
+      }catch(e){}
+      __pinRequestLocks[key]=true;
+      var btn=null;
+      try{
+        btn=document.getElementById('btn-pin-paid')||document.querySelector('#feature-modal button[onclick*="confirmPinPaid"]');
+        if(btn){btn.disabled=true;btn.style.opacity='.55';btn.textContent='⏳ Sending…'}
+      }catch(e){}
+      function inlineStatus(pct,text,detail){
+        try{
+          var el=document.getElementById('pin-request-status');
+          if(!el)return;
+          el.style.display='block';
+          el.innerHTML='<div style="font-size:12px;font-weight:900;letter-spacing:.4px;color:#c4b5fd;margin-bottom:7px">REQUEST PROGRESS</div><div style="font-size:13px;font-weight:800;margin-bottom:8px;color:#fff">'+esc(text||'Processing…')+'</div><div style="height:7px;background:#1b1b1f;border-radius:999px;overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,pct))+'%;background:linear-gradient(90deg,#7c3aed,#f5c518);transition:width .3s"></div></div><div style="font-size:11px;color:var(--muted);margin-top:7px">'+Math.round(pct)+'%'+(detail?' · '+esc(detail):'')+'</div>';
+        }catch(e){}
+      }
+      var provider=String(window.__pinPayProvider||'throne/paypal').toLowerCase().trim()||'throne/paypal';
+      var msg='🚨 PIN REQUEST · @'+user+' · post #'+key+' · $5 · 48h · '+provider+' · pending admin verify (do not pin twice)';
+      var pinThumb='';
+      try{
+        var pinPost=typeof findPostAnywhere==='function'?findPostAnywhere(key):null;
+        if(!pinPost) try{pinPost=(posts||[]).find(function(p){return String(p.id)===key})}catch(e2){}
+        pinThumb=typeof adminFirstImageFromRow==='function'?adminFirstImageFromRow(pinPost):((pinPost&&(pinPost.image||(pinPost.images&&pinPost.images[0])))||'');
+      }catch(e){}
+      try{
+        var featLocal=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
+        featLocal=featLocal.filter(function(x){
+          return !(normalizeAdminPostId(x.id)===normalizeAdminPostId(key)
+            && String(x.user||x.requester||'').toLowerCase()===String(user).toLowerCase());
+        });
+        featLocal.unshift({id:key,user:user,requester:user,title:'Pin',amount:'$5',at:Date.now(),status:'PAYMENT CLAIMED / PENDING',provider:provider,thumb:pinThumb||''});
+        localStorage.setItem('rs_feature_req',JSON.stringify(featLocal.slice(0,30)));
+      }catch(e){}
+      try{
+        inlineStatus(15,'Notifying admin…','Do not close this window');
+        var notifOk=false, reqOk=false, req=null, lastErr='';
+        try{
+          await notifyAdminPayment({kind:'pin_payment_request',postId:key,user:user,amount:'$5',label:'PIN',message:msg});
+          notifOk=true;
+        }catch(e){lastErr=(e&&e.message)||lastErr}
+        inlineStatus(45,'Creating pin request…','Saving for admin review');
+        try{
+          // Soft-check CF post — do not hard-fail mobile "Load failed" on workers.dev
+          try{
+            var check=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(key),{cache:'no-store'}, 8000);
+            if(!check.ok) console.warn('CF post check', check.status);
+          }catch(e){console.warn('CF post check',e)}
+          req=await cfCreateRequest({kind:'pin_payment_request',postId:key,user:user,amount:'$5',coins:0,provider:provider,label:'PIN',payload:{message:msg,post_id:key,product:'Pin',duration:'48 hours',thumb_url:pinThumb||'',provider:provider},message:msg});
+          if(req&&(req.id||(req._channels&&(req._channels.request||req._channels.notifs)))) reqOk=true;
+        }catch(e){lastErr=(e&&e.message)||lastErr;console.warn('pin request',e)}
+        if(!reqOk && !notifOk){
+          try{
+            var alt=await sendAdminSiteRequest('pin_payment_request', key, user, msg);
+            if(alt&&alt.ok) notifOk=true;
+          }catch(e){lastErr=(e&&e.message)||lastErr}
+        }
+        if(!(reqOk||notifOk)) throw new Error(lastErr||'Could not send request');
+        inlineStatus(100,'Request sent','Pending admin verification');
+        try{showPinRequestStatus(key)}catch(e){}
+        try{
+          var paidBtn=document.getElementById('btn-pin-paid');
+          if(paidBtn){paidBtn.disabled=true;paidBtn.textContent='✓ Request sent — pending'}
+        }catch(e){}
+        try{var m=document.getElementById('feature-modal');if(m){var b=m.querySelector('button[onclick*="confirmPinPaid"]');if(b){b.disabled=true;b.textContent='✓ Request sent'}}}catch(e){}
+        toast('Pin request sent ✓ Pending admin verification — not pinned yet.');
+        return req||{ok:true,notified:notifOk};
+      }catch(e){inlineStatus(100,'Could not send request',(e&&e.message)||'Cloudflare error');toast((e&&e.message)||'Could not send request')}finally{__pinRequestLocks[key]=false;try{if(btn){btn.disabled=true;btn.style.opacity='.7'}}catch(e){}}
+    }
+    window.confirmPinPaid=confirmPinPaid;
+
+    window.__pinPublishPhotos=[];
     function openPinPublish(){
       var ov=document.getElementById('pin-publish-modal');
       if(!ov){
@@ -3526,7 +3626,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292405';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }
