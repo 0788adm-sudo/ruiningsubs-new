@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 5/7 build 202611292330 */
+/* Ruinexpose app chunk 5/7 build 202611292345 */
     function paintProfileRetention(){
       var card=document.getElementById('profile-level-card');
       var row=document.getElementById('profile-badges-row');
