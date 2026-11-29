@@ -1,4 +1,52 @@
-/* Ruinexpose app chunk 7/7 build 202611292030 */
+/* Ruinexpose app chunk 7/7 build 202611292100 */
+    async function enforceCurrentAccount(){
+      if(!sb||!isRegistered())return true;
+      try{
+        var authId='';
+        try{authId=String((currentUser&&currentUser.auth_user_id)||getAuthUserId()||'')}catch(e){}
+        if(isPermanentlyDeletedAccount(currentUser&&currentUser.name, authId)){
+          try{await sb.auth.signOut()}catch(e){}
+          var aid0='';
+          try{aid0=getAnonSessionId()}catch(e){aid0='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+          currentUser={name:'anon_'+aid0,role:'guest',account_type:'anonymous',anonymous_user_id:aid0};
+          localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest');localStorage.removeItem('rs_email');
+          try{ensureAnonIdentity(false)}catch(e){}
+          refreshProfileUI();updateProfilePanel();
+          toast('This account was permanently deleted');
+          return false;
+        }
+        var r=await sb.from('profiles').select('status,banned,suspended,ip_banned,ip_address').eq('username',currentUser.name).maybeSingle();
+        if(r.error||!r.data)return true;
+        var u=r.data;
+        var st=String(u.status||'').toLowerCase();
+        if(u.banned===true||u.suspended===true||st==='banned'||st==='suspended'||st==='deleted'){
+          try{await sb.auth.signOut()}catch(e){}
+          var aid='';
+          try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+          currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
+          localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest');localStorage.removeItem('rs_email');
+          try{ensureAnonIdentity(false)}catch(e){}
+          refreshProfileUI();updateProfilePanel();
+          toast(st==='deleted'?'This account was permanently deleted':'This account is blocked by admin');
+          return false;
+        }
+      }catch(e){console.warn('account status',e)}
+      return true;
+    }
+
+
+    async function renderAdminPostsOnly(){
+      var list=document.getElementById('admin-list');
+      if(!list)return;
+      list.innerHTML='<div class="empty">Loading posts…</div>';
+      try{await loadPosts()}catch(e){}
+      if(!posts.length){list.innerHTML='<div class="empty">No posts</div>';return}
+      list.innerHTML=posts.slice(0,80).map(function(p){
+        var fu=postFeaturedUntil(p);var isF=fu>Date.now();
+        var isH=typeof isAdminHot==='function'&&isAdminHot(p);
+        return '<div style="background:var(--elev);border:1px solid '+(isH?'#f5c518':(isF?'var(--orange)':'var(--border)'))+';border-radius:12px;padding:12px;margin-bottom:8px"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><strong style="font-size:14px">'+(isH?'🔥 ':'')+(isF?'⭐ ':'')+esc(p.title)+'</strong><br><small style="color:var(--muted)">@'+esc(p.user)+' · ID '+p.id+(isH?' · HOT':'')+'</small><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn '+(isH?'btn-ghost':'btn-primary')+' btn-sm" type="button" onclick="adminToggleHot('+jsId(p.id)+','+(!isH)+')">'+(isH?'Un-HOT':'Mark HOT')+'</button><button class="btn '+(isF?'btn-ghost':'btn-primary')+' btn-sm" type="button" onclick="adminPin('+jsId(p.id)+','+(!isF)+')">'+(isF?'Unpin':'Pin 48h')+'</button><button class="btn btn-danger btn-sm" type="button" onclick="deletePost('+jsId(p.id)+')">Delete</button></div></div></div></div>';
+      }).join('');
+    }
     async function adminToggleHot(id, on){
       id=String(id||'');
       if(!id)return;
@@ -2464,7 +2512,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

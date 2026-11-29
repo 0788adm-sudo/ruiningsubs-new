@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/7 build 202611292030 */
-/* Ruinexpose app bundle build 202611292030 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
+/* Ruinexpose app chunk 1/7 build 202611292100 */
+/* Ruinexpose app bundle build 202611292100 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -189,6 +189,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
       return /exceed_cached_egress_quota|egress_quota|project is restricted|Service for this project is restricted|542|PGRST002|Could not query the database|upstream connect error|ENOTFOUND|Failed to fetch|NetworkError|503|502/i.test(s);
     }
     function noteSupabaseOutage(err){
+      // Stale authenticated JWT → recover to anon key (guest path). Do not treat as quota outage.
+      try{
+        if(typeof isJwtAuthError==='function' && isJwtAuthError(err) && typeof recoverBadSupabaseJwt==='function'){
+          recoverBadSupabaseJwt('note-outage');
+          return false;
+        }
+      }catch(eJwt){}
       if(!isSupabaseUnavailableError(err)) return false;
       __sbOutageUntil=Date.now()+120000;
       try{
@@ -1621,12 +1628,66 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
         }catch(err){console.error(err)}
       });
     }
+    // Authenticated-only failure: a stale/corrupt JWT on the Supabase client makes
+    // EVERY REST call 401 (feed, profiles, notifs) while guests (anon key) work.
+    // Recover by clearing the bad session locally so subsequent public reads use
+    // the anon key again — keep rs_role/rs_uid shell so the user is not force-logged-out.
+    var __rsJwtRecoverAt=0;
+    var __rsJwtRecoverInflight=null;
+    function isJwtAuthError(err){
+      try{
+        var status=Number(err&&(err.status||err.statusCode||err.code))||0;
+        if(status===401) return true;
+        var s='';
+        if(!err) s='';
+        else if(typeof err==='string') s=err;
+        else s=String(err.message||err.error_description||err.error||err.code||JSON.stringify(err)||'');
+        return /invalid.?jwt|jwt.?expired|jwt.?malformed|bad_jwt|PGRST301|not.?authenticated|invalid.?claim|token.?expired|401/i.test(s);
+      }catch(e){ return false; }
+    }
+    function recoverBadSupabaseJwt(reason){
+      if(Date.now()-__rsJwtRecoverAt<8000) return __rsJwtRecoverInflight;
+      __rsJwtRecoverAt=Date.now();
+      try{window.__rsTrace && window.__rsTrace('jwt-recover', reason||'')}catch(eT){}
+      __rsJwtRecoverInflight=Promise.resolve().then(async function(){
+        try{
+          if(sb&&sb.auth){
+            // Local-only — do not hit the network; just drop the poison token.
+            try{ await sb.auth.signOut({scope:'local'}); }catch(e1){
+              try{ await sb.auth.signOut(); }catch(e2){}
+            }
+          }
+        }catch(e){}
+        // Re-paint public feed with anon key; do not run auth hydrate storm here.
+        try{
+          window.__loadPostsAt=0; window.__loadPostsBusy=null;
+          if(typeof loadPosts==='function') Promise.resolve(loadPosts()).catch(function(){});
+        }catch(e3){}
+      }).catch(function(){}).finally(function(){ __rsJwtRecoverInflight=null; });
+      return __rsJwtRecoverInflight;
+    }
+    window.isJwtAuthError=isJwtAuthError;
+    window.recoverBadSupabaseJwt=recoverBadSupabaseJwt;
     function ensureSbClient(){
       try{
         if(sb&&sb.auth) return sb;
         if(window.sb&&window.sb.auth){ sb=window.sb; bindSbAuthListener(sb); return sb; }
         if(!(window.supabase&&window.supabase.createClient)) return null;
-        sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+        sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
+          auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true},
+          global:{
+            fetch:function(url, options){
+              return fetch(url, options).then(function(res){
+                try{
+                  if(res && res.status===401 && String(url||'').indexOf(SUPABASE_URL)===0){
+                    recoverBadSupabaseJwt('fetch-401');
+                  }
+                }catch(e){}
+                return res;
+              });
+            }
+          }
+        });
         window.sb=sb;
         bindSbAuthListener(sb);
         try{window.__rsTrace('sb-ready')}catch(e){}
@@ -3710,7 +3771,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
           setTimeout(function(){openHashPost({force:true})},700);
         }
         checkRecoveryHash();
-        updateProfilePanel();
+        // Shell only — authenticated profile/stats hydrate is scheduled below.
+        try{syncAuthShell()}catch(eShellBoot){}
+        try{refreshProfileUI()}catch(eRBoot){}
       }).catch(function(e){
         console.warn('initial feed bootstrap',e);
         try{if(!window.__rs_recovery) loadPosts()}catch(e2){}
@@ -3738,8 +3801,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
           },2500);
         }catch(e){}
       },4500);
-      loadNotifs();updateMsgBadge();loadXpFromProfile();updateProfilePanel();setupPullRefresh();
-      try{setTimeout(function(){tickDailyRetention();paintProfileRetention()},600)}catch(e){}
+      // CRITICAL: do NOT run updateProfilePanel / loadXp / loadNotifs / wallet here for
+      // returning registered users. Local rs_role=user makes isRegistered() true before
+      // getSession returns, and the alias/profile storm froze the authenticated shell
+      // while guests (who skip those paths) looked fine.
+      try{setupPullRefresh()}catch(ePull){}
+      try{scheduleAuthenticatedHydrate({reason:'boot'})}catch(eHyd){}
       setInterval(function(){try{pollMessagesLive()}catch(e){}},8000);
       window.addEventListener('hashchange',function(){
         if(window.__suppressAutoOpenPost && Date.now()<window.__suppressAutoOpenPost){ try{applyLocationRoute()}catch(e){} return; }
@@ -3924,7 +3991,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
           }
           var session=res&&res.data&&res.data.session;
           if(session&&session.user){
-            applyAuthFromSession(session,{quiet:true,skipHeavy:false});
+            // skipHeavy — never run profile/alias/wallet storm on the session
+            // restore stack. Authenticated hydrate is scheduled after first paint.
+            applyAuthFromSession(session,{quiet:true,skipHeavy:true});
+            try{if(typeof scheduleAuthenticatedHydrate==='function') scheduleAuthenticatedHydrate({reason:'session'})}catch(eH){}
           } else if(role==='user' && uid && !isAnonymousAccountName(uid)){
             // Local said registered but Supabase has no session — show Login.
             applySignedOutLocal({quiet:true,force:true});
@@ -4050,6 +4120,65 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
     window.applyAuthFromSession=applyAuthFromSession;
     window.applySignedOutLocal=applySignedOutLocal;
     window.doLogout=doLogout;
+
+    /**
+     * Authenticated-only hydrate — isolated from first paint / feed / nav.
+     * Guest boot must stay light. Returning registered users previously stacked
+     * list_aliases (~8s) + profile posts + gallery + wallet + XP on boot and froze.
+     */
+    var __rsAuthHydrateInflight=null;
+    var __rsAuthHydrateAt=0;
+    function scheduleAuthenticatedHydrate(opts){
+      opts=opts||{};
+      try{
+        if(window.__rs_recovery) return __rsAuthHydrateInflight;
+        if(!isRegistered()){
+          // Guests: retention/XP/notifs are no-ops or early-return — skip the storm.
+          return null;
+        }
+      }catch(e){ return null; }
+      var now=Date.now();
+      if(__rsAuthHydrateInflight) return __rsAuthHydrateInflight;
+      // Coalesce rapid boot+session+login triggers within 2.5s.
+      if(!opts.force && __rsAuthHydrateAt && (now-__rsAuthHydrateAt)<2500) return null;
+      __rsAuthHydrateAt=now;
+      try{window.__rsTrace && window.__rsTrace('auth-hydrate-arm', opts.reason||'')}catch(eT){}
+      __rsAuthHydrateInflight=Promise.resolve().then(function(){
+        return new Promise(function(resolve){
+          // Yield so Feed/nav paint before authenticated network work.
+          setTimeout(resolve, opts.delay!=null?Number(opts.delay):0);
+        });
+      }).then(async function(){
+        try{window.__rsTrace && window.__rsTrace('auth-hydrate-start', opts.reason||'')}catch(eT2){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+        // Phase 1 — independent services in parallel (each timed / self-catching).
+        await Promise.all([
+          Promise.resolve().then(function(){ return typeof loadNotifs==='function'?loadNotifs():null; }).catch(function(){}),
+          Promise.resolve().then(function(){ return typeof updateMsgBadge==='function'?updateMsgBadge():null; }).catch(function(){}),
+          Promise.resolve().then(function(){ return typeof loadFagBalance==='function'?loadFagBalance():null; }).catch(function(){})
+        ]);
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel2){}
+        // Phase 2 — profile stats (alias map + posts). Never block nav if this fails.
+        try{ if(typeof updateProfilePanel==='function') await updateProfilePanel(); }catch(eP){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel3){}
+        // Phase 3 — XP/retention + gallery (isolated; failures must not freeze shell).
+        try{ if(typeof loadXpFromProfile==='function') await loadXpFromProfile(); }catch(eX){}
+        try{
+          setTimeout(function(){
+            try{if(typeof tickDailyRetention==='function') tickDailyRetention()}catch(e1){}
+            try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(e2){}
+          }, 0);
+        }catch(eR){}
+        try{ if(typeof loadMyGallery==='function') Promise.resolve(loadMyGallery()).catch(function(){}); }catch(eG){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
+        try{window.__rsTrace && window.__rsTrace('auth-hydrate-done', opts.reason||'')}catch(eT3){}
+      }).catch(function(e){
+        try{console.warn('auth hydrate', e)}catch(e2){}
+        try{window.__rsTrace && window.__rsTrace('auth-hydrate-err', String(e&&e.message||e))}catch(e3){}
+      }).finally(function(){ __rsAuthHydrateInflight=null; });
+      return __rsAuthHydrateInflight;
+    }
+    window.scheduleAuthenticatedHydrate=scheduleAuthenticatedHydrate;
     async function revalidateAuthSession(opts){
       opts=opts||{};
       if(!sb||!sb.auth) return;
@@ -4267,21 +4396,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
         }
       }
 
-      if(logged){try{loadMyGallery()}catch(e){}}
+      // Gallery is heavy (alias map + 120 posts) — never await it inside the panel paint.
+      if(logged){
+        try{ Promise.resolve(loadMyGallery()).catch(function(){}); }catch(e){}
+      }
 
       if(logged){
         try{
-          loadXpFromProfile().then(function(){
-            try{
-              var s=document.getElementById('my-stats');
-              if(s&&isRegistered()){
-                var mine=(window.__profileStatsPosts&&window.__profileStatsPosts.length)
-                  ?window.__profileStatsPosts
-                  :posts.filter(function(p){return sameAccountPost(p, currentUser.name)});
-                s.innerHTML=profileStatsHtml(mine,{comments:0,saves:sumSavesOnPosts(mine),username:currentUser.name,xp:getUserXp()})+savedPostsBtnHtml();
-              }
-            }catch(e){}
-          });
+          // Stats XP refresh is owned by scheduleAuthenticatedHydrate; keep a light
+          // local paint here so Profile is not blank while hydrate catches up.
+          var sQuick=document.getElementById('my-stats');
+          if(sQuick&&isRegistered()){
+            var mineQuick=(window.__profileStatsPosts&&window.__profileStatsPosts.length)
+              ?window.__profileStatsPosts
+              :posts.filter(function(p){return sameAccountPost(p, currentUser.name)});
+            sQuick.innerHTML=profileStatsHtml(mineQuick,{comments:0,saves:sumSavesOnPosts(mineQuick),username:currentUser.name,xp:getUserXp()})+savedPostsBtnHtml();
+          }
         }catch(e){}
       }
 
@@ -4706,7 +4836,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
       }catch(e){}
       try{
         // Never hang profile/search navigation on a stalled aliases fetch (Telegram/Safari).
-        var r=await fetchWithTimeout('/api/game-play?action=list_aliases',{cache:'no-store'},4500);
+        var r=await fetchWithTimeout('/api/game-play?action=list_aliases',{cache:'no-store'},2500);
         var j=await r.json().catch(function(){return {}});
         (j.aliases||[]).forEach(function(row){
           if(!row) return;
@@ -4780,22 +4910,40 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
         });
       }
       var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
-      // Try with user_id column first
+      // Cap aliases and fetch in parallel — sequential per-alias awaits stacked
+      // multi-second waits on every authenticated profile hydrate.
+      names=(names||[]).filter(Boolean).slice(0,4);
       try{
         var cols2=cols+',user_id';
-        for(var i=0;i<names.length;i++){
-          var r=await sbQueryTimeout(sb.from('posts').select(cols2).ilike('username', names[i]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-          if(r.error && /user_id/i.test(String(r.error.message||''))){
-            r=await sbQueryTimeout(sb.from('posts').select(cols).ilike('username', names[i]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-          }
-          if(r && !r.error) absorb(r.data);
-        }
+        var parts=names.map(function(nm){
+          return sbQueryTimeout(
+            sb.from('posts').select(cols2).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+            5000,
+            {data:null,error:null}
+          ).then(function(r){
+            if(r&&r.error&&/user_id/i.test(String(r.error.message||''))){
+              return sbQueryTimeout(
+                sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+                5000,
+                {data:null,error:null}
+              );
+            }
+            return r;
+          }).catch(function(){return {data:null,error:null}});
+        });
+        var settled=await Promise.all(parts);
+        settled.forEach(function(r){ if(r&&!r.error) absorb(r.data); });
       }catch(e){
         try{
-          for(var j=0;j<names.length;j++){
-            var r2=await sbQueryTimeout(sb.from('posts').select(cols).ilike('username', names[j]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-            if(r2 && !r2.error) absorb(r2.data);
-          }
+          var parts2=names.map(function(nm){
+            return sbQueryTimeout(
+              sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+              5000,
+              {data:null,error:null}
+            );
+          });
+          var settled2=await Promise.all(parts2);
+          settled2.forEach(function(r2){ if(r2&&!r2.error) absorb(r2.data); });
         }catch(e2){}
       }
       // Also match permanent anon_id tag when known for this account
@@ -5663,259 +5811,3 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
       try{refreshPrintPayStatus()}catch(e){}
     }
 
-    async function submitPublicExposureRequest(opts){
-      opts=opts||{};
-      if(window.__printSubmitting){toast('Already sending…');return false}
-      if(!requireConsent('consent-pe')) return false;
-      var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
-      var age=(document.getElementById('pe-age')&&document.getElementById('pe-age').value||'').trim();
-      var city=(document.getElementById('pe-city')&&document.getElementById('pe-city').value||'').trim();
-      var socials=(document.getElementById('pe-socials')&&document.getElementById('pe-socials').value||'').trim();
-      var story=(document.getElementById('pe-desc')&&document.getElementById('pe-desc').value||'').trim();
-      if(story) socials=socials? (socials+' · '+story):story;
-      if(!name) name=(currentUser&&currentUser.name)||'Anon';
-      if(!pePhotosData.length){toast('Add at least 1 flyer photo');refreshPrintPayStatus();return false}
-      if(pePhotosData.length>5){toast('Max 5 flyer photos');refreshPrintPayStatus();return false}
-
-      var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
-      if(!wantFc && !peProofData){
-        toast('Pay 350 Coins or upload a Throne payment screenshot first');
-        refreshPrintPayStatus();
-        return false;
-      }
-
-      var orderCode=ensurePrintOrderCode();
-      var author=(currentUser&&currentUser.name)||('Anon_'+Math.floor(Math.random()*9000+1000));
-      var btn=document.getElementById('btn-pe-submit');
-      window.__printSubmitting=true;
-      if(btn){btn.disabled=true;btn.setAttribute('data-label',btn.textContent);btn.textContent='Sending…'}
-
-      try{
-        toast('Uploading photos…');
-        var photos=[];
-        for(var i=0;i<pePhotosData.length;i++){
-          var dataUrl=pePhotosData[i];
-          try{
-            if(typeof compressDataUrl==='function' && String(dataUrl).indexOf('data:')===0){
-              dataUrl=await compressDataUrl(dataUrl,900,140000,0.62);
-            }
-          }catch(e){}
-          var url=await uploadPePublicUrl(dataUrl, i);
-          if(url && String(url).indexOf('http')===0) photos.push(url);
-        }
-        photos=(photos||[]).filter(function(u){return String(u).indexOf('http')===0});
-        if(!photos.length || photos.length>5){
-          toast('Could not upload flyer photos. Try smaller images.');
-          return false;
-        }
-
-        var paymentProof='';
-        var paymentMethod=wantFc?'fc':'throne';
-        if(!wantFc){
-          try{
-            var proofSrc=peProofData;
-            if(typeof compressDataUrl==='function' && String(proofSrc).indexOf('data:')===0){
-              proofSrc=await compressDataUrl(proofSrc,1100,180000,0.7);
-            }
-            paymentProof=await uploadPePublicUrl(proofSrc, 'proof');
-          }catch(e){console.warn('proof upload',e)}
-          if(!paymentProof || String(paymentProof).indexOf('http')!==0){
-            toast('Could not upload payment screenshot. Try again.');
-            return false;
-          }
-        }
-
-        // Secure server intake — validates payment. Do NOT call CF /requests directly from the browser for prints.
-        var apiRes=await fetch('/api/print-submit',{
-          method:'POST',
-          headers:{
-            'Content-Type':'application/json',
-            'Idempotency-Key':orderCode
-          },
-          cache:'no-store',
-          body:JSON.stringify({
-            order_code:orderCode,
-            user:author,
-            name:name,
-            age:age,
-            city:city,
-            socials:socials,
-            photos:photos,
-            payment_method:paymentMethod,
-            payment_proof:paymentProof||''
-          })
-        });
-        var apiJson=await apiRes.json().catch(function(){return{}});
-        if(!apiRes.ok || !apiJson || apiJson.ok!==true){
-          var msg=(apiJson&&(apiJson.message||apiJson.error))||('Print rejected ('+apiRes.status+')');
-          toast(msg);
-          return false;
-        }
-
-        var paidVia=apiJson.paid_via||paymentMethod;
-        var amountLabel=apiJson.amount||(wantFc?'350 Coins':'$40');
-        var req={
-          id:Date.now(),
-          name:name,
-          age:age,
-          city:city,
-          socials:socials,
-          photos:photos,
-          payment_proof:paymentProof||'',
-          order_code:orderCode,
-          paid_via:paidVia,
-          author:author,
-          at:Date.now(),
-          paid:true,
-          cf_request_id:apiJson.request_id||'',
-          status:apiJson.status||'submitted'
-        };
-        try{
-          var arr=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]')||[];
-          arr.unshift(req);
-          localStorage.setItem('rs_public_exposure_req',JSON.stringify(arr.slice(0,40)));
-        }catch(e){}
-
-        try{
-          document.getElementById('pe-name').value='';
-          document.getElementById('pe-age').value='';
-          document.getElementById('pe-city').value='';
-          document.getElementById('pe-socials').value='';
-          if(document.getElementById('pe-desc')) document.getElementById('pe-desc').value='';
-          document.getElementById('pe-photos').value='';
-          document.getElementById('pe-photos-preview').innerHTML='';
-          if(document.getElementById('pe-proof')) document.getElementById('pe-proof').value='';
-          if(document.getElementById('pe-proof-preview')) document.getElementById('pe-proof-preview').innerHTML='';
-          var consentEl=document.getElementById('consent-pe'); if(consentEl) consentEl.checked=false;
-        }catch(e){}
-        pePhotosData=[];
-        peProofData='';
-        window.__peProofData='';
-        window.__printPaidFC=false;
-        window.__printPayMethod='';
-        updatePePhotosCount();
-        ensurePrintOrderCode(true);
-        syncPrintOrderCodeUI();
-        try{await loadFagBalance()}catch(e){}
-        toast(apiJson.deduped
-          ?('Already submitted · '+orderCode)
-          :(paidVia==='fc'
-            ?('Paid '+amountLabel+' · sent · '+orderCode)
-            :('Paid request sent · '+orderCode+' · Admin notified')));
-        showPanel('print-dirty');
-        return true;
-      }catch(e){
-        console.warn('print submit',e);
-        toast((e&&e.message)||'Could not send print request');
-        return false;
-      }finally{
-        window.__printSubmitting=false;
-        if(btn){
-          btn.textContent=btn.getAttribute('data-label')||'Send paid print request';
-          try{refreshPrintPayStatus()}catch(e){btn.disabled=false}
-        }
-      }
-    }
-
-    async function uploadPePublicUrl(dataUrl, i){
-      if(!dataUrl) return '';
-      if(String(dataUrl).indexOf('http')===0) return dataUrl;
-      var src=dataUrl;
-      try{
-        if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0){
-          src=await compressDataUrl(src,1000,160000,0.62);
-        }
-      }catch(e){}
-      var blob=null;
-      try{
-        if(typeof dataUrlToBlob==='function') blob=dataUrlToBlob(src);
-        if(!blob && String(src).indexOf('data:')===0) blob=await(await fetch(src)).blob();
-      }catch(e){}
-      if(!blob) return '';
-      try{
-        var file=new File([blob],'pe'+i+'.jpg',{type:blob.type||'image/jpeg'});
-        var cfUrl=await uploadCfFile(file);
-        if(cfUrl) return cfUrl;
-      }catch(e){}
-      if(!sb) return '';
-      var stamp=Date.now()+'_'+(i||0)+'_'+Math.floor(Math.random()*99999);
-      var paths=['pe_print_'+stamp+'.jpg','feed/pe_print_'+stamp+'.jpg','print/pe_'+stamp+'.jpg'];
-      var buckets=['posts','videos'];
-      for(var b=0;b<buckets.length;b++){
-        for(var p=0;p<paths.length;p++){
-          try{
-            var up=await sb.storage.from(buckets[b]).upload(paths[p], blob, {contentType:'image/jpeg', upsert:true});
-            if(up && !up.error){
-              var pub=sb.storage.from(buckets[b]).getPublicUrl(paths[p]);
-              var url=pub&&pub.data&&pub.data.publicUrl;
-              if(url) return url;
-            }
-          }catch(e){}
-        }
-      }
-      return '';
-    }
-    function peMediaTag(src){
-      src=String(src||'');
-      if(!src)return '';
-      if(/^data:video/i.test(src) || /\.mp4(\?|$)/i.test(src) || /\.webm(\?|$)/i.test(src) || /\.mov(\?|$)/i.test(src) || /video\//i.test(src)){
-        return '<video src="'+src+'" controls playsinline webkit-playsinline="true" style="width:100%;max-height:420px;border-radius:12px;background:#000;margin-top:6px"></video>';
-      }
-      var thumb=feedThumb(src,720);
-      return '<img src="'+thumb+'" data-orig="'+src+'" alt="" loading="lazy" onclick="openTaskPhoto(this)" style="width:100%;max-height:480px;object-fit:contain;border-radius:12px;background:#000;margin-top:6px;display:block" onerror="this.onerror=null;if(this.dataset.orig)this.src=this.dataset.orig"/>';
-    }
-    function peSlim(item){
-      item=item||{};
-      function okUrl(u){
-        u=String(u||'');
-        return u && u.indexOf('data:')!==0 && u.length<2000;
-      }
-      return {
-        id:String(item.id||('pe_'+Date.now())),
-        postId:item.postId||null,
-        name:item.name||'Exposure',
-        age:item.age||'',
-        city:item.city||'',
-        socials:String(item.socials||'').slice(0,400),
-        photos:(item.photos||[]).filter(okUrl).slice(0,12),
-        proof:(item.proof||[]).filter(okUrl).slice(0,8),
-        author:item.author||'print',
-        note:String(item.note||'').slice(0,800),
-        replies:(item.replies||[]).slice(-40).map(function(r){
-          return {user:r.user||'user',text:String(r.text||'').slice(0,400),photos:(r.photos||[]).filter(okUrl).slice(0,6),admin:!!r.admin,at:r.at||Date.now()};
-        }),
-        reactions:item.reactions||{},
-        at:item.at||Date.now()
-      };
-    }
-    function peCaseFromPost(row){
-      if(!row)return null;
-      var extra={};
-      try{extra=JSON.parse(row.description||'')}catch(e){extra={}}
-      var tags=row.tags||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=String(tags).split(',')}}
-      var tagStr=(Array.isArray(tags)?tags.join(' '):String(tags||''))+' '+(row.title||'');
-      var isPrint= (extra&&extra.pe===1) || /print_case|PRINT ·/i.test(tagStr);
-      if(!isPrint) return null;
-      extra=extra&&typeof extra==='object'?extra:{};
-      var photos=[];
-      try{photos=parseImages(row.image_url)}catch(e){photos=row.image_url?[row.image_url]:[]}
-      if(extra.photos&&extra.photos.length){
-        extra.photos.forEach(function(u){if(u&&photos.indexOf(u)<0)photos.push(u)});
-      }
-      photos=photos.filter(function(u){return u && String(u).indexOf('http')===0});
-      return {
-        id:String(extra.caseId||('post_'+row.id)),
-        postId:row.id,
-        name:(row.title||'').replace(/^PRINT · /, '') || extra.name || 'Exposure',
-        age:extra.age||'',
-        city:extra.city||'',
-        socials:extra.socials||'',
-        photos:photos,
-        author:row.username||extra.author||'',
-        note:extra.note||'',
-        replies:extra.replies||[],
-        reactions:extra.reactions||row.reactions||{},
-        at:row.created_at?new Date(row.created_at).getTime():Date.now()
-      };
-    }

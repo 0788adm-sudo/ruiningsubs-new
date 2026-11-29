@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-11-29 (America/Bogota)  
 **Branch:** `cursor/p0-outage-remaining-freeze-0641`  
-**Build:** `202611292030`
+**Build:** `202611292100` (supersedes `202611292030`; see also `INCIDENT_AUTH_VS_GUEST_FREEZE_2026-11-29.md`)
 
 ---
 
@@ -71,7 +71,7 @@ Tras login se hacía `profiles.update({user_id})` → 42703. Mitigado con dead-f
 | `app.js` (+ chunks) | PROFILE_COLS sin `created_at`; timeouts anon_subs; softDismissTelegram (nav/login/auto-8s); nav-probe invite; skip `user_id` tras miss; boot traces |
 | `api/game-play.js` | Cache 60s `loadAnonSubBoard` |
 | `sw.js` / `index.html` | SW v7 + recovery key v7 |
-| `build.json` | `202611292030` |
+| `build.json` | `202611292100` |
 | Tests / docs | `test-p0-outage-remaining.js`, este informe |
 
 **No tocado:** pagos, precios, monedas/saldos, borrado de posts/mensajes, schema migratorio, RLS.
@@ -94,8 +94,8 @@ Tras login se hacía `profiles.update({user_id})` → 42703. Mitigado con dead-f
 
 ## 6. Criterio de cerrado en producción
 
-1. `GET /build.json` → `"build":"202611292030"`  
-2. Network: chunks `app.202611292030.p*.js`  
+1. `GET /build.json` → `"build":"202611292100"`  
+2. Network: chunks `app.202611292100.p*.js`  
 3. Profiles select **sin** `created_at` (no 400 de schema)  
 4. Telegram invite: auto-cierra ≤8s **o** se cierra al tocar nav  
 5. Usuarios existentes: Feed + nav sin freeze app-wide; login alcanzable  

@@ -1,4 +1,468 @@
-/* Ruinexpose app chunk 3/7 build 202611292030 */
+/* Ruinexpose app chunk 3/7 build 202611292100 */
+    window.spinRoulette=async function spinRoulette(opts){
+      opts=opts||{};
+      if(rouletteSpinning) return;
+      if(window.__spinLock && Date.now()-window.__spinLock<800) return;
+      // Lock + visual spin immediately so one tap feels instant (API may still be in flight).
+      rouletteSpinning = true;
+      window.__spinLock=Date.now();
+      try{updateRouletteSpinsUI()}catch(e){}
+      var resBox = document.getElementById('roulette-result');
+      if(resBox) resBox.classList.remove('show');
+      startRouletteTeaser();
+
+      var state = {freeLeft:ROULETTE_FREE_PER_DAY,paidLeft:0,bal:0};
+      try{state = updateRouletteSpinsUI()||state}catch(e){}
+      var freeLeft = Number(state.freeLeft)||0;
+      var paidLeft = Number(state.paidLeft)||0;
+      var bal = Number(state.bal||window.__fcLast||0);
+      var forcePaid=!!opts.forcePaid;
+      var useFree=freeLeft>0 && !forcePaid;
+      // Soft pre-check (authoritative charge still happens server-side). Keep teaser running.
+      if(!useFree && paidLeft<=0){
+        // Refresh once before aborting — free left may have recovered.
+        try{await syncRouletteServerState()}catch(e){}
+        try{await loadFagBalance()}catch(e){}
+        try{state = updateRouletteSpinsUI()||state}catch(e){}
+        freeLeft = Number(state.freeLeft)||0;
+        paidLeft = Number(state.paidLeft)||0;
+        bal = Number(state.bal||window.__fcLast||0);
+        useFree=freeLeft>0 && !forcePaid;
+      }
+      if(!useFree && paidLeft<=0){
+        stopRouletteTeaser();
+        rouletteSpinning=false;
+        try{openRoulettePayment()}catch(e){}
+        try{openGamePackModal('roulette')}catch(e){}
+        toast('Free uses exhausted. Get 10 additional spins for 10 Coins.');
+        try{if(bal<ROULETTE_PACK_FC) openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack'})}catch(e){}
+        try{updateRouletteSpinsUI()}catch(e){}
+        return;
+      }
+      var playId='roulette_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
+      var charged=null;
+      try{
+        charged=await apiGamePlay({
+          game:'roulette',
+          play_id:playId,
+          force_paid:!useFree,
+          paid:!useFree,
+          option_count:ROULETTE_OPTIONS.length||30,
+          prize_indices:(function(){
+            var idxs=[];
+            for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
+              var o=ROULETTE_OPTIONS[pi];
+              if(o&&(o.pin||o.pin_prize||o.extend_10d)) idxs.push(pi);
+            }
+            return idxs;
+          })(),
+          user:coinUserId()
+        });
+      }catch(e){charged={ok:false}}
+      if(!charged||!charged.ok){
+        stopRouletteTeaser();
+        rouletteSpinning=false;
+        if(charged&&charged.recovery_ends_at){
+          window.__gameFreeRecovery=window.__gameFreeRecovery||{};
+          window.__gameFreeRecovery.roulette=Number(charged.recovery_ends_at)||0;
+        }
+        if(charged&&(charged.error==='free_exhausted'||charged.error==='insufficient')){
+          toast('Free uses exhausted'+(gameRecoveryLabel('roulette')?(' · '+gameRecoveryLabel('roulette')):'. Get 10 spins for 10 Coins.'));
+          try{openRoulettePayment()}catch(e){}
+          try{openGamePackModal('roulette')}catch(e){}
+          try{updateRouletteSpinsUI()}catch(e){}
+          return;
+        }
+        // Every spin must be recorded server-side — do not spin on client-only state.
+        try{openRoulettePayment()}catch(e){}
+        toast('Could not record spin on server — try again');
+        try{updateRouletteSpinsUI()}catch(e){}
+        return;
+      }
+      if(charged.free_left!=null) window.__rouletteFreeLeft=Number(charged.free_left)||0;
+      if(charged.pack_spins!=null) window.__roulettePackSpins=Number(charged.pack_spins)||0;
+      if(charged.recovery_ends_at){
+        window.__gameFreeRecovery=window.__gameFreeRecovery||{};
+        window.__gameFreeRecovery.roulette=Number(charged.recovery_ends_at)||0;
+      }
+      // Prefer server free/pack accounting over localStorage.
+      if(charged.free===true) useFree=true;
+      else if(charged.pack===true || charged.paid===true) useFree=false;
+      if(!isFinite(rouletteAngle)) rouletteAngle=0;
+      try{updateRouletteSpinsUI()}catch(e){}
+
+      var n = ROULETTE_OPTIONS.length||1;
+      // Server-authoritative landing index (fallback only if missing)
+      var idx = (charged.result_idx!=null && isFinite(Number(charged.result_idx)))
+        ? (Math.floor(Number(charged.result_idx)) % n)
+        : Math.floor(Math.random() * n);
+      if(idx<0) idx=0;
+
+      settleRouletteOnIndex(idx, function(){
+        rouletteSpinning = false;
+        var opt = ROULETTE_OPTIONS[idx];
+        var d = getRouletteSpins();
+        if(useFree){
+          d.used = (d.used || 0) + 1;
+        } else if(paidLeft > 0){
+          d.paidSpins = Math.max(0, (d.paidSpins||0) - 1);
+        }
+        d.hist = d.hist || [];
+        d.hist.unshift({title: opt.title, at: Date.now(), idx: idx, playId:playId});
+        d.hist = d.hist.slice(0, 12);
+        saveRouletteSpins(d);
+        updateRouletteSpinsUI();
+        renderRouletteHistory();
+        try{loadFagBalance()}catch(e){}
+
+        lastRouletteOpt = opt;
+        lastRoulettePlayId = playId;
+        try{localStorage.setItem('rs_roulette_last_challenge', JSON.stringify({
+          playId:playId,
+          title:opt.title,
+          desc:opt.desc||'',
+          idx:idx,
+          at:Date.now(),
+          user:(currentUser&&currentUser.name)||'',
+          permanent:!!opt.permanent,
+          free_delete:!!opt.free_delete,
+          deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':'')),
+          pin:!!(opt.pin||opt.pin_prize),
+          extend_10d:!!opt.extend_10d
+        }))}catch(e){}
+        var titleEl = document.getElementById('roulette-result-title');
+        var descEl = document.getElementById('roulette-result-desc');
+        var payBox = document.getElementById('roulette-pay-box');
+        var payLink = document.getElementById('roulette-pay-link');
+        var pubBtn = document.getElementById('btn-roulette-publish');
+        var acceptBtn = document.getElementById('btn-roulette-accept');
+        if(titleEl) titleEl.textContent = opt.title;
+        if(descEl) descEl.textContent = opt.desc;
+        if(payBox) payBox.style.display = 'none';
+        if(payLink){
+          payLink.href = (typeof THRONE_PACK_5!=='undefined'?THRONE_PACK_5:(typeof THRONE_PACK_10!=='undefined'?THRONE_PACK_10:'https://throne.com/mastersan'));
+          payLink.textContent = 'Buy Coins ($5 → 60 Coins)';
+        }
+        var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d));
+        if(pubBtn){
+          pubBtn.style.display = isPrize ? 'none' : 'block';
+          pubBtn.textContent = opt && opt.permanent ? 'Publish PERMANENT proof' : (opt && opt.free_delete ? 'Publish (free delete)' : 'Publish this to the feed');
+        }
+        if(acceptBtn){
+          acceptBtn.style.display = isPrize ? 'none' : 'block';
+          acceptBtn.textContent = 'I accept — do it';
+        }
+        if(resBox) resBox.classList.add('show');
+        try{ resBox.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(e){}
+        if(opt && (opt.pin || opt.pin_prize)){
+          try{grantRoulettePinReward(playId, opt)}catch(e){console.warn(e)}
+          toast('🏆 PINNED reward — claim on your post');
+        }else if(opt && opt.extend_10d){
+          try{grantRouletteExtendReward(playId, opt)}catch(e){console.warn(e)}
+          toast('📅 +10 DAYS — pick a timed post to extend');
+        }else if(opt && opt.permanent){
+          toast('🔒 PERMANENT — pick the task & publish proof');
+        }else if(opt && opt.free_delete){
+          toast('🗑️ FREE DELETE — pick the task & publish proof');
+        }else{
+          toast('Challenge ready — pick any task below');
+        }
+        try{if(isRegistered()) awardGameXp('game_play','roulette_'+playId)}catch(e){}
+        // Progressive challenge after every completed spin (win or loss / prize or not). Max 3.
+        if(opt){
+          try{
+            var spawnId=null;
+            if(!isPrize){
+              spawnId=spawnDefeatChallenge({
+                id:playId,
+                gameId:'roulette',
+                user:(currentUser&&currentUser.name)||coinUserId(),
+                result:'loss',
+                at:Date.now(),
+                opt:opt
+              });
+              window.__pendingRouletteChallengeId=spawnId||null;
+            }
+            var rouTaskOpts={
+              gameId:'roulette',
+              sessionId:playId,
+              challengeId:spawnId||null,
+              title:opt.title||'Roulette task',
+              desc:opt.desc||'',
+              instructions:'Roulette task: '+(opt.title||'')+((opt.desc)?('\n'+opt.desc):'')+(isPrize?'\n\n(Prize outcome — still counts as your play challenge.)':''),
+              badge:'roulette',
+              requireMedia:!isPrize,
+              permanent:!!opt.permanent,
+              free_delete:!!opt.free_delete,
+              deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':''))
+            };
+            var progR=registerProgressivePlayTask('roulette', playId, rouTaskOpts);
+            if(!progR && !isPrize){
+              try{assignGameTask(rouTaskOpts)}catch(e2){}
+            }
+          }catch(e){}
+        }
+        try{renderProgressiveTasks('roulette')}catch(e){}
+        try{renderRouletteTaskPicker()}catch(e){}
+        try{renderRouletteHistory()}catch(e){}
+      });
+    };
+    async function grantRouletteExtendReward(playId, opt){
+      if(isAnonPlayer()){toast('Register to claim the +10 days reward');return null}
+      var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
+        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'')
+          && Number(p.expires||0)>Date.now();
+      });
+      var postId='';
+      if(mine.length){
+        mine.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
+        postId=String(mine[0].id||'');
+      }else{
+        postId=String(prompt('+10 days! Paste a timed post ID to extend:')||'').trim();
+      }
+      if(!postId){toast('You need a timed post for the +10 days reward');return null}
+      var j=null;
+      try{
+        j=await apiGamePlay({
+          game:'roulette',
+          action:'claim_extend',
+          play_id:String(playId||('roulette_ext_'+Date.now())),
+          post_id:postId,
+          user:coinUserId()
+        });
+      }catch(e){}
+      if(j&&j.ok&&j.expires_at){
+        try{
+          var p=typeof findPostAnywhere==='function'?findPostAnywhere(postId):null;
+          if(p) p.expires=Number(j.expires_at)||p.expires;
+        }catch(e){}
+        toast('+10 days applied to post #'+postId);
+        try{renderPosts()}catch(e){}
+        try{renderNormalFeed()}catch(e){}
+      }else{
+        toast((j&&j.label)||'Extend reward pending — try again');
+      }
+      return j;
+    }
+    window.grantRouletteExtendReward=grantRouletteExtendReward;
+    async function grantRoulettePinReward(playId, opt){
+      if(isAnonPlayer()){toast('Register to claim the pin reward on your post');return null}
+      var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
+        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'');
+      });
+      var postId='';
+      if(mine.length){
+        mine.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
+        postId=String(mine[0].id||'');
+      }else{
+        postId=String(prompt('Lucky pin! Paste your post ID to pin it:')||'').trim();
+      }
+      if(!postId){toast('You need one of your posts for the PINNED reward');return null}
+      var j=null;
+      try{
+        j=await apiGamePlay({
+          game:'roulette',
+          action:'claim_pin',
+          play_id:String(playId||('roulette_pin_'+Date.now())),
+          post_id:postId,
+          pin:true,
+          result:{title:(opt&&opt.title)||'PINNED 48h',pin:true},
+          user:coinUserId()
+        });
+      }catch(e){}
+      var serverOk=!!(j&&(j.ok||j.featured_until||j.pin_granted));
+      if(serverOk){
+        try{authorizePinGrant(postId, 120000)}catch(e){}
+        try{
+          var until=Number(j.featured_until)|| (Date.now()+48*60*60*1000);
+          rememberRouletteWonPin(postId, until, j);
+          await adminPin(postId, true);
+        }catch(e){}
+        toast('🏆 Fijada ganada en la ruleta');
+      }else if(j&&j.error==='anon_no_rewards'){
+        toast('Register to claim pin rewards');
+      }else{
+        toast((j&&j.message)||'Pin reward pending — try again');
+      }
+      return j;
+    }
+    function rememberRouletteWonPin(postId, until, meta){
+      postId=String(postId||'');
+      if(!postId)return;
+      try{
+        var map=JSON.parse(localStorage.getItem('rs_roulette_won_pins')||'{}')||{};
+        map[postId]={
+          postId:postId,
+          until:Number(until)||0,
+          source:'roulette',
+          badge:'roulette_won',
+          label:'🏆 Fijada ganada en la ruleta',
+          at:Date.now(),
+          play_id:(meta&&meta.play_id)||''
+        };
+        localStorage.setItem('rs_roulette_won_pins', JSON.stringify(map));
+      }catch(e){}
+      try{
+        (posts||[]).forEach(function(p){if(String(p.id)===postId){p.pinSource='roulette';p.rouletteWon=true;p.pinBadge='roulette_won'}});
+        (normalFeedPosts||[]).forEach(function(p){if(String(p.id)===postId){p.pinSource='roulette';p.rouletteWon=true;p.pinBadge='roulette_won'}});
+      }catch(e){}
+    }
+    function isRouletteWonPin(post){
+      if(!post) return false;
+      if(post.rouletteWon || post.pinSource==='roulette' || post.pinBadge==='roulette_won') return true;
+      try{
+        var map=JSON.parse(localStorage.getItem('rs_roulette_won_pins')||'{}')||{};
+        var row=map[String(post.id||post.post_id||'')];
+        if(row && row.source==='roulette'){
+          if(row.until && Number(row.until)<Date.now()) return false;
+          return true;
+        }
+      }catch(e){}
+      try{
+        var board=window.__pinBoard||[];
+        for(var i=0;i<board.length;i++){
+          var b=board[i];
+          if(!b) continue;
+          if(String(b.id||b.post_id)!==String(post.id)) continue;
+          if(b.source==='roulette' || b.rouletteWon || b.badge==='roulette_won') return true;
+        }
+      }catch(e){}
+      return false;
+    }
+    function pinBadgeHtml(post, feat){
+      if(!feat) return '';
+      if(isRouletteWonPin(post)){
+        return '<div class="pinned-badge roulette-won">🏆 Fijada ganada en la ruleta</div>';
+      }
+      var pinLabel=(typeof isFeaturedProfile==='function' && isFeaturedProfile(post&&post.user))?'Featured':'Pinned';
+      return '<div class="pinned-badge">'+pinLabel+'</div>';
+    }
+    window.grantRoulettePinReward=grantRoulettePinReward;
+    window.isRouletteWonPin=isRouletteWonPin;
+    window.pinBadgeHtml=pinBadgeHtml;
+
+
+    function openSideMenu(){
+      var bg=document.getElementById('side-menu-bg');
+      var m=document.getElementById('side-menu');
+      if(bg){bg.classList.add('show');bg.style.display='block';try{bg.style.pointerEvents='auto'}catch(e){}}
+      if(m){m.classList.add('open');m.setAttribute('aria-hidden','false')}
+    }
+    function closeSideMenu(){
+      var bg=document.getElementById('side-menu-bg');
+      var m=document.getElementById('side-menu');
+      if(m){m.classList.remove('open');m.setAttribute('aria-hidden','true')}
+      if(bg){
+        bg.classList.remove('show');
+        // Drop hit-testing immediately — do not wait for the opacity transition
+        // (an opacity:0 + display:block layer freezes the whole site).
+        try{bg.style.pointerEvents='none'}catch(e){}
+        setTimeout(function(){if(bg&&!bg.classList.contains('show')){bg.style.display='none'}},220);
+      }
+    }
+
+    var feedSearchQuery = '';
+    function applyFeedSearch(){
+      var q = (feedSearchQuery||'').trim().toLowerCase();
+      var box = document.getElementById('posts-container');
+      if(!box) return;
+      // re-render with filter via existing renderPosts if available
+      try{ renderPosts(); }catch(e){}
+    }
+    
+    function postGender(p){
+      var tags=p&&p.tags;
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      if(!Array.isArray(tags)) tags=[];
+      var s=tags.join(' ').toLowerCase();
+      if(tags.indexOf('gender_woman')>=0 || /(^|\s)#?woman\b|(^|\s)#?women\b|(^|\s)#?female\b/.test(s)) return 'woman';
+      if(tags.indexOf('gender_trans')>=0 || /(^|\s)#?trans\b/.test(s)) return 'trans';
+      if(tags.indexOf('gender_man')>=0 || /(^|\s)#?man\b|(^|\s)#?men\b|(^|\s)#?male\b/.test(s)) return 'man';
+      if(tags.indexOf('gender_other')>=0 || /(^|\s)#?other\b|(^|\s)#?nb\b|(^|\s)#?nonbinary\b/.test(s)) return 'other';
+      return '';
+    }
+    function genderLabel(g){
+      return g==='woman'?'Woman':g==='trans'?'Trans':g==='other'?'Other':g==='man'?'Man':'';
+    }
+    function matchesFeedGender(p, filter){
+      filter=String(filter||'all');
+      if(!filter || filter==='all') return true;
+      var g=postGender(p);
+      // Other = explicitly tagged other OR untagged (still in All).
+      if(filter==='other') return g==='other' || !g;
+      return g===filter;
+    }
+    function syncFeedGenderUi(){
+      var row=document.getElementById('feed-gender-row');
+      if(!row)return;
+      var cur=String(feedGenderFilter||'all');
+      row.querySelectorAll('[data-gf]').forEach(function(x){
+        var on=x.getAttribute('data-gf')===cur;
+        x.classList.toggle('sel', on);
+        x.setAttribute('aria-selected', on?'true':'false');
+      });
+      var tog=document.getElementById('btn-gender-toggle');
+      if(tog){
+        var lab=cur==='all'?'All':cur==='man'?'Men':cur==='woman'?'Women':cur==='other'?'Other':'Trans';
+        tog.textContent='Filter: '+lab;
+      }
+    }
+    function setFeedGenderFilter(g, btnEl){
+      g=String(g||'all');
+      if(['all','man','woman','trans','other'].indexOf(g)<0) g='all';
+      var now=Date.now();
+      if(window.__genderStamp && now-window.__genderStamp<160 && window.__genderLast===g) return;
+      window.__genderStamp=now;
+      window.__genderLast=g;
+      feedGenderFilter=g;
+      syncFeedGenderUi();
+      try{renderPosts()}catch(e){}
+    }
+    window.setFeedGenderFilter=setFeedGenderFilter;
+    window.matchesFeedGender=matchesFeedGender;
+    function setupGenderPickers(){
+      var box=document.getElementById('create-gender');
+      if(box && !box.dataset.bound){
+        box.dataset.bound='1';
+        box.addEventListener('click',function(e){
+          var b=e.target.closest('.gender-btn'); if(!b)return;
+          selectedGender=b.getAttribute('data-g')||'man';
+          box.querySelectorAll('.gender-btn').forEach(function(x){x.classList.toggle('sel',x===b)});
+        });
+      }
+      var flt=document.getElementById('feed-gender-filter');
+      var row=document.getElementById('feed-gender-row');
+      if(flt && row && !flt.dataset.bound){
+        flt.dataset.bound='1';
+        row.style.display='flex';
+        row.style.gap='8px';
+        function pick(e){
+          var b=e&&e.target&&e.target.closest?e.target.closest('[data-gf]'):null;
+          if(!b||!row.contains(b))return;
+          try{e.preventDefault();e.stopPropagation()}catch(err){}
+          setFeedGenderFilter(b.getAttribute('data-gf')||'all', b);
+        }
+        row.addEventListener('pointerup',function(e){
+          if(e.pointerType==='mouse' && e.button!==0)return;
+          pick(e);
+        },true);
+        row.addEventListener('click',pick,true);
+        syncFeedGenderUi();
+      }
+    }
+    function setupFeedSearch(){
+      try{setupGenderPickers()}catch(e){}
+      var inp = document.getElementById('feed-search');
+      if(!inp) return;
+      var t = null;
+      inp.addEventListener('input', function(){
+        feedSearchQuery = inp.value||'';
+        clearTimeout(t);
+        t = setTimeout(applyFeedSearch, 180);
+      });
+    }
+
+
     function bindAdminClicks(){
       if(window.__adminClickBound)return;
       window.__adminClickBound=true;
@@ -4571,7 +5035,23 @@
           startViewVisit('feed');
         }
       }
-      if(name==='profile'){var mine=posts.filter(function(p){return p.user===currentUser.name});document.getElementById('profile-extra').innerHTML=mine.length?'You have '+mine.length+' active exposure(s).':'';refreshProfileUI();updateProfilePanel();if(!isRegistered()&&!window.__rs_recovery)showAuth('login')}
+      if(name==='profile'){
+        var mine=posts.filter(function(p){return p.user===currentUser.name});
+        var pe=document.getElementById('profile-extra');
+        if(pe) pe.innerHTML=mine.length?'You have '+mine.length+' active exposure(s).':'';
+        refreshProfileUI();
+        // If boot/session hydrate owns the profile refresh, do not stack another
+        // alias+posts storm on top (authenticated nav freeze).
+        try{
+          if(__rsAuthHydrateInflight){ /* hydrate in flight */ }
+          else if(typeof scheduleAuthenticatedHydrate==='function' && isRegistered()){
+            scheduleAuthenticatedHydrate({reason:'profile-nav',delay:0});
+          }else{
+            updateProfilePanel();
+          }
+        }catch(eProfNav){try{updateProfilePanel()}catch(e2){}}
+        if(!isRegistered()&&!window.__rs_recovery)showAuth('login');
+      }
       if(name==='notifs'){notifs=[];renderNotifs();loadNotifs();}
       if(name==='explore'){
         try{renderTrendingTags()}catch(e){}
@@ -5212,207 +5692,3 @@
         });
       }catch(e){}
     }
-    function retryGoonTokSlide(id){
-      id=String(id||'');
-      var box=document.getElementById('gt-scroller');
-      if(!box||!id)return;
-      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
-      if(!slide)return;
-      try{
-        // Clear soft health so the clip can arm again.
-        var hm=loadVideoHealth();
-        if(hm&&hm[id]&&(hm[id].soft||hm[id].status==='needs_opt')){ delete hm[id]; saveVideoHealth(hm); }
-        if(window.__gtSoftCooldown) delete window.__gtSoftCooldown[id];
-        slide.removeAttribute('data-gt-error');
-        var err=slide.querySelector('.gt-err'); if(err) err.hidden=true;
-        slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
-          try{clearTimeout(v.__gtTimer)}catch(e){}
-          try{clearTimeout(v.__gtWarmTimer)}catch(e){}
-          try{clearTimeout(v.__gtLoadGuard)}catch(e){}
-          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
-          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
-          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
-          v.__gtArmGen=(v.__gtArmGen||0)+1;
-          v.__gtFailed=0;
-          try{v.removeAttribute('src');v.load()}catch(e){}
-          try{
-            if(typeof window.__gtWindowVideos==='function' && typeof window.__gtActiveIndex==='function'){
-              window.__gtWindowVideos(window.__gtActiveIndex());
-            }else{
-              // Force re-arm as active
-              v.setAttribute('src', publicMediaUrl(v.getAttribute('data-src')||''));
-              v.muted=true; v.play().catch(function(){});
-            }
-          }catch(e){}
-        });
-      }catch(e){}
-    }
-    window.retryGoonTokSlide=retryGoonTokSlide;
-    function silentlyDropGoonTokSlide(id, reason){
-      id=String(id||'');
-      if(!id)return;
-      // Soft timeouts / autoplay blocks must NOT remove slides — that made the
-      // feed jump to "random" posts while the user was swiping.
-      var why=String(reason||'playback_fail');
-      if(/load_timeout|warm_|play_reject|autoplay_blocked|probe_timeout|preflight_|play_error/.test(why)){
-        softFailGoonTokSlide(id, why);
-        return;
-      }
-      if(window.__gtDropping && window.__gtDropping[id])return;
-      window.__gtDropping=window.__gtDropping||{};
-      window.__gtDropping[id]=1;
-      markVideoBroken(id, why);
-      var box=document.getElementById('gt-scroller');
-      if(!box){delete window.__gtDropping[id];return}
-      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
-      if(!slide){delete window.__gtDropping[id];return}
-      try{
-        var slides=[].slice.call(box.querySelectorAll('.gt-slide'));
-        var idx=slides.indexOf(slide);
-        var h=box.clientHeight||1;
-        var activeIdx=Math.round((box.scrollTop||0)/h);
-        var wasActive=idx===activeIdx || Math.abs(idx-activeIdx)<1;
-        slide.querySelectorAll('video').forEach(function(v){
-          try{clearTimeout(v.__gtTimer)}catch(e){}
-          try{v.pause()}catch(e){}
-          try{v.removeAttribute('src');v.load()}catch(e){}
-        });
-        slide.remove();
-        box.setAttribute('data-gt-sig','');
-        window.__gtSoftCooldown=window.__gtSoftCooldown||{};
-        window.__gtSoftCooldown[id]=Date.now()+GT_SOFT_RETRY_MS;
-        var remaining=[].slice.call(box.querySelectorAll('.gt-slide'));
-        if(wasActive){
-          if(remaining.length){
-            var nextIdx=Math.min(Math.max(0,idx), remaining.length-1);
-            try{
-              remaining[nextIdx].scrollIntoView({block:'start',inline:'nearest'});
-              box.scrollTop=nextIdx*(box.clientHeight||h);
-            }catch(e){}
-          }else{
-            box.innerHTML='<div class="gt-empty">Finding playable videos…<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="refillGoonTokPlayable(true)">Retry</button></div>';
-          }
-        }
-        try{bindGoonTok({preservePlay:!wasActive})}catch(e){}
-        try{refillGoonTokPlayable(false)}catch(e){}
-      }finally{
-        setTimeout(function(){try{delete window.__gtDropping[id]}catch(e){}},400);
-      }
-    }
-    async function refillGoonTokPlayable(forceFetch){
-      if(window.__gtRefilling){
-        window.__gtRefillAgain=!!(window.__gtRefillAgain||forceFetch);
-        return;
-      }
-      window.__gtRefilling=true;
-      try{
-        var box=document.getElementById('gt-scroller');
-        if(!box)return;
-        try{pruneBrokenGoonTokSlides()}catch(e){}
-        var have=gtVisibleIds();
-        if(have.length>=GT_TARGET && !forceFetch)return;
-        if(forceFetch || have.length<Math.min(12, GT_TARGET)){
-          try{
-            // Only clear the fetch lock when explicitly forced — quiet refills reuse the coalescer.
-            if(forceFetch){ window.__vidFetchAt=0;window.__vidFetchP=null; }
-            await fetchVideoPosts();
-          }catch(e){
-            try{
-              await fetchCfFeed('video', 50).then(function(cf){
-                (cf||[]).forEach(function(row){try{mergeVideoRow(row)}catch(e2){}});
-              });
-            }catch(e3){}
-          }
-        }
-        have=gtVisibleIds();
-        var pool=goontokCandidatePool();
-        var present={};have.forEach(function(id){present[id]=1});
-        var soft=window.__gtSoftCooldown||{};
-        var now=Date.now();
-        var added=0;
-        // Mount the full catalog page immediately (TikTok). Hard failures drop live via armVideo.
-        for(var i=0;i<pool.length && have.length+added<GT_TARGET;i++){
-          var p=pool[i];
-          var id=String(p.id);
-          if(present[id])continue;
-          if(isVideoHiddenFromGoonTok(id))continue;
-          if(soft[id] && now<soft[id]) continue;
-          var media=goontokPrimaryVideo(p);
-          if(!media||!media.src||!isVideoUrl(media.src))continue;
-          var html=goontokSlideHtml(p);
-          if(!html)continue;
-          if(box.querySelector('.gt-empty')) box.innerHTML='';
-          box.insertAdjacentHTML('beforeend', html);
-          present[id]=1;added++;
-        }
-        if(added){
-          box.setAttribute('data-gt-sig','');
-          bindGoonTok({preservePlay:true});
-        }else if(!gtVisibleIds().length){
-          box.innerHTML='<div class="gt-empty">No playable videos right now. Try again soon.</div>';
-        }
-      }finally{
-        window.__gtRefilling=false;
-        if(window.__gtRefillAgain){
-          window.__gtRefillAgain=false;
-          setTimeout(function(){refillGoonTokPlayable(false).catch(function(){})},0);
-        }
-      }
-    }
-    function pruneBrokenGoonTokSlides(){
-      if(window.__gtPruning)return 0;
-      window.__gtPruning=1;
-      var box=document.getElementById('gt-scroller');
-      if(!box){window.__gtPruning=0;return 0}
-      var dropIds=[];
-      [].slice.call(box.querySelectorAll('.gt-slide[data-gid]')).forEach(function(sl){
-        var id=sl.getAttribute('data-gid');
-        if(!id)return;
-        if(isVideoHiddenFromGoonTok(id)){ dropIds.push(id); return; }
-        try{
-          var v=sl.querySelector('video[data-gt-vid]');
-          var src=v&&(v.getAttribute('data-src')||v.getAttribute('src'));
-          if(!src || (typeof isVideoUrl==='function' && !isVideoUrl(src))) dropIds.push(id);
-        }catch(e){}
-      });
-      // Remove DOM nodes in one pass — avoid re-entrant bind/refill per slide.
-      dropIds.forEach(function(id){
-        try{
-          markVideoBroken(id, 'prune_broken');
-          var slide=box.querySelector('.gt-slide[data-gid="'+String(id).replace(/"/g,'')+'"]');
-          if(!slide)return;
-          slide.querySelectorAll('video').forEach(function(v){
-            try{v.pause()}catch(e){}
-            try{v.removeAttribute('src');v.load()}catch(e){}
-          });
-          slide.remove();
-        }catch(e){}
-      });
-      if(dropIds.length){
-        try{box.setAttribute('data-gt-sig','')}catch(e){}
-        if(!box.querySelector('.gt-slide')){
-          box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
-        }
-      }
-      window.__gtPruning=0;
-      return dropIds.length;
-    }
-    window.pruneBrokenGoonTokSlides=pruneBrokenGoonTokSlides;
-    window.silentlyDropGoonTokSlide=silentlyDropGoonTokSlide;
-    window.refillGoonTokPlayable=refillGoonTokPlayable;
-    window.__gtSound=false;
-    function toggleGtSound(){window.__gtSound=!window.__gtSound}
-    window.toggleGtSound=toggleGtSound;
-    function gtAlbumMove(btn,dir){
-      try{
-        var slide=btn&&btn.closest?btn.closest('.gt-slide'):null;
-        var alb=slide&&slide.querySelector('.gt-album');
-        if(!alb)return;
-        var w=alb.clientWidth||1;
-        var current=Math.round(alb.scrollLeft/w);
-        var count=alb.querySelectorAll('.gt-media').length;
-        var next=Math.max(0,Math.min(count-1,current+(dir||1)));
-        alb.scrollTo({left:next*w,behavior:'smooth'});
-      }catch(e){}
-    }
-    window.gtAlbumMove=gtAlbumMove;

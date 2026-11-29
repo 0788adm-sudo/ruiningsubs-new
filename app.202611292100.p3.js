@@ -1,4 +1,208 @@
-/* Ruinexpose app chunk 4/7 build 202611292030 */
+/* Ruinexpose app chunk 4/7 build 202611292100 */
+    function retryGoonTokSlide(id){
+      id=String(id||'');
+      var box=document.getElementById('gt-scroller');
+      if(!box||!id)return;
+      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
+      if(!slide)return;
+      try{
+        // Clear soft health so the clip can arm again.
+        var hm=loadVideoHealth();
+        if(hm&&hm[id]&&(hm[id].soft||hm[id].status==='needs_opt')){ delete hm[id]; saveVideoHealth(hm); }
+        if(window.__gtSoftCooldown) delete window.__gtSoftCooldown[id];
+        slide.removeAttribute('data-gt-error');
+        var err=slide.querySelector('.gt-err'); if(err) err.hidden=true;
+        slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
+          try{clearTimeout(v.__gtTimer)}catch(e){}
+          try{clearTimeout(v.__gtWarmTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadGuard)}catch(e){}
+          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
+          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
+          v.__gtArmGen=(v.__gtArmGen||0)+1;
+          v.__gtFailed=0;
+          try{v.removeAttribute('src');v.load()}catch(e){}
+          try{
+            if(typeof window.__gtWindowVideos==='function' && typeof window.__gtActiveIndex==='function'){
+              window.__gtWindowVideos(window.__gtActiveIndex());
+            }else{
+              // Force re-arm as active
+              v.setAttribute('src', publicMediaUrl(v.getAttribute('data-src')||''));
+              v.muted=true; v.play().catch(function(){});
+            }
+          }catch(e){}
+        });
+      }catch(e){}
+    }
+    window.retryGoonTokSlide=retryGoonTokSlide;
+    function silentlyDropGoonTokSlide(id, reason){
+      id=String(id||'');
+      if(!id)return;
+      // Soft timeouts / autoplay blocks must NOT remove slides — that made the
+      // feed jump to "random" posts while the user was swiping.
+      var why=String(reason||'playback_fail');
+      if(/load_timeout|warm_|play_reject|autoplay_blocked|probe_timeout|preflight_|play_error/.test(why)){
+        softFailGoonTokSlide(id, why);
+        return;
+      }
+      if(window.__gtDropping && window.__gtDropping[id])return;
+      window.__gtDropping=window.__gtDropping||{};
+      window.__gtDropping[id]=1;
+      markVideoBroken(id, why);
+      var box=document.getElementById('gt-scroller');
+      if(!box){delete window.__gtDropping[id];return}
+      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
+      if(!slide){delete window.__gtDropping[id];return}
+      try{
+        var slides=[].slice.call(box.querySelectorAll('.gt-slide'));
+        var idx=slides.indexOf(slide);
+        var h=box.clientHeight||1;
+        var activeIdx=Math.round((box.scrollTop||0)/h);
+        var wasActive=idx===activeIdx || Math.abs(idx-activeIdx)<1;
+        slide.querySelectorAll('video').forEach(function(v){
+          try{clearTimeout(v.__gtTimer)}catch(e){}
+          try{v.pause()}catch(e){}
+          try{v.removeAttribute('src');v.load()}catch(e){}
+        });
+        slide.remove();
+        box.setAttribute('data-gt-sig','');
+        window.__gtSoftCooldown=window.__gtSoftCooldown||{};
+        window.__gtSoftCooldown[id]=Date.now()+GT_SOFT_RETRY_MS;
+        var remaining=[].slice.call(box.querySelectorAll('.gt-slide'));
+        if(wasActive){
+          if(remaining.length){
+            var nextIdx=Math.min(Math.max(0,idx), remaining.length-1);
+            try{
+              remaining[nextIdx].scrollIntoView({block:'start',inline:'nearest'});
+              box.scrollTop=nextIdx*(box.clientHeight||h);
+            }catch(e){}
+          }else{
+            box.innerHTML='<div class="gt-empty">Finding playable videos…<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="refillGoonTokPlayable(true)">Retry</button></div>';
+          }
+        }
+        try{bindGoonTok({preservePlay:!wasActive})}catch(e){}
+        try{refillGoonTokPlayable(false)}catch(e){}
+      }finally{
+        setTimeout(function(){try{delete window.__gtDropping[id]}catch(e){}},400);
+      }
+    }
+    async function refillGoonTokPlayable(forceFetch){
+      if(window.__gtRefilling){
+        window.__gtRefillAgain=!!(window.__gtRefillAgain||forceFetch);
+        return;
+      }
+      window.__gtRefilling=true;
+      try{
+        var box=document.getElementById('gt-scroller');
+        if(!box)return;
+        try{pruneBrokenGoonTokSlides()}catch(e){}
+        var have=gtVisibleIds();
+        if(have.length>=GT_TARGET && !forceFetch)return;
+        if(forceFetch || have.length<Math.min(12, GT_TARGET)){
+          try{
+            // Only clear the fetch lock when explicitly forced — quiet refills reuse the coalescer.
+            if(forceFetch){ window.__vidFetchAt=0;window.__vidFetchP=null; }
+            await fetchVideoPosts();
+          }catch(e){
+            try{
+              await fetchCfFeed('video', 50).then(function(cf){
+                (cf||[]).forEach(function(row){try{mergeVideoRow(row)}catch(e2){}});
+              });
+            }catch(e3){}
+          }
+        }
+        have=gtVisibleIds();
+        var pool=goontokCandidatePool();
+        var present={};have.forEach(function(id){present[id]=1});
+        var soft=window.__gtSoftCooldown||{};
+        var now=Date.now();
+        var added=0;
+        // Mount the full catalog page immediately (TikTok). Hard failures drop live via armVideo.
+        for(var i=0;i<pool.length && have.length+added<GT_TARGET;i++){
+          var p=pool[i];
+          var id=String(p.id);
+          if(present[id])continue;
+          if(isVideoHiddenFromGoonTok(id))continue;
+          if(soft[id] && now<soft[id]) continue;
+          var media=goontokPrimaryVideo(p);
+          if(!media||!media.src||!isVideoUrl(media.src))continue;
+          var html=goontokSlideHtml(p);
+          if(!html)continue;
+          if(box.querySelector('.gt-empty')) box.innerHTML='';
+          box.insertAdjacentHTML('beforeend', html);
+          present[id]=1;added++;
+        }
+        if(added){
+          box.setAttribute('data-gt-sig','');
+          bindGoonTok({preservePlay:true});
+        }else if(!gtVisibleIds().length){
+          box.innerHTML='<div class="gt-empty">No playable videos right now. Try again soon.</div>';
+        }
+      }finally{
+        window.__gtRefilling=false;
+        if(window.__gtRefillAgain){
+          window.__gtRefillAgain=false;
+          setTimeout(function(){refillGoonTokPlayable(false).catch(function(){})},0);
+        }
+      }
+    }
+    function pruneBrokenGoonTokSlides(){
+      if(window.__gtPruning)return 0;
+      window.__gtPruning=1;
+      var box=document.getElementById('gt-scroller');
+      if(!box){window.__gtPruning=0;return 0}
+      var dropIds=[];
+      [].slice.call(box.querySelectorAll('.gt-slide[data-gid]')).forEach(function(sl){
+        var id=sl.getAttribute('data-gid');
+        if(!id)return;
+        if(isVideoHiddenFromGoonTok(id)){ dropIds.push(id); return; }
+        try{
+          var v=sl.querySelector('video[data-gt-vid]');
+          var src=v&&(v.getAttribute('data-src')||v.getAttribute('src'));
+          if(!src || (typeof isVideoUrl==='function' && !isVideoUrl(src))) dropIds.push(id);
+        }catch(e){}
+      });
+      // Remove DOM nodes in one pass — avoid re-entrant bind/refill per slide.
+      dropIds.forEach(function(id){
+        try{
+          markVideoBroken(id, 'prune_broken');
+          var slide=box.querySelector('.gt-slide[data-gid="'+String(id).replace(/"/g,'')+'"]');
+          if(!slide)return;
+          slide.querySelectorAll('video').forEach(function(v){
+            try{v.pause()}catch(e){}
+            try{v.removeAttribute('src');v.load()}catch(e){}
+          });
+          slide.remove();
+        }catch(e){}
+      });
+      if(dropIds.length){
+        try{box.setAttribute('data-gt-sig','')}catch(e){}
+        if(!box.querySelector('.gt-slide')){
+          box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
+        }
+      }
+      window.__gtPruning=0;
+      return dropIds.length;
+    }
+    window.pruneBrokenGoonTokSlides=pruneBrokenGoonTokSlides;
+    window.silentlyDropGoonTokSlide=silentlyDropGoonTokSlide;
+    window.refillGoonTokPlayable=refillGoonTokPlayable;
+    window.__gtSound=false;
+    function toggleGtSound(){window.__gtSound=!window.__gtSound}
+    window.toggleGtSound=toggleGtSound;
+    function gtAlbumMove(btn,dir){
+      try{
+        var slide=btn&&btn.closest?btn.closest('.gt-slide'):null;
+        var alb=slide&&slide.querySelector('.gt-album');
+        if(!alb)return;
+        var w=alb.clientWidth||1;
+        var current=Math.round(alb.scrollLeft/w);
+        var count=alb.querySelectorAll('.gt-media').length;
+        var next=Math.max(0,Math.min(count-1,current+(dir||1)));
+        alb.scrollTo({left:next*w,behavior:'smooth'});
+      }catch(e){}
+    }
+    window.gtAlbumMove=gtAlbumMove;
     function bindGoonTok(opts){
       opts=opts||{};
       var preservePlay=!!opts.preservePlay;
@@ -5523,49 +5727,3 @@ function profileStatsHtml(userPosts, extra){
       }
       }finally{ window.__rsPaintRetentionBusy=0; }
     }
-    async function loadXpFromProfile(){
-      if(!sb||!isRegistered()||!currentUser||!currentUser.name)return;
-      try{await mergeRemoteXpEventsIntoLedger()}catch(e){}
-      try{
-        var r=await sb.from('profiles').select('xp').eq('username',currentUser.name).maybeSingle();
-        if(r.data&&r.data.xp!=null){
-          var local=getUserXp();
-          var remote=Number(r.data.xp)||0;
-          // Prefer higher total to avoid clobbering cross-device progress; ledger blocks re-grants.
-          if(remote>local)setUserXp(remote);
-          else if(local>remote){try{await sb.from('profiles').update({xp:local}).eq('username',currentUser.name)}catch(e){}}
-        }
-      }catch(e){}
-      try{tickDailyRetention();paintProfileRetention()}catch(e){}
-    }
-    window.grantXp=grantXp;
-    window.levelForXp=levelForXp;
-    window.getStreakState=getStreakState;
-    window.tickDailyRetention=tickDailyRetention;
-    window.unlockBadge=unlockBadge;
-    window.paintProfileRetention=paintProfileRetention;
-    window.evaluateProfileBadges=evaluateProfileBadges;
-    window.notifyFollowersOfPublish=notifyFollowersOfPublish;
-    window.bumpCommentsGiven=bumpCommentsGiven;
-    window.canGrantXp=canGrantXp;
-    window.makeXpEventId=makeXpEventId;
-    window.RS_DAILY_XP_CAP=RS_DAILY_XP_CAP;
-    window.RS_LEVELS=RS_LEVELS;
-    window.RS_GAME_XP_CAP=RS_GAME_XP_CAP;
-
-    /* —— Challenges system (replaces arcade Games) ——
-       Autonomous daily missions for the findom/submission community.
-       Reuses grantXp anti-farm. No payment/Coins changes. */
-    var RS_XP_PER_NUMERIC_LEVEL=100;
-    var RS_CHALLENGE_XP_CAP=150;
-    var RS_GAME_XP_CAP=RS_CHALLENGE_XP_CAP; // alias for older callers
-    var RS_LEVEL_REWARDS={
-      2:{xpAction:'level_reward',ref:'lvl2',badge:null,label:'+30 XP kickoff'},
-      3:{xpAction:'level_reward',ref:'lvl3',badge:null,label:'+30 XP boost'},
-      5:{xpAction:'level_reward',ref:'lvl5',badge:'quiz_ace',label:'+30 XP · Devotion path'},
-      10:{xpAction:'level_reward',ref:'lvl10',badge:'memory_master',label:'+30 XP · Obedience path'},
-      15:{xpAction:'level_reward',ref:'lvl15',badge:'speed_demon',label:'+30 XP · Discipline path'},
-      20:{xpAction:'level_reward',ref:'lvl20',badge:'word_smith',label:'+30 XP · Exposure path'}
-    };
-    var RS_DIFF_XP={EASY:10,MEDIUM:20,HARD:35,ELITE:50};
-    // Actionable daily missions — short, verifiable, community-themed (not school prompts).

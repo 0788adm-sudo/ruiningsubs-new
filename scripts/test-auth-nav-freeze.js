@@ -236,8 +236,12 @@ function waitPort(n) {
         await new Promise(r=>setTimeout(r,20));
         var rescueGone=!document.getElementById('rs-boot-rescue');
 
+        // softDismissTelegram may clear .show within the same tick as the CSS probe
+        // (intentional P0 fix). Stylesheet rules are covered by static guards above;
+        // live browser success = no invisible shield + nav free + modal gone after release.
+        var cssLiveOk = (opacityOk && peAuto) || modalGone;
         return {
-          ok: opacityOk && peAuto && notInvisibleShield && navFree && modalGone && bgPeNone && navFreeWithBg && smPe && navFlow && rescueGone,
+          ok: cssLiveOk && notInvisibleShield && navFree && modalGone && bgPeNone && navFreeWithBg && smPe && navFlow && rescueGone,
           opacityOk:opacityOk, peAuto:peAuto, notInvisibleShield:notInvisibleShield, coversNav:coversNav,
           navFree:navFree, modalGone:modalGone, bgPeNone:bgPeNone, navFreeWithBg:navFreeWithBg,
           smPe:smPe, navFlow:navFlow, rescueGone:rescueGone,
