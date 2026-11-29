@@ -1,5 +1,5 @@
--- Free Removal Requests (non-consensual / blackmail / harassment).
--- Public intake without accounts. Admin-only review + permanent media deletion.
+-- Content Removal Requests (blackmail / harassment / non-consensual).
+-- Public intake without accounts or email. Admin-only review + permanent media deletion.
 -- Safe to run multiple times.
 -- Apply in Supabase SQL editor (requires privileges to CREATE TABLE).
 
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.removal_requests (
   id bigserial PRIMARY KEY,
   public_id uuid NOT NULL DEFAULT gen_random_uuid(),
   content_url text NOT NULL,
-  contact_email text NOT NULL,
+  contact_email text DEFAULT NULL,
   reason text NOT NULL,
   additional_info text DEFAULT '',
   post_id text DEFAULT '',
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS public.removal_requests (
   completed_at timestamptz,
   ip_hash text DEFAULT '',
   user_agent text DEFAULT '',
+  cf_request_id text DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT removal_requests_status_chk CHECK (
@@ -36,7 +37,8 @@ CREATE TABLE IF NOT EXISTS public.removal_requests (
       'approved'::text,
       'rejected'::text,
       'cleanup_pending'::text,
-      'completed'::text
+      'completed'::text,
+      'resolved'::text
     ])
   ),
   CONSTRAINT removal_requests_reason_chk CHECK (
@@ -50,6 +52,42 @@ CREATE TABLE IF NOT EXISTS public.removal_requests (
   )
 );
 
+-- Repair older installs that required email (root cause of blocked anonymous submits).
+DO $$
+BEGIN
+  ALTER TABLE public.removal_requests ALTER COLUMN contact_email DROP NOT NULL;
+EXCEPTION WHEN undefined_table THEN
+  NULL;
+WHEN others THEN
+  RAISE NOTICE 'contact_email nullability skipped: %', SQLERRM;
+END $$;
+
+DO $$
+BEGIN
+  ALTER TABLE public.removal_requests ADD COLUMN IF NOT EXISTS cf_request_id text DEFAULT '';
+EXCEPTION WHEN others THEN
+  RAISE NOTICE 'cf_request_id column skipped: %', SQLERRM;
+END $$;
+
+-- Allow resolved status on installs that already had the tighter CHECK.
+DO $$
+BEGIN
+  ALTER TABLE public.removal_requests DROP CONSTRAINT IF EXISTS removal_requests_status_chk;
+  ALTER TABLE public.removal_requests ADD CONSTRAINT removal_requests_status_chk CHECK (
+    status = ANY (ARRAY[
+      'pending'::text,
+      'under_review'::text,
+      'approved'::text,
+      'rejected'::text,
+      'cleanup_pending'::text,
+      'completed'::text,
+      'resolved'::text
+    ])
+  );
+EXCEPTION WHEN others THEN
+  RAISE NOTICE 'status check refresh skipped: %', SQLERRM;
+END $$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS removal_requests_public_id_uidx
   ON public.removal_requests (public_id);
 
@@ -61,14 +99,18 @@ CREATE INDEX IF NOT EXISTS removal_requests_post_idx
   WHERE post_id IS NOT NULL AND btrim(post_id) <> '';
 
 CREATE INDEX IF NOT EXISTS removal_requests_email_hash_idx
-  ON public.removal_requests (contact_email, created_at DESC);
+  ON public.removal_requests (contact_email, created_at DESC)
+  WHERE contact_email IS NOT NULL AND btrim(contact_email) <> '';
 
 CREATE INDEX IF NOT EXISTS removal_requests_ip_hash_idx
   ON public.removal_requests (ip_hash, created_at DESC)
   WHERE ip_hash IS NOT NULL AND btrim(ip_hash) <> '';
 
 COMMENT ON TABLE public.removal_requests IS
-  'Free removal intake (no account). status: pending|under_review|approved|rejected|cleanup_pending|completed. Media keys + deletion_result document permanent R2 cleanup; do not store media bytes.';
+  'Harassment/blackmail/non-consensual removal intake (no account, email optional). status: pending|under_review|approved|rejected|cleanup_pending|completed|resolved. Media keys + deletion_result document permanent R2 cleanup; do not store media bytes.';
+
+COMMENT ON COLUMN public.removal_requests.contact_email IS
+  'Optional contact email. NULL/empty is valid — never invent an address.';
 
 -- RLS: public may INSERT (API submit via anon key). SELECT/UPDATE stay open for
 -- server handlers that use the anon key when service role is unavailable.
