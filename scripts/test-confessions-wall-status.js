@@ -30,7 +30,8 @@ assert(html.includes('Write something…') || html.includes('Write something...'
 assert(html.includes('id="btn-wall-confession-publish"') && html.includes('>PUBLISH<'), 'PUBLISH button');
 assert(html.includes('id="btn-wall-confession-cancel"'), 'Cancel option');
 assert(html.includes('FREE DELETE') && html.includes('LOCKED') && html.includes('PERMANENT'), 'three publication management options');
-assert(html.includes('No photo required · no expiration'), 'no-expiration copy');
+assert(html.includes('Text only · no expiration') || html.includes('no expiration'), 'no-expiration copy');
+assert(!/No photo required/.test(html), 'composer hint does not say No photo');
 assert(app.includes('function publishConfessionStatus') && app.includes('function setupWallConfessionsComposer'), 'status publish + wire helpers');
 assert(app.includes('syncWallConfessionsComposer'), 'composer visibility sync');
 assert(app.includes("expires_at:null") && app.includes('isConfessionWrite'), 'confessions force no expiration on write');

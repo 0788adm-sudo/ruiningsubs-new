@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 5/7 build 202611292340 */
+/* Ruinexpose app chunk 5/7 build 202611292350 */
     function getUserXp(){
       if(!currentUser||!currentUser.name)return 0;
       try{
@@ -1611,9 +1611,8 @@
       window.__publishingConfessionStatus=true;
       if(btn){btn.disabled=true;btn.textContent='PUBLISHING…'}
       try{
-        var title='Status';
-        if(text.length<=90) title=text;
-        else title=text.slice(0,87)+'…';
+        // Title left empty so the card shows the status body once (no title+desc duplicate).
+        var title='';
         var tags=['normal_feed','confession','confessions','wall_text','confession_post','status'];
         try{
           var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';

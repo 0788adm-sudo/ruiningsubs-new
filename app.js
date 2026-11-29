@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611292340 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292340';
+/* Ruinexpose app bundle build 202611292350 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -24340,9 +24340,8 @@ function profileStatsHtml(userPosts, extra){
       window.__publishingConfessionStatus=true;
       if(btn){btn.disabled=true;btn.textContent='PUBLISHING…'}
       try{
-        var title='Status';
-        if(text.length<=90) title=text;
-        else title=text.slice(0,87)+'…';
+        // Title left empty so the card shows the status body once (no title+desc duplicate).
+        var title='';
         var tags=['normal_feed','confession','confessions','wall_text','confession_post','status'];
         try{
           var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
