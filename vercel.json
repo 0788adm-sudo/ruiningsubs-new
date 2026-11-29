@@ -8,6 +8,9 @@
     },
     "api/fc-spend.js": {
       "maxDuration": 30
+    },
+    "api/session-reset.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

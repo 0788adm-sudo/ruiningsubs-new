@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/7 build 202611292100 */
-/* Ruinexpose app bundle build 202611292100 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
+/* Ruinexpose app chunk 1/7 build 202611292230 */
+/* Ruinexpose app bundle build 202611292230 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1630,10 +1630,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
     }
     // Authenticated-only failure: a stale/corrupt JWT on the Supabase client makes
     // EVERY REST call 401 (feed, profiles, notifs) while guests (anon key) work.
-    // Recover by clearing the bad session locally so subsequent public reads use
-    // the anon key again — keep rs_role/rs_uid shell so the user is not force-logged-out.
+    // CRITICAL (P0 emergency): MUST clear rs_role / registered shell too.
+    // Keeping rs_role=user after dropping the JWT left isRegistered() true and
+    // re-armed scheduleAuthenticatedHydrate → freeze storm on returning users.
     var __rsJwtRecoverAt=0;
     var __rsJwtRecoverInflight=null;
+    window.__rsAuthSessionOk=false;
     function isJwtAuthError(err){
       try{
         var status=Number(err&&(err.status||err.statusCode||err.code))||0;
@@ -1645,10 +1647,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
         return /invalid.?jwt|jwt.?expired|jwt.?malformed|bad_jwt|PGRST301|not.?authenticated|invalid.?claim|token.?expired|401/i.test(s);
       }catch(e){ return false; }
     }
+    function clearPersistedSupabaseAuth(){
+      try{
+        var kill=[];
+        for(var i=0;i<localStorage.length;i++){
+          var k=localStorage.key(i);
+          if(k && (/^sb-.*-auth-token/i.test(k) || /supabase\.auth\.token/i.test(k))) kill.push(k);
+        }
+        for(var j=0;j<kill.length;j++){ try{ localStorage.removeItem(kill[j]); }catch(e){} }
+        try{ localStorage.removeItem('sb-snlpdolzhzcbbdyxqlnb-auth-token'); }catch(e2){}
+        try{ localStorage.removeItem('sb-snlpdolzhzcbbdyxqlnb-auth-token-code-verifier'); }catch(e3){}
+      }catch(e4){}
+    }
     function recoverBadSupabaseJwt(reason){
       if(Date.now()-__rsJwtRecoverAt<8000) return __rsJwtRecoverInflight;
       __rsJwtRecoverAt=Date.now();
       try{window.__rsTrace && window.__rsTrace('jwt-recover', reason||'')}catch(eT){}
+      window.__rsAuthSessionOk=false;
       __rsJwtRecoverInflight=Promise.resolve().then(async function(){
         try{
           if(sb&&sb.auth){
@@ -1658,6 +1673,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
             }
           }
         }catch(e){}
+        try{ clearPersistedSupabaseAuth(); }catch(eClr){}
+        // Force guest shell so hydrate / private REST stop. Login UI stays reachable.
+        try{
+          if(typeof applySignedOutLocal==='function') applySignedOutLocal({quiet:true,force:true});
+          else {
+            try{ localStorage.setItem('rs_role','guest'); }catch(eR){}
+            try{ if(typeof syncAuthShell==='function') syncAuthShell(); }catch(eS){}
+          }
+        }catch(eOut){}
+        try{ if(typeof showAuth==='function') showAuth('login',{noScroll:true}); }catch(eShow){}
         // Re-paint public feed with anon key; do not run auth hydrate storm here.
         try{
           window.__loadPostsAt=0; window.__loadPostsBusy=null;
@@ -3801,12 +3826,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
           },2500);
         }catch(e){}
       },4500);
-      // CRITICAL: do NOT run updateProfilePanel / loadXp / loadNotifs / wallet here for
-      // returning registered users. Local rs_role=user makes isRegistered() true before
-      // getSession returns, and the alias/profile storm froze the authenticated shell
-      // while guests (who skip those paths) looked fine.
+      // CRITICAL: do NOT run updateProfilePanel / loadXp / loadNotifs / wallet here.
+      // Also do NOT scheduleAuthenticatedHydrate on boot from local rs_role alone —
+      // that re-armed the freeze when JWT was poison but isRegistered() was still true.
+      // Hydrate only after getSession / login confirms a real session.
       try{setupPullRefresh()}catch(ePull){}
-      try{scheduleAuthenticatedHydrate({reason:'boot'})}catch(eHyd){}
       setInterval(function(){try{pollMessagesLive()}catch(e){}},8000);
       window.addEventListener('hashchange',function(){
         if(window.__suppressAutoOpenPost && Date.now()<window.__suppressAutoOpenPost){ try{applyLocationRoute()}catch(e){} return; }
@@ -3949,6 +3973,17 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
     }
     window.ensureAnonIdentity=ensureAnonIdentity;
     function initUser(){
+      // Defense in depth — index.html already applies the emergency epoch wipe.
+      try{
+        var WANT_EPOCH=window.__RS_SESSION_EPOCH||'202611292230';
+        if(localStorage.getItem('rs_session_epoch')!==WANT_EPOCH){
+          try{ clearPersistedSupabaseAuth(); }catch(eClr){}
+          try{ localStorage.setItem('rs_role','guest'); }catch(eR){}
+          try{ localStorage.setItem('rs_session_epoch', WANT_EPOCH); }catch(eE){}
+          window.__rsSessionEpochReset=1;
+          window.__rsAuthSessionOk=false;
+        }
+      }catch(eEpoch){}
       var uid=localStorage.getItem('rs_uid');
       var role=localStorage.getItem('rs_role')||'guest';
       var email=localStorage.getItem('rs_email')||'';
@@ -3993,12 +4028,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
           if(session&&session.user){
             // skipHeavy — never run profile/alias/wallet storm on the session
             // restore stack. Authenticated hydrate is scheduled after first paint.
+            window.__rsAuthSessionOk=true;
             applyAuthFromSession(session,{quiet:true,skipHeavy:true});
             try{if(typeof scheduleAuthenticatedHydrate==='function') scheduleAuthenticatedHydrate({reason:'session'})}catch(eH){}
           } else if(role==='user' && uid && !isAnonymousAccountName(uid)){
             // Local said registered but Supabase has no session — show Login.
+            window.__rsAuthSessionOk=false;
             applySignedOutLocal({quiet:true,force:true});
+            try{if(typeof showAuth==='function') showAuth('login',{noScroll:true})}catch(eLogin){}
           } else {
+            window.__rsAuthSessionOk=false;
             try{syncAuthShell()}catch(e){}
             refreshProfileUI();
           }
@@ -4047,6 +4086,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
       opts=opts||{};
       if(!session||!session.user) return false;
       if(window.__rs_recovery && !opts.allowDuringRecovery) return false;
+      window.__rsAuthSessionOk=true;
       var meta=session.user.user_metadata||{};
       var email=session.user.email||(localStorage.getItem('rs_email')||'');
       var name=meta.username||localStorage.getItem('rs_uid')||(email||'').split('@')[0];
@@ -4078,6 +4118,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
     function applySignedOutLocal(opts){
       opts=opts||{};
       if(window.__rs_recovery && !opts.force) return;
+      window.__rsAuthSessionOk=false;
       var aid='';
       try{aid=getAnonSessionId()}catch(e){aid=''}
       if(!aid){
@@ -4136,21 +4177,34 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
           // Guests: retention/XP/notifs are no-ops or early-return — skip the storm.
           return null;
         }
+        // Require a confirmed Supabase session (not just optimistic rs_role=user).
+        // force:true is reserved for fresh doLogin after password auth succeeds.
+        if(!opts.force && !window.__rsAuthSessionOk){
+          try{window.__rsTrace && window.__rsTrace('auth-hydrate-skip', 'no-session')}catch(eSkip){}
+          return null;
+        }
       }catch(e){ return null; }
       var now=Date.now();
       if(__rsAuthHydrateInflight) return __rsAuthHydrateInflight;
-      // Coalesce rapid boot+session+login triggers within 2.5s.
+      // Coalesce rapid session+login triggers within 2.5s.
       if(!opts.force && __rsAuthHydrateAt && (now-__rsAuthHydrateAt)<2500) return null;
       __rsAuthHydrateAt=now;
       try{window.__rsTrace && window.__rsTrace('auth-hydrate-arm', opts.reason||'')}catch(eT){}
       __rsAuthHydrateInflight=Promise.resolve().then(function(){
         return new Promise(function(resolve){
-          // Yield so Feed/nav paint before authenticated network work.
-          setTimeout(resolve, opts.delay!=null?Number(opts.delay):0);
+          // Yield so Feed/nav/login paint before authenticated network work.
+          setTimeout(resolve, opts.delay!=null?Number(opts.delay):120);
         });
       }).then(async function(){
         try{window.__rsTrace && window.__rsTrace('auth-hydrate-start', opts.reason||'')}catch(eT2){}
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+        // Re-check — poison JWT recovery may have signed us out while we waited.
+        try{
+          if(!isRegistered() || (!opts.force && !window.__rsAuthSessionOk)){
+            try{window.__rsTrace && window.__rsTrace('auth-hydrate-abort', 'signed-out')}catch(eA){}
+            return;
+          }
+        }catch(eChk){}
         // Phase 1 — independent services in parallel (each timed / self-catching).
         await Promise.all([
           Promise.resolve().then(function(){ return typeof loadNotifs==='function'?loadNotifs():null; }).catch(function(){}),

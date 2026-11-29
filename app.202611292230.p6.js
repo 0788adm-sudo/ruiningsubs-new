@@ -1,4 +1,47 @@
-/* Ruinexpose app chunk 7/7 build 202611292100 */
+/* Ruinexpose app chunk 7/7 build 202611292230 */
+    async function adminSetUserStatus(username,status){
+      if(!adminIsUnlocked()||!sb)return;
+      var action=status==='banned'?'ban':(status==='suspended'?'suspend':'unblock');
+      if(!confirm((action==='ban'?'Ban':action==='suspend'?'Suspend':'Unblock')+' @'+username+'?'))return;
+      try{
+        var patch={status:status,banned:status==='banned',suspended:status==='suspended'};
+        var r=await sb.from('profiles').update(patch).eq('username',username);
+        if(r.error){
+          // retry with only status field (some schemas don't have banned/suspended columns)
+          var r2=await sb.from('profiles').update({status:status}).eq('username',username);
+          if(r2.error)throw r2.error;
+        }
+        var u=adminUsersCache.find(function(x){return String(x.username)===String(username)});
+        if(u){u.status=status;u.banned=status==='banned';u.suspended=status==='suspended'}
+        // hide/show their posts immediately
+        if(status==='banned'||status==='suspended'){
+          bannedUsers[String(username).toLowerCase()]=true;
+        } else {
+          delete bannedUsers[String(username).toLowerCase()];
+        }
+        renderAdminUsers();
+        try{await loadPosts()}catch(e){}
+        toast('@'+username+' → '+status+(status==='banned'||status==='suspended'?' (posts hidden)':''));
+      }catch(e){
+        console.error(e);
+        var msg=(e&&e.message)?String(e.message):'unknown';
+        toast('Ban failed: '+msg.slice(0,80)+'. Check Supabase RLS on profiles (allow UPDATE).');
+      }
+    }
+    async function adminSetIpBan(ip,ban){
+      if(!adminIsUnlocked()||!sb||!ip)return;
+      if(!confirm((ban?'Ban':'Unban')+' IP '+ip+'?'))return;
+      try{
+        var r=await sb.from('profiles').update({ip_banned:!!ban}).eq('ip_address',ip);
+        if(r.error)throw r.error;
+        adminUsersCache.forEach(function(u){if(String(u.ip_address||u.ip||'')===String(ip))u.ip_banned=!!ban});
+        renderAdminUsers();
+        toast((ban?'IP banned: ':'IP unbanned: ')+ip);
+      }catch(e){
+        console.error(e);
+        toast('Could not change IP ban. Add ip_banned + RLS policy.');
+      }
+    }
     async function enforceCurrentAccount(){
       if(!sb||!isRegistered())return true;
       try{
@@ -2512,7 +2555,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292230';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }
