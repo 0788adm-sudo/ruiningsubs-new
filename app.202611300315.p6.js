@@ -1,4 +1,197 @@
-/* Ruinexpose app chunk 7/7 build 202611300200 */
+/* Ruinexpose app chunk 7/7 build 202611300315 */
+    function openFeature(id){
+      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
+      if(!post) try{post=(normalFeedPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      if(!post) try{post=(window.myGalleryPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      if(!post) try{post=getFeaturedSnaps()[String(id)]}catch(e){}
+      if(!post) try{post=(window.__videoCache||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      if(!post) try{
+        var mem=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
+        post=mem.find(function(p){return String(p.id)===String(id)});
+        if(post){posts=posts||[];posts.unshift(post)}
+      }catch(e){}
+      if(!post){toast('Post not loaded');return}
+      // Same dual-pay modal as Delete: 10 Coins immediate OR $5 external + I paid.
+      try{openPinModal(id)}catch(e){try{requestPinAction(id)}catch(err){}}
+    }
+    window.openFeature=openFeature;
+
+    function postShareUrl(id){
+      return typeof postPermalink==='function'?postPermalink(id):(siteOrigin()+'/post/'+encodeURIComponent(String(id)));
+    }
+    function shareHookFor(post){
+      var who=(post&&post.user)?('@'+String(post.user).replace(/^@/,'')):'this sub';
+      var tags=(post&&post.tags)||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      var title=String((post&&post.title)||'').replace(/\s+/g,' ').trim();
+      var vid=!!(post&&(post._kind==='video'||post.video||(tags||[]).indexOf('video')>=0||(typeof isVideoUrl==='function'&&isVideoUrl(post.image||post.media_url||''))));
+      var idCard=!!((tags||[]).some(function(t){return /id|pea|card/i.test(String(t))}) || /id|pea/i.test(title));
+      var timed=!!(post&&post.expires&&Number(post.expires)>Date.now());
+      var pinned=!!(post&&post.featuredUntil&&Number(post.featuredUntil)>Date.now());
+      var lines;
+      if(vid){
+        lines=[
+          'Press play. '+who+' is on camera and it is already public.',
+          who+' filmed this. Screenshot it before they pay to hide.',
+          'New clip. '+who+' cannot take this back for free.',
+          'Watch '+who+' get ruined on camera. Link below.'
+        ];
+      }else if(idCard){
+        lines=[
+          'Name + face. '+who+' filed an ID on RuiningSubs.',
+          'ID unlocked. Screenshot '+who+' before they pay to delete.',
+          who+' put real info on the board. Open it.',
+          'This ID is public. '+who+' wanted it seen.'
+        ];
+      }else if(pinned){
+        lines=[
+          'Pinned at the top. The whole site sees '+who+' first.',
+          who+' paid to stay on Spotlight. Look while it lasts.',
+          'Featured pig: '+who+'. Don’t scroll past this.',
+          who+' bought the top of the feed. Open it.'
+        ];
+      }else if(timed){
+        lines=[
+          'Timer running. '+who+' disappears if nobody extends.',
+          'Open it before zero. '+who+' is live right now.',
+          who+' is on a countdown. Watch or it’s gone.',
+          'Clock is eating '+who+'. Share it before they hide.'
+        ];
+      }else{
+        lines=[
+          who+' is public. They can pay to delete — or you share this.',
+          'Caught. '+who+' is on the board. Open the link.',
+          'Don’t scroll past '+who+'. Exposed and live.',
+          'New drop: '+who+' on RuiningSubs. Send it around.'
+        ];
+      }
+      var n=0;
+      try{String(post&&post.id||'x').split('').forEach(function(ch){n+=ch.charCodeAt(0)})}catch(e){}
+      var hook=lines[n%lines.length];
+      if(title && title.length>3 && title.length<70 && !/exposed pig|ruining/i.test(title)){
+        hook=title+' — '+hook;
+      }
+      return hook;
+    }
+    async function sharePost(id){
+      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
+      if(!post && typeof findPostAnywhere==='function')post=findPostAnywhere(id);
+      var url=postShareUrl(id);
+      var hook=shareHookFor(post);
+      var img='';
+      try{img=(post&&post.images&&post.images[0])||(post&&post.image)||''; if(Array.isArray(img))img=img[0]||''; img=String(img||''); if(img.indexOf('http')!==0)img=''}catch(e){img=''}
+      var pack=hook+'\n'+url+'\n@ruiningsubscom';
+      var shareData={title:'Ruining Subs',text:pack};
+      if(navigator.share){
+        try{await navigator.share(shareData);return;}
+        catch(e){if(e&&e.name==='AbortError')return;}
+      }
+      try{
+        if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
+      }catch(e){}
+      try{
+        var ta=document.createElement('textarea');
+        ta.value=pack;ta.style.position='fixed';ta.style.left='-9999px';ta.style.top='0';
+        document.body.appendChild(ta);ta.focus();ta.select();document.execCommand('copy');ta.remove();toast('Hook + link copied');
+      }catch(e){prompt('Copy this:',pack)}
+    }
+
+    function setAuthStatus(msg, kind){
+      var el=document.getElementById('auth-status');
+      if(!el){if(msg)toast(msg);return}
+      if(!msg){el.style.display='none';el.textContent='';return}
+      el.style.display='block';
+      el.textContent=msg;
+      if(kind==='ok'){el.style.background='rgba(52,199,89,.12)';el.style.borderColor='rgba(52,199,89,.4)';el.style.color='#34c759'}
+      else if(kind==='err'){el.style.background='rgba(255,59,48,.12)';el.style.borderColor='rgba(255,59,48,.4)';el.style.color='#ff6b6b'}
+      else {el.style.background='rgba(217,70,239,.12)';el.style.borderColor='rgba(124,58,237,.35)';el.style.color='#7c6ab5'}
+    }
+
+    async function doLogin(){
+      if(window.__rs_login_busy) return;
+      var emailEl=document.getElementById('login-email');
+      var passEl=document.getElementById('login-password');
+      var btn=document.getElementById('btn-login');
+      var email=(emailEl&&emailEl.value||'').trim();
+      var pass=(passEl&&passEl.value||'');
+      if(!email||!pass){setAuthStatus('Enter email and password','err');return}
+      if(!sb){setAuthStatus('Database offline','err');return}
+      window.__rs_login_busy=true;
+      if(btn){btn.disabled=true;btn.textContent='Signing in…'}
+      setAuthStatus('Signing in…');
+      try{
+        var res=await sbAuthTimeout(sb.auth.signInWithPassword({email:email,password:pass}),20000);
+        if(res.error){
+          var lm=res.error.message||'Login failed';
+          if(/timed out/i.test(lm)) lm='Login timed out. Check connection and try again.';
+          else if(/invalid|credentials|password/i.test(lm)) lm='Wrong email or password.';
+          setAuthStatus(lm,'err');
+          return;
+        }
+        var session=(res.data&&res.data.session)||null;
+        if(!(session&&session.user)){
+          // Confirm real session — never trust signIn alone.
+          var confirm=await sbAuthTimeout(sb.auth.getSession(),8000);
+          session=confirm&&confirm.data&&confirm.data.session;
+        }
+        if(!(session&&session.user)){
+          setAuthStatus('Could not confirm session. Try again.','err');
+          return;
+        }
+        // Auth state first — never await DB inside onAuthStateChange; profile loads below.
+        window.__rsAuthSessionOk=true;
+        applyAuthFromSession(session,{quiet:true,skipHeavy:true});
+        try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
+        try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+        if(await enforceCurrentAccount()===false)return;
+        // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
+        refreshProfileUI();
+        syncAuthShell();
+        try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(ePaint){}
+        var name=(currentUser&&currentUser.name)||'user';
+        setAuthStatus('');
+        toast('Signed in @'+name);
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
+        // Isolated authenticated hydrate — must not freeze nav after "Signed in @…".
+        setTimeout(function(){
+          try{
+            if(typeof scheduleAuthenticatedHydrate==='function'){
+              scheduleAuthenticatedHydrate({reason:'login',force:true,delay:0});
+            }
+          }catch(eH){}
+          // Optional one-shot user_id link — never await on the login path.
+          Promise.resolve().then(async function(){
+            try{
+              if(!window.__rsProfilesUserIdDead){
+                var aid=getPermanentAccountId();
+                if(aid&&sb){
+                  var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
+                  if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
+                    window.__rsProfilesUserIdDead=1;
+                  }
+                }
+              }
+            }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
+            try{if(typeof loadUserSaves==='function') await loadUserSaves()}catch(e){}
+          }).catch(function(){});
+          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
+          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
+        },0);
+        setTimeout(function(){ try{window.__rsAuthJustSignedIn=0}catch(e){} }, 15000);
+        setTimeout(function(){
+          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
+          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG2){}
+        },450);
+      }catch(e){
+        setAuthStatus((e&&e.message)||'Login failed','err');
+      }finally{
+        window.__rs_login_busy=false;
+        if(btn){btn.disabled=false;btn.textContent='Login'}
+        // Failed or cancelled login must never leave a busy / overlay lock behind.
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eFin){}
+      }
+    }
     async function doRegister(){
       var username=((document.getElementById('reg-username')||{}).value||'').trim().replace(/[^a-zA-Z0-9_]/g,'').slice(0,20);
       var email=((document.getElementById('reg-email')||{}).value||'').trim();
@@ -3140,7 +3333,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

@@ -1,4 +1,291 @@
-/* Ruinexpose app chunk 6/7 build 202611300200 */
+/* Ruinexpose app chunk 6/7 build 202611300315 */
+    function renderPeaCard(){
+      var c=document.getElementById('id-canvas');
+      if(!c)return;
+      // Clean full-width PEA, large side-by-side photos, minimal empty space
+      c.width=900;c.height=1280;
+      var ctx=c.getContext('2d');
+      var W=c.width,H=c.height;
+
+      ctx.fillStyle='#0a0202';ctx.fillRect(0,0,W,H);
+      var g1=ctx.createRadialGradient(W*0.5,H*0.18,30,W*0.5,H*0.45,850);
+      g1.addColorStop(0,'#5c1010');g1.addColorStop(0.45,'#2a0808');g1.addColorStop(0.8,'#140404');g1.addColorStop(1,'#050101');
+      ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='rgba(90,25,25,0.4)';ctx.lineWidth=4;
+      for(var side=0;side<2;side++){
+        var cx=side?W-16:16;
+        for(var k=0;k<40;k++){ctx.beginPath();ctx.ellipse(cx,28+k*31,8,12,0,0,Math.PI*2);ctx.stroke();}
+      }
+
+      ctx.textAlign='left';
+      ctx.font='bold 28px system-ui,Arial,sans-serif';
+      var brandY=40;
+      var rW=ctx.measureText('RUINING').width;
+      ctx.fillStyle='#fff';ctx.fillText('RUINING',38,brandY);
+      var boxX=38+rW+7,boxY=brandY-19,boxH=25,boxPad=8;
+      ctx.font='bold 19px system-ui,Arial,sans-serif';
+      var subW=ctx.measureText('SUB$').width;
+      ctx.fillStyle='#5b21b6';ctx.fillRect(boxX,boxY,subW+boxPad*2,boxH);
+      ctx.fillStyle='#0a0a0a';ctx.fillText('SUB$',boxX+boxPad,brandY-1);
+      ctx.strokeStyle='#5b21b6';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(38,brandY+8);ctx.lineTo(38+rW+subW+boxPad*2+10,brandY+8);ctx.stroke();
+      ctx.font='700 10px system-ui,Arial,sans-serif';
+      ctx.fillStyle='#ccc';ctx.fillText('E X P O S U R E',38,brandY+22);
+      ctx.fillStyle='#5b21b6';ctx.fillText('H A R D',38+ctx.measureText('E X P O S U R E ').width,brandY+22);
+
+      ctx.font='bold 30px system-ui,Arial,sans-serif';
+      var ty=86;
+      var a='PUBLIC ',b='EXPOSURE ',d='AGREEMENT';
+      var total=ctx.measureText(a).width+ctx.measureText(b).width+ctx.measureText(d).width;
+      var sx=(W-total)/2;
+      ctx.fillStyle='#7c6ab5';ctx.fillText(a,sx,ty);
+      ctx.fillStyle='#ff2d2d';ctx.fillText(b,sx+ctx.measureText(a).width,ty);
+      ctx.fillStyle='#7c6ab5';ctx.fillText(d,sx+ctx.measureText(a).width+ctx.measureText(b).width,ty);
+
+      var name=(document.getElementById('id-name')||{}).value||'';
+      var weight=(document.getElementById('id-weight')||{}).value||'';
+      var height=(document.getElementById('id-height')||{}).value||'';
+      var dob=(document.getElementById('id-dob')||{}).value||'';
+      var loc=(document.getElementById('id-loc')||{}).value||'';
+      var social=(document.getElementById('id-social')||{}).value||'';
+
+      var clauses=[
+        'By completing this form I agree without conditions that any photo, personal info or identification of me can and will be made public on ruiningsubs.com and anywhere else.',
+        'I agree that pictures, videos and personal details about me can be copied, shared and spread on any website or social media without further consent.',
+        'It is my wish to be exposed, shared, humiliated and outed with no limitations online, in public and in person. Strangers may recognize me.',
+        'I understand my reputation may be permanently destroyed. I accept permanent digital permanence.',
+        'I accept my inferiority. I exist to be used, mocked and displayed. My body, face and identity are tools for public entertainment.',
+        'I consent to being labeled, captioned and degraded. I will not demand privacy or removal after publication.',
+        'My decision is final. All my media belongs in the public domain and I withhold all private ownership claims.'
+      ];
+
+      var y=108;
+      ctx.textAlign='left';
+      clauses.forEach(function(cl){
+        ctx.fillStyle='#7c6ab5';ctx.font='15px system-ui,Arial,sans-serif';
+        ctx.fillText('\u2713',38,y+13);
+        var words=cl.split(' '),line='',lx=58,maxW=W-100;
+        ctx.fillStyle='#b7a8d4';ctx.font='15px system-ui,Arial,sans-serif';
+        words.forEach(function(w){
+          var test=line?line+' '+w:w;
+          if(ctx.measureText(test).width>maxW){ctx.fillText(line,lx,y+13);y+=18;line=w;}
+          else line=test;
+        });
+        if(line){ctx.fillText(line,lx,y+13);y+=18;}
+        y+=6;
+      });
+
+      y+=4;
+      ctx.strokeStyle='rgba(124,58,237,0.5)';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(38,y);ctx.lineTo(W-38,y);ctx.stroke();
+      y+=16;
+
+      var pairs=[['NAME:',name||'\u2014'],['DOB:',dob||'\u2014'],['LOCATION:',loc||'\u2014'],['HEIGHT:',height||'\u2014'],['WEIGHT:',weight||'\u2014'],['SOCIALS:',social||'\u2014']];
+      var colW=(W-90)/2;
+      pairs.forEach(function(pair,i){
+        var col=i%2,row=Math.floor(i/2);
+        var fx=38+col*(colW+20),fy=y+row*36;
+        ctx.fillStyle='#5b21b6';ctx.font='700 12px system-ui,Arial,sans-serif';
+        ctx.fillText(pair[0],fx,fy);
+        ctx.fillStyle='#fff';ctx.font='bold 17px system-ui,Arial,sans-serif';
+        var v=String(pair[1]);
+        if(ctx.measureText(v).width>colW-10)ctx.font='bold 14px system-ui,Arial,sans-serif';
+        ctx.fillText(v,fx,fy+20);
+      });
+      y+=3*36+12;
+
+      // Large side-by-side photos
+      var gap=14,phW=(W-76-gap)/2,phH=340;
+      function photoBox(img,xx){
+        ctx.fillStyle='#111';ctx.fillRect(xx,y,phW,phH);
+        ctx.strokeStyle='rgba(124,58,237,0.75)';ctx.lineWidth=2.5;ctx.strokeRect(xx,y,phW,phH);
+        if(img){
+          try{
+            var iw=img.width||1,ih=img.height||1;
+            var scale=Math.min(phW/iw,phH/ih);
+            var dw=iw*scale,dh=ih*scale;
+            ctx.drawImage(img,xx+(phW-dw)/2,y+(phH-dh)/2,dw,dh);
+          }catch(e){}
+        } else {
+          ctx.fillStyle='#666';ctx.font='16px system-ui';ctx.textAlign='center';
+          ctx.fillText('PHOTO',xx+phW/2,y+phH/2);ctx.textAlign='left';
+        }
+      }
+      photoBox(typeof idFaceImg!=='undefined'?idFaceImg:null,38);
+      photoBox(typeof idBodyImg!=='undefined'?idBodyImg:null,38+phW+gap);
+      y+=phH+22;
+
+      ctx.textAlign='center';
+      ctx.font='bold 28px system-ui,Arial,sans-serif';
+      var f1='SHAME ',f2='AND ',f3='DEGRADE';
+      var fw=ctx.measureText(f1).width+ctx.measureText(f2).width+ctx.measureText(f3).width;
+      var fxs=(W-fw)/2;
+      ctx.textAlign='left';
+      ctx.fillStyle='#ff2d2d';ctx.fillText(f1,fxs,y);
+      ctx.fillStyle='#fff';ctx.fillText(f2,fxs+ctx.measureText(f1).width,y);
+      ctx.fillStyle='#ff2d2d';ctx.fillText(f3,fxs+ctx.measureText(f1).width+ctx.measureText(f2).width,y);
+      ctx.textAlign='center';
+      ctx.fillStyle='#7c6ab5';ctx.font='bold 17px system-ui,Arial,sans-serif';
+      ctx.fillText('RUININGSUBS.COM',W/2,y+26);
+      ctx.fillStyle='rgba(255,180,70,0.75)';ctx.font='12px system-ui,Arial,sans-serif';
+      ctx.fillText('Signed voluntarily \u00b7 public domain \u00b7 no reversal',W/2,y+46);
+
+      // Trim empty bottom so it doesn't look sparse
+      var finalH=Math.min(H, y+58);
+      if(finalH<H-20){
+        var imgData=ctx.getImageData(0,0,W,finalH);
+        c.height=finalH;
+        ctx.putImageData(imgData,0,0);
+      }
+
+      try{idCardDataUrl=c.toDataURL('image/jpeg',0.92);}catch(e){idCardDataUrl=null;}
+      var act=document.getElementById('id-actions');if(act)act.style.display='block';
+      try{var b=document.getElementById('btn-id-share-here');if(b)b.onclick=idCardShareHere;}catch(e){}
+    }
+
+async function onIdFace(e){
+      idFaceImg=await loadIdImage(e.target.files&&e.target.files[0]);
+      toast(idFaceImg?'Face loaded':'Face failed');
+    }
+    async function onIdBody(e){
+      idBodyImg=await loadIdImage(e.target.files&&e.target.files[0]);
+      toast(idBodyImg?'Body loaded':'Body failed');
+    }
+    function downloadIdCard(){
+      if(!idCardDataUrl)renderIdCard();
+      if(!idCardDataUrl){toast('Render first');return}
+      try{
+        // always show save sheet: works on iPhone Safari
+        var old=document.getElementById('id-save-sheet');
+        if(old)old.remove();
+        var sheet=document.createElement('div');
+        sheet.id='id-save-sheet';
+        sheet.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
+        sheet.innerHTML='<p style="color:#5b21b6;font-family:system-ui;font-weight:700;margin:0 0 10px;text-align:center">Hold the image → Save to Photos</p>'
+          +'<img src="'+idCardDataUrl+'" alt="ID" style="max-width:100%;max-height:70vh;border-radius:12px;border:2px solid #5b21b6"/>'
+          +'<button type="button" style="margin-top:14px;padding:12px 20px;border-radius:12px;border:0;background:#5b21b6;color:#000;font-weight:800;width:100%;max-width:320px">Close</button>';
+        sheet.querySelector('button').onclick=function(){sheet.remove()};
+        sheet.addEventListener('click',function(ev){if(ev.target===sheet)sheet.remove()});
+        document.body.appendChild(sheet);
+        // also try native download where supported
+        try{
+          var byteChars=atob(idCardDataUrl.split(',')[1]);
+          var byteNums=new Array(byteChars.length);
+          for(var i=0;i<byteChars.length;i++)byteNums[i]=byteChars.charCodeAt(i);
+          var blob=new Blob([new Uint8Array(byteNums)],{type:'image/jpeg'});
+          var url=URL.createObjectURL(blob);
+          var a=document.createElement('a');
+          a.href=url;a.download='ruiningsubs-id-card.jpg';
+          document.body.appendChild(a);a.click();a.remove();
+          setTimeout(function(){URL.revokeObjectURL(url)},2500);
+        }catch(e2){}
+        toast('Hold image to save');
+      }catch(e){
+        console.error(e);
+        toast('Could not open save — try screenshot');
+      }
+    }
+    function idCardToPost(){
+      idCardToFeed();
+    }
+    function idCardToFeed(){
+      if(!idCardDataUrl){toast('Render the card first');return}
+      // same flow as + publish: title, desc, tags, timer, up to 3 more photos
+      photos=[idCardDataUrl];
+      try{if(typeof renderPhotoPreview==='function')renderPhotoPreview()}catch(e){}
+      try{
+        var title=document.getElementById('new-title');
+        if(title)title.value=title.value||'My ID Card';
+        var desc=document.getElementById('new-desc');
+        if(desc&&!desc.value)desc.value='';
+        var tags=document.getElementById('new-tags');
+        if(tags)tags.value=tags.value||'idcard,exposed';
+      }catch(e){}
+      showPanel('post');
+      toast('Set title, timer & you can add up to 3 more photos');
+      try{
+        setTimeout(function(){
+          var el=document.getElementById('new-title');
+          if(el)el.focus();
+        },300);
+      }catch(e){}
+    }
+    async function idCardToProfile(){
+      if(!idCardDataUrl)renderIdCard();
+      if(!idCardDataUrl){toast('Render first');return}
+      if(!sb){toast('DB offline');return}
+      if(!currentUser||!currentUser.name){toast('Wait — user not ready');return}
+      if(!isRegistered()){toast('Register to save on your profile (Share here works without account)');return}
+      if(!requireConsent('consent-idcard')) return;
+      if(idShareBusy){toast('Wait…');return}
+      idShareBusy=true;
+      toast('Uploading to profile gallery…');
+      try{
+        var uploaded=[];
+        try{uploaded=await uploadPostPhotos([idCardDataUrl])}catch(e){uploaded=[idCardDataUrl]}
+        if(!uploaded.length)uploaded=[idCardDataUrl];
+        var imageField=uploaded[0];
+        // 10 years — permanent profile gallery (not in feed)
+        var exp=null;
+        var idTags=['profile_only','generated_id','profile_gallery','normal_feed'];
+        try{
+          var aidId=getStableAnonId();
+          if(aidId) idTags.push('anon_id:'+aidId);
+          var permId=getPermanentAccountId();
+          if(permId) idTags.push('uid:'+String(permId).slice(0,64));
+        }catch(e){}
+        var payload={
+          username:currentUser.name,
+          title:(idRenderMode==='pea'?'Published PEA':'Published ID'),
+          description:'Published PEA card',
+          tags:idTags,
+          image_url:imageField,
+          expires_at:exp,
+          extend_amount:0,
+          views:0,likes_count:0,extensions_count:0
+        };
+        try{var uidP=getPermanentAccountId(); if(uidP) payload.user_id=uidP}catch(e){}
+        var res=await sb.from('posts').insert(payload).select('*').limit(1);
+        if(res.error && /user_id/i.test(String(res.error.message||''))){
+          delete payload.user_id;
+          res=await sb.from('posts').insert(payload).select('*').limit(1);
+        }
+        if(res.error){
+          res=await sb.from('posts').insert({
+            username:payload.username,title:payload.title,description:payload.description,
+            tags:payload.tags,image_url:payload.image_url,expires_at:payload.expires_at,extend_amount:0
+          }).select('*').limit(1);
+        }
+        if(res.error)throw res.error;
+        toast('Saved on your profile gallery');
+        try{openUser(currentUser.name)}catch(e){showPanel('profile')}
+      }catch(e){
+        console.error(e);
+        toast((e&&e.message)||'Could not save to profile');
+      }finally{idShareBusy=false}
+    }
+
+    
+
+    function isGuestUser(){
+      try{if(typeof isAnonymousAccount==='function') return isAnonymousAccount()}catch(e){}
+      return !currentUser || currentUser.role!=='user' || /^anon/i.test(String(currentUser.name||'')) || String(currentUser.name||'').indexOf('Anon_')===0;
+    }
+    function getGuestPublishKey(){
+      var d=new Date();
+      var m=d.getUTCMonth()+1, dayN=d.getUTCDate();
+      var day=d.getUTCFullYear()+'-'+(m<10?'0':'')+m+'-'+(dayN<10?'0':'')+dayN;
+      var uid=(currentUser&&currentUser.name)||'guest';
+      return 'rs_guest_pub_'+day+'_'+uid;
+    }
+    function getGuestPublishCount(){
+      try{return parseInt(localStorage.getItem(getGuestPublishKey())||'0',10)||0;}catch(e){return 0}
+    }
+    function bumpGuestPublishCount(){
+      try{localStorage.setItem(getGuestPublishKey(),String(getGuestPublishCount()+1));}catch(e){}
+    }
+    var GUEST_DAILY_PUBLISH_LIMIT=1;
+
     async function idCardShareHere(){
       try{
         if(!idCardDataUrl){
@@ -4996,196 +5283,3 @@
 
 
 
-    function openFeature(id){
-      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
-      if(!post) try{post=(normalFeedPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
-      if(!post) try{post=(window.myGalleryPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
-      if(!post) try{post=getFeaturedSnaps()[String(id)]}catch(e){}
-      if(!post) try{post=(window.__videoCache||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
-      if(!post) try{
-        var mem=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
-        post=mem.find(function(p){return String(p.id)===String(id)});
-        if(post){posts=posts||[];posts.unshift(post)}
-      }catch(e){}
-      if(!post){toast('Post not loaded');return}
-      // Same dual-pay modal as Delete: 10 Coins immediate OR $5 external + I paid.
-      try{openPinModal(id)}catch(e){try{requestPinAction(id)}catch(err){}}
-    }
-    window.openFeature=openFeature;
-
-    function postShareUrl(id){
-      return typeof postPermalink==='function'?postPermalink(id):(siteOrigin()+'/post/'+encodeURIComponent(String(id)));
-    }
-    function shareHookFor(post){
-      var who=(post&&post.user)?('@'+String(post.user).replace(/^@/,'')):'this sub';
-      var tags=(post&&post.tags)||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      var title=String((post&&post.title)||'').replace(/\s+/g,' ').trim();
-      var vid=!!(post&&(post._kind==='video'||post.video||(tags||[]).indexOf('video')>=0||(typeof isVideoUrl==='function'&&isVideoUrl(post.image||post.media_url||''))));
-      var idCard=!!((tags||[]).some(function(t){return /id|pea|card/i.test(String(t))}) || /id|pea/i.test(title));
-      var timed=!!(post&&post.expires&&Number(post.expires)>Date.now());
-      var pinned=!!(post&&post.featuredUntil&&Number(post.featuredUntil)>Date.now());
-      var lines;
-      if(vid){
-        lines=[
-          'Press play. '+who+' is on camera and it is already public.',
-          who+' filmed this. Screenshot it before they pay to hide.',
-          'New clip. '+who+' cannot take this back for free.',
-          'Watch '+who+' get ruined on camera. Link below.'
-        ];
-      }else if(idCard){
-        lines=[
-          'Name + face. '+who+' filed an ID on RuiningSubs.',
-          'ID unlocked. Screenshot '+who+' before they pay to delete.',
-          who+' put real info on the board. Open it.',
-          'This ID is public. '+who+' wanted it seen.'
-        ];
-      }else if(pinned){
-        lines=[
-          'Pinned at the top. The whole site sees '+who+' first.',
-          who+' paid to stay on Spotlight. Look while it lasts.',
-          'Featured pig: '+who+'. Don’t scroll past this.',
-          who+' bought the top of the feed. Open it.'
-        ];
-      }else if(timed){
-        lines=[
-          'Timer running. '+who+' disappears if nobody extends.',
-          'Open it before zero. '+who+' is live right now.',
-          who+' is on a countdown. Watch or it’s gone.',
-          'Clock is eating '+who+'. Share it before they hide.'
-        ];
-      }else{
-        lines=[
-          who+' is public. They can pay to delete — or you share this.',
-          'Caught. '+who+' is on the board. Open the link.',
-          'Don’t scroll past '+who+'. Exposed and live.',
-          'New drop: '+who+' on RuiningSubs. Send it around.'
-        ];
-      }
-      var n=0;
-      try{String(post&&post.id||'x').split('').forEach(function(ch){n+=ch.charCodeAt(0)})}catch(e){}
-      var hook=lines[n%lines.length];
-      if(title && title.length>3 && title.length<70 && !/exposed pig|ruining/i.test(title)){
-        hook=title+' — '+hook;
-      }
-      return hook;
-    }
-    async function sharePost(id){
-      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
-      if(!post && typeof findPostAnywhere==='function')post=findPostAnywhere(id);
-      var url=postShareUrl(id);
-      var hook=shareHookFor(post);
-      var img='';
-      try{img=(post&&post.images&&post.images[0])||(post&&post.image)||''; if(Array.isArray(img))img=img[0]||''; img=String(img||''); if(img.indexOf('http')!==0)img=''}catch(e){img=''}
-      var pack=hook+'\n'+url+'\n@ruiningsubscom';
-      var shareData={title:'Ruining Subs',text:pack};
-      if(navigator.share){
-        try{await navigator.share(shareData);return;}
-        catch(e){if(e&&e.name==='AbortError')return;}
-      }
-      try{
-        if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
-      }catch(e){}
-      try{
-        var ta=document.createElement('textarea');
-        ta.value=pack;ta.style.position='fixed';ta.style.left='-9999px';ta.style.top='0';
-        document.body.appendChild(ta);ta.focus();ta.select();document.execCommand('copy');ta.remove();toast('Hook + link copied');
-      }catch(e){prompt('Copy this:',pack)}
-    }
-
-    function setAuthStatus(msg, kind){
-      var el=document.getElementById('auth-status');
-      if(!el){if(msg)toast(msg);return}
-      if(!msg){el.style.display='none';el.textContent='';return}
-      el.style.display='block';
-      el.textContent=msg;
-      if(kind==='ok'){el.style.background='rgba(52,199,89,.12)';el.style.borderColor='rgba(52,199,89,.4)';el.style.color='#34c759'}
-      else if(kind==='err'){el.style.background='rgba(255,59,48,.12)';el.style.borderColor='rgba(255,59,48,.4)';el.style.color='#ff6b6b'}
-      else {el.style.background='rgba(217,70,239,.12)';el.style.borderColor='rgba(124,58,237,.35)';el.style.color='#7c6ab5'}
-    }
-
-    async function doLogin(){
-      if(window.__rs_login_busy) return;
-      var emailEl=document.getElementById('login-email');
-      var passEl=document.getElementById('login-password');
-      var btn=document.getElementById('btn-login');
-      var email=(emailEl&&emailEl.value||'').trim();
-      var pass=(passEl&&passEl.value||'');
-      if(!email||!pass){setAuthStatus('Enter email and password','err');return}
-      if(!sb){setAuthStatus('Database offline','err');return}
-      window.__rs_login_busy=true;
-      if(btn){btn.disabled=true;btn.textContent='Signing in…'}
-      setAuthStatus('Signing in…');
-      try{
-        var res=await sbAuthTimeout(sb.auth.signInWithPassword({email:email,password:pass}),20000);
-        if(res.error){
-          var lm=res.error.message||'Login failed';
-          if(/timed out/i.test(lm)) lm='Login timed out. Check connection and try again.';
-          else if(/invalid|credentials|password/i.test(lm)) lm='Wrong email or password.';
-          setAuthStatus(lm,'err');
-          return;
-        }
-        var session=(res.data&&res.data.session)||null;
-        if(!(session&&session.user)){
-          // Confirm real session — never trust signIn alone.
-          var confirm=await sbAuthTimeout(sb.auth.getSession(),8000);
-          session=confirm&&confirm.data&&confirm.data.session;
-        }
-        if(!(session&&session.user)){
-          setAuthStatus('Could not confirm session. Try again.','err');
-          return;
-        }
-        // Auth state first — never await DB inside onAuthStateChange; profile loads below.
-        window.__rsAuthSessionOk=true;
-        applyAuthFromSession(session,{quiet:true,skipHeavy:true});
-        try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
-        try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
-        if(await enforceCurrentAccount()===false)return;
-        // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
-        refreshProfileUI();
-        syncAuthShell();
-        try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(ePaint){}
-        var name=(currentUser&&currentUser.name)||'user';
-        setAuthStatus('');
-        toast('Signed in @'+name);
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
-        // Isolated authenticated hydrate — must not freeze nav after "Signed in @…".
-        setTimeout(function(){
-          try{
-            if(typeof scheduleAuthenticatedHydrate==='function'){
-              scheduleAuthenticatedHydrate({reason:'login',force:true,delay:0});
-            }
-          }catch(eH){}
-          // Optional one-shot user_id link — never await on the login path.
-          Promise.resolve().then(async function(){
-            try{
-              if(!window.__rsProfilesUserIdDead){
-                var aid=getPermanentAccountId();
-                if(aid&&sb){
-                  var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
-                  if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
-                    window.__rsProfilesUserIdDead=1;
-                  }
-                }
-              }
-            }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
-            try{if(typeof loadUserSaves==='function') await loadUserSaves()}catch(e){}
-          }).catch(function(){});
-          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
-          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
-        },0);
-        setTimeout(function(){ try{window.__rsAuthJustSignedIn=0}catch(e){} }, 15000);
-        setTimeout(function(){
-          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
-          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG2){}
-        },450);
-      }catch(e){
-        setAuthStatus((e&&e.message)||'Login failed','err');
-      }finally{
-        window.__rs_login_busy=false;
-        if(btn){btn.disabled=false;btn.textContent='Login'}
-        // Failed or cancelled login must never leave a busy / overlay lock behind.
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eFin){}
-      }
-    }

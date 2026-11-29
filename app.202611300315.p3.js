@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/7 build 202611300200 */
+/* Ruinexpose app chunk 4/7 build 202611300315 */
     function retryGoonTokSlide(id){
       id=String(id||'');
       var box=document.getElementById('gt-scroller');
@@ -912,6 +912,15 @@
     // Wall · Tasks: every proof published from Roulette / Dice / Tic-Tac-Toe / Challenges (reuse existing posts).
     function isGameTaskWallPost(p){
       if(!p)return false;
+      // Confessions publish into WALL → CONFESSIONS, never the GAMES filter.
+      try{
+        var tg0=p.tags||[];
+        if(typeof tg0==='string'){try{tg0=JSON.parse(tg0)}catch(e){tg0=[]}}
+        if(Array.isArray(tg0)){
+          tg0=tg0.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+          if(tg0.indexOf('confession')>=0||tg0.indexOf('confessions')>=0||tg0.indexOf('wall_text')>=0||tg0.indexOf('confession_post')>=0) return false;
+        }
+      }catch(e){}
       try{
         var origin=typeof detectGameOrigin==='function'?detectGameOrigin(p):'';
         if(origin==='roulette'||origin==='dice'||origin==='tic_tac_toe'||origin==='challenges') return true;
@@ -961,6 +970,7 @@
       tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
       if(tg.indexOf('__story__')>=0||tg.indexOf('story_deleted')>=0) return false;
       if(tg.indexOf('print_case')>=0) return true;
+      if(tg.indexOf('confession')>=0||tg.indexOf('confessions')>=0||tg.indexOf('wall_text')>=0||tg.indexOf('confession_post')>=0) return true;
       if(tg.indexOf('public_task')>=0||tg.indexOf('challenge')>=0||tg.indexOf('challenge_proof')>=0) return true;
       if(tg.indexOf('dominant')>=0||tg.indexOf('dominants')>=0) return true;
       // Wall-composed / native only — never flood All Posts with GoonTok catalog rows.
@@ -1018,7 +1028,7 @@
         if((typeof isVideoPost==='function'&&isVideoPost(p))||p._kind==='video') return '<span class="nf-cat-badge cat-video">VIDEO</span>';
       }catch(e){}
       try{
-        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return '<span class="nf-cat-badge cat-text">TEXT</span>';
+        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return '<span class="nf-cat-badge cat-text">CONFESSION</span>';
       }catch(e){}
       return '<span class="nf-cat-badge cat-post">POST</span>';
     }
@@ -1622,6 +1632,10 @@
             if(prevF==='id'||prevF==='pea') localStorage.setItem('rs_wall_filter','id_pea');
           }catch(eV4){}
         }
+        // v5: restore Text subsection as CONFESSIONS (same filter key `text`).
+        if(!localStorage.getItem('rs_wall_filters_v5')){
+          localStorage.setItem('rs_wall_filters_v5','1');
+        }
         var f=localStorage.getItem('rs_wall_filter')||'all';
         if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
         if(f==='extend'||f==='extend_post'||f==='extended'||f==='timed_posts') f='timed';
@@ -1629,9 +1643,11 @@
         if(f==='roulette'||f==='games') f='tasks';
         // Legacy separate ID / PEA chips → unified filter (no content migration).
         if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
+        // CONFESSIONS = former TEXTS subsection (keep key `text` for storage compatibility).
+        if(f==='confessions'||f==='confession'||f==='texts') f='text';
         // Secondary destinations moved to Explore — collapse to All.
-        if(['trending','following','new','foryou','moment','dominants','text'].indexOf(f)>=0) f='all';
-        if(['all','tasks','id_pea','normal','timed'].indexOf(f)<0) f='all';
+        if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
+        if(['all','tasks','id_pea','normal','text','timed'].indexOf(f)<0) f='all';
         localStorage.setItem('rs_wall_filter',f);
         return f;
       }catch(e){return'all'}
@@ -1665,14 +1681,16 @@
     }
     function setWallFilter(f){
       f=String(f||'all');
-      // Primary All Posts chips: ALL / GAMES / ID / PEA / REGULAR POSTS / TIMED POSTS
-      var allowed=['all','tasks','id_pea','normal','timed'];
+      // Primary All Posts chips: ALL / GAMES / ID / PEA / REGULAR POSTS / CONFESSIONS / TIMED POSTS
+      var allowed=['all','tasks','id_pea','normal','text','timed'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
       if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts') f='timed';
       if(f==='roulette'||f==='games') f='tasks';
       // Legacy separate ID / PEA (and old combined "generated") → unified chip.
       if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
-      if(['trending','following','new','foryou','moment','dominants','text'].indexOf(f)>=0) f='all';
+      // CONFESSIONS = former TEXTS (filter key remains `text`).
+      if(f==='confessions'||f==='confession'||f==='texts') f='text';
+      if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
       if(allowed.indexOf(f)<0) f='all';
       wallFilter=f;
       // Category chips (ID/PEA/…) must not keep a stuck Explore topic filter.
@@ -1691,7 +1709,7 @@
         var box=document.getElementById('explore-normal-posts');
         if(box){
           box.classList.toggle('wall-ids-mode', f==='id_pea');
-          box.classList.toggle('wall-text-mode', false);
+          box.classList.toggle('wall-text-mode', f==='text');
           box.classList.toggle('wall-roulette-mode', f==='tasks');
           box.classList.toggle('wall-tasks-mode', f==='tasks');
         }
@@ -1803,24 +1821,48 @@
       var now=Date.now();
       return exp>now && exp<=now+60*24*3600*1000;
     }
-    function isWallTextPost(p){
+    function wallPostTagList(p){
+      var tg=p&&p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      return tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+    }
+    function isConfessionTaggedPost(p){
       if(!p)return false;
+      var tg=wallPostTagList(p);
+      return tg.indexOf('confession')>=0||tg.indexOf('confessions')>=0||tg.indexOf('wall_text')>=0||tg.indexOf('confession_post')>=0;
+    }
+    function isWallTextPost(p){
+      // WALL → CONFESSIONS (former TEXTS). Text-only / confession-tagged timeless posts.
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
-      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
       if(isWallTimedPost(p))return false;
+      if(isConfessionTaggedPost(p)){
+        // Explicit confession publications always belong here (even if tagged from a task).
+        return true;
+      }
+      // Legacy text posts: timeless, no media, and not a game/media proof.
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
       if(!isTimelessWallPost(p))return false;
       return !wallPostHasMedia(p);
     }
     function isWallNormalPost(p){
-      // Timeless posts without timer — Hot🔥 eligible (photos/video/status, not generated cards)
+      // Timeless photo/video community posts — not games / ID·PEA / confessions / timed.
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
       if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p))return false;
       if(isWallTimedPost(p))return false;
-      return isTimelessWallPost(p);
+      if(isConfessionTaggedPost(p))return false;
+      if(!isTimelessWallPost(p))return false;
+      // Text-only / confession posts live under CONFESSIONS, not REGULAR POSTS.
+      if(!wallPostHasMedia(p))return false;
+      return true;
     }
+    window.isWallTextPost=isWallTextPost;
+    window.isConfessionTaggedPost=isConfessionTaggedPost;
     function isWallMomentPost(p){
       if(!p)return false;
       // Moment is permanent Wall only — timed exposures live under Timed / Extend.
@@ -1909,7 +1951,9 @@
       }
       // Timed posts = active duration window (distinct from the EXTENDED destination).
       if(filter==='timed') return isWallTimedPost(p);
-      // Regular posts = community posts that are not timed / games / ID / PEA.
+      // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
+      if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
+      // Regular posts = community posts that are not timed / games / ID / PEA / confessions.
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return false;
       if(isWallTimedPost(p)) return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
@@ -1917,14 +1961,14 @@
         return false;
       }
       if(filter==='generated') return false;
+      if(isWallTextPost(p)) return false;
       if(!isWallNativePost(p) && filter!=='generated') return false;
-      if(filter==='text') return isWallTextPost(p);
-      if(filter==='normal') return isWallNormalPost(p) || isWallTextPost(p);
+      if(filter==='normal') return isWallNormalPost(p);
       if(filter==='following') return isWallFollowingPost(p);
       if(filter==='new') return isWallNewPost(p);
       if(filter==='foryou') return isWallForYouPost(p);
       if(filter==='trending') return isWallTrendingPost(p);
-      return isWallNormalPost(p) || isWallTextPost(p);
+      return isWallNormalPost(p);
     }
     function wallInteractionScore(p){
       // Recent engagement window (~7d) for Most Interaction sort.
@@ -2148,7 +2192,7 @@
         generated:'No generated IDs / PEAs yet.',
         tasks:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
         roulette:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
-        text:'No text posts yet.'
+        text:'No confessions yet. Complete a Confessions task to publish here.'
       };
       var empty='<div class="normal-feed-empty">'+(emptyLabels[wallFilter]||'Nothing in All Posts yet.')+'</div>';
       var box=wallActiveBox();
@@ -5615,50 +5659,4 @@ function profileStatsHtml(userPosts, extra){
         });
       }catch(e){}
       return total;
-    }
-    function canGrantXp(action, refId){
-      if(!isRegistered()||!currentUser||!currentUser.name)return {ok:false,reason:'auth'};
-      if(__xpGrantBusy) return {ok:false,reason:'busy'};
-      var rule=RS_XP_ACTIONS[action];
-      if(!rule)return {ok:false,reason:'unknown'};
-      var day=rsDayKey();
-      var ledger=loadXpLedger();
-      var u=ledger[currentUser.name]||(ledger[currentUser.name]={});
-      var forever=u.__forever||(u.__forever={});
-      var bucket=u[day]||(u[day]={counts:{},seen:{},events:{},earned:0,gameEarned:0});
-      var amount=Number(rule.xp)||0;
-      var count=Number(bucket.counts[action]||0)||0;
-      if(rule.dedupe!=='forever' && count>=(rule.dailyCap||0)) return {ok:false,reason:'action_cap'};
-      if(rule.dedupe==='forever' && count>=(rule.dailyCap||99)) return {ok:false,reason:'action_cap'};
-      var earned=Number(bucket.earned);
-      if(!isFinite(earned)||earned<0) earned=dayXpTotal(bucket);
-      if(earned+amount>RS_DAILY_XP_CAP) return {ok:false,reason:'daily_cap'};
-      if(rule.game){
-        var ge=Number(bucket.gameEarned)||0;
-        if(ge+amount>RS_GAME_XP_CAP) return {ok:false,reason:'game_cap'};
-      }
-      var dedupeKey=action+'|'+(rule.dedupe==='day'?day:String(refId||''));
-      if(rule.dedupe==='forever'){
-        if(forever[dedupeKey]) return {ok:false,reason:'dup'};
-      }else if(rule.dedupe && bucket.seen[dedupeKey]){
-        return {ok:false,reason:'dup'};
-      }
-      var eventId=makeXpEventId(action, refId, day);
-      if(bucket.events&&bucket.events[eventId]) return {ok:false,reason:'dup_event'};
-      if(rule.dedupe==='forever' && forever[eventId]) return {ok:false,reason:'dup_event'};
-      return {ok:true,day:day,ledger:ledger,bucket:bucket,forever:forever,dedupeKey:dedupeKey,rule:rule,eventId:eventId,earned:earned};
-    }
-    function persistXpEventRemote(eventId, action, amount){
-      // Reuse notifications table as append-only event log (type xp_event).
-      // Filtered out of the user inbox. Avoids new tables / payment tables.
-      if(!sb||!isRegistered()||!currentUser||!currentUser.name||!eventId)return;
-      try{
-        sb.from('notifications').insert({
-          to_username:currentUser.name,
-          from_username:'system',
-          type:'xp_event',
-          post_id:null,
-          message:JSON.stringify({id:eventId,action:action,xp:amount,day:rsDayKey()})
-        }).then(function(){}).catch(function(){});
-      }catch(e){}
     }

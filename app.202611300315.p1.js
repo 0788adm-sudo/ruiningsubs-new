@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/7 build 202611300200 */
+/* Ruinexpose app chunk 2/7 build 202611300315 */
     function setupPublicExposureForm(){
       try{syncPrintOrderCodeUI()}catch(e){}
       var input=document.getElementById('pe-photos');
@@ -2164,6 +2164,15 @@
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Confession tasks → paper writing UI (never the media proof composer).
+      try{
+        var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
+        if((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession' || task.proof_type==='text'){
+          if(task.challengeId){
+            try{openChallenge(task.challengeId);return true}catch(eOpen){}
+          }
+        }
+      }catch(eConf){}
       // Anonymous visitors may publish proofs — ensure a stable identity first.
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}

@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+'use strict';
+var fs = require('fs');
+var path = require('path');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var app = fs.readFileSync(appFile, 'utf8');
+var src = html + '\n' + app;
+
+function assert(c, m) {
+  if (!c) {
+    console.error('FAIL:', m);
+    process.exit(1);
+  }
+  console.log('PASS ·', m);
+}
+
+// —— Wall: TEXTS → CONFESSIONS (same filter key, restored chip) ——
+var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id="wall-filter-bar"') + 2200);
+assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS chip in Wall filter bar');
+assert(!/>TEXTS</.test(wallBar) && !/>Text</.test(wallBar), 'TEXTS / Text label removed from chip');
+assert(wallBar.includes('data-wall-filter="all"') && wallBar.includes('data-wall-filter="tasks"'), 'ALL + GAMES chips retained');
+assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('data-wall-filter="timed"'), 'REGULAR + TIMED chips retained');
+assert((wallBar.match(/data-wall-filter="/g) || []).length === 6, 'exactly 6 wall filter chips');
+assert(app.includes("allowed=['all','tasks','id_pea','normal','text','timed']"), 'setWallFilter allowlist includes text/confessions');
+assert(app.includes('rs_wall_filters_v5'), 'filters v5 migration for confessions');
+assert(app.includes("cat-text\">CONFESSION</span>") || app.includes("cat-text\">CONFESSION"), 'badge reads CONFESSION');
+assert(app.includes("text:'No confessions yet"), 'empty state copy for confessions');
+
+// Separation: confessions not mixed into regular / games
+assert(/function isWallNormalPost\(p\)\{[\s\S]{0,500}isConfessionTaggedPost/.test(app), 'regular posts exclude confessions');
+assert(/function isGameTaskWallPost\(p\)\{[\s\S]{0,700}confession/.test(app), 'games filter excludes confession tags');
+assert(app.includes("filter==='text'||filter==='confessions'||filter==='confession'"), 'matchesWallFilter confessions aliases');
+
+// —— Games: still exactly 3 live main games ——
+assert(app.includes("var allowedGames={roulette:1,dice:1,tic_tac_toe:1}"), 'only 3 main games in hub');
+assert(app.includes(".slice(0,3)"), 'hub still slices to 3 featured games');
+assert(!/allowedGames=\{[^}]*confession/.test(app), 'confession is not a 4th game');
+assert(app.includes('CONFESSION TASK') && app.includes('data-open-ch="confession_write"'), 'confessions task card in Games hub');
+
+// —— Confession task system ——
+assert(app.includes('var RS_CONFESSION_QUESTIONS=['), 'configurable confession questions');
+assert(app.includes('How many years ago did you get started?'), 'sample question present');
+assert(app.includes('What have you never dared to confess publicly?'), 'sample question present');
+assert(app.includes("proof_type:'confession'") && app.includes('confession:true'), 'confession challenge defs');
+assert(/id:'defeat_text'[\s\S]{0,400}proof_type:'confession'/.test(app), 'defeat_text transformed into confession task');
+assert(app.includes('function renderConfessionPaper') && app.includes('function publishConfessionTask'), 'paper UI + publish helpers');
+assert(app.includes('Write your confession here…') || app.includes("Write your confession here..."), 'paper placeholder');
+assert(app.includes('PUBLISH CONFESSION'), 'explicit publish button');
+assert(app.includes("tags=['normal_feed','confession','confessions','wall_text','confession_post'"), 'publishes via existing text-post tags');
+assert(app.includes("setWallFilter('text')"), 'refreshes Wall → Confessions after publish');
+assert(app.includes('isConfessionChallenge'), 'confession detector');
+
+// —— PRINT · PUBLIC EXPOSURE redesign ——
+assert(html.includes('id="btn-banner-print"') && html.includes('PRINT · PUBLIC EXPOSURE'), 'PRINT wording + id retained');
+assert(/#btn-banner-print\{[\s\S]*?border:\s*2px\s+solid\s+#ef4444/i.test(html), 'permanent red outline');
+assert(/#btn-banner-print\{[\s\S]*?box-shadow:[\s\S]*?rgba\(239,\s*68,\s*68/i.test(html), 'red glow');
+assert(/#btn-banner-print:hover[\s\S]*?transform:\s*scale/i.test(html), 'hover/tap animation');
+
+// Paper surface styles
+assert(html.includes('.rs-confession-paper') && html.includes('.rs-confession-publish'), 'paper UI styles present');
+
+console.log('\nOK · confessions-wall-task');
