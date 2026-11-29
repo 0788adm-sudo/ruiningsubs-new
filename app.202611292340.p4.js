@@ -1,4 +1,84 @@
-/* Ruinexpose app chunk 5/7 build 202611300315 */
+/* Ruinexpose app chunk 5/7 build 202611292340 */
+    function getUserXp(){
+      if(!currentUser||!currentUser.name)return 0;
+      try{
+        var m=JSON.parse(localStorage.getItem('rs_xp')||'{}')||{};
+        var n=Number(m[currentUser.name]||0)||0;
+        if(n>0)return n;
+        var best=0;
+        Object.keys(m).forEach(function(k){var v=Number(m[k]||0)||0;if(v>best)best=v});
+        if(best>0){
+          m[currentUser.name]=best;
+          localStorage.setItem('rs_xp',JSON.stringify(m));
+          return best;
+        }
+        return 0;
+      }catch(e){return 0}
+    }
+    function setUserXp(n, meta){
+      if(!currentUser||!currentUser.name)return;
+      n=Math.max(0,Number(n)||0);
+      try{
+        var m=JSON.parse(localStorage.getItem('rs_xp')||'{}')||{};
+        m[currentUser.name]=n;
+        localStorage.setItem('rs_xp',JSON.stringify(m));
+      }catch(e){}
+      // Sync total to existing profiles.xp (no new payment tables; no throne_events).
+      if(sb&&isRegistered()){
+        var payload={username:currentUser.name,xp:n,updated_at:new Date().toISOString()};
+        sb.from('profiles').upsert(payload).then(function(r){
+          if(r&&r.error)console.warn('xp save',r.error.message);
+        }).catch(function(){});
+      }
+    }
+    function levelForXp(xp){
+      xp=Math.max(0,Number(xp)||0);
+      var cur=RS_LEVELS[0], next=null;
+      for(var i=0;i<RS_LEVELS.length;i++){
+        if(xp>=RS_LEVELS[i].min) cur=RS_LEVELS[i];
+        else{next=RS_LEVELS[i];break}
+      }
+      var floor=cur.min;
+      var ceil=next?next.min:(cur.min+1000);
+      var need=Math.max(0,ceil-xp);
+      var pct=Math.max(0,Math.min(100, Math.round(((xp-floor)/Math.max(1,ceil-floor))*100)));
+      return {current:cur,next:next,xp:xp,need:need,pct:pct,ceil:ceil};
+    }
+    function makeXpEventId(action, refId, day){
+      var user=(currentUser&&currentUser.name)||'anon';
+      var rule=RS_XP_ACTIONS[action]||{};
+      var ref=rule.dedupe==='day' ? String(day||rsDayKey()) : String(refId||'');
+      var dayPart=rule.dedupe==='forever'?'once':String(day||rsDayKey());
+      // Stable unique reward id — refresh-safe, not Date.now()-based
+      return 'xp:'+user+':'+action+':'+ref+':'+dayPart;
+    }
+    function loadXpLedger(){
+      try{return JSON.parse(localStorage.getItem('rs_xp_ledger')||'{}')||{}}catch(e){return{}}
+    }
+    function saveXpLedger(m){
+      try{
+        Object.keys(m||{}).forEach(function(user){
+          var days=Object.keys(m[user]||{});
+          if(days.length>12){
+            days.sort();
+            days.slice(0,days.length-10).forEach(function(d){delete m[user][d]});
+          }
+        });
+        localStorage.setItem('rs_xp_ledger',JSON.stringify(m||{}));
+      }catch(e){}
+    }
+    function dayXpTotal(bucket){
+      var total=0;
+      try{
+        var counts=bucket&&bucket.counts||{};
+        Object.keys(counts).forEach(function(a){
+          var rule=RS_XP_ACTIONS[a];
+          if(!rule)return;
+          total+=(Number(counts[a])||0)*(Number(rule.xp)||0);
+        });
+      }catch(e){}
+      return total;
+    }
     function canGrantXp(action, refId){
       if(!isRegistered()||!currentUser||!currentUser.name)return {ok:false,reason:'auth'};
       if(__xpGrantBusy) return {ok:false,reason:'busy'};
@@ -1415,6 +1495,7 @@
         persistChallengeUser(st);
         var title=('Confession · '+question).slice(0,90);
         var desc=text;
+        var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
         var tags=['normal_feed','confession','confessions','wall_text','confession_post','exposed'];
         try{
           var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
@@ -1424,6 +1505,7 @@
           var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
           if(perm) tags.push('uid:'+String(perm).slice(0,64));
         }catch(eUid){}
+        tags=withDeletionTierTag(tags, delTier);
         tags=tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
         var payload={
           username:currentUser.name,
@@ -1435,8 +1517,8 @@
           media_type:'image',
           expires_at:null,
           extend_amount:0,
-          deletion_tier:'deletable',
-          free_deletion_enabled:true
+          deletion_tier:delTier,
+          free_deletion_enabled:delTier==='deletable'
         };
         try{
           var pubUid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
@@ -1455,8 +1537,8 @@
               image_url:null,
               expires_at:null,
               extend_amount:0,
-              deletion_tier:'deletable',
-              free_deletion_enabled:true
+              deletion_tier:delTier,
+              free_deletion_enabled:delTier==='deletable'
             };
             if(payload.user_id) sbPayload.user_id=payload.user_id;
             var sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
@@ -1480,7 +1562,7 @@
           expires:0,
           views:0,likes:0,extensions:0,extendAmount:0,extenders:[],likedBy:[],
           image:'',images:[],featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},
-          deletionTier:'deletable',freeDeletionEnabled:true,free_deletion_enabled:true
+          deletionTier:delTier,freeDeletionEnabled:delTier==='deletable',free_deletion_enabled:delTier==='deletable'
         };
         try{
           posts=(posts||[]).filter(function(p){return String(p.id)!==String(local.id)});
@@ -1512,6 +1594,115 @@
     }
     window.publishConfessionTask=publishConfessionTask;
     window.renderConfessionPaper=renderConfessionPaper;
+    async function publishConfessionStatus(){
+      var btn=document.getElementById('btn-wall-confession-publish');
+      var ta=document.getElementById('wall-confession-status');
+      var text=String((ta&&ta.value)||'').trim();
+      try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Sign in or continue as guest to publish');return}
+      if(text.length<1){toast('Write something first');return}
+      if(text.length>4000){toast('Status too long (4000 max)');return}
+      if(window.__publishingConfessionStatus){toast('Already publishing…');return}
+      var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
+      try{
+        var onTier=document.querySelector('#wall-confessions-composer .wall-conf-tier.on');
+        if(onTier) delTier=normalizeDeletionTier(onTier.getAttribute('data-tier'))||delTier;
+      }catch(eT){}
+      window.__publishingConfessionStatus=true;
+      if(btn){btn.disabled=true;btn.textContent='PUBLISHING…'}
+      try{
+        var title='Status';
+        if(text.length<=90) title=text;
+        else title=text.slice(0,87)+'…';
+        var tags=['normal_feed','confession','confessions','wall_text','confession_post','status'];
+        try{
+          var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
+          tags.push(acct);
+        }catch(eAc){}
+        try{
+          var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(perm) tags.push('uid:'+String(perm).slice(0,64));
+        }catch(eUid){}
+        tags=withDeletionTierTag(tags, delTier);
+        tags=tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
+        var payload={
+          username:currentUser.name,
+          title:title,
+          description:text,
+          tags:tags,
+          media_url:'',
+          thumb_url:'',
+          media_type:'image',
+          expires_at:null,
+          extend_amount:0,
+          deletion_tier:delTier,
+          free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          var pubUid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(pubUid) payload.user_id=String(pubUid).slice(0,64);
+        }catch(ePubUid){}
+        var cfRes=null;
+        try{cfRes=await createCfPost(payload)}catch(e){console.warn('status cf',e);cfRes=null}
+        var row=(cfRes&&(cfRes.post||cfRes.data))||null;
+        if(!row||!row.id){
+          if(typeof sb!=='undefined'&&sb){
+            var sbPayload={
+              username:payload.username,
+              title:payload.title,
+              description:payload.description,
+              tags:payload.tags,
+              image_url:null,
+              expires_at:null,
+              extend_amount:0,
+              deletion_tier:delTier,
+              free_deletion_enabled:delTier==='deletable'
+            };
+            if(payload.user_id) sbPayload.user_id=payload.user_id;
+            var sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            if(sbRes&&sbRes.error&&/user_id|deletion_tier|free_deletion/i.test(String(sbRes.error.message||''))){
+              delete sbPayload.user_id;
+              delete sbPayload.deletion_tier;
+              delete sbPayload.free_deletion_enabled;
+              sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            }
+            if(sbRes&&!sbRes.error&&sbRes.data&&sbRes.data[0]) row=sbRes.data[0];
+          }
+        }
+        if(!row||!row.id) throw new Error('Could not publish. Try again.');
+        var local={
+          id:row.id,
+          user:row.username||currentUser.name,
+          title:row.title||title,
+          desc:row.description||text,
+          tags:row.tags||tags,
+          created:new Date(row.created_at||Date.now()).getTime(),
+          expires:0,
+          views:0,likes:0,extensions:0,extendAmount:0,extenders:[],likedBy:[],
+          image:'',images:[],featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},
+          deletionTier:delTier,freeDeletionEnabled:delTier==='deletable',free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          posts=(posts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          posts.unshift(local);
+          normalFeedPosts=(normalFeedPosts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          normalFeedPosts.unshift(local);
+          try{writePostCache('rs_wall_cache', normalFeedPosts)}catch(eW){}
+          try{writePostCache('rs_home_cache', posts)}catch(eH){}
+        }catch(eN){}
+        toast('Published to Confessions');
+        try{collapseWallConfessionComposer()}catch(eC){}
+        try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(eNav){}
+        try{renderNormalFeed({force:true})}catch(eR){}
+      }catch(err){
+        console.warn(err);
+        toast((err&&err.message)||'Could not publish');
+      }finally{
+        window.__publishingConfessionStatus=false;
+        if(btn){btn.disabled=false;btn.textContent='PUBLISH'}
+      }
+    }
+    window.publishConfessionStatus=publishConfessionStatus;
     function completeChallengeFromPublish(postId, meta){
       meta=meta||{};
       // Allow anonymous + registered — only after a successful publish (caller passes postId).
@@ -4421,7 +4612,14 @@ function postCardHtml(p, compact){
       }
       var detailPoster='';
       try{detailPoster=typeof videoPosterOf==='function'?videoPosterOf(post, imgs[0]||post.media_url||post.video):(post.poster||post.thumb_url||'')}catch(e){detailPoster=post.poster||post.thumb_url||''}
-      var media='<div class="dx-media-wrap" style="margin-bottom:10px;border-radius:12px;overflow:hidden;position:relative">'+(featDetail?(typeof pinBadgeHtml==='function'?pinBadgeHtml(post,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':''))+mediaHtml(imgs, post.id, true, detailPoster, post.title||('Post '+post.id))+'</div>';
+      imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
+      var detailTextOnly=false;
+      try{detailTextOnly=typeof isWallTextPost==='function'?isWallTextPost(post):!imgs.length}catch(e){detailTextOnly=!imgs.length}
+      if(detailTextOnly) imgs=[];
+      var mediaHtmlInner=imgs.length?mediaHtml(imgs, post.id, true, detailPoster, post.title||'Post'):'';
+      var media=mediaHtmlInner
+        ? ('<div class="dx-media-wrap" style="margin-bottom:10px;border-radius:12px;overflow:hidden;position:relative">'+(featDetail?(typeof pinBadgeHtml==='function'?pinBadgeHtml(post,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':''))+mediaHtmlInner+'</div>')
+        : '';
       var extL=fmtMin(typeof postExtendMinutes==='function'?postExtendMinutes(post):(post.extendAmount||360));
       var uCls=userClickable(post.user)?'post-user clickable':'post-user';
       var uClick=userClickable(post.user)?'data-user="'+String(post.user).replace(/"/g,'')+'" onclick="openUser(this.getAttribute(\'data-user\'))"':'';
@@ -4462,7 +4660,12 @@ function postCardHtml(p, compact){
         +'<div><div class="n">'+neonChip('extends','')+'<b>'+(post.extensions||0)+'</b></div><em>extends</em></div>'
         +'<div><div class="n">'+neonChip('saves','')+'<b>'+postSaveCount(post)+'</b></div><em>saves</em></div>'
         +'</div>';
-      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(post.title)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(post.desc?'<div class="dx-desc">'+esc(post.desc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div><p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+post.id+'</p></div></div>';
+      var detailTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.title||''):(post.title||'');
+      var detailDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.desc||''):(post.desc||'');
+      var showTechId=false;
+      try{showTechId=typeof isAdmin==='function'&&isAdmin()}catch(eAdm){showTechId=false}
+      var techIdHtml=showTechId?('<p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+esc(String(post.id))+'</p>'):'';
+      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
       showPanel('detail');
       window.__blockFeedTap=Date.now()+500;
       function pinDetailTop(){
@@ -4915,204 +5118,3 @@ function postCardHtml(p, compact){
         return new Blob([u8],{type:mime});
       }catch(e){return null}
     }
-    async function uploadPostPhotos(list){
-      var out=[];
-      list=list||[];
-      window.__lastUploadPosters=window.__lastUploadPosters||{};
-      for(var i=0;i<list.length;i++){
-        var src=list[i];
-        if(!src)continue;
-        try{setPublishProgress(10+Math.round((i/Math.max(1,list.length))*45), 'Compressing '+(i+1)+'/'+list.length)}catch(e){}
-        if(src.indexOf('http://')===0||src.indexOf('https://')===0){out.push(src);continue}
-        var isVid=/^data:video\//i.test(String(src));
-        if(!isVid && typeof compressDataUrl==='function' && String(src).indexOf('data:')===0){
-          try{src=await compressDataUrl(src,1000,180000,0.62)}catch(e){}
-        }
-        try{setPublishProgress(20+Math.round((i/Math.max(1,list.length))*40), 'Uploading '+(i+1)+'/'+list.length)}catch(e){}
-        try{
-          var blob=dataUrlToBlob(src);
-          if(!blob && String(src).indexOf('data:')===0) blob=await(await fetch(src)).blob();
-          if(blob){
-            var vExt='mp4';
-            var vType=blob.type||(isVid?'video/mp4':'image/jpeg');
-            if(/webm/i.test(vType)) vExt='webm';
-            else if(/quicktime|video\/mov/i.test(vType)) vExt='mov';
-            var file=new File([blob],'p'+i+'.'+(isVid?vExt:'jpg'),{type:vType});
-            // Wall / roulette / game proofs historically skipped Fast Start → moov-at-end
-            // MP4s that force Safari to pull nearly the whole file before first frame.
-            if(isVid && typeof ensureMp4FastStart==='function'){
-              try{
-                file=await ensureMp4FastStart(file);
-              }catch(eFs){console.warn('wall faststart',eFs)}
-            }
-            // Local poster from the same bytes — never download the just-uploaded MP4.
-            if(isVid && typeof grabVideoPoster==='function'){
-              try{
-                var posterBlob=await grabVideoPoster(file);
-                if(posterBlob&&posterBlob.size>400){
-                  var thumbFile=new File([posterBlob],'vthumb_wall_'+Date.now()+'.jpg',{type:'image/jpeg'});
-                  var thumbUrl=await uploadCfFile(thumbFile);
-                  if(thumbUrl) window.__lastUploadPosters[i]=thumbUrl;
-                }
-              }catch(eTh){console.warn('wall vthumb',eTh)}
-            }
-            var cfUrl=await uploadCfFile(file);
-            if(cfUrl && String(cfUrl).indexOf('http')===0){out.push(cfUrl);continue}
-          }
-        }catch(e){console.warn('cf photo',e)}
-      }
-      return out;
-    }
-    
-    var idFaceImg=null,idBodyImg=null,idCardDataUrl='',idShareBusy=false;
-    function loadIdImage(file){
-      return new Promise(function(resolve){
-        if(!file){resolve(null);return}
-        var reader=new FileReader();
-        reader.onload=function(){
-          var img=new Image();
-          img.onload=function(){resolve(img)};
-          img.onerror=function(){resolve(null)};
-          img.src=reader.result;
-        };
-        reader.onerror=function(){resolve(null)};
-        reader.readAsDataURL(file);
-      });
-    }
-    function idRoundRect(ctx,x,y,w,h,r){
-      r=Math.min(r||12,w/2,h/2);
-      ctx.beginPath();
-      ctx.moveTo(x+r,y);
-      ctx.arcTo(x+w,y,x+w,y+h,r);
-      ctx.arcTo(x+w,y+h,x,y+h,r);
-      ctx.arcTo(x,y+h,x,y,r);
-      ctx.arcTo(x,y,x+w,y,r);
-      ctx.closePath();
-    }
-    function drawIdPhoto(ctx,img,x,y,w,h){
-      if(!img){
-        ctx.fillStyle='#141414';
-        idRoundRect(ctx,x,y,w,h,12);ctx.fill();
-        ctx.strokeStyle='#333';ctx.lineWidth=2;
-        idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
-        ctx.fillStyle='#555';ctx.font='14px sans-serif';ctx.textAlign='center';
-        ctx.fillText('PHOTO',x+w/2,y+h/2);
-        return;
-      }
-      ctx.save();
-      idRoundRect(ctx,x,y,w,h,12);ctx.clip();
-      var ir=img.width/img.height,br=w/h,dw,dh,dx,dy;
-      if(ir>br){dh=h;dw=h*ir;dx=x-(dw-w)/2;dy=y;}
-      else{dw=w;dh=w/ir;dx=x;dy=y-(dh-h)/2;}
-      ctx.drawImage(img,dx,dy,dw,dh);
-      ctx.restore();
-      ctx.strokeStyle='rgba(124,58,237,0.5)';ctx.lineWidth=2;
-      idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
-    }
-    var idRenderMode = 'id';
-
-    function renderIdCard(){
-      if(idRenderMode === 'pea'){ renderPeaCard(); return; }
-      renderIdCardLayout();
-    }
-
-    function renderIdCardLayout(){
-      var c=document.getElementById('id-canvas');
-      if(!c)return;
-      c.width=1080;c.height=680;
-      var ctx=c.getContext('2d');
-      var W=c.width,H=c.height;
-      var name=(document.getElementById('id-name')||{}).value||'';
-      var weight=(document.getElementById('id-weight')||{}).value||'';
-      var height=(document.getElementById('id-height')||{}).value||'';
-      var dob=(document.getElementById('id-dob')||{}).value||'';
-      var loc=(document.getElementById('id-loc')||{}).value||'';
-      var social=(document.getElementById('id-social')||{}).value||'';
-      var fileNo='RS-'+String(name||'FILE').replace(/[^A-Za-z0-9]/g,'').slice(0,8).toUpperCase()+'-'+String(Date.now()).slice(-4);
-
-      var bg=ctx.createLinearGradient(0,0,W,H);
-      bg.addColorStop(0,'#12081c');bg.addColorStop(0.45,'#1a0b28');bg.addColorStop(1,'#0b0612');
-      ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
-      var glow=ctx.createRadialGradient(W*0.78,80,20,W*0.7,120,420);
-      glow.addColorStop(0,'rgba(255,122,24,0.22)');glow.addColorStop(1,'rgba(0,0,0,0)');
-      ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle='#ff7a18';ctx.lineWidth=6;
-      idRoundRect(ctx,18,18,W-36,H-36,28);ctx.stroke();
-      ctx.strokeStyle='rgba(168,85,247,0.55)';ctx.lineWidth=2;
-      idRoundRect(ctx,28,28,W-56,H-56,22);ctx.stroke();
-
-      ctx.textAlign='center';
-      ctx.font='700 18px system-ui,-apple-system,Arial';
-      ctx.fillStyle='#ffb067';
-      ctx.fillText('✦  IDENTIFICATION CARD  ✦',W/2,62);
-      ctx.font='900 42px system-ui,-apple-system,Arial';
-      var s1='Ruining',s2='Subs';
-      var w1=ctx.measureText(s1).width,w2=ctx.measureText(s2).width,bx=(W-w1-w2-6)/2;
-      ctx.textAlign='left';
-      ctx.fillStyle='#fff';ctx.fillText(s1,bx,108);
-      ctx.fillStyle='#ff7a18';ctx.fillText(s2,bx+w1+6,108);
-      ctx.font='700 13px system-ui';ctx.fillStyle='#c4b5fd';
-      ctx.fillText('FILED PUBLIC · CANNOT BE ERASED FOR FREE',bx,132);
-
-      function chip(x,y,w,h,label,val){
-        ctx.fillStyle='rgba(255,255,255,0.04)';
-        idRoundRect(ctx,x,y,w,h,14);ctx.fill();
-        ctx.strokeStyle='rgba(255,122,24,0.28)';ctx.lineWidth=1.5;
-        idRoundRect(ctx,x,y,w,h,14);ctx.stroke();
-        ctx.textAlign='left';
-        ctx.fillStyle='#ff9a4a';ctx.font='700 11px system-ui';
-        ctx.fillText(label,x+14,y+22);
-        ctx.fillStyle='#fff';ctx.font='800 20px system-ui';
-        var t=String(val||'—');
-        while(ctx.measureText(t).width>w-28){var fs=parseInt((ctx.font.match(/(\d+)px/)||[0,'20'])[1],10)-1;if(fs<13)break;ctx.font='800 '+fs+'px system-ui';}
-        ctx.fillText(t,x+14,y+48);
-      }
-      var left=48,top=158,cw=430;
-      chip(left,top,cw,64,'FULL LEGAL NAME',name);
-      chip(left,top+76,206,64,'WEIGHT',weight);
-      chip(left+224,top+76,206,64,'HEIGHT',height);
-      chip(left,top+152,cw,64,'DATE OF BIRTH',dob);
-      chip(left,top+228,cw,64,'LOCATION / ADDRESS',loc);
-      chip(left,top+304,cw,64,'SOCIAL / HANDLE',social);
-
-      function photo(img,x,y,w,h,tag){
-        ctx.save();
-        idRoundRect(ctx,x,y,w,h,18);ctx.clip();
-        ctx.fillStyle='#140c1c';ctx.fillRect(x,y,w,h);
-        if(img){
-          try{
-            var iw=img.width||1,ih=img.height||1,scale=Math.max(w/iw,h/ih);
-            ctx.drawImage(img,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);
-          }catch(e){}
-        }else{
-          ctx.fillStyle='#6b5b7a';ctx.font='700 14px system-ui';ctx.textAlign='center';
-          ctx.fillText(tag,x+w/2,y+h/2);
-        }
-        ctx.restore();
-        ctx.strokeStyle='#ff7a18';ctx.lineWidth=3;
-        idRoundRect(ctx,x,y,w,h,18);ctx.stroke();
-        ctx.fillStyle='rgba(0,0,0,0.55)';
-        idRoundRect(ctx,x+10,y+h-34,72,22,8);ctx.fill();
-        ctx.fillStyle='#ffb067';ctx.font='800 11px system-ui';ctx.textAlign='left';
-        ctx.fillText(tag,x+22,y+h-19);
-      }
-      photo(typeof idFaceImg!=='undefined'?idFaceImg:null,510,158,250,370,'FACE');
-      photo(typeof idBodyImg!=='undefined'?idBodyImg:null,776,158,250,370,'BODY');
-
-      ctx.fillStyle='rgba(255,122,24,0.12)';
-      idRoundRect(ctx,48,H-92,W-96,52,16);ctx.fill();
-      ctx.strokeStyle='rgba(255,122,24,0.45)';ctx.lineWidth=1.5;
-      idRoundRect(ctx,48,H-92,W-96,52,16);ctx.stroke();
-      ctx.font='800 18px system-ui';ctx.textAlign='left';
-      ctx.fillStyle='#fff';ctx.fillText('EXPOSED ON',70,H-58);
-      var mid=ctx.measureText('EXPOSED ON ').width;
-      ctx.fillStyle='#fff';ctx.fillText('Ruining',70+mid,H-58);
-      ctx.fillStyle='#ff7a18';ctx.fillText('Subs',70+mid+ctx.measureText('Ruining').width,H-58);
-      ctx.fillStyle='#c4b5fd';ctx.font='700 13px system-ui';ctx.textAlign='right';
-      ctx.fillText(fileNo+'  ·  ruiningsubs.com',W-70,H-58);
-
-      try{idCardDataUrl=c.toDataURL('image/jpeg',0.93);}catch(e){idCardDataUrl=null;}
-      var act=document.getElementById('id-actions');if(act)act.style.display='block';
-      try{var b=document.getElementById('btn-id-share-here');if(b)b.onclick=idCardShareHere;}catch(e){}
-    }
-

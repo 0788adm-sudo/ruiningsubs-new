@@ -1,4 +1,197 @@
-/* Ruinexpose app chunk 7/7 build 202611300315 */
+/* Ruinexpose app chunk 7/7 build 202611292340 */
+    function openPinPublish(){
+      var ov=document.getElementById('pin-publish-modal');
+      if(!ov){
+        ov=document.createElement('div');
+        ov.id='pin-publish-modal';
+        ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:90;padding:16px;overflow:auto';
+        document.body.appendChild(ov);
+      }
+      ov.innerHTML='<div style="max-width:440px;margin:24px auto;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px">'
+        +'<div style="font-size:18px;font-weight:800;margin-bottom:6px">Pay to pin a photo</div>'
+        +'<p style="font-size:13px;color:var(--muted);line-height:1.45;margin:0 0 12px">Send photo + text. Admin reviews it. If accepted it is pinned at the top of the site for 48h — it does not go out as a normal post first.</p>'
+        +'<label style="font-size:12px;color:var(--muted)">Name / @</label>'
+        +'<input id="pinp-name" type="text" placeholder="@username" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"/>'
+        +'<label style="font-size:12px;color:var(--muted)">Title</label>'
+        +'<input id="pinp-title" type="text" placeholder="Short title" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"/>'
+        +'<label style="font-size:12px;color:var(--muted)">Description</label>'
+        +'<textarea id="pinp-desc" rows="3" placeholder="What should people see" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"></textarea>'
+        +'<label style="font-size:12px;color:var(--muted)">Photos (1–4)</label>'
+        +'<input id="pinp-files" type="file" accept="image/*" multiple style="width:100%;margin:4px 0 8px"/>'
+        +'<div id="pinp-preview" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px"></div>'
+        +'<div style="font-size:13px;margin-bottom:10px">Price: <strong style="color:#f5c518">10 Coins · 48 hours</strong> <span style="color:var(--muted)">(coins only)</span></div>'
+        +'<button class="btn btn-primary" type="button" style="width:100%;margin-bottom:8px;background:#f5c518;color:#000;font-weight:800" onclick="payPinPublishCoins()">Pay 10 Coins + send request</button>'
+        +'<button class="btn btn-secondary" type="button" style="width:100%;margin-bottom:8px" onclick="closePinPublish();openCoinShop()">Buy Coins</button>'
+        +'<button class="btn btn-ghost" type="button" style="width:100%" onclick="closePinPublish()">Cancel</button></div>';
+      ov.style.display='block';
+      ov.onclick=function(e){if(e.target===ov)closePinPublish()};
+      var inp=document.getElementById('pinp-files');
+      if(inp) inp.onchange=function(e){
+        var files=[].slice.call(e.target.files||[]).slice(0,4);
+        window.__pinPublishPhotos=[];
+        var box=document.getElementById('pinp-preview');
+        if(box) box.innerHTML='';
+        files.forEach(function(f){
+          var r=new FileReader();
+          r.onload=function(){
+            window.__pinPublishPhotos.push(r.result);
+            if(box) box.innerHTML=window.__pinPublishPhotos.map(function(src){return '<img src="'+src+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"/>'}).join('');
+          };
+          r.readAsDataURL(f);
+        });
+      };
+      try{
+        var n=document.getElementById('pinp-name');
+        if(n && currentUser && currentUser.name) n.value='@'+currentUser.name;
+      }catch(e){}
+    }
+    function closePinPublish(){
+      var ov=document.getElementById('pin-publish-modal');
+      if(ov) ov.style.display='none';
+    }
+    window.openPinPublish=openPinPublish;
+    window.closePinPublish=closePinPublish;
+    async function payPinPublishCoins(){
+      var ok=await spendFagCoins('pin','pin-publish');
+      if(!ok){toast('Buy Coins first');try{openCoinShop()}catch(e){}return}
+      submitPinPublish(false);
+    }
+    window.payPinPublishCoins=payPinPublishCoins;
+    async function submitPinPublish(paidOutside){
+      var name=(document.getElementById('pinp-name')&&document.getElementById('pinp-name').value||'').trim();
+      var title=(document.getElementById('pinp-title')&&document.getElementById('pinp-title').value||'').trim();
+      var desc=(document.getElementById('pinp-desc')&&document.getElementById('pinp-desc').value||'').trim();
+      var photos=window.__pinPublishPhotos||[];
+      if(!photos.length){toast('Add at least one photo');return}
+      if(!desc && !title){toast('Add a title or description');return}
+      if(!name) name=(currentUser&&currentUser.name)||'anon';
+      toast('Uploading…');
+      var urls=[];
+      for(var i=0;i<photos.length;i++){
+        var dataUrl=photos[i];
+        try{if(typeof compressDataUrl==='function') dataUrl=await compressDataUrl(dataUrl,1100,180000,0.7)}catch(e){}
+        var url=null;
+        try{url=await uploadPePublicUrl(dataUrl,i)}catch(e){}
+        if(!url && typeof uploadPostPhotos==='function'){
+          try{var up=await uploadPostPhotos([dataUrl]);url=up&&up[0]}catch(e){}
+        }
+        if(url) urls.push(url);
+      }
+      if(!urls.length){toast('Upload failed');return}
+      var author=(currentUser&&currentUser.name)||name.replace(/^@/,'');
+      var req={id:'pinp_'+Date.now(),name:name,title:title||'Pin request',desc:desc,photos:urls,author:author,paid:!!paidOutside,at:Date.now(),status:'pending'};
+      try{
+        var arr=JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[];
+        arr.unshift(req);
+        localStorage.setItem('rs_pin_publish_req',JSON.stringify(arr.slice(0,40)));
+      }catch(e){}
+      var payload=JSON.stringify({name:name,title:req.title,desc:desc,photos:urls,author:author,paid:req.paid});
+      if(sb){
+        try{
+          var targets=['admin','MasterSan','mastersan','mastersan01'];
+          for(var ti=0;ti<targets.length;ti++){
+            try{
+              await sb.from('notifications').insert({
+                to_username:targets[ti],
+                from_username:author,
+                type:'pin_publish_request',
+                post_id:null,
+                message:payload,
+                created_at:new Date().toISOString(),
+                read:false
+              });
+            }catch(e){}
+          }
+        }catch(e){}
+        try{
+          await sb.from('posts').insert({
+            username:author,
+            title:'PIN REQUEST',
+            description:(name+' · '+req.title+' · '+desc).slice(0,500),
+            tags:['pin_request'],
+            image_url:urls.length===1?urls[0]:JSON.stringify(urls),
+            expires_at:null,
+            views:0,likes_count:0
+          });
+        }catch(e){}
+      }
+      try{notifyAdminPayment({kind:'pin_publish',user:author,amount:paidOutside?'$10 / 10 Coins':'10 Coins',label:'PIN PUBLISH',message:'📌 PIN PUBLISH REQUEST · @'+author+' · '+req.title+' · '+desc+' · photos '+urls.length+' · Approve to pin at top'})}catch(e){}
+      try{pingAdminMail('RS PIN PUBLISH @'+author, name+' · '+req.title+' · '+desc+' · '+urls.join(' '))}catch(e){}
+      closePinPublish();
+      toast('Request sent. Admin will pin it at the top if approved.');
+    }
+    window.submitPinPublish=submitPinPublish;
+    async function approvePinPublish(id){
+      if(typeof isSiteAdmin==='function' && !isSiteAdmin()){
+        toast('Admin login required');
+        return;
+      }
+      id=String(id);
+      var found=null;
+      try{
+        var arr=JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[];
+        found=arr.find(function(x){return String(x.id)===id})||null;
+      }catch(e){}
+      if(!found && window.__pinPublishAdminCache){
+        found=window.__pinPublishAdminCache.find(function(x){return String(x.id)===id})||null;
+      }
+      if(!found){toast('Request not found');return}
+      var photos=(found.photos||[]).filter(Boolean);
+      if(!photos.length){toast('No photos');return}
+      var until=Date.now()+48*60*60*1000;
+      var author=found.author||found.name||'anon';
+      var title=found.title||'Pinned';
+      var desc=found.desc||'';
+      var newId=null;
+      if(sb){
+        try{
+          var ins=await sb.from('posts').insert({
+            username:author,
+            title:title,
+            description:desc,
+            tags:['pinned','featured','normal_feed'],
+            image_url:photos.length===1?photos[0]:JSON.stringify(photos),
+            expires_at:null,
+            featured_until:new Date(until).toISOString(),
+            views:0,likes_count:0,
+            created_at:new Date().toISOString()
+          }).select('id').maybeSingle();
+          if(ins&&ins.data&&ins.data.id) newId=ins.data.id;
+        }catch(e){console.warn(e)}
+      }
+      if(!newId) newId='pin_'+Date.now();
+      var post={id:newId,user:author,title:title,desc:desc,tags:['pinned','featured','normal_feed'],image:photos[0],images:photos,created:Date.now(),expires:0,views:0,likes:0,featuredUntil:until,_kind:'wall'};
+      posts=posts||[];
+      posts.unshift(post);
+      try{setLocalFeatured(newId,until)}catch(e){}
+      try{saveFeaturedSnap(post,until)}catch(e){}
+      try{authorizePinGrant(newId, 120000)}catch(e){}
+      try{await adminPin(newId,true)}catch(e){}
+      try{
+        var left=(JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[]).filter(function(x){return String(x.id)!==id});
+        localStorage.setItem('rs_pin_publish_req',JSON.stringify(left));
+      }catch(e){}
+      try{
+        var d=JSON.parse(localStorage.getItem('rs_pin_publish_dismissed')||'[]')||[];
+        d.push(id); localStorage.setItem('rs_pin_publish_dismissed',JSON.stringify(d.slice(-150)));
+      }catch(e){}
+      try{if(found.fromPost && sb) await sb.from('posts').delete().eq('id',found.fromPost)}catch(e){}
+      try{showPanel('feed');renderPosts()}catch(e){}
+      toast('Pinned at the top');
+      try{renderAdminPins()}catch(e){}
+    }
+    window.approvePinPublish=approvePinPublish;
+    function dismissPinPublish(id){
+      try{
+        var d=JSON.parse(localStorage.getItem('rs_pin_publish_dismissed')||'[]')||[];
+        d.push(String(id)); localStorage.setItem('rs_pin_publish_dismissed',JSON.stringify(d.slice(-150)));
+      }catch(e){}
+      try{renderAdminPins()}catch(e){}
+    }
+    window.dismissPinPublish=dismissPinPublish;
+
+
+
     function openFeature(id){
       var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
       if(!post) try{post=(normalFeedPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
@@ -3333,7 +3526,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292340';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

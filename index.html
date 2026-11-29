@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611300315"/>
+  <meta name="rs-app-build" content="202611292340"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611300315';
+  window.__RS_APP_BUILD='202611292340';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1066,6 +1066,40 @@
     .wall-tasks-cta-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
     .wall-tasks-cta-row .btn{width:100%;padding:10px 8px;font-weight:900;font-size:11px;border-radius:12px;border:0;line-height:1.2}
     .wall-tasks-cta-note{font-size:11px;color:#9a9aa3;text-align:center;margin-top:6px;line-height:1.35}
+    .wall-confessions-composer{display:none;margin:0 8px 12px;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(160deg,rgba(124,58,237,.16),rgba(255,106,0,.08) 55%,#101016);border:1px solid rgba(167,139,250,.35);box-shadow:0 0 24px rgba(124,58,237,.12)}
+    .wall-confessions-composer.is-on{display:block}
+    .wall-confessions-prompt{font-size:15px;font-weight:900;letter-spacing:-.2px;color:#f3e8ff;margin:0 0 10px}
+    .wall-confessions-start{width:100%;text-align:left;border:1px solid rgba(167,139,250,.28);background:rgba(8,8,12,.72);color:#9a9aa3;border-radius:14px;padding:14px 16px;font-size:14px;font-weight:700;cursor:pointer;min-height:48px}
+    .wall-confessions-start:hover,.wall-confessions-start:focus{border-color:rgba(255,106,0,.45);color:#e8e8ef}
+    .wall-confessions-expanded textarea{width:100%;min-height:88px;max-height:320px;resize:none;border-radius:14px;border:1px solid rgba(167,139,250,.35);background:#0a0a10;color:#f5f5f7;padding:14px 14px;font-size:15px;line-height:1.45;font-family:inherit;box-sizing:border-box}
+    .wall-confessions-expanded textarea:focus{outline:none;border-color:rgba(255,106,0,.55);box-shadow:0 0 0 2px rgba(255,106,0,.18)}
+    .wall-confessions-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 10px;font-size:11px;color:#9a9aa3;font-weight:700}
+    .wall-confessions-hint{color:#c4b5fd}
+    .wall-confessions-tiers{display:grid;gap:8px;margin:0 0 12px}
+    .wall-conf-tier{text-align:left;border:1px solid #2a2a32;background:#121218;color:#cfcfd6;border-radius:12px;padding:10px 12px;cursor:pointer;touch-action:manipulation}
+    .wall-conf-tier b{display:block;font-size:12px;letter-spacing:.4px;margin-bottom:3px;color:#fff}
+    .wall-conf-tier i{display:block;font-style:normal;font-size:11px;line-height:1.35;color:#9a9aa3;font-weight:600}
+    .wall-conf-tier.on{border-color:rgba(255,106,0,.55);background:linear-gradient(135deg,rgba(124,58,237,.22),rgba(255,106,0,.12));box-shadow:0 0 14px rgba(124,58,237,.2)}
+    .wall-conf-tier.on b{color:#ffb35c}
+    .wall-confessions-actions{display:flex;gap:8px}
+    .wall-confessions-actions .btn{flex:1;min-height:44px;font-weight:900;border-radius:12px}
+    #explore-normal-posts.wall-text-mode{
+      grid-template-columns:1fr!important;
+      gap:10px!important;
+    }
+    @media(min-width:900px){
+      #explore-normal-posts.wall-text-mode{grid-template-columns:1fr!important;max-width:640px;margin:0 auto}
+    }
+    #explore-normal-posts article.nf-confession-card,
+    article.nf-confession-card{
+      background:linear-gradient(165deg,#14141c 0%,#0e0e14 100%);
+      border:1px solid rgba(167,139,250,.28);
+      box-shadow:0 0 18px rgba(124,58,237,.08);
+    }
+    #explore-normal-posts article.nf-confession-card .normal-feed-post-media{display:none!important;height:0!important;min-height:0!important;padding:0!important;margin:0!important}
+    .nf-confession-title{font-size:15px!important;font-weight:900!important;color:#f3e8ff!important;line-height:1.35;margin:0 0 6px}
+    .nf-confession-text{font-size:14px!important;line-height:1.5!important;color:#e8e8ef!important;white-space:pre-wrap;word-break:break-word}
+    #explore-normal-wrap.wall-dominants-mode #wall-confessions-composer{display:none!important}
     .wall-dominants-soon{display:none;margin:8px 4px 24px;padding:48px 22px;border-radius:20px;text-align:center;position:relative;overflow:hidden;background:
       radial-gradient(ellipse at 30% 20%,rgba(124,58,237,.28),transparent 55%),
       radial-gradient(ellipse at 70% 80%,rgba(236,72,153,.18),transparent 50%),
@@ -4009,6 +4043,37 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               </div>
               <div class="wall-tasks-cta-note">Game publications from Roulette · Dice · Tic-Tac-Toe</div>
             </div>
+            <div id="wall-confessions-composer" class="wall-confessions-composer" aria-label="Write a confession" hidden>
+              <div class="wall-confessions-prompt">What’s on your mind?</div>
+              <div id="wall-confessions-collapsed" class="wall-confessions-collapsed">
+                <button type="button" class="wall-confessions-start" id="btn-wall-confession-start">Write something…</button>
+              </div>
+              <div id="wall-confessions-expanded" class="wall-confessions-expanded" hidden>
+                <textarea id="wall-confession-status" maxlength="4000" rows="3" placeholder="Write something…"></textarea>
+                <div class="wall-confessions-meta">
+                  <span id="wall-confession-count">0 / 4000</span>
+                  <span class="wall-confessions-hint">No photo required · no expiration</span>
+                </div>
+                <div class="wall-confessions-tiers" role="radiogroup" aria-label="Publication management">
+                  <button type="button" class="wall-conf-tier on" data-tier="deletable" aria-pressed="true">
+                    <b>FREE DELETE</b>
+                    <i>You can delete your own publication for free.</i>
+                  </button>
+                  <button type="button" class="wall-conf-tier" data-tier="locked" aria-pressed="false">
+                    <b>LOCKED</b>
+                    <i>You cannot delete it through the normal free delete action. Admin moderation still works.</i>
+                  </button>
+                  <button type="button" class="wall-conf-tier" data-tier="permanent" aria-pressed="false">
+                    <b>PERMANENT</b>
+                    <i>No expiration. Stays published until an authorized removal.</i>
+                  </button>
+                </div>
+                <div class="wall-confessions-actions">
+                  <button type="button" class="btn btn-primary" id="btn-wall-confession-publish">PUBLISH</button>
+                  <button type="button" class="btn btn-secondary" id="btn-wall-confession-cancel">Cancel</button>
+                </div>
+              </div>
+            </div>
             <div id="wall-roulette-cta" style="display:none" hidden aria-hidden="true"></div>
             <!-- ID / PEA stay available via Explore tools; keep hidden hooks for existing wiring -->
             <div class="wall-quick-actions" style="display:none" aria-hidden="true">
@@ -5081,7 +5146,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611300315';
+    window.__RS_APP_BUILD='202611292340';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5136,8 +5201,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611300315';
-    var CHUNKS=["/app.202611300315.p0.js", "/app.202611300315.p1.js", "/app.202611300315.p2.js", "/app.202611300315.p3.js", "/app.202611300315.p4.js", "/app.202611300315.p5.js", "/app.202611300315.p6.js"];
+    var BUILD='202611292340';
+    var CHUNKS=["/app.202611292340.p0.js", "/app.202611292340.p1.js", "/app.202611292340.p2.js", "/app.202611292340.p3.js", "/app.202611292340.p4.js", "/app.202611292340.p5.js", "/app.202611292340.p6.js"];
 
     function paintEntered(){
       try{

@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300315 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
+/* Ruinexpose app bundle build 202611292340 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292340';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1097,16 +1097,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
         var intendedExt=isVideo?0:(intendedExtendAmountForWrite(row, tags)||0);
         // Timed posts must persist the publisher's choice. Only use legacy 360 when
         // neither column nor ext_N tag carried an amount (old clients).
-        // Permanent ID/PEA cards stay at 0 — they are not timed exposures.
+        // Permanent ID/PEA + confession/text statuses stay at 0 — no auto-expiration.
         var isIdPeaWrite=tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0;
-        if(!isVideo && !(intendedExt>0)) intendedExt=isIdPeaWrite?0:360;
+        var isConfessionWrite=tags.indexOf('confession')>=0||tags.indexOf('confessions')>=0||tags.indexOf('wall_text')>=0||tags.indexOf('confession_post')>=0;
+        if(!isVideo && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:360;
+        var expiresWrite=isVideo||isConfessionWrite?null:normalizeExpiresAtForDb(row.expires_at);
+        if(isConfessionWrite) intendedExt=0;
         var ins={
           username:row.username||'anon',
           title:row.title||'',
           description:row.description||'',
           tags:tags,
           image_url:imageField,
-          expires_at:isVideo?null:normalizeExpiresAtForDb(row.expires_at),
+          expires_at:expiresWrite,
           extend_amount:intendedExt
         };
         try{
@@ -2488,9 +2491,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
         if(/^game_badge_/i.test(t)||/^game_origin:/i.test(t)||/^game_task:/i.test(t))return false;
         if(/^challenge_id:/i.test(t)||/^play:/i.test(t))return false;
         if(/^account:/i.test(t)||/^anon_id:/i.test(t))return false;
+        // Never show internal UUIDs / account ids / confession plumbing as hashtags
+        if(/^uid:/i.test(t)||/^uuid:/i.test(t)||/^user_id:/i.test(t))return false;
+        if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t))return false;
+        if(t==='confession'||t==='confessions'||t==='wall_text'||t==='confession_post'||t==='challenge_proof'||t==='exposed'||t==='status')return false;
+        if(t==='roulette'||t==='roulette_task'||t==='dice'||t==='exposure_dice'||t==='tic_tac_toe'||t==='ttt_challenge'||t==='challenge'||t==='public_task')return false;
+        if(t==='video'||t==='goontok'||t==='man'||t==='woman'||t==='trans'||t==='other')return false;
         return true;
       });
     }
+    /** Strip technical ids / #uuid / #uid from user-facing title/description copy. */
+    function sanitizePublicPostText(text){
+      text=String(text||'');
+      if(!text)return '';
+      text=text.replace(/#?\s*uuid\s*:\s*[0-9a-f-]{8,}/ig,'');
+      text=text.replace(/#?\s*uid\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
+      text=text.replace(/#?\s*user[_-]?id\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
+      text=text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/ig,'');
+      text=text.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+      return text;
+    }
+    window.sanitizePublicPostText=sanitizePublicPostText;
     var DELETION_TIERS=['deletable','locked','permanent'];
     function normalizeDeletionTier(v){
       v=String(v||'').trim().toLowerCase();
@@ -2793,7 +2814,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
       var orig=opts.orig!=null?opts.orig:src;
       orig=typeof publicMediaUrl==='function'?publicMediaUrl(orig):String(orig||'');
       if(!playable){
-        return '<span class="nf-media-frame is-error"><span class="nf-media-err">No photo<button type="button" class="btn btn-secondary btn-sm" style="pointer-events:auto" onclick="event.stopPropagation();this.closest(\'.nf-media-frame\')&&location.reload()">Reload</button></span></span>';
+        // Empty src → no media frame (text-only cards must not show "No photo").
+        return '';
       }
       var lazy=opts.lazy!==false;
       var alt=esc(String(opts.alt||''));
@@ -3406,7 +3428,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
         if(looksVid) images=collapseFeedVideoGallery(images, postRef);
       }catch(e){}
       images=limitMediaVideos(images||[], 2);
-      if(!images.length)return '<div class="photo-grid g1" style="min-height:160px;background:#141414;display:flex;align-items:center;justify-content:center;color:#555;font-size:13px">No photo</div>';
+      // Text-only / confession posts: never reserve empty media space or show "No photo".
+      if(!images.length)return '';
       var list=images.slice(0,5);
       var g=list.length===1?'g1':('g'+Math.min(list.length,4));
       var pid=postId!=null?String(postId):'';
@@ -8053,7 +8076,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300315';
       // Confession tasks → paper writing UI (never the media proof composer).
       try{
         var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
-        if((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession' || task.proof_type==='text'){
+        if((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession'){
           if(task.challengeId){
             try{openChallenge(task.challengeId);return true}catch(eOpen){}
           }
@@ -18310,6 +18333,10 @@ function pendingRouletteTasks(){
     window.hotBumpGoonTok=hotBumpGoonTok;
     function normalFeedPostHtml(p){
       var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
+      imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
+      var isTextOnly=false;
+      try{isTextOnly=typeof isWallTextPost==='function'?isWallTextPost(p):(!imgs.length)}catch(e){isTextOnly=!imgs.length}
+      if(isTextOnly) imgs=[];
       var media='';
       var viewSrc=p;
       try{var hit=(posts||[]).find(function(x){return String(x.id)===String(p.id)});if(hit)viewSrc=hit}catch(e){}
@@ -18347,17 +18374,19 @@ function pendingRouletteTasks(){
       }
       var isRouletteCard=false;
       try{isRouletteCard=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e){}
+      var safeTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
+      var safeDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||'');
       var challengeLine='';
-      if(isRouletteCard && p.title){
-        challengeLine='<div class="normal-feed-post-title" style="font-weight:800;color:#ffb35c;cursor:pointer;margin-bottom:4px" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.title)+'</div>';
+      if(isRouletteCard && safeTitle){
+        challengeLine='<div class="normal-feed-post-title" style="font-weight:800;color:#ffb35c;cursor:pointer;margin-bottom:4px" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeTitle)+'</div>';
       }
       var titleLine='';
-      if(!isRouletteCard && p.title){
-        titleLine='<div class="normal-feed-post-title" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.title)+'</div>';
+      if(!isRouletteCard && safeTitle){
+        titleLine='<div class="normal-feed-post-title'+(isTextOnly?' nf-confession-title':'')+'" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeTitle)+'</div>';
       }
-      var body=p.desc?'<div class="normal-feed-post-text" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.desc)+'</div>':'';
+      var body=safeDesc?'<div class="normal-feed-post-text'+(isTextOnly?' nf-confession-text':'')+'" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeDesc)+'</div>':'';
       if(!body && !media && !challengeLine && !titleLine){
-        body='<div class="normal-feed-post-text" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.title||'Post')+'</div>';
+        body='<div class="normal-feed-post-text" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeTitle||'Post')+'</div>';
       }
       if(challengeLine) body=challengeLine+(body||'');
       else if(titleLine) body=titleLine+(body||'');
@@ -18437,10 +18466,11 @@ function pendingRouletteTasks(){
           idPeaClass=(String(p.title||'').toLowerCase().indexOf('pea')>=0)?' nf-pea-card':' nf-id-card';
         }
       }catch(e){}
+      if(isTextOnly) idPeaClass=(idPeaClass||'')+' nf-confession-card';
       return '<article class="normal-feed-post'+idPeaClass+'" data-pid="'+pid+'" data-normal-post-id="'+pid+'">'
         +'<div class="normal-feed-post-head"><div class="av" style="cursor:pointer" '+(clickable?'onclick="openUser(\''+String(p.user).replace(/'/g,'')+'\')"':'')+'>'+avatarHtml(p.user)+'</div>'
         +'<div class="normal-feed-post-meta" style="flex:1">'+userName+kindBadge+tierBadge+timerChip+'<div class="normal-feed-post-time">'+ago(p.created)+'</div></div></div>'
-        +media
+        +(media||'')
         +'<div class="normal-feed-post-body">'+body+'</div>'
         +statsRow
         +'<span class="nf-action-hint">Tap a reaction to leave your mark</span>'
@@ -18754,6 +18784,7 @@ function pendingRouletteTasks(){
           if(f==='tasks'){cta.style.display='block';cta.classList.add('is-on')}
           else{cta.style.display='none';cta.classList.remove('is-on')}
         }
+        syncWallConfessionsComposer(f==='text');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
       window.__wallVisible=12;
@@ -18800,9 +18831,93 @@ function pendingRouletteTasks(){
           if(wallFilter==='tasks'){cta.style.display='block';cta.classList.add('is-on')}
           else{cta.style.display='none';cta.classList.remove('is-on')}
         }
+        syncWallConfessionsComposer(wallFilter==='text');
         syncWallDominantsMode();
       }catch(e){}
     }
+    function syncWallConfessionsComposer(on){
+      var el=document.getElementById('wall-confessions-composer');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+        try{collapseWallConfessionComposer()}catch(e){}
+      }
+    }
+    function collapseWallConfessionComposer(){
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      var ta=document.getElementById('wall-confession-status');
+      if(expanded) expanded.hidden=true;
+      if(collapsed) collapsed.hidden=false;
+      if(ta){
+        ta.value='';
+        ta.style.height='';
+      }
+      var count=document.getElementById('wall-confession-count');
+      if(count) count.textContent='0 / 4000';
+      try{setWallConfessionTier('deletable')}catch(e){}
+    }
+    function expandWallConfessionComposer(){
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      if(collapsed) collapsed.hidden=true;
+      if(expanded) expanded.hidden=false;
+      var ta=document.getElementById('wall-confession-status');
+      if(ta){
+        try{ta.focus()}catch(e){}
+        autoGrowWallConfessionTextarea();
+      }
+    }
+    function setWallConfessionTier(tier){
+      tier=normalizeDeletionTier(tier)||'deletable';
+      try{selectedDeletionTier=tier}catch(e){}
+      try{if(typeof setSelectedDeletionTier==='function') setSelectedDeletionTier(tier)}catch(e2){}
+      document.querySelectorAll('#wall-confessions-composer .wall-conf-tier').forEach(function(b){
+        var on=b.getAttribute('data-tier')===tier;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on?'true':'false');
+      });
+    }
+    function autoGrowWallConfessionTextarea(){
+      var ta=document.getElementById('wall-confession-status');
+      if(!ta) return;
+      ta.style.height='auto';
+      var h=Math.max(88, Math.min(320, ta.scrollHeight||88));
+      ta.style.height=h+'px';
+      var count=document.getElementById('wall-confession-count');
+      if(count) count.textContent=String((ta.value||'').length)+' / 4000';
+    }
+    function setupWallConfessionsComposer(){
+      var root=document.getElementById('wall-confessions-composer');
+      if(!root||root.__wired) return;
+      root.__wired=1;
+      var start=document.getElementById('btn-wall-confession-start');
+      var cancel=document.getElementById('btn-wall-confession-cancel');
+      var pub=document.getElementById('btn-wall-confession-publish');
+      var ta=document.getElementById('wall-confession-status');
+      if(start) start.addEventListener('click', function(ev){ev.preventDefault();expandWallConfessionComposer()});
+      if(cancel) cancel.addEventListener('click', function(ev){ev.preventDefault();collapseWallConfessionComposer()});
+      if(pub) pub.addEventListener('click', function(ev){ev.preventDefault();publishConfessionStatus()});
+      if(ta){
+        ta.addEventListener('input', autoGrowWallConfessionTextarea);
+        ta.addEventListener('focus', autoGrowWallConfessionTextarea);
+      }
+      root.querySelectorAll('.wall-conf-tier').forEach(function(b){
+        b.addEventListener('click', function(ev){
+          ev.preventDefault();
+          setWallConfessionTier(b.getAttribute('data-tier'));
+        });
+      });
+      setWallConfessionTier('deletable');
+      syncWallConfessionsComposer(wallFilter==='text');
+    }
+    window.setupWallConfessionsComposer=setupWallConfessionsComposer;
     function setupWallFilters(){
       var bar=document.getElementById('wall-filter-bar');
       if(bar&&!bar.__wired){
@@ -18826,6 +18941,7 @@ function pendingRouletteTasks(){
       }
       syncWallFilterChips();
       syncWallSortChips();
+      try{setupWallConfessionsComposer()}catch(e){}
     }
     function wallPostHasMedia(p){
       if(!p)return false;
@@ -18869,11 +18985,11 @@ function pendingRouletteTasks(){
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
-      if(isWallTimedPost(p))return false;
       if(isConfessionTaggedPost(p)){
         // Explicit confession publications always belong here (even if tagged from a task).
         return true;
       }
+      if(isWallTimedPost(p))return false;
       // Legacy text posts: timeless, no media, and not a game/media proof.
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
       if(!isTimelessWallPost(p))return false;
@@ -20777,7 +20893,7 @@ function pendingRouletteTasks(){
         if(el.closest('.lazy-video,.lv-player,.lv-play')) return false;
         // Never treat GoonTok swipe / nav chrome as an accidental open.
         // Note: .gt-keep / .gt-ext / .dx-ext already handled above — not excluded here.
-        if(el.closest('.modal-bg,.bottom-nav,.nav-row,.feed-float-switch,#feed-float-switch,.gt-rail,.gt-top,.gt-scroller,.gt-slide,.feat-dots,.feat-nav,.feat-prev,.feat-next,.dx-actions,.dx-thumbs,.dx-nav,input,textarea,a,#react-picker,#need-coins-modal,#soft-pay-modal,#boost-modal,#lightbox,.tasks-entry,.wall-filter-bar,.wall-sort-bar,.wall-quick-actions,.wall-filter-chip,.wall-sort-chip,#wall-roulette-cta,#wall-tasks-cta,.wall-head,#btn-create-normal-post-explore,.entry-ico,.gender-filter,#feed-gender-filter,#feed-gender-row,.gender-btn,.feed-sort-row,.feed-search-wrap'))return false;
+        if(el.closest('.modal-bg,.bottom-nav,.nav-row,.feed-float-switch,#feed-float-switch,.gt-rail,.gt-top,.gt-scroller,.gt-slide,.feat-dots,.feat-nav,.feat-prev,.feat-next,.dx-actions,.dx-thumbs,.dx-nav,input,textarea,a,#react-picker,#need-coins-modal,#soft-pay-modal,#boost-modal,#lightbox,.tasks-entry,.wall-filter-bar,.wall-sort-bar,.wall-quick-actions,.wall-filter-chip,.wall-sort-chip,#wall-roulette-cta,#wall-tasks-cta,#wall-confessions-composer,.wall-confessions-composer,.wall-head,#btn-create-normal-post-explore,.entry-ico,.gender-filter,#feed-gender-filter,#feed-gender-row,.gender-btn,.feed-sort-row,.feed-search-wrap'))return false;
         // Spotlight: open on tap, but ignore right after a horizontal swipe.
         if(el.closest('.feat-carousel,#feat-carousel,.feat-slide') && window.__featSwipeUntil && Date.now()<window.__featSwipeUntil) return false;
         // Wall / Explore explicit open targets must react on first pointerup (not wait for delayed click).
@@ -24108,6 +24224,7 @@ function profileStatsHtml(userPosts, extra){
         persistChallengeUser(st);
         var title=('Confession · '+question).slice(0,90);
         var desc=text;
+        var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
         var tags=['normal_feed','confession','confessions','wall_text','confession_post','exposed'];
         try{
           var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
@@ -24117,6 +24234,7 @@ function profileStatsHtml(userPosts, extra){
           var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
           if(perm) tags.push('uid:'+String(perm).slice(0,64));
         }catch(eUid){}
+        tags=withDeletionTierTag(tags, delTier);
         tags=tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
         var payload={
           username:currentUser.name,
@@ -24128,8 +24246,8 @@ function profileStatsHtml(userPosts, extra){
           media_type:'image',
           expires_at:null,
           extend_amount:0,
-          deletion_tier:'deletable',
-          free_deletion_enabled:true
+          deletion_tier:delTier,
+          free_deletion_enabled:delTier==='deletable'
         };
         try{
           var pubUid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
@@ -24148,8 +24266,8 @@ function profileStatsHtml(userPosts, extra){
               image_url:null,
               expires_at:null,
               extend_amount:0,
-              deletion_tier:'deletable',
-              free_deletion_enabled:true
+              deletion_tier:delTier,
+              free_deletion_enabled:delTier==='deletable'
             };
             if(payload.user_id) sbPayload.user_id=payload.user_id;
             var sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
@@ -24173,7 +24291,7 @@ function profileStatsHtml(userPosts, extra){
           expires:0,
           views:0,likes:0,extensions:0,extendAmount:0,extenders:[],likedBy:[],
           image:'',images:[],featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},
-          deletionTier:'deletable',freeDeletionEnabled:true,free_deletion_enabled:true
+          deletionTier:delTier,freeDeletionEnabled:delTier==='deletable',free_deletion_enabled:delTier==='deletable'
         };
         try{
           posts=(posts||[]).filter(function(p){return String(p.id)!==String(local.id)});
@@ -24205,6 +24323,115 @@ function profileStatsHtml(userPosts, extra){
     }
     window.publishConfessionTask=publishConfessionTask;
     window.renderConfessionPaper=renderConfessionPaper;
+    async function publishConfessionStatus(){
+      var btn=document.getElementById('btn-wall-confession-publish');
+      var ta=document.getElementById('wall-confession-status');
+      var text=String((ta&&ta.value)||'').trim();
+      try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Sign in or continue as guest to publish');return}
+      if(text.length<1){toast('Write something first');return}
+      if(text.length>4000){toast('Status too long (4000 max)');return}
+      if(window.__publishingConfessionStatus){toast('Already publishing…');return}
+      var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
+      try{
+        var onTier=document.querySelector('#wall-confessions-composer .wall-conf-tier.on');
+        if(onTier) delTier=normalizeDeletionTier(onTier.getAttribute('data-tier'))||delTier;
+      }catch(eT){}
+      window.__publishingConfessionStatus=true;
+      if(btn){btn.disabled=true;btn.textContent='PUBLISHING…'}
+      try{
+        var title='Status';
+        if(text.length<=90) title=text;
+        else title=text.slice(0,87)+'…';
+        var tags=['normal_feed','confession','confessions','wall_text','confession_post','status'];
+        try{
+          var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
+          tags.push(acct);
+        }catch(eAc){}
+        try{
+          var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(perm) tags.push('uid:'+String(perm).slice(0,64));
+        }catch(eUid){}
+        tags=withDeletionTierTag(tags, delTier);
+        tags=tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
+        var payload={
+          username:currentUser.name,
+          title:title,
+          description:text,
+          tags:tags,
+          media_url:'',
+          thumb_url:'',
+          media_type:'image',
+          expires_at:null,
+          extend_amount:0,
+          deletion_tier:delTier,
+          free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          var pubUid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(pubUid) payload.user_id=String(pubUid).slice(0,64);
+        }catch(ePubUid){}
+        var cfRes=null;
+        try{cfRes=await createCfPost(payload)}catch(e){console.warn('status cf',e);cfRes=null}
+        var row=(cfRes&&(cfRes.post||cfRes.data))||null;
+        if(!row||!row.id){
+          if(typeof sb!=='undefined'&&sb){
+            var sbPayload={
+              username:payload.username,
+              title:payload.title,
+              description:payload.description,
+              tags:payload.tags,
+              image_url:null,
+              expires_at:null,
+              extend_amount:0,
+              deletion_tier:delTier,
+              free_deletion_enabled:delTier==='deletable'
+            };
+            if(payload.user_id) sbPayload.user_id=payload.user_id;
+            var sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            if(sbRes&&sbRes.error&&/user_id|deletion_tier|free_deletion/i.test(String(sbRes.error.message||''))){
+              delete sbPayload.user_id;
+              delete sbPayload.deletion_tier;
+              delete sbPayload.free_deletion_enabled;
+              sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            }
+            if(sbRes&&!sbRes.error&&sbRes.data&&sbRes.data[0]) row=sbRes.data[0];
+          }
+        }
+        if(!row||!row.id) throw new Error('Could not publish. Try again.');
+        var local={
+          id:row.id,
+          user:row.username||currentUser.name,
+          title:row.title||title,
+          desc:row.description||text,
+          tags:row.tags||tags,
+          created:new Date(row.created_at||Date.now()).getTime(),
+          expires:0,
+          views:0,likes:0,extensions:0,extendAmount:0,extenders:[],likedBy:[],
+          image:'',images:[],featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},
+          deletionTier:delTier,freeDeletionEnabled:delTier==='deletable',free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          posts=(posts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          posts.unshift(local);
+          normalFeedPosts=(normalFeedPosts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          normalFeedPosts.unshift(local);
+          try{writePostCache('rs_wall_cache', normalFeedPosts)}catch(eW){}
+          try{writePostCache('rs_home_cache', posts)}catch(eH){}
+        }catch(eN){}
+        toast('Published to Confessions');
+        try{collapseWallConfessionComposer()}catch(eC){}
+        try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(eNav){}
+        try{renderNormalFeed({force:true})}catch(eR){}
+      }catch(err){
+        console.warn(err);
+        toast((err&&err.message)||'Could not publish');
+      }finally{
+        window.__publishingConfessionStatus=false;
+        if(btn){btn.disabled=false;btn.textContent='PUBLISH'}
+      }
+    }
+    window.publishConfessionStatus=publishConfessionStatus;
     function completeChallengeFromPublish(postId, meta){
       meta=meta||{};
       // Allow anonymous + registered — only after a successful publish (caller passes postId).
@@ -27114,7 +27341,14 @@ function postCardHtml(p, compact){
       }
       var detailPoster='';
       try{detailPoster=typeof videoPosterOf==='function'?videoPosterOf(post, imgs[0]||post.media_url||post.video):(post.poster||post.thumb_url||'')}catch(e){detailPoster=post.poster||post.thumb_url||''}
-      var media='<div class="dx-media-wrap" style="margin-bottom:10px;border-radius:12px;overflow:hidden;position:relative">'+(featDetail?(typeof pinBadgeHtml==='function'?pinBadgeHtml(post,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':''))+mediaHtml(imgs, post.id, true, detailPoster, post.title||('Post '+post.id))+'</div>';
+      imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
+      var detailTextOnly=false;
+      try{detailTextOnly=typeof isWallTextPost==='function'?isWallTextPost(post):!imgs.length}catch(e){detailTextOnly=!imgs.length}
+      if(detailTextOnly) imgs=[];
+      var mediaHtmlInner=imgs.length?mediaHtml(imgs, post.id, true, detailPoster, post.title||'Post'):'';
+      var media=mediaHtmlInner
+        ? ('<div class="dx-media-wrap" style="margin-bottom:10px;border-radius:12px;overflow:hidden;position:relative">'+(featDetail?(typeof pinBadgeHtml==='function'?pinBadgeHtml(post,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':''))+mediaHtmlInner+'</div>')
+        : '';
       var extL=fmtMin(typeof postExtendMinutes==='function'?postExtendMinutes(post):(post.extendAmount||360));
       var uCls=userClickable(post.user)?'post-user clickable':'post-user';
       var uClick=userClickable(post.user)?'data-user="'+String(post.user).replace(/"/g,'')+'" onclick="openUser(this.getAttribute(\'data-user\'))"':'';
@@ -27155,7 +27389,12 @@ function postCardHtml(p, compact){
         +'<div><div class="n">'+neonChip('extends','')+'<b>'+(post.extensions||0)+'</b></div><em>extends</em></div>'
         +'<div><div class="n">'+neonChip('saves','')+'<b>'+postSaveCount(post)+'</b></div><em>saves</em></div>'
         +'</div>';
-      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(post.title)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(post.desc?'<div class="dx-desc">'+esc(post.desc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div><p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+post.id+'</p></div></div>';
+      var detailTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.title||''):(post.title||'');
+      var detailDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.desc||''):(post.desc||'');
+      var showTechId=false;
+      try{showTechId=typeof isAdmin==='function'&&isAdmin()}catch(eAdm){showTechId=false}
+      var techIdHtml=showTechId?('<p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+esc(String(post.id))+'</p>'):'';
+      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
       showPanel('detail');
       window.__blockFeedTap=Date.now()+500;
       function pinDetailTop(){
