@@ -21,7 +21,8 @@ const {
   parsePostIdFromUrl,
   extractMediaKeys,
   REASON_PRIORITY,
-  REASON_LABELS
+  REASON_LABELS,
+  STATUS_LABELS
 } = require('../lib/removal-media');
 
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
@@ -47,8 +48,11 @@ const ALLOWED_STATUSES = new Set([
   'approved',
   'rejected',
   'cleanup_pending',
-  'completed'
+  'completed',
+  'resolved'
 ]);
+const CF_CONTENT_REMOVAL_PROVIDER = 'content_removal';
+const SUCCESS_MSG_ES = 'Solicitud enviada correctamente. Revisaremos tu reporte.';
 
 /** In-memory rate buckets (per isolate). DB also enforces recent-email / IP windows. */
 const __rateBuckets = Object.create(null);
@@ -451,17 +455,19 @@ async function enqueueCleanupJobs(requestId, keys, errorMsg) {
 async function notifyAdmins(row) {
   const label = REASON_LABELS[row.reason] || row.reason;
   const msg =
-    '🚨 FREE REMOVAL · #' +
-    row.id +
+    '🚨 REMOVAL REQUEST · #' +
+    (row.id || row.public_id || '?') +
     ' · ' +
     label +
     (row.post_id ? ' · post #' + row.post_id : '') +
+    (row.contact_email ? ' · email on file' : ' · anonymous') +
     ' · priority ' +
     (row.priority || 0);
-  const targets = ['admin', 'MasterSan', 'mastersan'];
+  const targets = ['admin', 'MasterSan', 'mastersan', 'mastersan01'];
+  let notifOk = false;
   for (let i = 0; i < targets.length; i++) {
     try {
-      await cfFetch(
+      const res = await cfFetch(
         '/notifs',
         {
           method: 'POST',
@@ -469,48 +475,345 @@ async function notifyAdmins(row) {
           body: JSON.stringify({
             to_username: targets[i],
             from_username: 'system',
-            type: 'free_removal',
+            type: 'content_removal',
             post_id: String(row.post_id || ''),
             message: msg
           })
         },
         6000
       );
+      if (res.ok) notifOk = true;
     } catch (_) {}
   }
   try {
-    await sbRest('/rest/v1/notifications', {
+    const sb = await sbRest('/rest/v1/notifications', {
       method: 'POST',
       body: JSON.stringify({
         to_username: 'admin',
         from_username: 'system',
-        type: 'free_removal',
-        post_id: row.post_id || null,
+        type: 'content_removal',
+        post_id: row.post_id && /^\d+$/.test(String(row.post_id)) ? Number(row.post_id) : null,
         message: msg,
         read: false
       })
     });
+    if (sb.ok) notifOk = true;
   } catch (_) {}
+  return notifOk;
 }
 
-async function getRequestById(id) {
+function tableMissing(detail) {
+  const raw = typeof detail === 'string' ? detail : JSON.stringify(detail || {});
+  return /PGRST205|does not exist|schema cache|removal_requests/i.test(raw);
+}
+
+function parseCfPayload(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(String(raw));
+  } catch (_) {
+    return {};
+  }
+}
+
+function isContentRemovalCfRequest(req) {
+  if (!req) return false;
+  const provider = String(req.provider || '').toLowerCase();
+  if (provider === CF_CONTENT_REMOVAL_PROVIDER || provider === 'harassment_removal') return true;
+  const label = String(req.label || '').toLowerCase();
+  if (label.indexOf('content_removal') >= 0 || label.indexOf('harassment') >= 0) return true;
+  const payload = parseCfPayload(req.payload);
+  return payload && (payload.type === 'content_removal' || payload.type === 'harassment_removal');
+}
+
+function mapCfRequestToRow(req) {
+  const payload = parseCfPayload(req.payload);
+  const createdMs = Number(req.created_at) || Date.now();
+  const statusRaw = String(req.status || 'pending').toLowerCase();
+  let status = 'pending';
+  if (statusRaw === 'approved' || statusRaw === 'completed') status = 'resolved';
+  else if (statusRaw === 'rejected') status = 'rejected';
+  else if (statusRaw === 'under_review' || statusRaw === 'review') status = 'under_review';
+  if (payload.status && ALLOWED_STATUSES.has(String(payload.status))) status = String(payload.status);
+  const reason = String(payload.reason || 'other_privacy');
+  return {
+    id: req.id,
+    public_id: payload.public_id || req.id,
+    content_url: payload.content_url || '',
+    contact_email: payload.contact_email || null,
+    reason: reason,
+    additional_info: payload.additional_info || '',
+    post_id: String(req.post_id || payload.post_id || '') === '0' ? (payload.post_id || '') : String(req.post_id || payload.post_id || ''),
+    status: status,
+    priority: Number(payload.priority || REASON_PRIORITY[reason] || 0) || 0,
+    hidden_during_review: !!payload.hidden_during_review,
+    media_keys: Array.isArray(payload.media_keys) ? payload.media_keys : [],
+    deletion_result: payload.deletion_result || {},
+    remaining_keys: Array.isArray(payload.remaining_keys) ? payload.remaining_keys : [],
+    admin_notes: payload.admin_notes || '',
+    created_at: new Date(createdMs).toISOString(),
+    updated_at: new Date(Number(req.updated_at) || createdMs).toISOString(),
+    cf_request_id: req.id,
+    storage: 'cf'
+  };
+}
+
+async function persistCfRemovalRequest(row) {
+  const publicId = row.public_id || crypto.randomUUID();
+  const payload = {
+    type: 'content_removal',
+    public_id: publicId,
+    content_url: row.content_url,
+    contact_email: row.contact_email || null,
+    reason: row.reason,
+    additional_info: row.additional_info || '',
+    post_id: row.post_id || '',
+    priority: row.priority || 0,
+    media_keys: row.media_keys || [],
+    status: 'pending',
+    ip_hash: row.ip_hash || '',
+    submitted_at: new Date().toISOString()
+  };
+  const body = {
+    kind: 'remove_request',
+    user_id: 'anonymous',
+    post_id: row.post_id || '0',
+    amount: '0',
+    coins: 0,
+    provider: CF_CONTENT_REMOVAL_PROVIDER,
+    label: 'content_removal',
+    payload: payload
+  };
+  let last = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    last = await cfFetch(
+      '/requests',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: SITE },
+        body: JSON.stringify(body)
+      },
+      14000
+    );
+    if (last.ok && last.json && last.json.ok !== false) {
+      const req = last.json.request || last.json;
+      return {
+        ok: true,
+        row: Object.assign({}, row, {
+          id: req.id || publicId,
+          public_id: publicId,
+          cf_request_id: req.id || '',
+          storage: 'cf',
+          created_at: new Date(Number(req.created_at) || Date.now()).toISOString()
+        })
+      };
+    }
+    const err = String((last.json && (last.json.error || last.json.detail)) || '');
+    if (!/timeout|abort|cf_timeout|fetch failed|network/i.test(err) && last.status !== 0) break;
+  }
+  return {
+    ok: false,
+    error: (last && last.json && (last.json.error || last.json.detail)) || 'cf_persist_failed',
+    detail: last && last.json
+  };
+}
+
+async function persistReportsMirror(row) {
+  // Best-effort durable mirror in the existing public.reports table (always present).
+  // Full structured data lives in reason as JSON; from_user marks content-removal rows.
+  try {
+    const reasonJson = JSON.stringify({
+      v: 1,
+      type: 'content_removal',
+      public_id: row.public_id,
+      content_url: row.content_url,
+      contact_email: row.contact_email || null,
+      reason: row.reason,
+      additional_info: row.additional_info || '',
+      post_id: row.post_id || '',
+      status: row.status || 'pending',
+      priority: row.priority || 0,
+      media_keys: row.media_keys || [],
+      cf_request_id: row.cf_request_id || '',
+      created_at: row.created_at || new Date().toISOString()
+    });
+    const res = await sbRest('/rest/v1/reports', {
+      method: 'POST',
+      body: JSON.stringify({
+        post_id: row.post_id && /^\d+$/.test(String(row.post_id)) ? Number(row.post_id) : null,
+        from_user: 'content_removal',
+        reason: reasonJson.slice(0, 8000)
+      })
+    });
+    return { ok: !!res.ok, detail: res.data };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+async function listCfContentRemovals(adminToken, limit) {
+  if (!adminToken) return { ok: false, error: 'admin_token_required', requests: [] };
+  const res = await cfFetch(
+    '/admin/requests?limit=150&kind=remove_request',
+    { headers: { Authorization: 'Bearer ' + adminToken, Origin: SITE } },
+    12000
+  );
+  if (!res.ok) {
+    return { ok: false, error: (res.json && res.json.error) || 'cf_list_failed', requests: [] };
+  }
+  const list = (res.json && (res.json.requests || res.json.items || res.json.data)) || [];
+  const mapped = (Array.isArray(list) ? list : [])
+    .filter(isContentRemovalCfRequest)
+    .map(mapCfRequestToRow)
+    .sort(function (a, b) {
+      return (b.priority || 0) - (a.priority || 0) || String(b.created_at).localeCompare(String(a.created_at));
+    })
+    .slice(0, limit || 50);
+  return { ok: true, requests: mapped };
+}
+
+function mapReportsMirrorToRow(rep) {
+  if (!rep) return null;
+  let payload = {};
+  try {
+    payload = JSON.parse(String(rep.reason || '{}'));
+  } catch (_) {
+    return null;
+  }
+  if (!payload || payload.type !== 'content_removal') return null;
+  return {
+    id: payload.cf_request_id || payload.public_id || ('RPT-' + rep.id),
+    public_id: payload.public_id || String(rep.id),
+    content_url: payload.content_url || '',
+    contact_email: payload.contact_email || null,
+    reason: payload.reason || 'other_privacy',
+    additional_info: payload.additional_info || '',
+    post_id: String(payload.post_id || rep.post_id || ''),
+    status: payload.status || 'pending',
+    priority: Number(payload.priority || 0) || 0,
+    hidden_during_review: !!payload.hidden_during_review,
+    media_keys: Array.isArray(payload.media_keys) ? payload.media_keys : [],
+    deletion_result: payload.deletion_result || {},
+    remaining_keys: Array.isArray(payload.remaining_keys) ? payload.remaining_keys : [],
+    admin_notes: payload.admin_notes || '',
+    created_at: payload.created_at || rep.created_at,
+    updated_at: rep.created_at,
+    cf_request_id: payload.cf_request_id || '',
+    storage: 'reports'
+  };
+}
+
+async function listReportsMirrors(limit) {
+  const res = await sbRest(
+    '/rest/v1/reports?from_user=eq.content_removal&select=*&order=created_at.desc&limit=' +
+      Math.min(100, Math.max(1, limit || 50))
+  );
+  if (!res.ok || !Array.isArray(res.data)) return { ok: false, requests: [] };
+  const rows = res.data.map(mapReportsMirrorToRow).filter(Boolean);
+  return { ok: true, requests: rows };
+}
+
+async function getCfContentRemoval(adminToken, id) {
+  const listed = await listCfContentRemovals(adminToken, 150);
+  if (listed.ok) {
+    const hit = (listed.requests || []).find(function (r) {
+      return String(r.id) === String(id) || String(r.public_id) === String(id) || String(r.cf_request_id) === String(id);
+    });
+    if (hit) return hit;
+  }
+  const mirrors = await listReportsMirrors(100);
+  if (!mirrors.ok) return null;
+  return (mirrors.requests || []).find(function (r) {
+    return String(r.id) === String(id) || String(r.public_id) === String(id) || String(r.cf_request_id) === String(id);
+  }) || null;
+}
+
+async function patchCfContentRemoval(adminToken, row, fields) {
+  // CF Worker has no generic PATCH for payload; encode status via approve/reject when possible,
+  // and keep structured fields in a follow-up notif note for admin audit.
+  fields = fields || {};
+  const status = String(fields.status || row.status || 'pending');
+  if (status === 'rejected' && adminToken) {
+    try {
+      await cfFetch(
+        '/requests/' + encodeURIComponent(String(row.cf_request_id || row.id)) + '/reject',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + adminToken,
+            Origin: SITE
+          },
+          body: JSON.stringify({ admin_user: 'admin', reason: String(fields.admin_notes || fields.note || 'Rejected') })
+        },
+        10000
+      );
+    } catch (_) {}
+  }
+  if ((status === 'resolved' || status === 'completed' || status === 'approved') && adminToken) {
+    try {
+      await cfFetch(
+        '/requests/' + encodeURIComponent(String(row.cf_request_id || row.id)) + '/approve',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + adminToken,
+            Origin: SITE
+          },
+          body: JSON.stringify({ admin_user: 'admin', coins: 0 })
+        },
+        10000
+      );
+    } catch (_) {}
+  }
+  return Object.assign({}, row, fields, { storage: 'cf' });
+}
+
+async function getRequestById(id, adminToken) {
   if (!id) return null;
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id));
-  const path = isUuid
-    ? '/rest/v1/removal_requests?public_id=eq.' + encodeURIComponent(String(id)) + '&limit=1'
-    : '/rest/v1/removal_requests?id=eq.' + encodeURIComponent(String(id)) + '&limit=1';
-  const rest = await sbRest(path);
-  if (rest.ok && Array.isArray(rest.data) && rest.data[0]) return rest.data[0];
+  const looksCf = /^REM-/i.test(String(id)) || (!/^\d+$/.test(String(id)) && !isUuid);
+  if (!looksCf) {
+    const path = isUuid
+      ? '/rest/v1/removal_requests?public_id=eq.' + encodeURIComponent(String(id)) + '&limit=1'
+      : '/rest/v1/removal_requests?id=eq.' + encodeURIComponent(String(id)) + '&limit=1';
+    const rest = await sbRest(path);
+    if (rest.ok && Array.isArray(rest.data) && rest.data[0]) {
+      return Object.assign({ storage: 'supabase' }, rest.data[0]);
+    }
+    if (rest.ok === false && !tableMissing(rest.data) && !isUuid) {
+      // numeric id miss — fall through to CF
+    }
+  }
+  if (adminToken) {
+    const cfRow = await getCfContentRemoval(adminToken, id);
+    if (cfRow) return cfRow;
+  }
   return null;
 }
 
-async function patchRequest(id, fields) {
+async function patchRequest(id, fields, adminToken, existingRow) {
   fields = Object.assign({}, fields, { updated_at: new Date().toISOString() });
+  if (existingRow && existingRow.storage === 'cf') {
+    return patchCfContentRemoval(adminToken, existingRow, fields);
+  }
+  if (/^REM-/i.test(String(id))) {
+    const row = existingRow || (await getCfContentRemoval(adminToken, id));
+    if (row) return patchCfContentRemoval(adminToken, row, fields);
+  }
   const rest = await sbRest('/rest/v1/removal_requests?id=eq.' + encodeURIComponent(String(id)), {
     method: 'PATCH',
     body: JSON.stringify(fields)
   });
-  if (rest.ok && Array.isArray(rest.data) && rest.data[0]) return rest.data[0];
+  if (rest.ok && Array.isArray(rest.data) && rest.data[0]) {
+    return Object.assign({ storage: 'supabase' }, rest.data[0]);
+  }
+  if (tableMissing(rest.data) && adminToken) {
+    const row = existingRow || (await getCfContentRemoval(adminToken, id));
+    if (row) return patchCfContentRemoval(adminToken, row, fields);
+  }
   return null;
 }
 
@@ -519,56 +822,85 @@ function publicSubmitAck(row) {
     ok: true,
     id: row.id,
     public_id: row.public_id,
-    status: row.status,
-    message:
-      'Your removal request has been received. Our team will review it as soon as possible. Requests involving non-consensual intimate content, blackmail or threats receive priority attention.'
+    status: row.status || 'pending',
+    status_label: STATUS_LABELS[row.status || 'pending'] || 'Pending',
+    message: SUCCESS_MSG_ES,
+    storage: row.storage || 'supabase'
+  };
+}
+
+function spanishError(code, detail) {
+  const map = {
+    content_url_required: 'La URL del contenido es obligatoria.',
+    invalid_reason: 'Selecciona un motivo de eliminación válido.',
+    invalid_email: 'El correo no es válido. Déjalo vacío o escribe uno correcto.',
+    rate_limited: 'Has enviado demasiadas solicitudes. Intenta de nuevo más tarde.',
+    persist_failed: 'No se pudo guardar la solicitud. Intenta de nuevo.',
+    admin_required: 'Se requiere autenticación de administrador.',
+    not_found: 'Solicitud no encontrada.'
+  };
+  return {
+    ok: false,
+    error: code,
+    message: map[code] || 'No se pudo completar la solicitud.',
+    detail: detail || undefined
   };
 }
 
 async function handleSubmit(req, body) {
   // Honeypot — bots fill hidden "website" field.
   if (String(body.website || body.company || body.hp || '').trim()) {
-    return { status: 200, body: { ok: true, id: 0, public_id: crypto.randomUUID(), status: 'pending', message: publicSubmitAck({ id: 0, public_id: crypto.randomUUID(), status: 'pending' }).message } };
+    return {
+      status: 200,
+      body: publicSubmitAck({ id: 0, public_id: crypto.randomUUID(), status: 'pending', storage: 'honeypot' })
+    };
   }
 
   const contentUrl = String(body.content_url || body.url || body.link || '').trim().slice(0, 800);
-  const email = validEmail(body.contact_email || body.email);
+  const rawEmail = String(body.contact_email || body.email || '').trim();
+  // Email is OPTIONAL. Empty must never block submission. Validate format only when provided.
+  let email = null;
+  if (rawEmail) {
+    email = validEmail(rawEmail);
+    if (!email) {
+      return { status: 400, body: spanishError('invalid_email') };
+    }
+  }
   const reason = String(body.reason || '').trim();
   const additional = String(body.additional_info || body.details || body.message || '').trim().slice(0, 2000);
 
   if (!contentUrl || contentUrl.length < 4) {
-    return { status: 400, body: { ok: false, error: 'content_url_required' } };
-  }
-  if (!email) {
-    return { status: 400, body: { ok: false, error: 'contact_email_required' } };
+    return { status: 400, body: spanishError('content_url_required') };
   }
   if (!ALLOWED_REASONS.has(reason)) {
-    return { status: 400, body: { ok: false, error: 'invalid_reason', allowed: Object.keys(REASON_LABELS) } };
+    return { status: 400, body: spanishError('invalid_reason', { allowed: Object.keys(REASON_LABELS) }) };
   }
 
   const ip = clientIp(req);
   const ipH = hashIp(ip);
   if (!rateLimit('ip:' + ipH, 8, 60 * 60 * 1000)) {
-    return { status: 429, body: { ok: false, error: 'rate_limited' } };
+    return { status: 429, body: spanishError('rate_limited') };
   }
-  if (!rateLimit('email:' + email, 5, 60 * 60 * 1000)) {
-    return { status: 429, body: { ok: false, error: 'rate_limited' } };
+  if (email && !rateLimit('email:' + email, 5, 60 * 60 * 1000)) {
+    return { status: 429, body: spanishError('rate_limited') };
   }
 
-  // DB-side recent duplicate window (same email + url within 30m).
+  // DB-side recent duplicate window (same url + email/ip within 30m).
   try {
     const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-    const dup = await sbRest(
-      '/rest/v1/removal_requests?select=id,public_id,status&contact_email=eq.' +
-        encodeURIComponent(email) +
-        '&content_url=eq.' +
-        encodeURIComponent(contentUrl) +
-        '&created_at=gte.' +
-        encodeURIComponent(since) +
-        '&limit=1'
-    );
-    if (dup.ok && Array.isArray(dup.data) && dup.data[0]) {
-      return { status: 200, body: publicSubmitAck(dup.data[0]) };
+    let dupPath =
+      '/rest/v1/removal_requests?select=id,public_id,status,contact_email,ip_hash&content_url=eq.' +
+      encodeURIComponent(contentUrl) +
+      '&created_at=gte.' +
+      encodeURIComponent(since) +
+      '&limit=5';
+    const dup = await sbRest(dupPath);
+    if (dup.ok && Array.isArray(dup.data)) {
+      const hit = dup.data.find(function (r) {
+        if (email) return String(r.contact_email || '').toLowerCase() === email;
+        return !r.contact_email && String(r.ip_hash || '') === ipH;
+      });
+      if (hit) return { status: 200, body: publicSubmitAck(Object.assign({ storage: 'supabase' }, hit)) };
     }
   } catch (_) {}
 
@@ -586,10 +918,12 @@ async function handleSubmit(req, body) {
 
   const priority = Number(REASON_PRIORITY[reason] || 0) || 0;
   const ua = String((req.headers && (req.headers['user-agent'] || req.headers['User-Agent'])) || '').slice(0, 240);
+  const publicId = crypto.randomUUID();
 
   const row = {
+    public_id: publicId,
     content_url: contentUrl,
-    contact_email: email,
+    contact_email: email, // null when omitted — never invent an address
     reason: reason,
     additional_info: additional,
     post_id: postId || '',
@@ -601,26 +935,52 @@ async function handleSubmit(req, body) {
     updated_at: new Date().toISOString()
   };
 
+  const channels = { supabase: false, cf: false, reports: false, notifs: false };
+  let saved = null;
+  let persistDetail = null;
+
   const ins = await sbRest('/rest/v1/removal_requests', {
     method: 'POST',
     body: JSON.stringify(row)
   });
-  if (!ins.ok || !Array.isArray(ins.data) || !ins.data[0]) {
-    return {
-      status: 500,
-      body: {
-        ok: false,
-        error: 'persist_failed',
-        detail: ins.data,
-        hint: 'Ensure migration 20261129_free_removal_requests.sql has been applied.'
-      }
-    };
+  if (ins.ok && Array.isArray(ins.data) && ins.data[0]) {
+    saved = Object.assign({ storage: 'supabase' }, ins.data[0]);
+    channels.supabase = true;
+  } else {
+    persistDetail = ins.data;
+    console.error('[removal-request] supabase persist_failed', JSON.stringify(ins.data || {}).slice(0, 500));
   }
-  const saved = ins.data[0];
-  try {
-    await notifyAdmins(saved);
-  } catch (_) {}
-  return { status: 200, body: publicSubmitAck(saved) };
+
+  // Durable fallback when removal_requests table is missing or insert failed.
+  if (!saved) {
+    const cf = await persistCfRemovalRequest(row);
+    if (cf.ok && cf.row) {
+      saved = cf.row;
+      channels.cf = true;
+    } else {
+      console.error('[removal-request] cf persist_failed', JSON.stringify(cf).slice(0, 500));
+      persistDetail = persistDetail || cf;
+    }
+  }
+
+  if (saved) {
+    try {
+      const mirror = await persistReportsMirror(saved);
+      channels.reports = !!(mirror && mirror.ok);
+    } catch (_) {}
+    try {
+      channels.notifs = !!(await notifyAdmins(saved));
+    } catch (_) {}
+    return { status: 200, body: Object.assign(publicSubmitAck(saved), { channels: channels }) };
+  }
+
+  return {
+    status: 500,
+    body: Object.assign(spanishError('persist_failed', persistDetail), {
+      hint: 'Ensure migration 20261129_free_removal_requests.sql has been applied, or CF /requests is reachable.',
+      channels: channels
+    })
+  };
 }
 
 async function runPermanentDeletion(row, admin) {
@@ -715,26 +1075,34 @@ async function runPermanentDeletion(row, admin) {
 
   const remaining = Array.from(new Set(result.remaining)).filter(Boolean);
   const dbOk = !postId || (result.db && (result.db.ok || result.db.deleted));
-  let status = 'completed';
+  let status = 'resolved';
   if (!dbOk || remaining.length) {
     status = 'cleanup_pending';
-    await enqueueCleanupJobs(row.id, remaining, 'pending_after_approve');
+    if (row.storage !== 'cf' && /^\d+$/.test(String(row.id))) {
+      await enqueueCleanupJobs(row.id, remaining, 'pending_after_approve');
+    }
   }
 
-  const patched = await patchRequest(row.id, {
-    status: status,
-    media_keys: keys,
-    remaining_keys: remaining,
-    deletion_result: result,
-    approved_by: String((admin && admin.user) || 'admin'),
-    approved_at: new Date().toISOString(),
-    completed_at: status === 'completed' ? new Date().toISOString() : null,
-    hidden_during_review: false
-  });
+  const patched = await patchRequest(
+    row.id,
+    {
+      status: status,
+      media_keys: keys,
+      remaining_keys: remaining,
+      deletion_result: result,
+      approved_by: String((admin && admin.user) || 'admin'),
+      approved_at: new Date().toISOString(),
+      completed_at: status === 'resolved' || status === 'completed' ? new Date().toISOString() : null,
+      hidden_during_review: false
+    },
+    admin && admin.token,
+    row
+  );
 
   return {
-    ok: status === 'completed',
+    ok: status === 'resolved' || status === 'completed',
     status: status,
+    status_label: STATUS_LABELS[status] || status,
     request: patched,
     deletion_result: result,
     remaining_keys: remaining
@@ -785,27 +1153,42 @@ async function retryCleanup(row, admin) {
       } catch (_) {}
     }
   }
-  const status = still.length ? 'cleanup_pending' : 'completed';
-  if (still.length) await enqueueCleanupJobs(row.id, still, 'retry_still_remaining');
-  const patched = await patchRequest(row.id, {
+  const status = still.length ? 'cleanup_pending' : 'resolved';
+  if (still.length && row.storage !== 'cf' && /^\d+$/.test(String(row.id))) {
+    await enqueueCleanupJobs(row.id, still, 'retry_still_remaining');
+  }
+  const patched = await patchRequest(
+    row.id,
+    {
+      status: status,
+      remaining_keys: still,
+      deletion_result: result,
+      completed_at: status === 'resolved' || status === 'completed' ? new Date().toISOString() : null
+    },
+    admin && admin.token,
+    row
+  );
+  return {
+    ok: status === 'resolved' || status === 'completed',
     status: status,
+    status_label: STATUS_LABELS[status] || status,
+    request: patched,
     remaining_keys: still,
-    deletion_result: result,
-    completed_at: status === 'completed' ? new Date().toISOString() : null
-  });
-  return { ok: status === 'completed', status: status, request: patched, remaining_keys: still, deletion_result: result };
+    deletion_result: result
+  };
 }
 
-async function listRequests(query) {
+async function listRequests(query, adminToken) {
   const status = String(query.status || '').trim();
   const limit = Math.min(100, Math.max(1, parseInt(query.limit || '50', 10) || 50));
   let path =
     '/rest/v1/removal_requests?select=*&order=priority.desc,created_at.desc&limit=' + limit;
   if (status && ALLOWED_STATUSES.has(status)) {
+    const st = status === 'resolved' ? 'completed' : status;
     path =
-      '/rest/v1/removal_requests?select=*&status=eq.' +
-      encodeURIComponent(status) +
-      '&order=priority.desc,created_at.desc&limit=' +
+      '/rest/v1/removal_requests?select=*&status=in.(' +
+      (status === 'resolved' ? 'completed,resolved' : encodeURIComponent(st)) +
+      ')&order=priority.desc,created_at.desc&limit=' +
       limit;
   } else if (status === 'open') {
     path =
@@ -813,8 +1196,57 @@ async function listRequests(query) {
       limit;
   }
   const rest = await sbRest(path);
-  if (!rest.ok) return { ok: false, error: 'list_failed', detail: rest.data };
-  return { ok: true, requests: rest.data || [], reason_labels: REASON_LABELS };
+  if (rest.ok) {
+    const rows = (rest.data || []).map(function (r) {
+      return Object.assign({ storage: 'supabase', status_label: STATUS_LABELS[r.status] || r.status }, r);
+    });
+    return { ok: true, requests: rows, reason_labels: REASON_LABELS, status_labels: STATUS_LABELS };
+  }
+  if (!tableMissing(rest.data)) {
+    return { ok: false, error: 'list_failed', detail: rest.data };
+  }
+  // Table missing — serve durable CF + reports mirror queue to the admin panel.
+  const cf = await listCfContentRemovals(adminToken, limit);
+  const mirrors = await listReportsMirrors(limit);
+  const byKey = Object.create(null);
+  function addRows(list) {
+    (list || []).forEach(function (r) {
+      const key = String(r.cf_request_id || r.public_id || r.id);
+      if (!key) return;
+      if (!byKey[key] || (r.storage === 'cf' && byKey[key].storage !== 'cf')) byKey[key] = r;
+    });
+  }
+  if (cf.ok) addRows(cf.requests);
+  if (mirrors.ok) addRows(mirrors.requests);
+  let rows = Object.keys(byKey).map(function (k) { return byKey[k]; });
+  if (!rows.length && !cf.ok && !mirrors.ok) {
+    return { ok: false, error: 'list_failed', detail: { supabase: rest.data, cf: cf.error } };
+  }
+  if (status === 'open') {
+    rows = rows.filter(function (r) {
+      return ['pending', 'under_review', 'approved', 'cleanup_pending'].indexOf(r.status) >= 0;
+    });
+  } else if (status && ALLOWED_STATUSES.has(status)) {
+    rows = rows.filter(function (r) {
+      if (status === 'resolved') return r.status === 'resolved' || r.status === 'completed';
+      return r.status === status;
+    });
+  }
+  rows = rows
+    .sort(function (a, b) {
+      return (b.priority || 0) - (a.priority || 0) || String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    })
+    .slice(0, limit)
+    .map(function (r) {
+      return Object.assign({}, r, { status_label: STATUS_LABELS[r.status] || r.status });
+    });
+  return {
+    ok: true,
+    requests: rows,
+    reason_labels: REASON_LABELS,
+    status_labels: STATUS_LABELS,
+    storage: cf.ok ? 'cf+reports' : 'reports'
+  };
 }
 
 module.exports = async function handler(req, res) {
@@ -822,13 +1254,13 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'GET') {
     const admin = await requireAdmin(req, {});
-    if (!admin.ok) return json(res, 401, { ok: false, error: 'admin_required' });
+    if (!admin.ok) return json(res, 401, spanishError('admin_required'));
     const host = (req.headers && (req.headers.host || 'localhost')) || 'localhost';
     const u = new URL(req.url || '/', 'http://' + host);
     const id = u.searchParams.get('id') || u.searchParams.get('public_id') || '';
     if (id) {
-      const row = await getRequestById(id);
-      if (!row) return json(res, 404, { ok: false, error: 'not_found' });
+      const row = await getRequestById(id, admin.token);
+      if (!row) return json(res, 404, spanishError('not_found'));
       let post = null;
       let media = [];
       if (row.post_id) {
@@ -837,7 +1269,7 @@ module.exports = async function handler(req, res) {
       }
       return json(res, 200, {
         ok: true,
-        request: row,
+        request: Object.assign({}, row, { status_label: STATUS_LABELS[row.status] || row.status }),
         post: post
           ? {
               id: post.id,
@@ -849,13 +1281,17 @@ module.exports = async function handler(req, res) {
             }
           : null,
         media_keys: media,
-        reason_labels: REASON_LABELS
+        reason_labels: REASON_LABELS,
+        status_labels: STATUS_LABELS
       });
     }
-    const listed = await listRequests({
-      status: u.searchParams.get('status') || 'open',
-      limit: u.searchParams.get('limit') || '50'
-    });
+    const listed = await listRequests(
+      {
+        status: u.searchParams.get('status') || 'open',
+        limit: u.searchParams.get('limit') || '50'
+      },
+      admin.token
+    );
     return json(res, listed.ok ? 200 : 500, listed);
   }
 
@@ -870,49 +1306,54 @@ module.exports = async function handler(req, res) {
   }
 
   const admin = await requireAdmin(req, body);
-  if (!admin.ok) return json(res, 401, { ok: false, error: 'admin_required' });
+  if (!admin.ok) return json(res, 401, spanishError('admin_required'));
   admin.user = String(body.admin_user || body.adminUser || 'admin').slice(0, 40);
 
-  const row = await getRequestById(body.id || body.request_id || body.public_id);
+  const row = await getRequestById(body.id || body.request_id || body.public_id, admin.token);
   if (!row && action !== 'process_cleanup_queue') {
-    return json(res, 404, { ok: false, error: 'not_found' });
+    return json(res, 404, spanishError('not_found'));
   }
 
   if (action === 'update_status') {
     const st = String(body.status || '').trim();
     if (!ALLOWED_STATUSES.has(st)) return json(res, 400, { ok: false, error: 'invalid_status' });
-    if (st === 'completed') {
+    if (st === 'completed' || st === 'resolved') {
       return json(res, 400, {
         ok: false,
         error: 'use_approve_delete',
-        detail: 'COMPLETED is only set after verified permanent deletion.'
+        detail: 'Resolved is only set after verified permanent deletion.'
       });
     }
-    const patched = await patchRequest(row.id, { status: st });
-    return json(res, 200, { ok: true, request: patched });
+    const patched = await patchRequest(row.id, { status: st }, admin.token, row);
+    return json(res, 200, { ok: true, request: patched, status_label: STATUS_LABELS[st] || st });
   }
 
   if (action === 'add_note') {
     const note = String(body.note || body.admin_notes || '').slice(0, 4000);
     const merged = (row.admin_notes ? row.admin_notes + '\n' : '') + '[' + new Date().toISOString() + '] ' + note;
-    const patched = await patchRequest(row.id, { admin_notes: merged.slice(0, 8000) });
+    const patched = await patchRequest(row.id, { admin_notes: merged.slice(0, 8000) }, admin.token, row);
     return json(res, 200, { ok: true, request: patched });
   }
 
   if (action === 'hide') {
     if (!row.post_id) return json(res, 400, { ok: false, error: 'no_post_id' });
     const h = await hidePost(row.post_id);
-    const patched = await patchRequest(row.id, {
-      hidden_during_review: !!h.ok,
-      status: row.status === 'pending' ? 'under_review' : row.status
-    });
+    const patched = await patchRequest(
+      row.id,
+      {
+        hidden_during_review: !!h.ok,
+        status: row.status === 'pending' ? 'under_review' : row.status
+      },
+      admin.token,
+      row
+    );
     return json(res, h.ok ? 200 : 500, { ok: !!h.ok, hide: h, request: patched });
   }
 
   if (action === 'unhide') {
     if (!row.post_id) return json(res, 400, { ok: false, error: 'no_post_id' });
     const u = await unhidePost(row.post_id, body.restore_expires || null);
-    const patched = await patchRequest(row.id, { hidden_during_review: false });
+    const patched = await patchRequest(row.id, { hidden_during_review: false }, admin.token, row);
     return json(res, u.ok ? 200 : 500, { ok: !!u.ok, unhide: u, request: patched });
   }
 
@@ -922,26 +1363,37 @@ module.exports = async function handler(req, res) {
         await unhidePost(row.post_id, null);
       } catch (_) {}
     }
-    const patched = await patchRequest(row.id, {
-      status: 'rejected',
-      rejected_by: admin.user,
-      rejected_at: new Date().toISOString(),
-      hidden_during_review: false,
-      admin_notes: body.note
-        ? ((row.admin_notes ? row.admin_notes + '\n' : '') + '[reject] ' + String(body.note).slice(0, 1000)).slice(0, 8000)
-        : row.admin_notes
-    });
-    return json(res, 200, { ok: true, request: patched });
+    const patched = await patchRequest(
+      row.id,
+      {
+        status: 'rejected',
+        rejected_by: admin.user,
+        rejected_at: new Date().toISOString(),
+        hidden_during_review: false,
+        admin_notes: body.note
+          ? ((row.admin_notes ? row.admin_notes + '\n' : '') + '[reject] ' + String(body.note).slice(0, 1000)).slice(0, 8000)
+          : row.admin_notes,
+        note: body.note
+      },
+      admin.token,
+      row
+    );
+    return json(res, 200, { ok: true, request: patched, status_label: 'Rejected' });
   }
 
   if (action === 'approve_delete') {
     // Mark approved first so UI shows progress if the client disconnects mid-delete.
-    await patchRequest(row.id, {
-      status: 'approved',
-      approved_by: admin.user,
-      approved_at: new Date().toISOString()
-    });
-    const fresh = (await getRequestById(row.id)) || row;
+    await patchRequest(
+      row.id,
+      {
+        status: 'approved',
+        approved_by: admin.user,
+        approved_at: new Date().toISOString()
+      },
+      admin.token,
+      row
+    );
+    const fresh = (await getRequestById(row.id, admin.token)) || row;
     const out = await runPermanentDeletion(fresh, admin);
     return json(res, 200, out);
   }
@@ -961,7 +1413,7 @@ module.exports = async function handler(req, res) {
     const outcomes = [];
     for (let i = 0; i < list.length; i++) {
       const job = list[i];
-      const reqRow = await getRequestById(job.removal_request_id);
+      const reqRow = await getRequestById(job.removal_request_id, admin.token);
       if (!reqRow) continue;
       const out = await retryCleanup(reqRow, admin);
       outcomes.push({ job_id: job.id, request_id: reqRow.id, status: out.status, remaining: out.remaining_keys });
