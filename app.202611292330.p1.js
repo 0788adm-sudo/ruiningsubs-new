@@ -1,4 +1,71 @@
-/* Ruinexpose app chunk 2/7 build 202611292230 */
+/* Ruinexpose app chunk 2/7 build 202611292330 */
+    function setupPublicExposureForm(){
+      try{syncPrintOrderCodeUI()}catch(e){}
+      var input=document.getElementById('pe-photos');
+      if(input)input.onchange=function(e){
+        var files=Array.prototype.slice.call(e.target.files||[]);
+        if(files.length>5){toast('Max 5 flyer photos');files=files.slice(0,5)}
+        pePhotosData=[];
+        var preview=document.getElementById('pe-photos-preview');
+        if(preview)preview.innerHTML='';
+        files.forEach(function(f){
+          var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
+          if(!ok){toast('Use a photo from your camera roll');return}
+          if(f.size>30*1024*1024){toast('That file is too heavy — pick a smaller photo');return}
+          var r=new FileReader();
+          r.onload=function(){
+            pePhotosData.push(r.result);
+            updatePePhotosCount();
+            if(preview)preview.innerHTML+='<img src="'+r.result+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>';
+          };
+          r.readAsDataURL(f);
+        });
+        updatePePhotosCount();
+      };
+      var proof=document.getElementById('pe-proof');
+      if(proof)proof.onchange=function(e){
+        var f=(e.target.files&&e.target.files[0])||null;
+        peProofData='';
+        window.__peProofData='';
+        if(window.__printPayMethod==='throne') window.__printPayMethod='';
+        var preview=document.getElementById('pe-proof-preview');
+        if(preview)preview.innerHTML='';
+        if(!f){refreshPrintPayStatus();return}
+        var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
+        if(!ok){toast('Payment proof must be a screenshot/photo');e.target.value='';refreshPrintPayStatus();return}
+        if(f.size>30*1024*1024){toast('Screenshot too heavy');e.target.value='';refreshPrintPayStatus();return}
+        var r=new FileReader();
+        r.onload=function(){
+          peProofData=r.result;
+          window.__peProofData=peProofData;
+          window.__printPayMethod='throne';
+          if(preview)preview.innerHTML='<div style="font-size:11px;color:#22c55e;margin-bottom:6px">Payment screenshot ready</div><img src="'+r.result+'" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;border:1px solid #f5c518;background:#000"/>';
+          refreshPrintPayStatus();
+        };
+        r.readAsDataURL(f);
+      };
+      var copyBtn=document.getElementById('btn-pe-copy-code');
+      if(copyBtn)copyBtn.onclick=copyPrintOrderCode;
+      function remindCodeBeforeThrone(ev){
+        try{
+          var code=ensurePrintOrderCode();
+          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function(){});
+          toast('Order code '+code+' copied — paste it in Throne note, then upload the screenshot');
+        }catch(e){}
+      }
+      ['pe-pay-link','pe-pay-throne-top'].forEach(function(id){
+        var a=document.getElementById(id);
+        if(a) a.addEventListener('click', remindCodeBeforeThrone);
+      });
+      var consent=document.getElementById('consent-pe');
+      if(consent) consent.addEventListener('change', function(){try{refreshPrintPayStatus()}catch(e){}});
+      var sub=document.getElementById('btn-pe-submit');
+      if(sub)sub.onclick=submitPublicExposureRequest;
+      var adb=document.getElementById('btn-pe-admin-post');
+      if(adb)adb.onclick=submitAdminPrintFollowup;
+      try{refreshPrintPayStatus()}catch(e){}
+    }
+
     async function submitPublicExposureRequest(opts){
       opts=opts||{};
       if(window.__printSubmitting){toast('Already sending…');return false}
