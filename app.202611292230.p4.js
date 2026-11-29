@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 5/7 build 202611292100 */
+/* Ruinexpose app chunk 5/7 build 202611292230 */
     async function loadXpFromProfile(){
       if(!sb||!isRegistered()||!currentUser||!currentUser.name)return;
       try{await mergeRemoteXpEventsIntoLedger()}catch(e){}

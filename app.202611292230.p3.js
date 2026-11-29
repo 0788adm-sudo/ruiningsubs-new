@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/7 build 202611292100 */
+/* Ruinexpose app chunk 4/7 build 202611292230 */
     function retryGoonTokSlide(id){
       id=String(id||'');
       var box=document.getElementById('gt-scroller');
@@ -854,6 +854,14 @@
     function showAuth(tab, opts){
       tab=tab||'login';
       opts=opts||{};
+      // Login UI must render independently of session restore / auth hydrate.
+      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRelAuth){}
+      try{
+        var authWrap=document.getElementById('auth-wrap');
+        var loggedWrap=document.getElementById('logged-wrap');
+        if(authWrap) authWrap.style.display='block';
+        if(loggedWrap && !isRegistered()) loggedWrap.style.display='none';
+      }catch(eShell){}
       var login=document.getElementById('auth-login');
       var reg=document.getElementById('auth-register');
       var forgot=document.getElementById('auth-forgot');

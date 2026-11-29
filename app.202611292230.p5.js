@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 6/7 build 202611292100 */
+/* Ruinexpose app chunk 6/7 build 202611292230 */
     async function loadMyGallery(){
       var box=document.getElementById('my-gallery');
       if(!box||!isRegistered())return;
@@ -4659,6 +4659,7 @@
           return;
         }
         // Auth state first — never await DB inside onAuthStateChange; profile loads below.
+        window.__rsAuthSessionOk=true;
         applyAuthFromSession(session,{quiet:true,skipHeavy:true});
         try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
         try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
@@ -5186,6 +5187,53 @@
         pages:Math.max(1, Math.ceil((filtered||1)/limit)||1)
       };
     }
+    async function runEmergencySessionReset(dryRun){
+      var st=document.getElementById('admin-session-reset-status');
+      if(!adminIsUnlocked()){
+        if(st) st.textContent='Unlock admin first.';
+        toast('Unlock admin first');
+        return;
+      }
+      dryRun=!!dryRun;
+      if(!dryRun){
+        var okConfirm=confirm('EMERGENCY: revoke ALL Supabase auth sessions?\n\nAccounts, profiles, posts, coins and XP are NOT deleted.\nEveryone must sign in again.');
+        if(!okConfirm) return;
+      }
+      if(st) st.textContent=dryRun?'Dry run…':'Revoking sessions…';
+      try{
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(!token){ throw new Error('admin token missing'); }
+        var r=await fetchWithTimeout('/api/session-reset',{
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json',
+            Authorization:'Bearer '+token
+          },
+          body:JSON.stringify({confirm:'RESET_ALL_SESSIONS', dry_run:dryRun}),
+          cache:'no-store'
+        },55000);
+        var j=await r.json().catch(function(){return {}});
+        if(!r.ok || j.ok===false){
+          var err=(j&&(j.error||j.detail))||('HTTP '+r.status);
+          if(st) st.textContent='Failed: '+err;
+          toast('Session reset failed: '+err);
+          return;
+        }
+        var msg=dryRun
+          ?('Dry run OK — would process '+(j.users_seen||0)+' users')
+          :('Reset OK — users '+(j.users_seen||0)+', succeeded '+(j.succeeded!=null?j.succeeded:(j.rpc?'rpc':0))+', failed '+(j.failed||0));
+        if(st) st.textContent=msg+(j.strategy?' · '+j.strategy:'');
+        toast(msg);
+        console.log('[session-reset]', j);
+      }catch(e){
+        var m=(e&&e.message)||'error';
+        if(st) st.textContent='Failed: '+m;
+        toast('Session reset failed');
+        console.warn('session-reset', e);
+      }
+    }
+    window.runEmergencySessionReset=runEmergencySessionReset;
     async function loadAdminUsers(page){
       var box=document.getElementById('admin-users-list');
       if(!box)return;
@@ -5249,46 +5297,3 @@
     }
     window.loadAdminUsers=loadAdminUsers;
     window.renderAdminUsers=renderAdminUsers;
-    async function adminSetUserStatus(username,status){
-      if(!adminIsUnlocked()||!sb)return;
-      var action=status==='banned'?'ban':(status==='suspended'?'suspend':'unblock');
-      if(!confirm((action==='ban'?'Ban':action==='suspend'?'Suspend':'Unblock')+' @'+username+'?'))return;
-      try{
-        var patch={status:status,banned:status==='banned',suspended:status==='suspended'};
-        var r=await sb.from('profiles').update(patch).eq('username',username);
-        if(r.error){
-          // retry with only status field (some schemas don't have banned/suspended columns)
-          var r2=await sb.from('profiles').update({status:status}).eq('username',username);
-          if(r2.error)throw r2.error;
-        }
-        var u=adminUsersCache.find(function(x){return String(x.username)===String(username)});
-        if(u){u.status=status;u.banned=status==='banned';u.suspended=status==='suspended'}
-        // hide/show their posts immediately
-        if(status==='banned'||status==='suspended'){
-          bannedUsers[String(username).toLowerCase()]=true;
-        } else {
-          delete bannedUsers[String(username).toLowerCase()];
-        }
-        renderAdminUsers();
-        try{await loadPosts()}catch(e){}
-        toast('@'+username+' → '+status+(status==='banned'||status==='suspended'?' (posts hidden)':''));
-      }catch(e){
-        console.error(e);
-        var msg=(e&&e.message)?String(e.message):'unknown';
-        toast('Ban failed: '+msg.slice(0,80)+'. Check Supabase RLS on profiles (allow UPDATE).');
-      }
-    }
-    async function adminSetIpBan(ip,ban){
-      if(!adminIsUnlocked()||!sb||!ip)return;
-      if(!confirm((ban?'Ban':'Unban')+' IP '+ip+'?'))return;
-      try{
-        var r=await sb.from('profiles').update({ip_banned:!!ban}).eq('ip_address',ip);
-        if(r.error)throw r.error;
-        adminUsersCache.forEach(function(u){if(String(u.ip_address||u.ip||'')===String(ip))u.ip_banned=!!ban});
-        renderAdminUsers();
-        toast((ban?'IP banned: ':'IP unbanned: ')+ip);
-      }catch(e){
-        console.error(e);
-        toast('Could not change IP ban. Add ip_banned + RLS policy.');
-      }
-    }

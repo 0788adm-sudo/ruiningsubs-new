@@ -31,9 +31,11 @@ function ok(cond, msg) {
 ok(/function scheduleAuthenticatedHydrate/.test(app), 'scheduleAuthenticatedHydrate defined');
 ok(/skipHeavy:\s*true/.test(app) && /scheduleAuthenticatedHydrate\(\{reason:'session'\}/.test(app),
   'session restore uses skipHeavy + scheduled hydrate');
-ok(/do NOT run updateProfilePanel \/ loadXp \/ loadNotifs/.test(app) ||
-  /scheduleAuthenticatedHydrate\(\{reason:'boot'\}/.test(app),
-  'boot schedules auth hydrate instead of inline profile storm');
+ok(/do NOT run updateProfilePanel \/ loadXp \/ loadNotifs/.test(app) &&
+  !/scheduleAuthenticatedHydrate\(\{reason:'boot'\}/.test(app),
+  'boot does not hydrate from local rs_role alone');
+ok(/__rsAuthSessionOk/.test(app) && /auth-hydrate-skip/.test(app),
+  'hydrate requires confirmed Supabase session');
 ok(/scheduleAuthenticatedHydrate\(\{reason:'login'/.test(app), 'login uses scheduleAuthenticatedHydrate');
 ok(/Promise\.all\(parts\)/.test(app) || /names\.map\(function\(nm\)/.test(app),
   'fetchSbPostsForAccount parallelizes alias queries');
@@ -42,8 +44,9 @@ ok(/sbQueryTimeout\([\s\S]{0,120}notifications/.test(app) || /notifications[\s\S
   'loadNotifs has timeout');
 ok(/Gallery is heavy[\s\S]{0,200}loadMyGallery/.test(app) || /Promise\.resolve\(loadMyGallery\(\)\)/.test(app),
   'updateProfilePanel does not await gallery');
-ok(/function recoverBadSupabaseJwt/.test(app) && /fetch-401/.test(app),
-  'stale JWT recovery clears poison token on 401');
+ok(/function recoverBadSupabaseJwt/.test(app) && /fetch-401/.test(app) &&
+  /applySignedOutLocal\(\{quiet:true,force:true\}\)/.test(app),
+  'stale JWT recovery clears poison token and registered shell');
 
 console.log('\nStatic authenticated-vs-guest guards passed.\n');
 
@@ -128,6 +131,9 @@ async function measureAccount(browser, account) {
       localStorage.setItem('rs_age_ok', '1');
       localStorage.setItem('rs_tg_soft_v2', String(Date.now()));
       localStorage.setItem('rs_sw_recovered_v7', '1');
+      // Already on the emergency epoch — this harness measures post-reset fresh sessions,
+      // not the one-time wipe itself (covered by test-emergency-session-reset.js).
+      localStorage.setItem('rs_session_epoch', '202611292230');
       // Seed early feed cache so paint is never blocked on network in this harness.
       // Must use numeric ids + future expires — renderPosts filters non-expiring rows.
       var exp = Date.now() + 3 * 24 * 3600 * 1000;
@@ -255,13 +261,14 @@ async function measureAccount(browser, account) {
     throw e;
   }
 
-  // If session mock lost a race, force registered identity — but do NOT force a
-  // second hydrate if boot already armed one (double profile fetch freezes CDP).
+  // If session mock lost a race, force registered identity + confirmed-session flag.
+  // Hydrate only with force/session-ok — never from optimistic rs_role alone.
   if (account.registered) {
     await page.evaluate(function (acct) {
       try {
         localStorage.setItem('rs_role', 'user');
         localStorage.setItem('rs_uid', acct.uid);
+        window.__rsAuthSessionOk = true;
         window.currentUser = {
           name: acct.uid,
           role: 'user',

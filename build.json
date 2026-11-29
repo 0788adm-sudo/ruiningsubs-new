@@ -1,5 +1,6 @@
 {
-  "build": "202611292100",
+  "build": "202611292230",
+  "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Lightweight freshness probe — must stay Cache-Control: no-store so clients detect new deploys without re-downloading index.html"
+  "note": "P0 emergency session epoch 202611292230 — forces local re-login; Cache-Control: no-store"
 }
