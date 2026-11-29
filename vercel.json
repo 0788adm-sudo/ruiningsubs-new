@@ -3,6 +3,9 @@
     "api/delete-post.js": {
       "maxDuration": 60
     },
+    "api/removal-request.js": {
+      "maxDuration": 60
+    },
     "api/fc-spend.js": {
       "maxDuration": 30
     }
