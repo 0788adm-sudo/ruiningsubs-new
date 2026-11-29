@@ -1,6 +1,6 @@
 {
-  "build": "202611292330",
+  "build": "202611292345",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Normal vs Incognito feed fix — anon public posts; Cache-Control: no-store"
+  "note": "Fix authenticated main-thread freeze: username alias recursion"
 }

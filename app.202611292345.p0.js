@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/7 build 202611292330 */
-/* Ruinexpose app bundle build 202611292330 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292330';
+/* Ruinexpose app chunk 1/7 build 202611292345 */
+/* Ruinexpose app bundle build 202611292345 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292345';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1814,15 +1814,31 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292330';
     var PERMANENTLY_DELETED_AUTH_IDS={
       '3941a783-0543-46df-96b8-6aa3d21bb6fa':true
     };
+    /** Static deleted-set check only — NEVER call resolveCurrentUsername / seedKnownUsernameAliases
+     *  (those call back into isPermanentlyDeletedAccount and freeze the main thread). */
+    function isPermanentlyDeletedUsernameRaw(username){
+      var u=String(username||'').replace(/^@/,'').trim().toLowerCase();
+      return !!(u && PERMANENTLY_DELETED_USERNAMES[u]);
+    }
+    function isPermanentlyDeletedAuthIdRaw(authId){
+      var aid=String(authId||'').trim().toLowerCase();
+      return !!(aid && PERMANENTLY_DELETED_AUTH_IDS[aid]);
+    }
     function isPermanentlyDeletedAccount(username, authId){
       var u=String(username||'').replace(/^@/,'').trim().toLowerCase();
-      if(u && PERMANENTLY_DELETED_USERNAMES[u]) return true;
-      var aid=String(authId||'').trim().toLowerCase();
-      if(aid && PERMANENTLY_DELETED_AUTH_IDS[aid]) return true;
+      if(isPermanentlyDeletedUsernameRaw(u)) return true;
+      if(isPermanentlyDeletedAuthIdRaw(authId)) return true;
+      // Alias lookup WITHOUT seedKnownUsernameAliases — direct map only.
+      // Calling resolveCurrentUsername here caused infinite recursion once
+      // rs_username_aliases was populated by list_aliases (authenticated freeze).
       try{
-        if(typeof resolveCurrentUsername==='function'){
-          var cur=String(resolveCurrentUsername(username)||'').replace(/^@/,'').trim().toLowerCase();
-          if(cur && PERMANENTLY_DELETED_USERNAMES[cur]) return true;
+        if(u){
+          var local=null;
+          try{local=JSON.parse(localStorage.getItem('rs_username_aliases')||'{}')||{}}catch(e2){local={}}
+          var row=(local&&local[u])||(typeof __usernameAliasMap!=='undefined'&&__usernameAliasMap&&__usernameAliasMap[u])||null;
+          var cur=row&&row.current?String(row.current).replace(/^@/,'').trim().toLowerCase():'';
+          if(cur && isPermanentlyDeletedUsernameRaw(cur)) return true;
+          if(row&&row.user_id&&isPermanentlyDeletedAuthIdRaw(row.user_id)) return true;
         }
       }catch(e){}
       return false;
@@ -4803,25 +4819,39 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292330';
     // Permanent admin purge (2026-11-24): do not re-seed UkPaki29 → UkPakiUmayr29 aliases.
     var KNOWN_USERNAME_REPAIRS={};
     var KNOWN_USERNAME_ACCOUNT_IDS={};
+    var __rsAliasSeedBusy=false;
     function seedKnownUsernameAliases(){
-      Object.keys(KNOWN_USERNAME_REPAIRS).forEach(function(k){
-        saveLocalUsernameAlias(k, KNOWN_USERNAME_REPAIRS[k], KNOWN_USERNAME_ACCOUNT_IDS[k]||null);
-      });
-      // Drop stale local alias entries for permanently deleted accounts.
+      // Re-entrancy guard: resolveCurrentUsername → seed → isPermanentlyDeleted*
+      // used to recurse infinitely once aliases existed in localStorage.
+      if(__rsAliasSeedBusy) return;
+      __rsAliasSeedBusy=true;
       try{
-        var map=loadLocalUsernameAliases();
-        var changed=false;
-        Object.keys(map).forEach(function(k){
-          var row=map[k]||{};
-          var cur=String(row.current||k||'');
-          if(isPermanentlyDeletedAccount(k) || isPermanentlyDeletedAccount(cur)){
-            delete map[k];
-            changed=true;
-          }
+        Object.keys(KNOWN_USERNAME_REPAIRS).forEach(function(k){
+          saveLocalUsernameAlias(k, KNOWN_USERNAME_REPAIRS[k], KNOWN_USERNAME_ACCOUNT_IDS[k]||null);
         });
-        if(changed) localStorage.setItem('rs_username_aliases', JSON.stringify(map));
-        __usernameAliasMap=map;
-      }catch(e){}
+        // Drop stale local alias entries for permanently deleted accounts.
+        // Use RAW checks only — never resolveCurrentUsername from here.
+        try{
+          var map=loadLocalUsernameAliases();
+          var changed=false;
+          Object.keys(map).forEach(function(k){
+            var row=map[k]||{};
+            var cur=String(row.current||k||'');
+            if(
+              isPermanentlyDeletedUsernameRaw(k) ||
+              isPermanentlyDeletedUsernameRaw(cur) ||
+              (row.user_id && isPermanentlyDeletedAuthIdRaw(row.user_id))
+            ){
+              delete map[k];
+              changed=true;
+            }
+          });
+          if(changed) localStorage.setItem('rs_username_aliases', JSON.stringify(map));
+          __usernameAliasMap=map;
+        }catch(e){}
+      }finally{
+        __rsAliasSeedBusy=false;
+      }
     }
     function aliasesForUsername(name){
       var key=normUserKey(name);
@@ -4870,10 +4900,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292330';
       }
       return out;
     }
+    var __rsAliasSeedOnce=false;
     function resolveCurrentUsername(name){
       var key=normUserKey(name);
       if(!key) return String(name||'');
-      try{seedKnownUsernameAliases()}catch(e){}
+      // Seed at most once per page — every resolve used to re-enter seed cleanup.
+      if(!__rsAliasSeedOnce){
+        __rsAliasSeedOnce=true;
+        try{seedKnownUsernameAliases()}catch(e){}
+      }
       try{
         var local=loadLocalUsernameAliases();
         if(local[key]&&local[key].current) return local[key].current;
