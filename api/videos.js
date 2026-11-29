@@ -17,6 +17,30 @@ const CF_MEDIA = process.env.CF_MEDIA || 'https://pub-b65c88e28c02405ba88db599e7
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const COLS = 'id,username,title,tags,image_url,created_at,expires_at,views,likes_count';
 
+/** Media keys revoked by emergency moderation — refuse site proxy access. */
+const BLOCKED_MEDIA_KEYS = {
+  // @Sub3063 / anon_amwywnn3ojr3t623r82 — 2026-11-29
+  '1795779537699-51b140ef-bb1a-4977-b678-f0b9c48a9d0c.jpg': true,
+  '1795784563714-b941a7ac-f128-4621-9610-4770bf395c8f.jpg': true,
+  '1795788775933-17fea3f8-514e-4da7-9f9c-7de70fdf2d7d.jpg': true,
+  '1795811586568-1b2a7ec3-68ec-46b7-8098-65c8f0b34370.jpg': true,
+  '1795849215352-619c381e-625e-4674-839c-046d5891e960.jpg': true,
+  '1795854019651-21967c12-d29f-49c7-ad29-804c43843b29.jpg': true,
+  '1795880034517-f092f371-1556-4212-8b58-1c09abd50ff8.jpg': true,
+  '1795933407648-a2c96aaa-27d0-4f4a-8240-235e237c58f6.jpg': true,
+  '1795933734789-b2431b37-c696-4f5d-8f49-e42e85242d50.jpg': true
+};
+
+function isBlockedMediaKey(key) {
+  key = String(key || '')
+    .replace(/^\/+/, '')
+    .trim();
+  try {
+    key = decodeURIComponent(key);
+  } catch (e) {}
+  return !!(key && BLOCKED_MEDIA_KEYS[key]);
+}
+
 function json(res, code, body) {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -332,6 +356,15 @@ async function handleMediaProxy(req, res) {
   var key = mediaObjectKey(req);
   if (!key) {
     writeMedia(res, 400, mediaCors({ 'Content-Type': 'application/json' }), JSON.stringify({ error: 'missing_key' }));
+    return;
+  }
+  if (isBlockedMediaKey(key)) {
+    writeMedia(
+      res,
+      410,
+      mediaCors({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }),
+      JSON.stringify({ error: 'media_removed', detail: 'Content removed by moderation' })
+    );
     return;
   }
   var upstream = CF_MEDIA + '/' + key.split('/').map(encodeURIComponent).join('/');

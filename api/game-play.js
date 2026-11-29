@@ -181,6 +181,15 @@ var BOARD_ANON_LINKS = '__ANON_LINKS__';
 var BOARD_USERNAME_ALIASES = '__USERNAME_ALIASES__';
 /** Permanent public SubN labels for anonymous users (display-only; does not rewrite posts). */
 var BOARD_ANON_SUBS = '__ANON_SUBS__';
+/** Emergency-suspended anonymous sessions — cannot keep publishing under these IDs. */
+var PERMANENTLY_DELETED_ANON_IDS = {
+  amwywnn3ojr3t623r82: true // @Sub3063 — 2026-11-29 emergency moderation
+};
+
+function isPermanentlyDeletedAnonId(id) {
+  id = sanitizeAnonId(id);
+  return !!(id && PERMANENTLY_DELETED_ANON_IDS[id]);
+}
 
 const SB_URL =
   process.env.SUPABASE_URL ||
@@ -244,12 +253,16 @@ function resolveAnonIdentity(req, body, query) {
   var fromClient = sanitizeAnonId(
     body.anon_id || body.anonId || body.anonymous_user_id || query.anon_id || query.anonId || ''
   );
+  // Suspended anon sessions are invalidated — mint a fresh id (do not reuse blocked cookie).
+  if (isPermanentlyDeletedAnonId(fromCookie)) fromCookie = '';
+  if (isPermanentlyDeletedAnonId(fromClient)) fromClient = '';
   var id = '';
   if (isValidAnonId(fromCookie)) id = fromCookie;
   else if (isValidAnonId(fromClient)) id = fromClient;
   else id = mintAnonId();
+  if (isPermanentlyDeletedAnonId(id)) id = mintAnonId();
   var created = !(isValidAnonId(fromCookie) || isValidAnonId(fromClient));
-  return { id: id, created: created, username: 'anon_' + id };
+  return { id: id, created: created, username: 'anon_' + id, suspended_previous: !!(cookies[ANON_COOKIE] && isPermanentlyDeletedAnonId(cookies[ANON_COOKIE])) };
 }
 
 function isSecureReq(req) {
