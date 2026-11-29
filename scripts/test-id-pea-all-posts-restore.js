@@ -7,7 +7,12 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appPath = path.join(root, 'app.' + build.build + '.js');
+var app = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(root, 'app.js'), 'utf8');
+var code = html + '\n' + app;
 
 function assert(c, m) {
   if (!c) {
@@ -19,7 +24,7 @@ function assert(c, m) {
 
 function extractFn(name) {
   var re = new RegExp('function ' + name + '\\([\\s\\S]*?\\n    \\}\\n');
-  var m = html.match(re);
+  var m = code.match(re) || html.match(re) || app.match(re);
   if (!m) throw new Error('missing ' + name);
   return m[0];
 }
@@ -31,15 +36,16 @@ assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'sort 
 assert(/#explore-normal-posts\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), '2-column All Posts grid');
 assert(html.includes('nf-id-card') && html.includes('nf-pea-card'), 'ID/PEA card classes for grid');
 assert(html.includes('article.nf-id-card .normal-feed-post-media') && html.includes('article.nf-pea-card .normal-feed-post-media'), 'ID/PEA contain CSS in 2-col grid');
-assert(html.includes("wallFilter==='id_pea'") || html.includes('wallFilter===\'id_pea\''), 'wall-ids-mode sync for id_pea');
-assert(!/box\.classList\.toggle\('wall-ids-mode',\s*wallFilter==='generated'\)/.test(html), 'obsolete generated-only wall-ids-mode removed');
-assert(html.includes("contains('tags',['generated_id'])") && html.includes("contains('tags',['generated_pea'])"), 'SB tag queries for ID/PEA');
-assert(html.includes('Never invent phantom cf_*') || html.includes('phantom local `cf_*`') || html.includes('cfSavedId'), 'CF save requires real id');
-assert(html.includes("setWallFilter('id_pea')"), 'publish lands on unified ID / PEA category');
-assert(html.includes("f!=='all' && window.__wallTopicFilter"), 'topic filter cleared on category chips');
+assert(code.includes("wallFilter==='id_pea'") || code.includes('wallFilter===\'id_pea\''), 'wall-ids-mode sync for id_pea');
+assert(html.includes('id="wall-id-pea-cta"') && html.includes('id="btn-wall-generate-id"') && html.includes('id="btn-wall-generate-pea"'), 'ID/PEA direct access buttons in category');
+assert(!/box\.classList\.toggle\('wall-ids-mode',\s*wallFilter==='generated'\)/.test(code), 'obsolete generated-only wall-ids-mode removed');
+assert(code.includes("contains('tags',['generated_id'])") && code.includes("contains('tags',['generated_pea'])"), 'SB tag queries for ID/PEA');
+assert(code.includes('Never invent phantom cf_*') || code.includes('phantom local `cf_*`') || code.includes('cfSavedId'), 'CF save requires real id');
+assert(code.includes("setWallFilter('id_pea')"), 'publish lands on unified ID / PEA category');
+assert(code.includes("f!=='all' && window.__wallTopicFilter"), 'topic filter cleared on category chips');
 assert(html.includes('id="panel-feed"') && html.includes('EXTENDED'), 'EXTENDED preserved');
-assert(!/CREATE TABLE/i.test(html.slice(html.indexOf('function idCardShareHere'), html.indexOf('function idCardShareHere') + 4000)), 'publish path does not recreate tables');
-assert(html.includes('rs_wall_filters_v4'), 'filters v4 migration remaps id/pea → id_pea');
+assert(!/CREATE TABLE/i.test(code.slice(code.indexOf('function idCardShareHere'), code.indexOf('function idCardShareHere') + 4000)), 'publish path does not recreate tables');
+assert(code.includes('rs_wall_filters_v4'), 'filters v4 migration remaps id/pea → id_pea');
 
 // —— Logic: matchers ——
 var sandbox = {
@@ -108,7 +114,7 @@ var ids = idPeaHits.map(function (p) { return p.id; });
 assert(ids.length === 4 && ids.length === new Set(ids).size, 'no duplicate ID/PEA posts under unified filter');
 
 // Sort helpers still present
-assert(html.includes('function wallInteractionScore') && html.includes("wallSortMode==='interaction'"), 'Most Interaction sort retained');
-assert(html.includes('function setWallSort'), 'sort setter retained');
+assert(code.includes('function wallInteractionScore') && code.includes("wallSortMode==='interaction'"), 'Most Interaction sort retained');
+assert(code.includes('function setWallSort'), 'sort setter retained');
 
 console.log('\nID/PEA unified All Posts checks passed');

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611300200"/>
+  <meta name="rs-app-build" content="202611300330"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611300200';
+  window.__RS_APP_BUILD='202611300330';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1067,11 +1067,12 @@
     .nf-cat-badge.cat-task{background:linear-gradient(135deg,#f5c518,#ff6a00)}
     .nf-cat-badge.cat-video{background:#fbbf24}
     .nf-cat-badge.cat-print{background:#fb7185}
-    .wall-tasks-cta{display:none;margin:0 8px 8px}
-    .wall-tasks-cta.is-on{display:block}
-    .wall-tasks-cta-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-    .wall-tasks-cta-row .btn{width:100%;padding:10px 8px;font-weight:900;font-size:11px;border-radius:12px;border:0;line-height:1.2}
-    .wall-tasks-cta-note{font-size:11px;color:#9a9aa3;text-align:center;margin-top:6px;line-height:1.35}
+    .wall-tasks-cta,.wall-id-pea-cta{display:none;margin:0 8px 8px}
+    .wall-tasks-cta.is-on,.wall-id-pea-cta.is-on{display:block}
+    .wall-tasks-cta-row,.wall-id-pea-cta-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .wall-id-pea-cta-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .wall-tasks-cta-row .btn,.wall-id-pea-cta-row .btn{width:100%;padding:10px 8px;font-weight:900;font-size:11px;border-radius:12px;border:0;line-height:1.2;min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    .wall-tasks-cta-note,.wall-id-pea-cta-note{font-size:11px;color:#9a9aa3;text-align:center;margin-top:6px;line-height:1.35}
     .wall-dominants-soon{display:none;margin:8px 4px 24px;padding:48px 22px;border-radius:20px;text-align:center;position:relative;overflow:hidden;background:
       radial-gradient(ellipse at 30% 20%,rgba(124,58,237,.28),transparent 55%),
       radial-gradient(ellipse at 70% 80%,rgba(236,72,153,.18),transparent 50%),
@@ -1087,6 +1088,7 @@
     #explore-normal-wrap.wall-dominants-mode .wall-sort-bar,
     #explore-normal-wrap.wall-dominants-mode #wall-roulette-cta,
     #explore-normal-wrap.wall-dominants-mode #wall-tasks-cta,
+    #explore-normal-wrap.wall-dominants-mode #wall-id-pea-cta,
     #explore-normal-wrap.wall-dominants-mode #explore-normal-posts{display:none!important}
     .wall-sort-bar{display:flex;gap:6px;padding:0 4px 8px;margin:0 0 6px}
     .wall-sort-chip{flex:1;border:1px solid #2a2a32;background:#0e0e14;color:#9a9aa3;border-radius:10px;padding:7px 8px;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation;min-height:36px}
@@ -1782,28 +1784,81 @@
       .dx-contact{font-size:11px}
       .dx-contact-links{flex-direction:column;align-items:flex-start;gap:4px}
     }
-    /* Report / removal — discreet text link on individual posts only (not global banners) */
+    /* Report / removal — neon coral red CTA (post detail). Soft permanent glow, intensify on hover/tap. */
+    @keyframes reportNeonPulse{
+      0%,100%{
+        box-shadow:
+          0 0 0 1px #FF365D,
+          0 0 8px 1px rgba(255,54,93,.35),
+          0 0 18px 3px rgba(255,54,93,.22),
+          0 0 30px 5px rgba(255,54,93,.12);
+      }
+      50%{
+        box-shadow:
+          0 0 0 1px #FF5478,
+          0 0 12px 2px rgba(255,54,93,.48),
+          0 0 24px 4px rgba(255,54,93,.30),
+          0 0 38px 6px rgba(255,54,93,.16);
+      }
+    }
     .free-removal-cta,.report-post-link{
-      display:inline;width:auto;max-width:none;margin:0;padding:0;text-align:left;cursor:pointer;
-      border:0;border-radius:0;background:transparent;box-shadow:none;
-      color:#8b8b96;font-size:12px;font-weight:600;line-height:1.4;
+      display:flex;align-items:center;justify-content:center;gap:8px;
+      width:100%;max-width:none;margin:10px 0 0;padding:12px 14px;text-align:center;cursor:pointer;
+      border-radius:14px;border:1px solid #FF365D;
+      background:rgba(0,0,0,.82);color:#fff;
+      box-shadow:
+        0 0 0 1px #FF365D,
+        0 0 8px 1px rgba(255,54,93,.35),
+        0 0 18px 3px rgba(255,54,93,.22);
+      font-size:13px;font-weight:800;letter-spacing:.3px;line-height:1.25;
       text-decoration:none;-webkit-tap-highlight-color:transparent;
-      transition:color .15s ease;
+      animation:reportNeonPulse 3.4s ease-in-out infinite;
+      transition:box-shadow .3s ease,border-color .3s ease,background .3s ease,transform .15s ease;
+      isolation:isolate;
     }
     .free-removal-cta:hover,.free-removal-cta:focus,.report-post-link:hover,.report-post-link:focus{
-      color:#c4b5fd;outline:none;text-decoration:underline;transform:none;border-color:transparent
+      outline:none;text-decoration:none;animation:none;
+      border-color:#FF5478;background:rgba(0,0,0,.9);
+      box-shadow:
+        0 0 0 1px #FF5478,
+        0 0 14px 2px rgba(255,54,93,.55),
+        0 0 28px 5px rgba(255,54,93,.36),
+        0 0 42px 8px rgba(255,54,93,.18);
     }
-    .free-removal-cta:active,.report-post-link:active{transform:none;opacity:.85}
+    .free-removal-cta:active,.report-post-link:active{
+      transform:scale(.985);
+      border-color:#FF5478;
+      box-shadow:
+        0 0 0 1px #FF5478,
+        0 0 16px 3px rgba(255,54,93,.62),
+        0 0 30px 6px rgba(255,54,93,.4);
+    }
     .free-removal-cta .frc-title,.report-post-link .frc-title{
-      display:inline;font-size:12px;font-weight:600;letter-spacing:0;color:inherit;line-height:1.4
+      display:inline;font-size:13px;font-weight:800;letter-spacing:.35px;color:#fff;line-height:1.25;
+      text-shadow:0 0 10px rgba(255,54,93,.45);
     }
+    .free-removal-cta .frc-ico{
+      display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+      width:18px;height:18px;color:#FF5478;filter:drop-shadow(0 0 6px rgba(255,54,93,.55));
+    }
+    .free-removal-cta .frc-ico svg{width:16px;height:16px;display:block}
     .free-removal-cta .frc-sub{display:none}
-    .free-removal-cta.frc-compact{margin:8px 0 0;max-width:none}
-    .free-removal-cta.frc-privacy{
-      display:inline-block;margin:10px 0 0;padding:0;font-size:12px;color:#9a9aa3
+    .free-removal-cta.frc-compact{margin:10px 0 0;max-width:none}
+    /* Privacy settings keep a quieter inline link (not the neon CTA) */
+    .free-removal-cta.frc-privacy,.free-removal-cta.frc-footer{
+      display:inline;width:auto;margin:0;padding:0;border:0;border-radius:0;
+      background:transparent;box-shadow:none;animation:none;
+      color:#9a9aa3;font-size:12px;font-weight:600;letter-spacing:0;text-align:left;
     }
-    .free-removal-cta.frc-footer{margin:8px 0 0;max-width:none}
-    .dx-contact .report-post-wrap{margin-top:6px}
+    .free-removal-cta.frc-privacy:hover,.free-removal-cta.frc-privacy:focus,
+    .free-removal-cta.frc-footer:hover,.free-removal-cta.frc-footer:focus{
+      color:#FF5478;background:transparent;box-shadow:none;text-decoration:underline;transform:none
+    }
+    .free-removal-cta.frc-privacy .frc-title,.free-removal-cta.frc-footer .frc-title{
+      font-size:12px;font-weight:600;letter-spacing:0;color:inherit;text-shadow:none
+    }
+    .free-removal-cta.frc-privacy .frc-ico,.free-removal-cta.frc-footer .frc-ico{display:none}
+    .dx-contact .report-post-wrap{margin-top:8px}
     #free-removal-modal .modal{max-width:380px;width:100%;max-height:min(88vh,640px);overflow:auto;padding:18px 16px 16px}
     #free-removal-modal .form-group{margin-bottom:12px}
     #free-removal-modal label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:700}
@@ -4014,12 +4069,16 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               </div>
               <div class="wall-tasks-cta-note">Game publications from Roulette · Dice · Tic-Tac-Toe</div>
             </div>
-            <div id="wall-roulette-cta" style="display:none" hidden aria-hidden="true"></div>
-            <!-- ID / PEA stay available via Explore tools; keep hidden hooks for existing wiring -->
-            <div class="wall-quick-actions" style="display:none" aria-hidden="true">
-              <button class="btn btn-secondary" type="button" id="btn-wall-generate-id">Generate ID</button>
-              <button class="btn btn-secondary" type="button" id="btn-wall-generate-pea">PEA</button>
+            <div id="wall-id-pea-cta" class="wall-id-pea-cta" aria-label="Open ID or PEA generator">
+              <div class="wall-id-pea-cta-row">
+                <button type="button" class="btn btn-primary" id="btn-wall-generate-id" style="background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff" onclick="try{openIdCard('id')}catch(e){showPanel('idcard')}">ID</button>
+                <button type="button" class="btn btn-primary" id="btn-wall-generate-pea" style="background:linear-gradient(135deg,#06b6d4,#2563eb);color:#fff" onclick="try{openIdCard('pea')}catch(e){showPanel('idcard')}">PEA</button>
+              </div>
+              <div class="wall-id-pea-cta-note">Generate ID or PEA · existing posts stay below</div>
             </div>
+            <div id="wall-roulette-cta" style="display:none" hidden aria-hidden="true"></div>
+            <!-- Legacy hooks kept for older wiring; visible CTA is #wall-id-pea-cta -->
+            <div class="wall-quick-actions" style="display:none" aria-hidden="true"></div>
             <div id="wall-sort-bar" class="wall-sort-bar" role="group" aria-label="All Posts sorting">
               <button type="button" class="wall-sort-chip on" data-wall-sort="recent" aria-pressed="true">Most Recent</button>
               <button type="button" class="wall-sort-chip" data-wall-sort="interaction" aria-pressed="false">Most Interaction</button>
@@ -4731,10 +4790,9 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           <div class="admin-sec" id="asec-freeremoval" style="display:none">
             <div class="admin-card" style="margin-bottom:10px">
               <strong>Removal Requests</strong>
-              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Anonymous reports of blackmail, harassment, or non-consensual content (no account, email optional). Statuses: <b>Pending</b>, <b>Under review</b>, <b>Resolved</b>, <b>Rejected</b>. Priority reasons sort first. <b>Approve &amp; permanently delete</b> removes the publication from the database and deletes exclusive R2 media.</p>
+              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Anonymous reports of blackmail, harassment, or non-consensual content (no account, email optional). Each request shows a <b>clickable publication URL</b>, reason, optional notes/email, post ID, and exact arrival time. Status starts as <b>Pending</b>. <b>Manual removal only</b> — review the link yourself and delete publications outside this panel. Mark requests Under review / Resolved / Rejected after you handle them.</p>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminFreeRemovals()">↻ Refresh</button>
-                <button class="btn btn-ghost btn-sm" type="button" onclick="adminFreeRemovalProcessQueue()">Retry cleanup queue</button>
               </div>
             </div>
             <div id="admin-free-removal-list"><div class="empty">Open to load…</div></div>
@@ -5086,7 +5144,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611300200';
+    window.__RS_APP_BUILD='202611300330';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5141,8 +5199,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611300200';
-    var CHUNKS=["/app.202611300200.p0.js", "/app.202611300200.p1.js", "/app.202611300200.p2.js", "/app.202611300200.p3.js", "/app.202611300200.p4.js", "/app.202611300200.p5.js", "/app.202611300200.p6.js"];
+    var BUILD='202611300330';
+    var CHUNKS=["/app.202611300330.p0.js", "/app.202611300330.p1.js", "/app.202611300330.p2.js", "/app.202611300330.p3.js", "/app.202611300330.p4.js", "/app.202611300330.p5.js", "/app.202611300330.p6.js"];
 
     function paintEntered(){
       try{

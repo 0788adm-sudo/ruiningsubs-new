@@ -1,6 +1,6 @@
 {
-  "build": "202611300200",
+  "build": "202611300330",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "UI cleanup: post-scoped English reports, video likes/comments, roulette Unlock 10 spins/10 Coins, TTT rewards+defeat tasks"
+  "note": "ID/PEA wall buttons + neon coral report CTA + manual removal requests (reports primary persist)"
 }
