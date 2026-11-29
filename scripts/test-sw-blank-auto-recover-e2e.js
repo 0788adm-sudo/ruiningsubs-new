@@ -57,6 +57,16 @@ var server = http.createServer(function (req, res) {
     res.end(BUILD);
     return;
   }
+  if (u === '/app.js' || /^\/app\.[A-Za-z0-9_-]+\.js$/.test(u)) {
+    var appFile = path.join(root, u.replace(/^\//, ''));
+    if (!appFile.startsWith(root)) { res.writeHead(403); res.end('x'); return; }
+    fs.readFile(appFile, function (err, buf) {
+      if (err) { res.writeHead(404); res.end('missing app'); return; }
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(buf);
+    });
+    return;
+  }
   if (u === '/' || u === '/index.html' || u === '/wall' || u === '/feed' || u === '/profile') {
     if (mode === 'seed') {
       res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
@@ -156,7 +166,7 @@ async function main() {
       });
     });
     assert(recovered.hasGate && recovered.hasApp, 'auto-recover loaded real HTML without harness goto');
-    assert(recovered.build.indexOf('202611291745') === 0 || recovered.build.length > 0, 'build id present');
+    assert(recovered.build.length > 0, 'build id present');
     // Age gate + custom probe must survive. Boot may replace a fake rs_uid with a
     // real anon_* identity when there is no Supabase session — that is not a wipe.
     assert(recovered.age === '1' && recovered.probe === 'keep-me',

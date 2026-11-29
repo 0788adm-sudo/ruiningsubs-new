@@ -43,16 +43,26 @@ assert(html.indexOf('rs_sw_recovered_v5') >= 0, 'SW recovery key bumped to v5 (l
 assert(html.indexOf('RS_SW_ACK') >= 0, 'page ACKs SW so live SPA is not force-navigated');
 assert(html.indexOf('rs_storage_schema') >= 0, 'ephemeral storage schema migration present');
 assert(html.indexOf('rs_boot_trace') >= 0 && html.indexOf('__rsTrace') >= 0, 'boot trace instrumentation');
-assert(html.indexOf('Never leave a pure black #app') >= 0 || html.indexOf('pure black #app') >= 0,
-  'enterSite paints loading shell before boot');
-assert(html.indexOf('function ensureSbClient') >= 0, 'ensureSbClient defers createClient until CDN ready');
+var appBundle = (function(){
+  try {
+    var b = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8')).build;
+    var p = path.join(root, 'app.' + b + '.js');
+    if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
+  } catch (e) {}
+  return fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+})();
+assert(html.indexOf('Loading…') >= 0 || appBundle.indexOf('pure black #app') >= 0 ||
+  appBundle.indexOf('Never leave a pure black #app') >= 0,
+  'entry paints loading shell before boot');
+assert(appBundle.indexOf('function ensureSbClient') >= 0, 'ensureSbClient defers createClient until CDN ready');
 // Navigate ONLY for non-ACK (blank) clients — never blanket-navigate every client.
 assert(/__rsAcked/.test(sw) && /RS_SW_ACK/.test(sw), 'SW tracks ACKs from live pages');
 assert(/client\.navigate/.test(sw), 'SW can navigate blank (no-ACK) documents');
 assert(/if\s*\(.*__rsAcked/.test(sw) || /__rsAcked\[/.test(sw), 'navigate skipped when client ACKed');
 assert(/postMessage[\s\S]{0,120}RS_SW_NOOP_READY/.test(sw), 'SW signals page via postMessage');
 assert(!/addEventListener\(\s*['"]fetch['"]/.test(sw), 'SW still has no fetch handler');
-assert(String(build.build) === '202611291745' || html.indexOf(build.build) >= 0, 'build id synced');
+assert(html.indexOf(String(build.build)) >= 0, 'build id synced');
+assert(html.indexOf('__rsLightEnter') >= 0 || html.indexOf('loadApp') >= 0, 'async/light entry present');
 assert(html.indexOf('content="' + build.build + '"') >= 0, 'meta build matches build.json');
 
 var rootHdr = (vercel.headers || []).find(function (h) { return h.source === '/'; });
@@ -104,7 +114,9 @@ function serve() {
         res.end(JSON.stringify(build));
         return;
       }
-      var file = u === '/' || u === '/index.html' ? path.join(root, 'index.html') : path.join(root, decodeURIComponent(u));
+      var file = u === '/' || u === '/index.html'
+        ? path.join(root, 'index.html')
+        : path.join(root, decodeURIComponent(String(u || '').replace(/^\//, '')));
       if (!file.startsWith(root)) { res.writeHead(403); res.end('x'); return; }
       fs.readFile(file, function (err, buf) {
         if (err) { res.writeHead(404); res.end('missing'); return; }
