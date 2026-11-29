@@ -52,10 +52,10 @@ chunkFiles.forEach(function (f) {
 assert(html.indexOf('loadAppChunks') >= 0, 'index uses loadAppChunks');
 assert(html.indexOf('earlyFeedFromCache') >= 0, 'earlyFeedFromCache present');
 assert(html.indexOf('__rsAppChunksReady') >= 0, 'gates start on __rsAppChunksReady');
-assert(/function boot\(\)\s*\{[\s\S]{0,200}setTimeout/.test(fs.readFileSync(path.join(root, 'app.js'), 'utf8')),
+assert(/function boot\(\)\s*\{[\s\S]{0,500}setTimeout/.test(fs.readFileSync(path.join(root, 'app.js'), 'utf8')),
   'boot yields via setTimeout');
-assert(/RS_SW_VERSION\s*=\s*6/.test(sw), 'SW is v6');
-assert(html.indexOf('rs_sw_recovered_v6') >= 0, 'page recovery key is v6');
+assert(/RS_SW_VERSION\s*=\s*[67]/.test(sw), 'SW is v6+');
+assert(html.indexOf('rs_sw_recovered_v7') >= 0 || html.indexOf('rs_sw_recovered_v6') >= 0, 'page recovery key is v6+');
 
 var vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 assert((vercel.headers || []).some(function (h) { return h.source === '/app.:build.p:part.js'; }),

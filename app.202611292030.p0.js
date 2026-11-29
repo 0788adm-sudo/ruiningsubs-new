@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/8 build 202611291955 */
-/* Ruinexpose app bundle build 202611291955 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
+/* Ruinexpose app chunk 1/7 build 202611292030 */
+/* Ruinexpose app bundle build 202611292030 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -58,6 +58,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       var ready=window.__rsSbReady;
       function armBoot(){
         setTimeout(function(){
+          try{ window.__rsTrace && window.__rsTrace('boot-arm'); }catch(eT){}
           try{ startBoot(); }catch(e){ try{console.error(e)}catch(e2){} }
         }, 0);
       }
@@ -1934,8 +1935,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
                 var opHit=stHit?parseFloat(stHit.opacity):1;
                 if(isNaN(opHit)) opHit=1;
                 var known=node.id==='modal-tg-group'||node.id==='modal-tg'||node.id==='side-menu-bg'||node.id==='side-menu'||node.id==='rs-boot-rescue'||node.id==='rs-levelup'||node.id==='video-upload-progress'||node.id==='lightbox'||(node.classList&&node.classList.contains('lb-overlay'));
-                if(known && (opts.force || opHit<=0.05 || isGhostOverlay(node) || node.id==='rs-boot-rescue' || (node.id==='side-menu-bg'&&!node.classList.contains('show')) || (node.id==='side-menu'&&!node.classList.contains('open')))){
-                  clearKnownShield(node);
+                // Invite modals that cover the bottom nav must yield — a near-black
+                // #modal-tg left users unable to reach Feed after login/storage wipe.
+                var inviteBlocking=node.id==='modal-tg'||node.id==='modal-tg-group';
+                if(known && (opts.force || inviteBlocking || opHit<=0.05 || isGhostOverlay(node) || node.id==='rs-boot-rescue' || (node.id==='side-menu-bg'&&!node.classList.contains('show')) || (node.id==='side-menu'&&!node.classList.contains('open')))){
+                  if(inviteBlocking && node.id==='modal-tg'){
+                    try{softDismissTelegram('nav-probe')}catch(eSoft){ clearKnownShield(node); }
+                  }else{
+                    clearKnownShield(node);
+                  }
                   break;
                 }
                 // Fullscreen fixed layer covering nav with near-zero opacity.
@@ -3647,10 +3655,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       }catch(e){console.error(e);window.__rs_recovery_check_busy=false}
     }
     function boot(){
+      try{window.__rsTrace && window.__rsTrace('boot-start')}catch(eTr0){}
       try{initUser()}catch(eIU){console.warn('initUser',eIU)}
+      try{window.__rsTrace && window.__rsTrace('boot-init-user')}catch(eTr1){}
       // Yield before setupUI (large listener wiring) and before first feed fetch.
       setTimeout(function(){
         try{setupUI()}catch(eSU){console.warn('setupUI',eSU)}
+        try{window.__rsTrace && window.__rsTrace('boot-setup-ui')}catch(eTr2){}
         try{armGlobalErrorRecovery()}catch(eArm){}
         try{armInteractionWatchdog()}catch(eWd){}
         try{setTimeout(checkAppFreshness, 2500)}catch(eFresh){}
@@ -3659,6 +3670,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       }, 0);
     }
     function bootFeedAndRoutes(){
+      try{window.__rsTrace && window.__rsTrace('boot-feed')}catch(eTr3){}
       var recoveringBoot=false;
       try{recoveringBoot=!!(window.__rs_recovery || isRecoveryUrl())}catch(eRecBoot){}
       if(recoveringBoot){
@@ -4390,7 +4402,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       loadLocalAnonSubMap();
       if(!force && __anonSubLoadedAt && (now-__anonSubLoadedAt)<60000) return __anonSubMap;
       try{
-        var r=await fetch('/api/game-play?action=list_anon_subs',{cache:'no-store',credentials:'include'});
+        // Bare fetch hung ~9s on cold board reads and left pending forever on stall.
+        var r=await fetchWithTimeout('/api/game-play?action=list_anon_subs',{cache:'no-store',credentials:'include'},3500);
         var j=await r.json().catch(function(){return null});
         var rows=(j&&j.subs)||[];
         rows.forEach(function(row){
@@ -4406,13 +4419,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       }).filter(function(id){ return id && id.length>=8 && !__anonSubMap[id]; });
       if(!list.length) return __anonSubMap;
       try{
-        var r=await fetch('/api/game-play',{
+        var r=await fetchWithTimeout('/api/game-play',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
           credentials:'include',
           cache:'no-store',
           body:JSON.stringify({action:'ensure_anon_subs',anon_ids:list.slice(0,80)})
-        });
+        },3500);
         var j=await r.json().catch(function(){return null});
         var map=(j&&j.map)||{};
         Object.keys(map).forEach(function(k){ rememberAnonSub(k, map[k]); });
@@ -5008,14 +5021,17 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       if(!force&&profileCache[username]!==undefined&&profileCache[username]!==null)return profileCache[username];
       if(!sb)return profileCache[username]||null;
       try{
-        var r=await sbQueryTimeout(sb.from('profiles').select('username,bio,avatar_url,twitter,telegram,link,xp,updated_at,created_at').eq('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
+        // Production profiles has NO created_at (PostgREST 42703). Selecting it
+        // caused a 400 on every feed/profile paint, then a second select('*').
+        // Keep the column list aligned with the live schema.
+        var PROFILE_COLS='username,bio,avatar_url,twitter,telegram,link,xp,updated_at';
+        var r=await sbQueryTimeout(sb.from('profiles').select(PROFILE_COLS).eq('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
         if(r.error){
-          // fallback if created_at/xp column missing
           r=await sbQueryTimeout(sb.from('profiles').select('*').eq('username',username).maybeSingle(),7000,{data:null,error:null});
         }
         if((!r.data) && username){
           try{
-            var r2=await sbQueryTimeout(sb.from('profiles').select('username,bio,avatar_url,twitter,telegram,link,xp,updated_at,created_at').ilike('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
+            var r2=await sbQueryTimeout(sb.from('profiles').select(PROFILE_COLS).ilike('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
             if(r2&&r2.error) r2=await sbQueryTimeout(sb.from('profiles').select('*').ilike('username',username).maybeSingle(),7000,{data:null,error:null});
             if(r2&&r2.data) r=r2;
           }catch(e2){}
@@ -5496,4 +5512,410 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
         +'<span>'+esc(String(views))+' views</span>'
         +'<span>'+esc(String(likes))+' likes</span>'
         +'<span>'+esc(String(cmts))+' comments</span></div></div>';
+    }
+    async function loadPrintJobs(){
+      var box=document.getElementById('print-jobs-list');
+      if(!box)return;
+      try{await fetchVideoPosts()}catch(e){}
+      var FORCE_PRINT_IDS=['1b547db1-1fc0-45ff-89ed-ee343b85363d'];
+      var list=[];
+      try{
+        var all=collectVideos()||[];
+        function asItem(p){
+          if(!p)return null;
+          var src=p.video||p.media_url||'';
+          try{
+            var media=typeof postMediaList==='function'?postMediaList(p):((p.images||[]).concat([p.image,p.video,p.media_url]));
+            src=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov)/i.test(String(u||''))})[0]||src;
+          }catch(e){}
+          return src?{p:p,src:src}:null;
+        }
+        try{
+          (posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(function(p){
+            var it=asItem(p);
+            if(!it)return;
+            if(!all.some(function(x){return String(x.p&&x.p.id)===String(p.id)})) all.push(it);
+          });
+        }catch(e){}
+        function blobOf(it){
+          var p=it&&it.p||{};
+          return [p.title,p.desc,p.description,p.user,p.username,it.src].join(' ').toLowerCase();
+        }
+        function isErnesto(it){
+          return /ernesto/.test(blobOf(it));
+        }
+        function isPart8(it){
+          return /part\s*#?\s*8\b|part#8|parte\s*8/.test(blobOf(it));
+        }
+        var byId={};
+        all.forEach(function(it){if(it&&it.p&&it.p.id!=null)byId[String(it.p.id)]=it});
+        FORCE_PRINT_IDS.forEach(function(id){if(byId[id]&&!isErnesto(byId[id])) list.push(byId[id])});
+        all.forEach(function(it){
+          if(!it||isErnesto(it))return;
+          if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
+          if(isPart8(it)) list.push(it);
+        });
+        if(list.length<2){
+          all.forEach(function(it){
+            if(list.length>=2)return;
+            var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
+            if(!isMasterSanName(u)||isErnesto(it))return;
+            if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
+            if(/part\s*#?\s*8\b|part#8/.test(blobOf(it)) || String(it.p&&it.p.id)==='1b547db1-1fc0-45ff-89ed-ee343b85363d') list.push(it);
+          });
+        }
+        list=list.slice(0,2);
+      }catch(e){list=[]}
+      var html=list.map(function(it){
+        var p=it.p||{};
+        try{
+          var live=(posts||[]).concat(window.__videoCache||[]).find(function(x){return String(x.id)===String(p.id)});
+          if(live) p=Object.assign({},p,live);
+        }catch(e){}
+        var poster='';
+        try{poster=videoPosterOf(p,it.src)||''}catch(e){}
+        var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
+        var likes=p.likes||p.likes_count||0;
+        var cmts=p.commentCount||p.comments_count||p.comment_count||0;
+        return printJobCard(it.src, poster, {views:views,likes:likes,comments_count:cmts});
+      }).join('');
+      box.innerHTML=html||'<div style="color:#666;font-size:12px;padding:8px 0">No print jobs yet</div>';
+      Array.prototype.forEach.call(box.querySelectorAll('video'),function(v){
+        v.addEventListener('loadedmetadata',function(){
+          try{if(v.currentTime<0.3)v.currentTime=0.4}catch(e){}
+        },{once:true});
+      });
+    }
+    window.loadPrintJobs=loadPrintJobs;
+
+    var pePhotosData=[]; // flyer photos (1–5)
+    var peProofData=''; // payment screenshot data URL
+    function updatePePhotosCount(){
+      var el=document.getElementById('pe-photos-count');
+      var n=pePhotosData.length||0;
+      if(el) el.textContent=n+' / 5 selected · '+(n<1?'need at least 1':(n>5?'too many':'ok'));
+      try{refreshPrintPayStatus()}catch(e){}
+    }
+    function setupPublicExposureForm(){
+      try{syncPrintOrderCodeUI()}catch(e){}
+      var input=document.getElementById('pe-photos');
+      if(input)input.onchange=function(e){
+        var files=Array.prototype.slice.call(e.target.files||[]);
+        if(files.length>5){toast('Max 5 flyer photos');files=files.slice(0,5)}
+        pePhotosData=[];
+        var preview=document.getElementById('pe-photos-preview');
+        if(preview)preview.innerHTML='';
+        files.forEach(function(f){
+          var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
+          if(!ok){toast('Use a photo from your camera roll');return}
+          if(f.size>30*1024*1024){toast('That file is too heavy — pick a smaller photo');return}
+          var r=new FileReader();
+          r.onload=function(){
+            pePhotosData.push(r.result);
+            updatePePhotosCount();
+            if(preview)preview.innerHTML+='<img src="'+r.result+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>';
+          };
+          r.readAsDataURL(f);
+        });
+        updatePePhotosCount();
+      };
+      var proof=document.getElementById('pe-proof');
+      if(proof)proof.onchange=function(e){
+        var f=(e.target.files&&e.target.files[0])||null;
+        peProofData='';
+        window.__peProofData='';
+        if(window.__printPayMethod==='throne') window.__printPayMethod='';
+        var preview=document.getElementById('pe-proof-preview');
+        if(preview)preview.innerHTML='';
+        if(!f){refreshPrintPayStatus();return}
+        var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
+        if(!ok){toast('Payment proof must be a screenshot/photo');e.target.value='';refreshPrintPayStatus();return}
+        if(f.size>30*1024*1024){toast('Screenshot too heavy');e.target.value='';refreshPrintPayStatus();return}
+        var r=new FileReader();
+        r.onload=function(){
+          peProofData=r.result;
+          window.__peProofData=peProofData;
+          window.__printPayMethod='throne';
+          if(preview)preview.innerHTML='<div style="font-size:11px;color:#22c55e;margin-bottom:6px">Payment screenshot ready</div><img src="'+r.result+'" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;border:1px solid #f5c518;background:#000"/>';
+          refreshPrintPayStatus();
+        };
+        r.readAsDataURL(f);
+      };
+      var copyBtn=document.getElementById('btn-pe-copy-code');
+      if(copyBtn)copyBtn.onclick=copyPrintOrderCode;
+      function remindCodeBeforeThrone(ev){
+        try{
+          var code=ensurePrintOrderCode();
+          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function(){});
+          toast('Order code '+code+' copied — paste it in Throne note, then upload the screenshot');
+        }catch(e){}
+      }
+      ['pe-pay-link','pe-pay-throne-top'].forEach(function(id){
+        var a=document.getElementById(id);
+        if(a) a.addEventListener('click', remindCodeBeforeThrone);
+      });
+      var consent=document.getElementById('consent-pe');
+      if(consent) consent.addEventListener('change', function(){try{refreshPrintPayStatus()}catch(e){}});
+      var sub=document.getElementById('btn-pe-submit');
+      if(sub)sub.onclick=submitPublicExposureRequest;
+      var adb=document.getElementById('btn-pe-admin-post');
+      if(adb)adb.onclick=submitAdminPrintFollowup;
+      try{refreshPrintPayStatus()}catch(e){}
+    }
+
+    async function submitPublicExposureRequest(opts){
+      opts=opts||{};
+      if(window.__printSubmitting){toast('Already sending…');return false}
+      if(!requireConsent('consent-pe')) return false;
+      var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
+      var age=(document.getElementById('pe-age')&&document.getElementById('pe-age').value||'').trim();
+      var city=(document.getElementById('pe-city')&&document.getElementById('pe-city').value||'').trim();
+      var socials=(document.getElementById('pe-socials')&&document.getElementById('pe-socials').value||'').trim();
+      var story=(document.getElementById('pe-desc')&&document.getElementById('pe-desc').value||'').trim();
+      if(story) socials=socials? (socials+' · '+story):story;
+      if(!name) name=(currentUser&&currentUser.name)||'Anon';
+      if(!pePhotosData.length){toast('Add at least 1 flyer photo');refreshPrintPayStatus();return false}
+      if(pePhotosData.length>5){toast('Max 5 flyer photos');refreshPrintPayStatus();return false}
+
+      var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
+      if(!wantFc && !peProofData){
+        toast('Pay 350 Coins or upload a Throne payment screenshot first');
+        refreshPrintPayStatus();
+        return false;
+      }
+
+      var orderCode=ensurePrintOrderCode();
+      var author=(currentUser&&currentUser.name)||('Anon_'+Math.floor(Math.random()*9000+1000));
+      var btn=document.getElementById('btn-pe-submit');
+      window.__printSubmitting=true;
+      if(btn){btn.disabled=true;btn.setAttribute('data-label',btn.textContent);btn.textContent='Sending…'}
+
+      try{
+        toast('Uploading photos…');
+        var photos=[];
+        for(var i=0;i<pePhotosData.length;i++){
+          var dataUrl=pePhotosData[i];
+          try{
+            if(typeof compressDataUrl==='function' && String(dataUrl).indexOf('data:')===0){
+              dataUrl=await compressDataUrl(dataUrl,900,140000,0.62);
+            }
+          }catch(e){}
+          var url=await uploadPePublicUrl(dataUrl, i);
+          if(url && String(url).indexOf('http')===0) photos.push(url);
+        }
+        photos=(photos||[]).filter(function(u){return String(u).indexOf('http')===0});
+        if(!photos.length || photos.length>5){
+          toast('Could not upload flyer photos. Try smaller images.');
+          return false;
+        }
+
+        var paymentProof='';
+        var paymentMethod=wantFc?'fc':'throne';
+        if(!wantFc){
+          try{
+            var proofSrc=peProofData;
+            if(typeof compressDataUrl==='function' && String(proofSrc).indexOf('data:')===0){
+              proofSrc=await compressDataUrl(proofSrc,1100,180000,0.7);
+            }
+            paymentProof=await uploadPePublicUrl(proofSrc, 'proof');
+          }catch(e){console.warn('proof upload',e)}
+          if(!paymentProof || String(paymentProof).indexOf('http')!==0){
+            toast('Could not upload payment screenshot. Try again.');
+            return false;
+          }
+        }
+
+        // Secure server intake — validates payment. Do NOT call CF /requests directly from the browser for prints.
+        var apiRes=await fetch('/api/print-submit',{
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json',
+            'Idempotency-Key':orderCode
+          },
+          cache:'no-store',
+          body:JSON.stringify({
+            order_code:orderCode,
+            user:author,
+            name:name,
+            age:age,
+            city:city,
+            socials:socials,
+            photos:photos,
+            payment_method:paymentMethod,
+            payment_proof:paymentProof||''
+          })
+        });
+        var apiJson=await apiRes.json().catch(function(){return{}});
+        if(!apiRes.ok || !apiJson || apiJson.ok!==true){
+          var msg=(apiJson&&(apiJson.message||apiJson.error))||('Print rejected ('+apiRes.status+')');
+          toast(msg);
+          return false;
+        }
+
+        var paidVia=apiJson.paid_via||paymentMethod;
+        var amountLabel=apiJson.amount||(wantFc?'350 Coins':'$40');
+        var req={
+          id:Date.now(),
+          name:name,
+          age:age,
+          city:city,
+          socials:socials,
+          photos:photos,
+          payment_proof:paymentProof||'',
+          order_code:orderCode,
+          paid_via:paidVia,
+          author:author,
+          at:Date.now(),
+          paid:true,
+          cf_request_id:apiJson.request_id||'',
+          status:apiJson.status||'submitted'
+        };
+        try{
+          var arr=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]')||[];
+          arr.unshift(req);
+          localStorage.setItem('rs_public_exposure_req',JSON.stringify(arr.slice(0,40)));
+        }catch(e){}
+
+        try{
+          document.getElementById('pe-name').value='';
+          document.getElementById('pe-age').value='';
+          document.getElementById('pe-city').value='';
+          document.getElementById('pe-socials').value='';
+          if(document.getElementById('pe-desc')) document.getElementById('pe-desc').value='';
+          document.getElementById('pe-photos').value='';
+          document.getElementById('pe-photos-preview').innerHTML='';
+          if(document.getElementById('pe-proof')) document.getElementById('pe-proof').value='';
+          if(document.getElementById('pe-proof-preview')) document.getElementById('pe-proof-preview').innerHTML='';
+          var consentEl=document.getElementById('consent-pe'); if(consentEl) consentEl.checked=false;
+        }catch(e){}
+        pePhotosData=[];
+        peProofData='';
+        window.__peProofData='';
+        window.__printPaidFC=false;
+        window.__printPayMethod='';
+        updatePePhotosCount();
+        ensurePrintOrderCode(true);
+        syncPrintOrderCodeUI();
+        try{await loadFagBalance()}catch(e){}
+        toast(apiJson.deduped
+          ?('Already submitted · '+orderCode)
+          :(paidVia==='fc'
+            ?('Paid '+amountLabel+' · sent · '+orderCode)
+            :('Paid request sent · '+orderCode+' · Admin notified')));
+        showPanel('print-dirty');
+        return true;
+      }catch(e){
+        console.warn('print submit',e);
+        toast((e&&e.message)||'Could not send print request');
+        return false;
+      }finally{
+        window.__printSubmitting=false;
+        if(btn){
+          btn.textContent=btn.getAttribute('data-label')||'Send paid print request';
+          try{refreshPrintPayStatus()}catch(e){btn.disabled=false}
+        }
+      }
+    }
+
+    async function uploadPePublicUrl(dataUrl, i){
+      if(!dataUrl) return '';
+      if(String(dataUrl).indexOf('http')===0) return dataUrl;
+      var src=dataUrl;
+      try{
+        if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0){
+          src=await compressDataUrl(src,1000,160000,0.62);
+        }
+      }catch(e){}
+      var blob=null;
+      try{
+        if(typeof dataUrlToBlob==='function') blob=dataUrlToBlob(src);
+        if(!blob && String(src).indexOf('data:')===0) blob=await(await fetch(src)).blob();
+      }catch(e){}
+      if(!blob) return '';
+      try{
+        var file=new File([blob],'pe'+i+'.jpg',{type:blob.type||'image/jpeg'});
+        var cfUrl=await uploadCfFile(file);
+        if(cfUrl) return cfUrl;
+      }catch(e){}
+      if(!sb) return '';
+      var stamp=Date.now()+'_'+(i||0)+'_'+Math.floor(Math.random()*99999);
+      var paths=['pe_print_'+stamp+'.jpg','feed/pe_print_'+stamp+'.jpg','print/pe_'+stamp+'.jpg'];
+      var buckets=['posts','videos'];
+      for(var b=0;b<buckets.length;b++){
+        for(var p=0;p<paths.length;p++){
+          try{
+            var up=await sb.storage.from(buckets[b]).upload(paths[p], blob, {contentType:'image/jpeg', upsert:true});
+            if(up && !up.error){
+              var pub=sb.storage.from(buckets[b]).getPublicUrl(paths[p]);
+              var url=pub&&pub.data&&pub.data.publicUrl;
+              if(url) return url;
+            }
+          }catch(e){}
+        }
+      }
+      return '';
+    }
+    function peMediaTag(src){
+      src=String(src||'');
+      if(!src)return '';
+      if(/^data:video/i.test(src) || /\.mp4(\?|$)/i.test(src) || /\.webm(\?|$)/i.test(src) || /\.mov(\?|$)/i.test(src) || /video\//i.test(src)){
+        return '<video src="'+src+'" controls playsinline webkit-playsinline="true" style="width:100%;max-height:420px;border-radius:12px;background:#000;margin-top:6px"></video>';
+      }
+      var thumb=feedThumb(src,720);
+      return '<img src="'+thumb+'" data-orig="'+src+'" alt="" loading="lazy" onclick="openTaskPhoto(this)" style="width:100%;max-height:480px;object-fit:contain;border-radius:12px;background:#000;margin-top:6px;display:block" onerror="this.onerror=null;if(this.dataset.orig)this.src=this.dataset.orig"/>';
+    }
+    function peSlim(item){
+      item=item||{};
+      function okUrl(u){
+        u=String(u||'');
+        return u && u.indexOf('data:')!==0 && u.length<2000;
+      }
+      return {
+        id:String(item.id||('pe_'+Date.now())),
+        postId:item.postId||null,
+        name:item.name||'Exposure',
+        age:item.age||'',
+        city:item.city||'',
+        socials:String(item.socials||'').slice(0,400),
+        photos:(item.photos||[]).filter(okUrl).slice(0,12),
+        proof:(item.proof||[]).filter(okUrl).slice(0,8),
+        author:item.author||'print',
+        note:String(item.note||'').slice(0,800),
+        replies:(item.replies||[]).slice(-40).map(function(r){
+          return {user:r.user||'user',text:String(r.text||'').slice(0,400),photos:(r.photos||[]).filter(okUrl).slice(0,6),admin:!!r.admin,at:r.at||Date.now()};
+        }),
+        reactions:item.reactions||{},
+        at:item.at||Date.now()
+      };
+    }
+    function peCaseFromPost(row){
+      if(!row)return null;
+      var extra={};
+      try{extra=JSON.parse(row.description||'')}catch(e){extra={}}
+      var tags=row.tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=String(tags).split(',')}}
+      var tagStr=(Array.isArray(tags)?tags.join(' '):String(tags||''))+' '+(row.title||'');
+      var isPrint= (extra&&extra.pe===1) || /print_case|PRINT ·/i.test(tagStr);
+      if(!isPrint) return null;
+      extra=extra&&typeof extra==='object'?extra:{};
+      var photos=[];
+      try{photos=parseImages(row.image_url)}catch(e){photos=row.image_url?[row.image_url]:[]}
+      if(extra.photos&&extra.photos.length){
+        extra.photos.forEach(function(u){if(u&&photos.indexOf(u)<0)photos.push(u)});
+      }
+      photos=photos.filter(function(u){return u && String(u).indexOf('http')===0});
+      return {
+        id:String(extra.caseId||('post_'+row.id)),
+        postId:row.id,
+        name:(row.title||'').replace(/^PRINT · /, '') || extra.name || 'Exposure',
+        age:extra.age||'',
+        city:extra.city||'',
+        socials:extra.socials||'',
+        photos:photos,
+        author:row.username||extra.author||'',
+        note:extra.note||'',
+        replies:extra.replies||[],
+        reactions:extra.reactions||row.reactions||{},
+        at:row.created_at?new Date(row.created_at).getTime():Date.now()
+      };
     }

@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611291955 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
+/* Ruinexpose app bundle build 202611292030 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -57,6 +57,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       var ready=window.__rsSbReady;
       function armBoot(){
         setTimeout(function(){
+          try{ window.__rsTrace && window.__rsTrace('boot-arm'); }catch(eT){}
           try{ startBoot(); }catch(e){ try{console.error(e)}catch(e2){} }
         }, 0);
       }
@@ -1933,8 +1934,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
                 var opHit=stHit?parseFloat(stHit.opacity):1;
                 if(isNaN(opHit)) opHit=1;
                 var known=node.id==='modal-tg-group'||node.id==='modal-tg'||node.id==='side-menu-bg'||node.id==='side-menu'||node.id==='rs-boot-rescue'||node.id==='rs-levelup'||node.id==='video-upload-progress'||node.id==='lightbox'||(node.classList&&node.classList.contains('lb-overlay'));
-                if(known && (opts.force || opHit<=0.05 || isGhostOverlay(node) || node.id==='rs-boot-rescue' || (node.id==='side-menu-bg'&&!node.classList.contains('show')) || (node.id==='side-menu'&&!node.classList.contains('open')))){
-                  clearKnownShield(node);
+                // Invite modals that cover the bottom nav must yield — a near-black
+                // #modal-tg left users unable to reach Feed after login/storage wipe.
+                var inviteBlocking=node.id==='modal-tg'||node.id==='modal-tg-group';
+                if(known && (opts.force || inviteBlocking || opHit<=0.05 || isGhostOverlay(node) || node.id==='rs-boot-rescue' || (node.id==='side-menu-bg'&&!node.classList.contains('show')) || (node.id==='side-menu'&&!node.classList.contains('open')))){
+                  if(inviteBlocking && node.id==='modal-tg'){
+                    try{softDismissTelegram('nav-probe')}catch(eSoft){ clearKnownShield(node); }
+                  }else{
+                    clearKnownShield(node);
+                  }
                   break;
                 }
                 // Fullscreen fixed layer covering nav with near-zero opacity.
@@ -3646,10 +3654,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       }catch(e){console.error(e);window.__rs_recovery_check_busy=false}
     }
     function boot(){
+      try{window.__rsTrace && window.__rsTrace('boot-start')}catch(eTr0){}
       try{initUser()}catch(eIU){console.warn('initUser',eIU)}
+      try{window.__rsTrace && window.__rsTrace('boot-init-user')}catch(eTr1){}
       // Yield before setupUI (large listener wiring) and before first feed fetch.
       setTimeout(function(){
         try{setupUI()}catch(eSU){console.warn('setupUI',eSU)}
+        try{window.__rsTrace && window.__rsTrace('boot-setup-ui')}catch(eTr2){}
         try{armGlobalErrorRecovery()}catch(eArm){}
         try{armInteractionWatchdog()}catch(eWd){}
         try{setTimeout(checkAppFreshness, 2500)}catch(eFresh){}
@@ -3658,6 +3669,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       }, 0);
     }
     function bootFeedAndRoutes(){
+      try{window.__rsTrace && window.__rsTrace('boot-feed')}catch(eTr3){}
       var recoveringBoot=false;
       try{recoveringBoot=!!(window.__rs_recovery || isRecoveryUrl())}catch(eRecBoot){}
       if(recoveringBoot){
@@ -4389,7 +4401,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       loadLocalAnonSubMap();
       if(!force && __anonSubLoadedAt && (now-__anonSubLoadedAt)<60000) return __anonSubMap;
       try{
-        var r=await fetch('/api/game-play?action=list_anon_subs',{cache:'no-store',credentials:'include'});
+        // Bare fetch hung ~9s on cold board reads and left pending forever on stall.
+        var r=await fetchWithTimeout('/api/game-play?action=list_anon_subs',{cache:'no-store',credentials:'include'},3500);
         var j=await r.json().catch(function(){return null});
         var rows=(j&&j.subs)||[];
         rows.forEach(function(row){
@@ -4405,13 +4418,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       }).filter(function(id){ return id && id.length>=8 && !__anonSubMap[id]; });
       if(!list.length) return __anonSubMap;
       try{
-        var r=await fetch('/api/game-play',{
+        var r=await fetchWithTimeout('/api/game-play',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
           credentials:'include',
           cache:'no-store',
           body:JSON.stringify({action:'ensure_anon_subs',anon_ids:list.slice(0,80)})
-        });
+        },3500);
         var j=await r.json().catch(function(){return null});
         var map=(j&&j.map)||{};
         Object.keys(map).forEach(function(k){ rememberAnonSub(k, map[k]); });
@@ -5007,14 +5020,17 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
       if(!force&&profileCache[username]!==undefined&&profileCache[username]!==null)return profileCache[username];
       if(!sb)return profileCache[username]||null;
       try{
-        var r=await sbQueryTimeout(sb.from('profiles').select('username,bio,avatar_url,twitter,telegram,link,xp,updated_at,created_at').eq('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
+        // Production profiles has NO created_at (PostgREST 42703). Selecting it
+        // caused a 400 on every feed/profile paint, then a second select('*').
+        // Keep the column list aligned with the live schema.
+        var PROFILE_COLS='username,bio,avatar_url,twitter,telegram,link,xp,updated_at';
+        var r=await sbQueryTimeout(sb.from('profiles').select(PROFILE_COLS).eq('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
         if(r.error){
-          // fallback if created_at/xp column missing
           r=await sbQueryTimeout(sb.from('profiles').select('*').eq('username',username).maybeSingle(),7000,{data:null,error:null});
         }
         if((!r.data) && username){
           try{
-            var r2=await sbQueryTimeout(sb.from('profiles').select('username,bio,avatar_url,twitter,telegram,link,xp,updated_at,created_at').ilike('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
+            var r2=await sbQueryTimeout(sb.from('profiles').select(PROFILE_COLS).ilike('username',username).maybeSingle(),7000,{data:null,error:{message:'timeout'}});
             if(r2&&r2.error) r2=await sbQueryTimeout(sb.from('profiles').select('*').ilike('username',username).maybeSingle(),7000,{data:null,error:null});
             if(r2&&r2.data) r=r2;
           }catch(e2){}
@@ -12426,17 +12442,39 @@ function pendingRouletteTasks(){
         });
       }
     }
+    function softDismissTelegram(reason){
+      try{
+        var modal=document.getElementById('modal-tg');
+        if(!modal) return;
+        if(!modal.classList.contains('show')) return;
+        tgRememberHide(false);
+        modal.classList.remove('show');
+        try{window.__rsTrace && window.__rsTrace('tg-soft-dismiss', reason||'')}catch(e){}
+        try{onTelegramChannelClosed()}catch(e2){}
+      }catch(e){}
+    }
     function maybeShowTelegram(){
       // Never show on SPA section switches — only enterSite calls this once per page life.
       if(window.__rs_recovery || window.__rs_recovery_ui_ready) return;
       if(window.__tgShownThisLife) return;
+      if(window.__rsAuthJustSignedIn) return;
       if(tgPrefHidePermanent() || tgPrefSoftActive()) return;
       var modal=document.getElementById('modal-tg');
       if(!modal)return;
       if(modal.classList.contains('show'))return;
       window.__tgShownThisLife=true;
       modal.classList.add('show');
+      // Near-black full-screen invite looked like a frozen black shell when users
+      // did not notice the card (esp. after storage wipe cleared soft-dismiss).
+      // Auto soft-dismiss so Feed/nav always recover without a hard reload.
+      try{
+        if(window.__tgAutoDismissT) clearTimeout(window.__tgAutoDismissT);
+      }catch(eT){}
+      window.__tgAutoDismissT=setTimeout(function(){
+        try{softDismissTelegram('auto-8s')}catch(e){}
+      },8000);
     }
+    window.softDismissTelegram=softDismissTelegram;
     window.maybeShowTelegram=maybeShowTelegram;
     window.setupTelegramPopup=setupTelegramPopup;
     window.tgPrefHidePermanent=tgPrefHidePermanent;
@@ -15890,7 +15928,10 @@ function pendingRouletteTasks(){
     function showPanel(name, opts){
       opts=opts||{};
       // Drop ghost overlays before section switches so nav never feels "frozen".
-      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRelNav){}
+      // Also soft-dismiss the Telegram channel invite — a visible #modal-tg covers
+      // the whole viewport (near-black) and blocked bottom-nav taps until dismissed.
+      try{if(typeof softDismissTelegram==='function') softDismissTelegram('nav')}catch(eTgNav){}
+      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true})}catch(eRelNav){}
       if(name==='packages'){openCoinShop();return;}
       if(name==='admin' && !opts.fromSecret && !adminGateOpen()){
         // No public Admin control — require unlinked /admin (or #admin) entry first
@@ -32073,6 +32114,8 @@ async function onIdFace(e){
         }
         // Auth state first — never await DB inside onAuthStateChange; profile loads below.
         applyAuthFromSession(session,{quiet:true,skipHeavy:true});
+        try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
+        try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
         if(await enforceCurrentAccount()===false)return;
         // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
@@ -32087,10 +32130,18 @@ async function onIdFace(e){
         setTimeout(function(){
           Promise.resolve().then(async function(){
             try{await refreshUsernameAliasMap(true)}catch(e){}
+            // profiles.user_id does not exist in production (42703) — skip after first miss.
             try{
-              var aid=getPermanentAccountId();
-              if(aid) await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
-            }catch(e){}
+              if(!window.__rsProfilesUserIdDead){
+                var aid=getPermanentAccountId();
+                if(aid){
+                  var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
+                  if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
+                    window.__rsProfilesUserIdDead=1;
+                  }
+                }
+              }
+            }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
             try{await loadXpFromProfile()}catch(e){}
             try{await loadUserSaves()}catch(e){}
             try{updateMsgBadge()}catch(e){}
@@ -32100,6 +32151,7 @@ async function onIdFace(e){
           try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
           try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
         },0);
+        setTimeout(function(){ try{window.__rsAuthJustSignedIn=0}catch(e){} }, 15000);
         setTimeout(function(){
           try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
           try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG2){}

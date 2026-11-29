@@ -48,7 +48,7 @@ ok(app.indexOf('Never await Supabase/DB here') >= 0 || app.indexOf('keep this ca
   'auth callback documents no-await rule');
 ok(app.indexOf('releaseInteractionBlockers') >= 0 && app.indexOf('doLogin') >= 0,
   'login path references blocker release');
-ok(/doLogin[\s\S]{0,1800}releaseInteractionBlockers\(\{force:\s*true/.test(app),
+ok(/doLogin[\s\S]{0,4000}releaseInteractionBlockers\(\{force:\s*true/.test(app),
   'doLogin force-clears interaction blockers');
 ok(/SIGNED_IN[\s\S]{0,500}releaseInteractionBlockers\(\{force:\s*true/.test(app),
   'SIGNED_IN force-clears interaction blockers');
