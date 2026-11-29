@@ -1,4 +1,162 @@
-/* Ruinexpose app chunk 5/7 build 202611292350 */
+/* Ruinexpose app chunk 5/7 build 202611292405 */
+function profileStatsHtml(userPosts, extra){
+      extra=extra||{};
+      var v=0,l=0,e=0,c=extra.comments||0,sv=extra.saves||0,dl=0,imgN=0;
+      userPosts.forEach(function(p){
+        v+=displayViews(p.views||0);l+=p.likes||0;e+=p.extensions||0;dl+=postDlCount(p);
+        try{
+          var imgs=p.images&&p.images.length?p.images:(typeof parseImages==='function'?parseImages(p.image):[]);
+          if(imgs&&imgs.length) imgN+=imgs.length;
+          else if(p.image) imgN+=1;
+        }catch(eImg){if(p&&p.image)imgN+=1}
+      });
+      // Total time exposed = ONLY real feed exposures.
+      // Permanent profile gallery photos and generated IDs must never count.
+      var exposedMs=0;
+      userPosts.forEach(function(p){
+        if(isProfileOnly(p))return;
+        var a=p.created||0,b=p.expires||0;
+        if(a&&b&&b>a)exposedMs+=(b-a);
+      });
+      var exposedLabel=exposedMs?fmt(exposedMs).replace('EXPIRED','0'):'0';
+      // XP / Score of THIS profile only (never mix with logged-in user)
+      var isOwn=!extra.username||(currentUser&&accountNamesMatch(extra.username, currentUser.name));
+      var xp=0;
+      if(isOwn){
+        xp=getUserXp();
+        if(extra.xp!=null)xp=Math.max(xp,Number(extra.xp)||0);
+      }else{
+        xp=(extra.xp!=null)?(Number(extra.xp)||0):0;
+      }
+      var followCache={followers:extra.followers,following:extra.following};
+      try{
+        if((followCache.followers==null||followCache.following==null)&&window.__profileFollowCache&&extra.username){
+          var cached=window.__profileFollowCache[normUserKey(extra.username)];
+          if(cached){
+            if(followCache.followers==null) followCache.followers=cached.followers;
+            if(followCache.following==null) followCache.following=cached.following;
+          }
+        }
+      }catch(eFc){}
+      var followers=followCache.followers!=null?Number(followCache.followers)||0:'—';
+      var following=followCache.following!=null?Number(followCache.following)||0:'—';
+      function cell(iconCls, val, label, key){
+        return '<div class="ps neon-stat" data-ps="'+esc(key||label.toLowerCase())+'"><div class="neon-ico '+iconCls+'"></div><strong>'+val+'</strong><span>'+label+'</span></div>';
+      }
+      var lv=typeof levelForXp==='function'?levelForXp(xp):null;
+      var st=isOwn&&typeof getStreakState==='function'?getStreakState(extra.username||(currentUser&&currentUser.name)):{current:0,best:0};
+      // Own profile: XP/level/streak live ONLY in #profile-level-card (paintProfileRetention).
+      var levelLine='';
+      if(!isOwn){
+        levelLine=lv
+          ?('<div class="xp-banner" style="flex-direction:column;align-items:stretch;gap:6px;margin:0 4px 8px">'
+            +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
+            +'<div><strong style="font-size:15px">'+(lv.current.icon||'⭐')+' '+esc(lv.current.name)+'</strong>'
+            +'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+xp.toLocaleString()+' / '+lv.ceil.toLocaleString()+' XP'
+            +(lv.next?(' · '+lv.need.toLocaleString()+' to '+lv.next.name):'')
+            +'</div></div>'
+            +'<div class="rs-streak-chip" style="margin:0">🔥 '+(Number(st.current)||0)+'d</div></div>'
+            +'<div class="rs-xp-bar"><i style="width:'+lv.pct+'%"></i></div></div>')
+          :('<div class="xp-banner" style="margin:0 4px 8px"><div class="neon-ico ico-xp"></div><div><strong>'+xp.toLocaleString()+'</strong><span>XP</span></div></div>');
+      }
+      return levelLine
+        +'<div class="profile-stats-grid">'
+        +cell('ico-xp',xp.toLocaleString(),'Score','score')
+        +cell('ico-views',v,'Views','views')
+        +cell('ico-likes',l,'Likes','likes')
+        +cell('ico-extends',e,'Extends','extends')
+        +cell('ico-saves',sv,'Saves','saves')
+        +cell('ico-comments',c,'Comments','comments')
+        +cell('ico-images',imgN,'Images','images')
+        +cell('ico-downloads',dl,'Downloads','downloads')
+        +cell('ico-followers',followers,'Followers','followers')
+        +cell('ico-following',following,'Following','following')
+        +'<div class="ps neon-stat ps-wide" data-ps="exposed"><div class="neon-ico ico-time"></div><strong>'+exposedLabel+'</strong><span>Total time exposed</span></div>'
+        +'</div>';
+    }
+    /* —— Community retention (XP / levels / streak / badges) ——
+       Modular layer on profiles.xp + notifications + follows.
+       PHASE 1: XP + Levels hardened (caps, event IDs, remote sync, level-up UI).
+       Does NOT touch payments, auth, publish, or delete rules. */
+    var RS_LEVELS=[
+      {id:'rookie',name:'Rookie',min:0,icon:'🌱'},
+      {id:'regular',name:'Regular',min:200,icon:'⭐'},
+      {id:'insider',name:'Insider',min:800,icon:'🔥'},
+      {id:'elite',name:'Elite',min:2000,icon:'👑'},
+      {id:'legend',name:'Legend',min:5000,icon:'💎'}
+    ];
+    // Hard daily ceiling across ALL XP actions (anti-farm). Challenges share this + sub-cap.
+    var RS_DAILY_XP_CAP=400;
+    var RS_GAME_XP_CAP=150; // legacy name; challenges use RS_CHALLENGE_XP_CAP
+    var RS_XP_ACTIONS={
+      daily_login:{xp:10,dailyCap:1,dedupe:'day'},
+      like:{xp:5,dailyCap:40,dedupe:'post'},
+      react:{xp:5,dailyCap:40,dedupe:'post'},
+      comment:{xp:10,dailyCap:20,dedupe:'post'},
+      publish:{xp:25,dailyCap:8,dedupe:'post'},
+      profile_gallery:{xp:25,dailyCap:8,dedupe:'post'},
+      viral:{xp:50,dailyCap:5,dedupe:'post'},
+      streak_3:{xp:10,dailyCap:1,dedupe:'forever'},
+      streak_7:{xp:25,dailyCap:1,dedupe:'forever'},
+      streak_14:{xp:50,dailyCap:1,dedupe:'forever'},
+      streak_30:{xp:100,dailyCap:1,dedupe:'forever'},
+      // Challenges + daily devotion (XP buckets; ref = challengeId:day)
+      daily_reward:{xp:10,dailyCap:1,dedupe:'day'},
+      daily_reward_bonus:{xp:20,dailyCap:1,dedupe:'day'},
+      map_pin:{xp:10,dailyCap:1,dedupe:'forever'},
+      challenge_xp_10:{xp:10,dailyCap:8,dedupe:'post',game:1},
+      challenge_xp_15:{xp:15,dailyCap:6,dedupe:'post',game:1},
+      challenge_xp_20:{xp:20,dailyCap:5,dedupe:'post',game:1},
+      challenge_xp_25:{xp:25,dailyCap:4,dedupe:'post',game:1},
+      challenge_xp_35:{xp:35,dailyCap:3,dedupe:'post',game:1},
+      challenge_xp_50:{xp:50,dailyCap:2,dedupe:'post',game:1},
+      game_word_win:{xp:20,dailyCap:4,dedupe:'post',game:1},
+      game_ttt_win:{xp:25,dailyCap:4,dedupe:'post',game:1},
+      game_ttt_draw:{xp:10,dailyCap:4,dedupe:'post',game:1},
+      game_play:{xp:5,dailyCap:6,dedupe:'post',game:1},
+      // legacy game keys kept inert for old ledger rows
+      game_daily_sub:{xp:12,dailyCap:1,dedupe:'day',game:1},
+      game_obedience:{xp:15,dailyCap:1,dedupe:'day',game:1},
+      game_tribute:{xp:8,dailyCap:1,dedupe:'day',game:1},
+      game_exposure:{xp:12,dailyCap:1,dedupe:'day',game:1},
+      game_devotion:{xp:10,dailyCap:1,dedupe:'day',game:1},
+      game_sequence:{xp:15,dailyCap:1,dedupe:'day',game:1},
+      level_reward:{xp:30,dailyCap:20,dedupe:'forever'},
+      xp_goal_10k:{xp:100,dailyCap:1,dedupe:'forever'},
+      // legacy soft awards — capped so old callers cannot farm
+      save:{xp:2,dailyCap:15,dedupe:'post'},
+      download:{xp:2,dailyCap:10,dedupe:'post'},
+      extend:{xp:3,dailyCap:15,dedupe:'post'}
+    };
+    var RS_XP_GOAL_TARGET=10000;
+    var __xpGrantBusy=false;
+    var RS_BADGE_DEFS={
+      first_post:{icon:'🏆',label:'First Post'},
+      streak_7:{icon:'🔥',label:'7 Day Streak'},
+      likes_100:{icon:'❤️',label:'100 Likes'},
+      comments_50:{icon:'💬',label:'50 Comments'},
+      elite:{icon:'👑',label:'Reached Elite'},
+      trending_creator:{icon:'🚀',label:'Trending Creator'},
+      first_game:{icon:'🎮',label:'First Challenge'},
+      gamer_7:{icon:'🕹️',label:'7 Day Discipline'},
+      quiz_ace:{icon:'🧠',label:'Devoted Mind'},
+      memory_master:{icon:'👑',label:'Obedience Rank'},
+      speed_demon:{icon:'⚡',label:'Tribute Reflex'},
+      word_smith:{icon:'📸',label:'Exposure Ready'},
+      daily_7:{icon:'📅',label:'7 Day Devotion'},
+      goal_10k:{icon:'🏆',label:'10K XP Goal'}
+    };
+    function rsDayKey(ts){
+      var d=new Date(ts||Date.now());
+      return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    }
+    function rsPrevDayKey(key){
+      var p=String(key||'').split('-');
+      if(p.length!==3)return '';
+      var d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));
+      d.setDate(d.getDate()-1);
+      return rsDayKey(d.getTime());
+    }
     function getUserXp(){
       if(!currentUser||!currentUser.name)return 0;
       try{
@@ -3997,7 +4155,15 @@ function postCardHtml(p, compact){
       var ua=String(a.user||a.username||'').toLowerCase();
       var ub=String(b.user||b.username||'').toLowerCase();
       if(ua!==ub)return false;
-      if(String(a.title||'')!==String(b.title||''))return false;
+      var ta=String(a.title||'');
+      var tb=String(b.title||'');
+      if(ta!==tb)return false;
+      // Status/confession posts often share an empty title — require matching body too.
+      if(!ta.trim()){
+        var da=String(a.desc||a.description||'');
+        var db=String(b.desc||b.description||'');
+        if(da!==db) return false;
+      }
       var ca=Number(a.created||0), cb=Number(b.created||0);
       return Math.abs(ca-cb)<180000;
     }
@@ -4938,182 +5104,3 @@ function postCardHtml(p, compact){
       });
     }
     window.openUser=openUser;
-    function compressVideoFile(file){
-      return new Promise(function(resolve,reject){
-        if(!file)return reject(new Error('no file'));
-        if(file.size>100*1024*1024)return reject(new Error('Video over 100 MB'));
-        if(file.size<40*1024*1024){
-          var r=new FileReader();
-          r.onload=function(){resolve(r.result)};
-          r.onerror=reject;r.readAsDataURL(file);return;
-        }
-        var url=URL.createObjectURL(file);
-        var v=document.createElement('video');
-        v.muted=true;v.playsInline=true;v.src=url;
-        v.onloadeddata=function(){
-          try{
-            var w=v.videoWidth||640,h=v.videoHeight||360;
-            var max=720;
-            if(w>max){h=Math.round(h*max/w);w=max}
-            var c=document.createElement('canvas');c.width=w;c.height=h;
-            var ctx=c.getContext('2d');
-            var stream=c.captureStream(15);
-            var rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp8')?'video/webm;codecs=vp8':'video/webm',videoBitsPerSecond:900000});
-            var chunks=[];
-            rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data)};
-            rec.onstop=function(){
-              URL.revokeObjectURL(url);
-              var blob=new Blob(chunks,{type:'video/webm'});
-              var fr=new FileReader();
-              fr.onload=function(){resolve(fr.result)};
-              fr.onerror=reject;fr.readAsDataURL(blob);
-            };
-            rec.start();
-            var t=0,dur=Math.min(v.duration||20,45);
-            function tick(){
-              if(t>=dur){try{rec.stop()}catch(e){}return}
-              v.currentTime=t;
-              ctx.drawImage(v,0,0,w,h);
-              t+=1/15;
-              setTimeout(tick,70);
-            }
-            tick();
-          }catch(err){
-            var r=new FileReader();
-            r.onload=function(){resolve(r.result)};
-            r.onerror=reject;r.readAsDataURL(file);
-          }
-        };
-        v.onerror=function(){
-          var r=new FileReader();
-          r.onload=function(){resolve(r.result)};
-          r.onerror=reject;r.readAsDataURL(file);
-        };
-      });
-    }
-    async function handlePhoto(e){
-      var files=e.target.files;if(!files||!files.length)return;
-      var maxPhotos=getPhotoMax();
-      if(photos.length>=maxPhotos){toast('Max '+maxPhotos+' files');return}
-      toast('Compressing…');
-      try{
-        for(var i=0;i<files.length&&photos.length<maxPhotos;i++){
-          var f=files[i];
-          var isVid=/video|\.mp4|\.mov|\.webm/i.test((f.type||'')+' '+(f.name||''));
-          if(isVid){
-            if(f.size>100*1024*1024){toast('Video max 100 MB');continue}
-            toast('Compressing video…');
-            photos.push(await compressVideoFile(f));
-          }else{
-            if(f.size>20*1024*1024){toast('Photo too large');continue}
-            photos.push(await compressImage(f,1200,350000,0.68));
-          }
-        }
-        renderPhotoPreviews();
-        toast(photos.length+' file(s) ready');
-      }catch(err){toast((err&&err.message)||'Media error')}
-      e.target.value='';
-    }
-    
-    function compressDataUrl(dataUrl, maxW, maxBytes, quality){
-      maxW=maxW||900; maxBytes=maxBytes||200000; quality=quality||0.55;
-      return new Promise(function(resolve){
-        if(!dataUrl||dataUrl.indexOf('data:')!==0){resolve(dataUrl);return}
-        var img=new Image();
-        img.onload=function(){
-          try{
-            var w=img.width,h=img.height;
-            if(w>maxW){h=Math.round(h*maxW/w);w=maxW}
-            if(h>maxW){w=Math.round(w*maxW/h);h=maxW}
-            var c=document.createElement('canvas');c.width=w;c.height=h;
-            c.getContext('2d').drawImage(img,0,0,w,h);
-            var q=quality;
-            function enc(){
-              var out=c.toDataURL('image/jpeg',q);
-              var bytes=Math.floor((out.length-22)*0.75);
-              if(bytes>maxBytes && q>0.3){q-=0.07;enc();return}
-              resolve(out);
-            }
-            enc();
-          }catch(e){resolve(dataUrl)}
-        };
-        img.onerror=function(){resolve(dataUrl)};
-        img.src=dataUrl;
-      });
-    }
-    async function compressOnePost(row){
-      var raw=row.image_url;
-      if(!raw)return null;
-      // already URL and not huge base64
-      if(typeof raw==='string' && raw.indexOf('http')===0 && raw.indexOf('data:')!==0)return null;
-      var list=[];
-      try{list=parseImages(raw)}catch(e){list=raw?[raw]:[]}
-      if(!list.length)return null;
-      var needs=list.some(function(s){return s&&s.indexOf('data:')===0});
-      if(!needs)return null;
-      var out=[];
-      for(var i=0;i<list.length;i++){
-        var src=list[i];
-        if(!src)continue;
-        if(src.indexOf('data:')===0){
-          var small=await compressDataUrl(src,1200,350000,0.68);
-          var blob=dataUrlToBlob(small);
-          if(blob&&sb){
-            try{
-              var path='feed/opt_'+row.id+'_'+i+'_'+Date.now()+'.jpg';
-              var up=await sb.storage.from('posts').upload(path,blob,{contentType:'image/jpeg',upsert:true});
-              if(!up.error){
-                var pub=sb.storage.from('posts').getPublicUrl(path);
-                out.push((pub.data&&pub.data.publicUrl)||small);
-              } else out.push(small);
-            }catch(e){out.push(small)}
-          } else out.push(small);
-        } else out.push(src);
-      }
-      if(!out.length)return null;
-      return out.length===1?out[0]:JSON.stringify(out);
-    }
-    async function compressOldPosts(){
-      if(!sb){toast('DB offline');return}
-      var st=document.getElementById('compress-status');
-      var btn=document.getElementById('btn-compress-old');
-      if(btn)btn.disabled=true;
-      try{
-        if(st)st.textContent='Fetching posts…';
-        var res=await sb.from('posts').select('id,image_url').order('id',{ascending:false}).limit(80);
-        if(res.error)throw res.error;
-        var rows=res.data||[];
-        var done=0, changed=0, skipped=0, failed=0;
-        for(var i=0;i<rows.length;i++){
-          var row=rows[i];
-          if(st)st.textContent='Processing '+ (i+1) +'/'+rows.length+' (optimized: '+changed+')…';
-          try{
-            var next=await compressOnePost(row);
-            if(!next){skipped++;continue}
-            var up=await sb.from('posts').update({image_url:next}).eq('id',row.id);
-            if(up.error){failed++;console.warn(up.error)}
-            else changed++;
-          }catch(e){failed++;console.warn(e)}
-          done++;
-          // small pause so UI breathes
-          await new Promise(function(r){setTimeout(r,80)});
-        }
-        if(st)st.textContent='Done. Optimized: '+changed+' · skipped: '+skipped+' · failed: '+failed;
-        toast('Compression done: '+changed+' posts');
-        loadPosts();
-      }catch(e){
-        console.error(e);
-        if(st)st.textContent='Error: '+(e.message||e);
-        toast('Compression error');
-      }
-      if(btn)btn.disabled=false;
-    }
-
-    function dataUrlToBlob(dataUrl){
-      try{
-        var arr=dataUrl.split(','), mime=(arr[0].match(/:(.*?);/)||[])[1]||'image/jpeg';
-        var bstr=atob(arr[1]||''), n=bstr.length, u8=new Uint8Array(n);
-        while(n--)u8[n]=bstr.charCodeAt(n);
-        return new Blob([u8],{type:mime});
-      }catch(e){return null}
-    }

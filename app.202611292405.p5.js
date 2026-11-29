@@ -1,4 +1,183 @@
-/* Ruinexpose app chunk 6/7 build 202611292350 */
+/* Ruinexpose app chunk 6/7 build 202611292405 */
+    function compressVideoFile(file){
+      return new Promise(function(resolve,reject){
+        if(!file)return reject(new Error('no file'));
+        if(file.size>100*1024*1024)return reject(new Error('Video over 100 MB'));
+        if(file.size<40*1024*1024){
+          var r=new FileReader();
+          r.onload=function(){resolve(r.result)};
+          r.onerror=reject;r.readAsDataURL(file);return;
+        }
+        var url=URL.createObjectURL(file);
+        var v=document.createElement('video');
+        v.muted=true;v.playsInline=true;v.src=url;
+        v.onloadeddata=function(){
+          try{
+            var w=v.videoWidth||640,h=v.videoHeight||360;
+            var max=720;
+            if(w>max){h=Math.round(h*max/w);w=max}
+            var c=document.createElement('canvas');c.width=w;c.height=h;
+            var ctx=c.getContext('2d');
+            var stream=c.captureStream(15);
+            var rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp8')?'video/webm;codecs=vp8':'video/webm',videoBitsPerSecond:900000});
+            var chunks=[];
+            rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data)};
+            rec.onstop=function(){
+              URL.revokeObjectURL(url);
+              var blob=new Blob(chunks,{type:'video/webm'});
+              var fr=new FileReader();
+              fr.onload=function(){resolve(fr.result)};
+              fr.onerror=reject;fr.readAsDataURL(blob);
+            };
+            rec.start();
+            var t=0,dur=Math.min(v.duration||20,45);
+            function tick(){
+              if(t>=dur){try{rec.stop()}catch(e){}return}
+              v.currentTime=t;
+              ctx.drawImage(v,0,0,w,h);
+              t+=1/15;
+              setTimeout(tick,70);
+            }
+            tick();
+          }catch(err){
+            var r=new FileReader();
+            r.onload=function(){resolve(r.result)};
+            r.onerror=reject;r.readAsDataURL(file);
+          }
+        };
+        v.onerror=function(){
+          var r=new FileReader();
+          r.onload=function(){resolve(r.result)};
+          r.onerror=reject;r.readAsDataURL(file);
+        };
+      });
+    }
+    async function handlePhoto(e){
+      var files=e.target.files;if(!files||!files.length)return;
+      var maxPhotos=getPhotoMax();
+      if(photos.length>=maxPhotos){toast('Max '+maxPhotos+' files');return}
+      toast('Compressing…');
+      try{
+        for(var i=0;i<files.length&&photos.length<maxPhotos;i++){
+          var f=files[i];
+          var isVid=/video|\.mp4|\.mov|\.webm/i.test((f.type||'')+' '+(f.name||''));
+          if(isVid){
+            if(f.size>100*1024*1024){toast('Video max 100 MB');continue}
+            toast('Compressing video…');
+            photos.push(await compressVideoFile(f));
+          }else{
+            if(f.size>20*1024*1024){toast('Photo too large');continue}
+            photos.push(await compressImage(f,1200,350000,0.68));
+          }
+        }
+        renderPhotoPreviews();
+        toast(photos.length+' file(s) ready');
+      }catch(err){toast((err&&err.message)||'Media error')}
+      e.target.value='';
+    }
+    
+    function compressDataUrl(dataUrl, maxW, maxBytes, quality){
+      maxW=maxW||900; maxBytes=maxBytes||200000; quality=quality||0.55;
+      return new Promise(function(resolve){
+        if(!dataUrl||dataUrl.indexOf('data:')!==0){resolve(dataUrl);return}
+        var img=new Image();
+        img.onload=function(){
+          try{
+            var w=img.width,h=img.height;
+            if(w>maxW){h=Math.round(h*maxW/w);w=maxW}
+            if(h>maxW){w=Math.round(w*maxW/h);h=maxW}
+            var c=document.createElement('canvas');c.width=w;c.height=h;
+            c.getContext('2d').drawImage(img,0,0,w,h);
+            var q=quality;
+            function enc(){
+              var out=c.toDataURL('image/jpeg',q);
+              var bytes=Math.floor((out.length-22)*0.75);
+              if(bytes>maxBytes && q>0.3){q-=0.07;enc();return}
+              resolve(out);
+            }
+            enc();
+          }catch(e){resolve(dataUrl)}
+        };
+        img.onerror=function(){resolve(dataUrl)};
+        img.src=dataUrl;
+      });
+    }
+    async function compressOnePost(row){
+      var raw=row.image_url;
+      if(!raw)return null;
+      // already URL and not huge base64
+      if(typeof raw==='string' && raw.indexOf('http')===0 && raw.indexOf('data:')!==0)return null;
+      var list=[];
+      try{list=parseImages(raw)}catch(e){list=raw?[raw]:[]}
+      if(!list.length)return null;
+      var needs=list.some(function(s){return s&&s.indexOf('data:')===0});
+      if(!needs)return null;
+      var out=[];
+      for(var i=0;i<list.length;i++){
+        var src=list[i];
+        if(!src)continue;
+        if(src.indexOf('data:')===0){
+          var small=await compressDataUrl(src,1200,350000,0.68);
+          var blob=dataUrlToBlob(small);
+          if(blob&&sb){
+            try{
+              var path='feed/opt_'+row.id+'_'+i+'_'+Date.now()+'.jpg';
+              var up=await sb.storage.from('posts').upload(path,blob,{contentType:'image/jpeg',upsert:true});
+              if(!up.error){
+                var pub=sb.storage.from('posts').getPublicUrl(path);
+                out.push((pub.data&&pub.data.publicUrl)||small);
+              } else out.push(small);
+            }catch(e){out.push(small)}
+          } else out.push(small);
+        } else out.push(src);
+      }
+      if(!out.length)return null;
+      return out.length===1?out[0]:JSON.stringify(out);
+    }
+    async function compressOldPosts(){
+      if(!sb){toast('DB offline');return}
+      var st=document.getElementById('compress-status');
+      var btn=document.getElementById('btn-compress-old');
+      if(btn)btn.disabled=true;
+      try{
+        if(st)st.textContent='Fetching posts…';
+        var res=await sb.from('posts').select('id,image_url').order('id',{ascending:false}).limit(80);
+        if(res.error)throw res.error;
+        var rows=res.data||[];
+        var done=0, changed=0, skipped=0, failed=0;
+        for(var i=0;i<rows.length;i++){
+          var row=rows[i];
+          if(st)st.textContent='Processing '+ (i+1) +'/'+rows.length+' (optimized: '+changed+')…';
+          try{
+            var next=await compressOnePost(row);
+            if(!next){skipped++;continue}
+            var up=await sb.from('posts').update({image_url:next}).eq('id',row.id);
+            if(up.error){failed++;console.warn(up.error)}
+            else changed++;
+          }catch(e){failed++;console.warn(e)}
+          done++;
+          // small pause so UI breathes
+          await new Promise(function(r){setTimeout(r,80)});
+        }
+        if(st)st.textContent='Done. Optimized: '+changed+' · skipped: '+skipped+' · failed: '+failed;
+        toast('Compression done: '+changed+' posts');
+        loadPosts();
+      }catch(e){
+        console.error(e);
+        if(st)st.textContent='Error: '+(e.message||e);
+        toast('Compression error');
+      }
+      if(btn)btn.disabled=false;
+    }
+
+    function dataUrlToBlob(dataUrl){
+      try{
+        var arr=dataUrl.split(','), mime=(arr[0].match(/:(.*?);/)||[])[1]||'image/jpeg';
+        var bstr=atob(arr[1]||''), n=bstr.length, u8=new Uint8Array(n);
+        while(n--)u8[n]=bstr.charCodeAt(n);
+        return new Blob([u8],{type:mime});
+      }catch(e){return null}
+    }
     async function uploadPostPhotos(list){
       var out=[];
       list=list||[];
@@ -3504,14 +3683,27 @@ async function onIdFace(e){
         var modal=document.getElementById('remove-modal');
         if(modal){modal.style.display='';modal.classList.add('show');}
       }
-      if(owner){
-        // Owner always free — no coins, no admin.
+      var ownerTier='';
+      try{ownerTier=typeof postDeletionTier==='function'?postDeletionTier(post):''}catch(eTier){ownerTier=''}
+      var ownerFreeBlocked=owner && (ownerTier==='locked'||ownerTier==='permanent');
+      if(owner && !ownerFreeBlocked){
+        // FREE DELETE tier — owner removes immediately at no cost.
         if(title) title.textContent='Delete your post';
         if(pEl) pEl.innerHTML='You own this post. Delete it now for <strong style="color:#86efac">free</strong>? It disappears for everyone immediately.';
         paintRemoveSimpleActionButton(fc,'Delete now — free','deleteWallFree()');
         if(paid) paid.style.display='none';
         if(buy) buy.style.display='none';
         setRemoveModalExternalPay(false);
+        showRemoveModal();
+      }else if(owner && ownerFreeBlocked){
+        // LOCKED / PERMANENT — author cannot use free delete; paid or admin only.
+        if(title) title.textContent=ownerTier==='permanent'?'Permanent post · paid delete':'Locked post · paid delete';
+        if(pEl) pEl.innerHTML=ownerTier==='permanent'
+          ? 'You chose <strong>PERMANENT</strong>. Free delete is off. Pay <strong style="color:#f5c518">'+delCost+' Coins</strong> (or $5) to remove it, or ask an admin.'
+          : 'You chose <strong>LOCKED</strong>. Free delete is off. Pay <strong style="color:#f5c518">'+delCost+' Coins</strong> (or $5) to remove it. Admin moderation still works.';
+        if(paid){paid.style.display='block';paid.textContent='I paid $5 — pending admin verification'}
+        paintRemoveCoinsPayButton(fc, delCost);
+        setRemoveModalExternalPay(true);
         showRemoveModal();
       }else if(admin && !(currentUser&&currentUser.name&&post&&typeof samePostOwner==='function'&&samePostOwner(post,currentUser.name))){
         if(title) title.textContent='Admin delete';
@@ -5191,103 +5383,3 @@ async function onIdFace(e){
         +'</div>';
       ov.style.display='flex';
     }
-    function closePinRequestProgress(){try{var ov=document.getElementById('pin-request-progress');if(ov)ov.remove()}catch(e){}}
-    async function confirmPinPaid(id){
-      id=id||window.__pinPostId||(typeof currentDetailId!=='undefined'?currentDetailId:null);
-      if(!id){toast('Open the post first');return}
-      var key=String(id);
-      try{
-        if(typeof ensureAnonIdentity==='function' && (!currentUser||!currentUser.name||(typeof isAnonymousAccount==='function'&&isAnonymousAccount()))){
-          try{await ensureAnonIdentity(false)}catch(e){}
-        }
-      }catch(e){}
-      var user=typeof resolveRemoveRequesterId==='function'?resolveRemoveRequesterId():((currentUser&&currentUser.name)||'anon');
-      user=String(user||'anon').replace(/^@/,'')||'anon';
-      if(!user || user==='guest' || user==='anon'){
-        toast('Could not start a guest session. Try again.');
-        return;
-      }
-      if(__pinRequestLocks[key]){toast('Your pin request is already being sent. Please wait.');return}
-      // Block duplicate pending pin claims for the same post + requester (mirrors Delete).
-      try{
-        var existingPin=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
-        var dupPin=existingPin.find(function(x){
-          return String(x.id)===key
-            && String(x.user||x.requester||'').toLowerCase()===String(user).toLowerCase()
-            && /pending|claim/i.test(String(x.status||'pending'));
-        });
-        if(dupPin){
-          toast('You already have a pending pin request for this post. Wait for admin review.');
-          try{showPinRequestStatus(key)}catch(e){}
-          return;
-        }
-      }catch(e){}
-      __pinRequestLocks[key]=true;
-      var btn=null;
-      try{
-        btn=document.getElementById('btn-pin-paid')||document.querySelector('#feature-modal button[onclick*="confirmPinPaid"]');
-        if(btn){btn.disabled=true;btn.style.opacity='.55';btn.textContent='⏳ Sending…'}
-      }catch(e){}
-      function inlineStatus(pct,text,detail){
-        try{
-          var el=document.getElementById('pin-request-status');
-          if(!el)return;
-          el.style.display='block';
-          el.innerHTML='<div style="font-size:12px;font-weight:900;letter-spacing:.4px;color:#c4b5fd;margin-bottom:7px">REQUEST PROGRESS</div><div style="font-size:13px;font-weight:800;margin-bottom:8px;color:#fff">'+esc(text||'Processing…')+'</div><div style="height:7px;background:#1b1b1f;border-radius:999px;overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,pct))+'%;background:linear-gradient(90deg,#7c3aed,#f5c518);transition:width .3s"></div></div><div style="font-size:11px;color:var(--muted);margin-top:7px">'+Math.round(pct)+'%'+(detail?' · '+esc(detail):'')+'</div>';
-        }catch(e){}
-      }
-      var provider=String(window.__pinPayProvider||'throne/paypal').toLowerCase().trim()||'throne/paypal';
-      var msg='🚨 PIN REQUEST · @'+user+' · post #'+key+' · $5 · 48h · '+provider+' · pending admin verify (do not pin twice)';
-      var pinThumb='';
-      try{
-        var pinPost=typeof findPostAnywhere==='function'?findPostAnywhere(key):null;
-        if(!pinPost) try{pinPost=(posts||[]).find(function(p){return String(p.id)===key})}catch(e2){}
-        pinThumb=typeof adminFirstImageFromRow==='function'?adminFirstImageFromRow(pinPost):((pinPost&&(pinPost.image||(pinPost.images&&pinPost.images[0])))||'');
-      }catch(e){}
-      try{
-        var featLocal=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
-        featLocal=featLocal.filter(function(x){
-          return !(normalizeAdminPostId(x.id)===normalizeAdminPostId(key)
-            && String(x.user||x.requester||'').toLowerCase()===String(user).toLowerCase());
-        });
-        featLocal.unshift({id:key,user:user,requester:user,title:'Pin',amount:'$5',at:Date.now(),status:'PAYMENT CLAIMED / PENDING',provider:provider,thumb:pinThumb||''});
-        localStorage.setItem('rs_feature_req',JSON.stringify(featLocal.slice(0,30)));
-      }catch(e){}
-      try{
-        inlineStatus(15,'Notifying admin…','Do not close this window');
-        var notifOk=false, reqOk=false, req=null, lastErr='';
-        try{
-          await notifyAdminPayment({kind:'pin_payment_request',postId:key,user:user,amount:'$5',label:'PIN',message:msg});
-          notifOk=true;
-        }catch(e){lastErr=(e&&e.message)||lastErr}
-        inlineStatus(45,'Creating pin request…','Saving for admin review');
-        try{
-          // Soft-check CF post — do not hard-fail mobile "Load failed" on workers.dev
-          try{
-            var check=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(key),{cache:'no-store'}, 8000);
-            if(!check.ok) console.warn('CF post check', check.status);
-          }catch(e){console.warn('CF post check',e)}
-          req=await cfCreateRequest({kind:'pin_payment_request',postId:key,user:user,amount:'$5',coins:0,provider:provider,label:'PIN',payload:{message:msg,post_id:key,product:'Pin',duration:'48 hours',thumb_url:pinThumb||'',provider:provider},message:msg});
-          if(req&&(req.id||(req._channels&&(req._channels.request||req._channels.notifs)))) reqOk=true;
-        }catch(e){lastErr=(e&&e.message)||lastErr;console.warn('pin request',e)}
-        if(!reqOk && !notifOk){
-          try{
-            var alt=await sendAdminSiteRequest('pin_payment_request', key, user, msg);
-            if(alt&&alt.ok) notifOk=true;
-          }catch(e){lastErr=(e&&e.message)||lastErr}
-        }
-        if(!(reqOk||notifOk)) throw new Error(lastErr||'Could not send request');
-        inlineStatus(100,'Request sent','Pending admin verification');
-        try{showPinRequestStatus(key)}catch(e){}
-        try{
-          var paidBtn=document.getElementById('btn-pin-paid');
-          if(paidBtn){paidBtn.disabled=true;paidBtn.textContent='✓ Request sent — pending'}
-        }catch(e){}
-        try{var m=document.getElementById('feature-modal');if(m){var b=m.querySelector('button[onclick*="confirmPinPaid"]');if(b){b.disabled=true;b.textContent='✓ Request sent'}}}catch(e){}
-        toast('Pin request sent ✓ Pending admin verification — not pinned yet.');
-        return req||{ok:true,notified:notifOk};
-      }catch(e){inlineStatus(100,'Could not send request',(e&&e.message)||'Cloudflare error');toast((e&&e.message)||'Could not send request')}finally{__pinRequestLocks[key]=false;try{if(btn){btn.disabled=true;btn.style.opacity='.7'}}catch(e){}}
-    }
-    window.confirmPinPaid=confirmPinPaid;
-
-    window.__pinPublishPhotos=[];

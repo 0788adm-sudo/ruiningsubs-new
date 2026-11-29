@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611292350"/>
+  <meta name="rs-app-build" content="202611292405"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611292350';
+  window.__RS_APP_BUILD='202611292405';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -923,60 +923,8 @@
     #my-follow-stats > div,#user-follow-stats > div{text-align:center;min-width:64px}
   
     .banner{background:linear-gradient(180deg,rgba(124,58,237,.18),rgba(20,12,0,.9));border:1px solid rgba(124,58,237,.35);border-radius:18px;padding:18px 16px 16px;text-align:center;margin-bottom:16px}
-    .contact-row{display:flex;flex-direction:column;gap:8px;margin-top:12px;align-items:center;overflow:visible}
+    .contact-row{display:flex;flex-direction:column;gap:8px;margin-top:12px;align-items:center}
     .contact-chip{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:320px;background:rgba(0,0,0,.45);border:1px solid var(--border);border-radius:14px;padding:12px 14px;color:var(--text);text-decoration:none;font-weight:600;font-size:14px}
-    /* PRINT · PUBLIC EXPOSURE — permanent neon-coral outline + soft breathing glow */
-    @keyframes printNeonPulse{
-      0%,100%{
-        box-shadow:
-          0 0 0 1px #FF365D,
-          0 0 6px 1px rgba(255,54,93,.42),
-          0 0 16px 2px rgba(255,54,93,.28),
-          0 0 28px 4px rgba(255,54,93,.16);
-      }
-      50%{
-        box-shadow:
-          0 0 0 1px #FF5478,
-          0 0 10px 2px rgba(255,54,93,.55),
-          0 0 22px 4px rgba(255,54,93,.36),
-          0 0 36px 6px rgba(255,54,93,.2);
-      }
-    }
-    #btn-banner-print{
-      position:relative;z-index:1;isolation:isolate;
-      color:#fff;background:rgba(0,0,0,.78);
-      border:1px solid #FF365D;
-      box-shadow:
-        0 0 0 1px #FF365D,
-        0 0 6px 1px rgba(255,54,93,.42),
-        0 0 16px 2px rgba(255,54,93,.28),
-        0 0 28px 4px rgba(255,54,93,.16);
-      animation:printNeonPulse 3.4s ease-in-out infinite;
-      transition:box-shadow .35s ease,border-color .35s ease,background .35s ease;
-      -webkit-tap-highlight-color:transparent;
-    }
-    #btn-banner-print:hover,#btn-banner-print:focus-visible{
-      animation:none;
-      border-color:#FF5478;
-      background:rgba(0,0,0,.86);
-      box-shadow:
-        0 0 0 1px #FF5478,
-        0 0 12px 2px rgba(255,54,93,.62),
-        0 0 26px 5px rgba(255,54,93,.4),
-        0 0 42px 8px rgba(255,54,93,.22);
-    }
-    #btn-banner-print:active{
-      animation:none;
-      border-color:#FF5478;
-      box-shadow:
-        0 0 0 1px #FF5478,
-        0 0 8px 1px rgba(255,54,93,.5),
-        0 0 18px 3px rgba(255,54,93,.32);
-    }
-    @media(prefers-reduced-motion:reduce){
-      #btn-banner-print{animation:none}
-    }
-    .banner,#panel-feed .banner{overflow:visible}
     .photo-grid{display:grid;gap:4px;width:100%;min-height:180px;position:relative}
     .photo-grid.g1{grid-template-columns:1fr}
     .photo-grid.g2{grid-template-columns:1fr 1fr}
@@ -1333,7 +1281,7 @@
     .banner{padding:12px 14px 14px!important;margin-bottom:8px}
     .banner img{max-height:56px!important;width:auto!important;max-width:70%!important;object-fit:contain;margin:0 auto 6px;display:block}
     .banner .top-ad-banner img{max-height:none!important;width:100%!important;max-width:100%!important;margin:0 auto;object-fit:contain}
-    .banner .contact-row{display:flex;flex-direction:column;gap:6px;margin:8px 0;overflow:visible;padding:4px 2px}
+    .banner .contact-row{display:flex;flex-direction:column;gap:6px;margin:8px 0}
     .banner .contact-chip{font-size:12px!important;padding:8px 12px!important;justify-content:center}
     .banner .btn-primary{padding:12px 20px!important;font-size:14px!important;margin-top:8px!important}
     .premium-entry{margin:8px 12px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(180,0,255,.2),rgba(217,70,239,.12));border:1px solid rgba(180,0,255,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
@@ -5198,7 +5146,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611292350';
+    window.__RS_APP_BUILD='202611292405';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5253,8 +5201,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611292350';
-    var CHUNKS=["/app.202611292350.p0.js", "/app.202611292350.p1.js", "/app.202611292350.p2.js", "/app.202611292350.p3.js", "/app.202611292350.p4.js", "/app.202611292350.p5.js", "/app.202611292350.p6.js"];
+    var BUILD='202611292405';
+    var CHUNKS=["/app.202611292405.p0.js", "/app.202611292405.p1.js", "/app.202611292405.p2.js", "/app.202611292405.p3.js", "/app.202611292405.p4.js", "/app.202611292405.p5.js", "/app.202611292405.p6.js"];
 
     function paintEntered(){
       try{

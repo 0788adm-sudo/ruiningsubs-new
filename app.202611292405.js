@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611292350 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
+/* Ruinexpose app bundle build 202611292405 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292405';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2644,10 +2644,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
       try{own=typeof canDeletePostAsOwner==='function'&&canDeletePostAsOwner(p)}catch(e){own=false}
       var admin=false;
       try{admin=typeof canModerateDeletePost==='function'&&canModerateDeletePost()}catch(e){admin=false}
-      var label=own?'Delete':(admin?'Admin delete':'Delete');
-      var sub=own?'free · your post':(admin?'moderation':'10 Coins');
+      var tier='';
+      try{tier=typeof postDeletionTier==='function'?postDeletionTier(p):''}catch(eT){tier=''}
+      var ownerLocked=own && (tier==='locked'||tier==='permanent');
+      var label=own?(ownerLocked?'Delete':'Delete'):(admin?'Admin delete':'Delete');
+      var sub=own?(ownerLocked?(tier==='permanent'?'permanent · paid':'locked · paid'):'free · your post'):(admin?'moderation':'10 Coins');
       if(opts.style==='dx'){
-        return '<button class="dx-wipe" type="button" onclick="event.stopPropagation();openRemove('+jsId(id)+')" id="btn-remove-led-label"><b>'+esc(label)+(own?'':(' · '+esc(sub)))+'</b><i>'+esc(sub)+'</i></button>';
+        return '<button class="dx-wipe" type="button" onclick="event.stopPropagation();openRemove('+jsId(id)+')" id="btn-remove-led-label"><b>'+esc(label)+(own||ownerLocked?(' · '+esc(sub)):'')+'</b><i>'+esc(sub)+'</i></button>';
       }
       if(opts.style==='gt'){
         return '<button class="gt-act gt-del" type="button" aria-label="Delete" onclick="event.stopPropagation();openRemove('+jsId(id)+')"><span class="ico">🗑</span><span class="lab">DEL</span></button>';
@@ -26726,7 +26729,15 @@ function postCardHtml(p, compact){
       var ua=String(a.user||a.username||'').toLowerCase();
       var ub=String(b.user||b.username||'').toLowerCase();
       if(ua!==ub)return false;
-      if(String(a.title||'')!==String(b.title||''))return false;
+      var ta=String(a.title||'');
+      var tb=String(b.title||'');
+      if(ta!==tb)return false;
+      // Status/confession posts often share an empty title — require matching body too.
+      if(!ta.trim()){
+        var da=String(a.desc||a.description||'');
+        var db=String(b.desc||b.description||'');
+        if(da!==db) return false;
+      }
       var ca=Number(a.created||0), cb=Number(b.created||0);
       return Math.abs(ca-cb)<180000;
     }
@@ -31351,14 +31362,27 @@ async function onIdFace(e){
         var modal=document.getElementById('remove-modal');
         if(modal){modal.style.display='';modal.classList.add('show');}
       }
-      if(owner){
-        // Owner always free — no coins, no admin.
+      var ownerTier='';
+      try{ownerTier=typeof postDeletionTier==='function'?postDeletionTier(post):''}catch(eTier){ownerTier=''}
+      var ownerFreeBlocked=owner && (ownerTier==='locked'||ownerTier==='permanent');
+      if(owner && !ownerFreeBlocked){
+        // FREE DELETE tier — owner removes immediately at no cost.
         if(title) title.textContent='Delete your post';
         if(pEl) pEl.innerHTML='You own this post. Delete it now for <strong style="color:#86efac">free</strong>? It disappears for everyone immediately.';
         paintRemoveSimpleActionButton(fc,'Delete now — free','deleteWallFree()');
         if(paid) paid.style.display='none';
         if(buy) buy.style.display='none';
         setRemoveModalExternalPay(false);
+        showRemoveModal();
+      }else if(owner && ownerFreeBlocked){
+        // LOCKED / PERMANENT — author cannot use free delete; paid or admin only.
+        if(title) title.textContent=ownerTier==='permanent'?'Permanent post · paid delete':'Locked post · paid delete';
+        if(pEl) pEl.innerHTML=ownerTier==='permanent'
+          ? 'You chose <strong>PERMANENT</strong>. Free delete is off. Pay <strong style="color:#f5c518">'+delCost+' Coins</strong> (or $5) to remove it, or ask an admin.'
+          : 'You chose <strong>LOCKED</strong>. Free delete is off. Pay <strong style="color:#f5c518">'+delCost+' Coins</strong> (or $5) to remove it. Admin moderation still works.';
+        if(paid){paid.style.display='block';paid.textContent='I paid $5 — pending admin verification'}
+        paintRemoveCoinsPayButton(fc, delCost);
+        setRemoveModalExternalPay(true);
         showRemoveModal();
       }else if(admin && !(currentUser&&currentUser.name&&post&&typeof samePostOwner==='function'&&samePostOwner(post,currentUser.name))){
         if(title) title.textContent='Admin delete';

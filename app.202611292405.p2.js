@@ -1,4 +1,99 @@
-/* Ruinexpose app chunk 3/7 build 202611292350 */
+/* Ruinexpose app chunk 3/7 build 202611292405 */
+    function renderRouletteHistory(){
+      var d = getRouletteSpins();
+      var hist = (d.hist || []).slice(0,8);
+      var box = document.getElementById('roulette-hist-list');
+      var wrap = document.getElementById('roulette-history');
+      if(!box || !wrap) return;
+      if(!hist.length){ wrap.style.display = 'none'; return; }
+      wrap.style.display = 'block';
+      var pendByPlay={};
+      try{
+        pendingRouletteTasks().forEach(function(t){
+          if(t&&t.sessionId) pendByPlay[String(t.sessionId)]=t;
+        });
+      }catch(e){}
+      box.innerHTML = hist.map(function(h){
+        var task=h&&h.playId?pendByPlay[String(h.playId)]:null;
+        if(task){
+          return '<button type="button" class="roulette-hist-item roulette-task-btn is-available" data-roulette-hist-task="'+esc(task.id)+'" style="width:100%;margin:0 0 6px"><span>'+esc(h.title||'')+'</span><span class="rt-cta">Open</span></button>';
+        }
+        return '<div class="roulette-hist-item"><span>'+esc(h.title||'')+'</span><span style="color:var(--muted);white-space:nowrap">'+ago(h.at)+'</span></div>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('[data-roulette-hist-task]'),function(btn){
+        btn.onclick=function(ev){
+          try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+          try{selectRouletteTask(btn.getAttribute('data-roulette-hist-task'))}catch(e){toast('Could not open task')}
+        };
+      });
+    }
+    var __rouletteTeaserRaf=null;
+    function stopRouletteTeaser(){
+      if(__rouletteTeaserRaf){
+        try{cancelAnimationFrame(__rouletteTeaserRaf)}catch(e){}
+        __rouletteTeaserRaf=null;
+      }
+      if(window.__rouletteTeaserAngle!=null && isFinite(window.__rouletteTeaserAngle)){
+        rouletteAngle=Number(window.__rouletteTeaserAngle)||rouletteAngle;
+      }
+      window.__rouletteTeaserAngle=null;
+    }
+    function startRouletteTeaser(){
+      stopRouletteTeaser();
+      var wheel=document.getElementById('roulette-wheel');
+      if(!wheel) return;
+      wheel.style.transition='none';
+      wheel.style.animation='none';
+      wheel.style.willChange='transform';
+      try{wheel.classList.add('is-teasing')}catch(e){}
+      var base=Number(rouletteAngle)||0;
+      if(!isFinite(base)) base=0;
+      var t0=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
+      function frame(now){
+        if(!rouletteSpinning){ stopRouletteTeaser(); return; }
+        var elapsed=(now||Date.now())-t0;
+        var deg=base+(elapsed/1000)*1080; // 3 rev/s while waiting on server
+        window.__rouletteTeaserAngle=deg;
+        wheel.style.transform='rotate('+deg+'deg)';
+        __rouletteTeaserRaf=requestAnimationFrame(frame);
+      }
+      __rouletteTeaserRaf=requestAnimationFrame(frame);
+    }
+    function settleRouletteOnIndex(idx, onDone){
+      // Capture live teaser angle before stopRouletteTeaser clears it into rouletteAngle.
+      var live=window.__rouletteTeaserAngle;
+      stopRouletteTeaser();
+      var n=ROULETTE_OPTIONS.length||1;
+      var seg=360/n;
+      idx=((Number(idx)||0)%n+n)%n;
+      var targetCenter=idx*seg+seg/2;
+      var extraTurns=5+Math.floor(Math.random()*3);
+      var finalAngle=extraTurns*360+(360-targetCenter);
+      var current=(live!=null && isFinite(live))?Number(live):(Number(rouletteAngle)||0);
+      if(!isFinite(current)) current=0;
+      var currentMod=((current%360)+360)%360;
+      var delta=finalAngle-currentMod;
+      if(delta<360*4) delta+=360*4;
+      // Animate from the normalized angle so transform values stay small and the
+      // settle reliably finishes in ~6s (avoids long crawls from huge accumulated deg).
+      rouletteAngle=currentMod+delta;
+      var wheel=document.getElementById('roulette-wheel');
+      if(wheel){
+        try{wheel.classList.remove('is-teasing')}catch(e){}
+        wheel.style.animation='none';
+        wheel.style.transition='none';
+        wheel.style.transform='rotate('+currentMod+'deg)';
+        // Force reflow so the browser always paints the CSS transition.
+        void wheel.offsetWidth;
+        wheel.style.willChange='transform';
+        wheel.style.transition='transform 6s cubic-bezier(0.12, 0.75, 0.18, 1)';
+        wheel.style.transform='rotate('+rouletteAngle+'deg)';
+      }
+      setTimeout(function(){
+        try{if(wheel) wheel.style.willChange='auto'}catch(e){}
+        try{onDone&&onDone()}catch(e){}
+      }, 6200);
+    }
     window.spinRoulette=async function spinRoulette(opts){
       opts=opts||{};
       if(rouletteSpinning) return;
@@ -5582,123 +5677,4 @@
           (tags?'<div class="gt-tags">'+esc(tags)+'</div>':'')+
         '</div>'+
       '</div>';
-    }
-    function renderGoonTok(opts){
-      opts=opts||{};
-      var quiet=!!opts.quiet;
-      var box=document.getElementById('gt-scroller');
-      if(!box)return;
-      var list=goontokList();
-      if(!list.length){
-        if(!box.querySelector('.gt-slide')){
-          box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
-        }
-        if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
-        return;
-      }
-      var existing=gtVisibleIds();
-      var tabChanged=box.getAttribute('data-gt-tab')!==gtTab;
-      // Keep already-mounted slides alive. Only full-rebuild on first paint or tab change.
-      // Never wipe the scroller just because ranking/health/fetch reordered the pool.
-      if(existing.length && !tabChanged && box.querySelector('.gt-slide')){
-        var present={};
-        existing.forEach(function(id){present[id]=1});
-        var added=0;
-        list.forEach(function(p){
-          var id=String(p.id);
-          if(present[id])return;
-          if(window.__gtSoftCooldown && window.__gtSoftCooldown[id] && Date.now()<window.__gtSoftCooldown[id]) return;
-          var html=goontokSlideHtml(p);
-          if(!html)return;
-          box.insertAdjacentHTML('beforeend', html);
-          present[id]=1;added++;
-        });
-        box.setAttribute('data-gt-tab',gtTab);
-        box.setAttribute('data-gt-sig',gtVisibleIds().join(',')+'|'+gtTab);
-        // Only rebind/re-arm when new slides were actually mounted.
-        if(added>0 || !window.__gtBound) bindGoonTok({preservePlay:true});
-        if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
-        try{scheduleVideoOptimizeWorker()}catch(e){}
-        return;
-      }
-      var sig=list.map(function(p){return String(p.id)}).join(',')+'|'+gtTab;
-      if(box.getAttribute('data-gt-sig')===sig && box.querySelector('.gt-slide')){
-        if(!window.__gtBound) bindGoonTok({preservePlay:true});
-        return;
-      }
-      var keepScroll=box.scrollTop||0;
-      box.setAttribute('data-gt-sig',sig);
-      box.setAttribute('data-gt-tab',gtTab);
-      // First paint: mount a full page of clips (TikTok feel). Drop hard failures live.
-      var paint=list.slice(0, Math.max(GT_PAGE, 24));
-      box.innerHTML=paint.map(goontokSlideHtml).filter(Boolean).join('');
-      if(!box.querySelector('.gt-slide')){
-        box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
-      }
-      try{box.scrollTop=keepScroll}catch(e){}
-      bindGoonTok({preservePlay:false});
-      if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
-      try{scheduleVideoOptimizeWorker()}catch(e){}
-    }
-    function gtVisibleIds(){
-      var box=document.getElementById('gt-scroller');
-      if(!box)return [];
-      return [].slice.call(box.querySelectorAll('.gt-slide[data-gid]')).map(function(el){return el.getAttribute('data-gid')});
-    }
-    function showGoonTokSlideError(id, reason){
-      // Soft stalls keep the slide + Retry. Only hard media errors leave the feed.
-      var why=String(reason||'playback_fail');
-      if(/media_error|no_src|known_broken|origin_missing|empty_blob/.test(why)){
-        silentlyDropGoonTokSlide(id, why);
-        return;
-      }
-      softFailGoonTokSlide(id, why);
-    }
-    function softFailGoonTokSlide(id, reason){
-      id=String(id||'');
-      if(!id)return;
-      markVideoNeedsOpt(id, reason||'soft_fail');
-      // Real cooldown: block auto re-arm of this slide until Retry or expiry.
-      window.__gtSoftCooldown=window.__gtSoftCooldown||{};
-      window.__gtSoftCooldown[id]=Date.now()+GT_SOFT_RETRY_MS;
-      var box=document.getElementById('gt-scroller');
-      if(!box)return;
-      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
-      if(!slide)return;
-      try{
-        slide.setAttribute('data-gt-error','1');
-        var err=slide.querySelector('.gt-err');
-        var load=slide.querySelector('.gt-load');
-        if(load) load.hidden=true;
-        if(err){
-          err.hidden=false;
-          var label=err.querySelector('div');
-          if(label){
-            var why=String(reason||'');
-            label.textContent=/incompatible_codec|safari_webm/i.test(why)
-              ? 'Format not supported on iPhone'
-              : (/load_timeout|warm_|probe_/i.test(why) ? 'Slow connection' : 'Video stalled');
-          }
-          var btn=err.querySelector('.gt-retry');
-          if(btn && !btn.__bound){
-            btn.__bound=1;
-            btn.addEventListener('click', function(ev){
-              ev.preventDefault();ev.stopPropagation();
-              retryGoonTokSlide(id);
-            });
-          }
-        }
-        slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
-          try{clearTimeout(v.__gtTimer)}catch(e){}
-          try{clearTimeout(v.__gtWarmTimer)}catch(e){}
-          try{clearTimeout(v.__gtLoadGuard)}catch(e){}
-          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
-          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
-          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
-          v.__gtArmGen=(v.__gtArmGen||0)+1;
-          try{v.pause()}catch(e){}
-          // Keep failed=1 so bind/windowVideos cannot clearSlideError→re-arm in a loop.
-          v.__gtFailed=1;
-        });
-      }catch(e){}
     }
