@@ -15,6 +15,12 @@ var os = require('os');
 
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var buildId = 'unknown';
+try { buildId = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8')).build; } catch (e) {}
+var appPath = path.join(root, 'app.' + buildId + '.js');
+if (!fs.existsSync(appPath)) appPath = path.join(root, 'app.js');
+var app = fs.readFileSync(appPath, 'utf8');
+var code = html + '\n' + app;
 
 function ok(cond, msg) {
   assert.ok(cond, msg);
@@ -22,7 +28,7 @@ function ok(cond, msg) {
 }
 
 /* —— Static guards —— */
-ok(html.indexOf('function releaseInteractionBlockers(') >= 0, 'releaseInteractionBlockers helper');
+ok(app.indexOf('function releaseInteractionBlockers(') >= 0, 'releaseInteractionBlockers helper');
 ok(/#modal-tg-group\{[^}]*pointer-events:\s*none/.test(html), 'tg-group base has pointer-events:none');
 ok(/#modal-tg-group\.show\{[^}]*opacity:\s*1/.test(html), 'tg-group .show sets opacity:1 (not animation-only)');
 ok(/#modal-tg-group\.show\{[^}]*pointer-events:\s*auto/.test(html), 'tg-group .show enables pointer-events');
@@ -34,22 +40,22 @@ ok(/#side-menu-bg\{[^}]*pointer-events:\s*none/.test(html), 'side-menu-bg base h
 ok(/#side-menu-bg\.show\{[^}]*pointer-events:\s*auto/.test(html), 'side-menu-bg .show enables pointer-events');
 ok(/#side-menu\{[^}]*pointer-events:\s*none/.test(html), 'closed side-menu has pointer-events:none');
 ok(/#side-menu\.open\{[^}]*pointer-events:\s*auto/.test(html), 'open side-menu enables pointer-events');
-ok(html.indexOf("event==='PASSWORD_RECOVERY'") >= 0, 'handles PASSWORD_RECOVERY');
-ok(html.indexOf("event==='SIGNED_IN'") >= 0, 'handles SIGNED_IN');
-ok(html.indexOf("event==='INITIAL_SESSION'") >= 0, 'handles INITIAL_SESSION');
-ok(html.indexOf("event==='TOKEN_REFRESHED'") >= 0, 'handles TOKEN_REFRESHED');
-ok(html.indexOf('Never await Supabase/DB here') >= 0 || html.indexOf('keep this callback synchronous') >= 0,
+ok(app.indexOf("event==='PASSWORD_RECOVERY'") >= 0, 'handles PASSWORD_RECOVERY');
+ok(app.indexOf("event==='SIGNED_IN'") >= 0, 'handles SIGNED_IN');
+ok(app.indexOf("event==='INITIAL_SESSION'") >= 0, 'handles INITIAL_SESSION');
+ok(app.indexOf("event==='TOKEN_REFRESHED'") >= 0, 'handles TOKEN_REFRESHED');
+ok(app.indexOf('Never await Supabase/DB here') >= 0 || app.indexOf('keep this callback synchronous') >= 0,
   'auth callback documents no-await rule');
-ok(html.indexOf('releaseInteractionBlockers') >= 0 && html.indexOf('doLogin') >= 0,
+ok(app.indexOf('releaseInteractionBlockers') >= 0 && app.indexOf('doLogin') >= 0,
   'login path references blocker release');
-ok(/doLogin[\s\S]{0,1800}releaseInteractionBlockers\(\{force:\s*true/.test(html),
+ok(/doLogin[\s\S]{0,1800}releaseInteractionBlockers\(\{force:\s*true/.test(app),
   'doLogin force-clears interaction blockers');
-ok(/SIGNED_IN[\s\S]{0,500}releaseInteractionBlockers\(\{force:\s*true/.test(html),
+ok(/SIGNED_IN[\s\S]{0,500}releaseInteractionBlockers\(\{force:\s*true/.test(app),
   'SIGNED_IN force-clears interaction blockers');
-ok(html.indexOf('elementFromPoint') >= 0 && html.indexOf('releaseInteractionBlockers') >= 0,
+ok(app.indexOf('elementFromPoint') >= 0 && app.indexOf('releaseInteractionBlockers') >= 0,
   'blocker release probes elementFromPoint over nav');
-ok(html.indexOf('rsGestureClear') >= 0, 'gesture latch clear helper');
-ok(html.indexOf('clearRecoveryModeFlags') >= 0, 'clearRecoveryModeFlags present');
+ok(app.indexOf('rsGestureClear') >= 0, 'gesture latch clear helper');
+ok(app.indexOf('clearRecoveryModeFlags') >= 0, 'clearRecoveryModeFlags present');
 ok(html.indexOf('NEVER cover a painted #app with a fullscreen rescue') >= 0 ||
   html.indexOf('Never cover a painted #app') >= 0 ||
   html.indexOf('NEVER cover a painted #app') >= 0,
@@ -80,7 +86,7 @@ function serveOnce() {
     var server = http.createServer(function (req, res) {
       var urlPath = (req.url || '/').split('?')[0].split('#')[0];
       if (urlPath === '/') urlPath = '/index.html';
-      var file = path.join(root, decodeURIComponent(urlPath));
+      var file = path.join(root, decodeURIComponent(String(urlPath || '').replace(/^\//, '')));
       if (!file.startsWith(root)) { res.writeHead(403); res.end('forbidden'); return; }
       fs.readFile(file, function (err, buf) {
         if (err) { res.writeHead(404); res.end('missing'); return; }

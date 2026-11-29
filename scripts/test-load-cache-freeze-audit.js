@@ -27,6 +27,9 @@ var html = read('index.html');
 var vercel = JSON.parse(read('vercel.json'));
 var build = JSON.parse(read('build.json'));
 var sw = read('sw.js');
+var appFile = 'app.' + build.build + '.js';
+var app = fs.existsSync(path.join(root, appFile)) ? read(appFile) : read('app.js');
+var code = html + '\n' + app;
 
 /* —— Build / version —— */
 assert(!!build.build, 'build.json has build id');
@@ -35,8 +38,8 @@ assert(html.indexOf("window.__RS_APP_BUILD='" + build.build + "'") >= 0 ||
   html.indexOf('window.__RS_APP_BUILD="' + build.build + '"') >= 0,
   'window.__RS_APP_BUILD matches build.json');
 assert(html.indexOf('content="' + build.build + '"') >= 0, 'meta content matches build.json');
-assert(html.indexOf('function checkAppFreshness') >= 0, 'soft update checkAppFreshness');
-assert(html.indexOf('/build.json') >= 0, 'freshness probes /build.json');
+assert(app.indexOf('function checkAppFreshness') >= 0, 'soft update checkAppFreshness in app.js');
+assert(app.indexOf('/build.json') >= 0, 'freshness probes /build.json');
 
 /* —— Cache headers —— */
 function hdr(source) {
@@ -82,49 +85,50 @@ assert(/client\.navigate/.test(sw), 'SW navigates blank no-ACK documents only');
 var head = html.split(/<\/head>/i)[0];
 assert(!/cdn\.jsdelivr\.net\/npm\/@supabase/.test(head), 'supabase CDN not in <head>');
 assert(!/tus-js-client/.test(head), 'tus CDN not in <head>');
-assert(/cdn\.jsdelivr\.net\/npm\/@supabase[\s\S]{0,400}function enterSite/.test(html) ||
-  /@supabase\/supabase-js@2[\s\S]{0,800}function enterSite/.test(html),
-  'supabase loads just before app script');
+assert(html.indexOf('cdn.jsdelivr.net/npm/@supabase') >= 0, 'supabase CDN referenced');
 assert(html.indexOf("unpkg.com/@supabase/supabase-js@2") >= 0, 'unpkg fallback for supabase');
 assert(!/document\.write\s*\(/.test(html), 'no document.write() CDN fallback');
+assert(html.indexOf('__rsLightEnter') >= 0 && html.indexOf('loadApp') >= 0,
+  'light entry + async app loader (age-gate must not wait on 1.7MB inline JS)');
+assert(html.indexOf('function enterSite(){') < 0, 'heavy enterSite not inline in index.html');
 
 /* —— CF hang mitigations —— */
-assert(/fetchWithTimeout\(\s*CF_API\+'\/avatars/.test(html) ||
-  /fetchWithTimeout\(\s*\n?\s*CF_API\+'\/avatars/.test(html) ||
-  html.indexOf("CF_API+'/avatars?users=") >= 0 &&
-    html.slice(html.indexOf("function prefetchAvatars"), html.indexOf("function prefetchAvatars") + 1200)
+assert(/fetchWithTimeout\(\s*CF_API\+'\/avatars/.test(app) ||
+  /fetchWithTimeout\(\s*\n?\s*CF_API\+'\/avatars/.test(app) ||
+  app.indexOf("CF_API+'/avatars?users=") >= 0 &&
+    app.slice(app.indexOf("function prefetchAvatars"), app.indexOf("function prefetchAvatars") + 1200)
       .indexOf('fetchWithTimeout') >= 0,
   'prefetchAvatars uses fetchWithTimeout');
-var pref = html.slice(html.indexOf('function prefetchAvatars'), html.indexOf('function prefetchAvatars') + 1600);
+var pref = app.slice(app.indexOf('function prefetchAvatars'), app.indexOf('function prefetchAvatars') + 1600);
 assert(pref.indexOf('fetchWithTimeout') >= 0, 'prefetchAvatars timed');
 assert(pref.indexOf('2500') >= 0 || pref.indexOf('3000') >= 0, 'avatar timeout ≤3s');
 assert(pref.indexOf('__cfAvatarsDead') >= 0, 'sticky CF avatars dead flag');
-var pins = html.slice(html.indexOf('async function loadPublicPins'), html.indexOf('async function loadPublicPins') + 500);
+var pins = app.slice(app.indexOf('async function loadPublicPins'), app.indexOf('async function loadPublicPins') + 500);
 assert(pins.indexOf('fetchWithTimeout') >= 0, 'loadPublicPins timed');
 
 /* —— Recovery —— */
-assert(html.indexOf('function armInteractionWatchdog') >= 0, 'interaction watchdog');
-assert(html.indexOf('function armGlobalErrorRecovery') >= 0, 'global error recovery');
-assert(html.indexOf("addEventListener('unhandledrejection'") >= 0, 'unhandledrejection handler');
-assert(html.indexOf('armInteractionWatchdog') >= 0 && html.indexOf('function boot') >= 0, 'boot arms watchdog');
-assert(/showPanel\(name, opts\)\{[\s\S]{0,200}releaseInteractionBlockers/.test(html),
+assert(app.indexOf('function armInteractionWatchdog') >= 0, 'interaction watchdog');
+assert(app.indexOf('function armGlobalErrorRecovery') >= 0, 'global error recovery');
+assert(app.indexOf("addEventListener('unhandledrejection'") >= 0, 'unhandledrejection handler');
+assert(app.indexOf('armInteractionWatchdog') >= 0 && app.indexOf('function boot') >= 0, 'boot arms watchdog');
+assert(/showPanel\(name, opts\)\{[\s\S]{0,200}releaseInteractionBlockers/.test(app),
   'showPanel clears ghost overlays');
 assert(html.indexOf('rs-boot-rescue') >= 0, 'boot rescue UI retained');
-assert(html.indexOf('function releaseInteractionBlockers') >= 0, 'releaseInteractionBlockers retained');
+assert(app.indexOf('function releaseInteractionBlockers') >= 0, 'releaseInteractionBlockers retained');
 
 /* —— Must not touch commercial systems in this audit file —— */
-assert(html.indexOf('function enterSite') >= 0, 'enterSite intact');
+assert(html.indexOf('window.enterSite') >= 0 || html.indexOf('__rsLightEnter') >= 0, 'entry API intact');
 
 /* —— Wall cold-load / empty CF feed —— */
-assert(html.indexOf('Never poison rs_wall_cache with an empty CF response') >= 0,
+assert(app.indexOf('Never poison rs_wall_cache with an empty CF response') >= 0,
   'wall cache not poisoned by empty CF');
-assert(html.indexOf('wallBeforeSb') >= 0, 'SB merge compares length before mutation');
-assert(html.indexOf("slug0==='wall'") >= 0 || html.indexOf('slug0===\'wall\'') >= 0,
+assert(app.indexOf('wallBeforeSb') >= 0, 'SB merge compares length before mutation');
+assert(app.indexOf("slug0==='wall'") >= 0 || app.indexOf('slug0===\'wall\'') >= 0,
   'boot kicks wall refresh on /wall cold open');
-assert(html.indexOf('WALL_SB_COLS=') >= 0, 'wall SB merge uses lean column list');
-assert(!/WALL_SB_COLS='[^']*media_url/.test(html), 'wall SB cols omit missing media_url');
-assert(html.indexOf('column posts.media_url does not exist') >= 0 ||
-  html.indexOf('media_url / thumb_url / media_type') >= 0,
+assert(app.indexOf('WALL_SB_COLS=') >= 0, 'wall SB merge uses lean column list');
+assert(!/WALL_SB_COLS='[^']*media_url/.test(app), 'wall SB cols omit missing media_url');
+assert(app.indexOf('column posts.media_url does not exist') >= 0 ||
+  app.indexOf('media_url / thumb_url / media_type') >= 0,
   'documents why wall SB cols omit media_url');
 
 console.log('\nOK · load-cache-freeze-audit static checks passed');

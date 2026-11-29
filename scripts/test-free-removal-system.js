@@ -24,6 +24,10 @@ function assert(c, m) {
 
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+const appPath = path.join(root, 'app.' + build.build + '.js');
+const app = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(root, 'app.js'), 'utf8');
+const code = html + '\n' + app;
 const api = fs.readFileSync(path.join(root, 'api/removal-request.js'), 'utf8');
 const mig = fs.readFileSync(path.join(root, 'migrations/20261129_free_removal_requests.sql'), 'utf8');
 const vercel = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
@@ -33,7 +37,7 @@ const mediaDel = fs.readFileSync(path.join(root, 'workers/media-delete.js'), 'ut
 // —— UI copy / placement ——
 assert(html.indexOf('Solicitar eliminación por chantaje o acoso') >= 0, 'CTA title Spanish wording');
 assert(
-  html.indexOf(
+  code.indexOf(
     'Si estás siendo víctima de chantaje, acoso o publicación de contenido sin tu consentimiento, puedes enviarnos una solicitud.'
   ) >= 0,
   'CTA subtitle Spanish wording'
@@ -41,9 +45,9 @@ assert(
 assert(html.indexOf('id="free-removal-modal"') >= 0, 'dedicated removal form modal');
 assert(html.indexOf('id="site-free-removal-slot"') >= 0, 'footer slot for CTA');
 assert(html.indexOf('id="legal-free-removal-slot"') >= 0, 'legal/footer privacy slot for CTA');
-assert(html.indexOf('freeRemovalCtaHtml') >= 0, 'shared CTA helper (no duplicate implementations)');
-assert(html.indexOf('openFreeRemovalForm') >= 0, 'form opener wired');
-assert(html.indexOf('/api/removal-request') >= 0, 'SPA posts to removal-request API');
+assert(code.indexOf('freeRemovalCtaHtml') >= 0, 'shared CTA helper (no duplicate implementations)');
+assert(code.indexOf('openFreeRemovalForm') >= 0, 'form opener wired');
+assert(code.indexOf('/api/removal-request') >= 0, 'SPA posts to removal-request API');
 assert(
   html.indexOf('Solicitud enviada correctamente. Revisaremos tu reporte.') >= 0,
   'confirmation message Spanish wording'
@@ -56,10 +60,10 @@ assert(/\bOther\./.test(html) || html.indexOf('>Other.<') >= 0 || html.indexOf('
 assert(html.indexOf('id="fr-website"') >= 0, 'honeypot anti-spam field');
 assert(html.indexOf('name="contact_email" required') < 0, 'email input is NOT HTML-required');
 (function () {
-  var start = html.indexOf('async function submitFreeRemovalForm');
-  var end = html.indexOf('window.submitFreeRemovalForm=submitFreeRemovalForm', start);
+  var start = code.indexOf('async function submitFreeRemovalForm');
+  var end = code.indexOf('window.submitFreeRemovalForm=submitFreeRemovalForm', start);
   assert(start >= 0 && end > start, 'submitFreeRemovalForm block located');
-  var block = html.slice(start, end);
+  var block = code.slice(start, end);
   assert(block.indexOf("if(!email||email.indexOf('@')<0)") < 0, 'frontend does not require email in removal submit');
   assert(block.indexOf("if(email && email.indexOf('@')<0)") >= 0, 'frontend validates email format only when provided');
 })();
@@ -68,21 +72,21 @@ assert(html.toLowerCase().indexOf('gratuita') < 0, 'no “gratuita” wording in
 // —— Admin dashboard ——
 assert(html.indexOf('data-asec="freeremoval"') >= 0, 'admin tab Removal Requests');
 assert(html.indexOf('id="asec-freeremoval"') >= 0, 'admin section container');
-assert(html.indexOf('renderAdminFreeRemovals') >= 0, 'admin list renderer');
-assert(html.indexOf('Approve &amp; permanently delete') >= 0 || html.indexOf('Approve & permanently delete') >= 0, 'approve permanent delete action');
-assert(html.indexOf('Hide while reviewing') >= 0, 'temporary hide while reviewing');
-assert(html.indexOf('Retry cleanup') >= 0 || html.indexOf('retry_cleanup') >= 0, 'retry cleanup action');
-assert(html.indexOf('ab-freeremoval') >= 0, 'admin badge for free removal');
-assert(html.indexOf('Pending') >= 0 && html.indexOf('Under review') >= 0 && html.indexOf('Resolved') >= 0 && html.indexOf('Rejected') >= 0, 'status labels present');
+assert(code.indexOf('renderAdminFreeRemovals') >= 0, 'admin list renderer');
+assert(code.indexOf('Approve &amp; permanently delete') >= 0 || code.indexOf('Approve & permanently delete') >= 0, 'approve permanent delete action');
+assert(code.indexOf('Hide while reviewing') >= 0, 'temporary hide while reviewing');
+assert(code.indexOf('Retry cleanup') >= 0 || code.indexOf('retry_cleanup') >= 0, 'retry cleanup action');
+assert(html.indexOf('ab-freeremoval') >= 0 || code.indexOf('ab-freeremoval') >= 0, 'admin badge for free removal');
+assert(code.indexOf('Pending') >= 0 && code.indexOf('Under review') >= 0 && code.indexOf('Resolved') >= 0 && code.indexOf('Rejected') >= 0, 'status labels present');
 
 // —— No payment / registration ——
 assert(html.indexOf('No necesitas crear una cuenta ni realizar ningún pago') >= 0, 'form states no account/payment');
-assert(!/submitFreeRemovalForm[\s\S]{0,400}openNeedCoins/.test(html), 'removal does not open coin shop');
+assert(!/submitFreeRemovalForm[\s\S]{0,400}openNeedCoins/.test(code), 'removal does not open coin shop');
 
 // —— Preserve paid delete system ——
 assert(html.indexOf('asec-removereq') >= 0, 'paid DELETE REQUESTS section preserved');
-assert(html.indexOf('submitRemoveRequest') >= 0, 'paid remove path preserved');
-assert(html.indexOf('/api/delete-post') >= 0, 'delete-post API still referenced');
+assert(code.indexOf('submitRemoveRequest') >= 0, 'paid remove path preserved');
+assert(code.indexOf('/api/delete-post') >= 0, 'delete-post API still referenced');
 
 // —— API capabilities ——
 assert(api.indexOf("action === 'submit'") >= 0, 'public submit action');
@@ -115,7 +119,7 @@ assert(/contact_email text DEFAULT NULL|DROP NOT NULL/.test(mig), 'email nullabl
 assert(vercel.indexOf('api/removal-request.js') >= 0, 'vercel maxDuration for removal-request');
 assert(mw.indexOf('admin_hidden') >= 0, 'middleware treats admin_hidden as gone');
 assert(mediaDel.indexOf('handleMediaDelete') >= 0, 'Worker DELETE /media patch available');
-assert(html.indexOf('isAdminHiddenPost') >= 0, 'client filters admin_hidden posts');
+assert(code.indexOf('isAdminHiddenPost') >= 0, 'client filters admin_hidden posts');
 
 // —— Unit: URL → post id ——
 assert(parsePostIdFromUrl('https://www.ruinexpose.com/post/3251') === '3251', 'parse /post/:id');

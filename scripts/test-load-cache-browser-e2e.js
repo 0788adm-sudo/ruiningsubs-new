@@ -57,7 +57,7 @@ function serve() {
       if (spa.indexOf(urlPath) >= 0 || spa.indexOf(urlPath.replace(/\/$/, '')) >= 0) {
         urlPath = '/index.html';
       }
-      var file = path.join(root, decodeURIComponent(urlPath));
+      var file = path.join(root, decodeURIComponent(String(urlPath || '').replace(/^\//, '')));
       if (!file.startsWith(root)) {
         res.writeHead(403);
         res.end('forbidden');

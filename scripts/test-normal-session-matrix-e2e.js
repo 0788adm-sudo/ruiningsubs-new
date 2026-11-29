@@ -59,6 +59,16 @@ var server = http.createServer(function (req, res) {
     res.end(body);
     return;
   }
+  if (u === '/app.js' || /^\/app\.[A-Za-z0-9_-]+\.js$/.test(u)) {
+    var appFile = path.join(root, u.replace(/^\//, ''));
+    if (!appFile.startsWith(root)) { res.writeHead(403); res.end('x'); return; }
+    fs.readFile(appFile, function (err, buf) {
+      if (err) { res.writeHead(404); res.end('missing app'); return; }
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(buf);
+    });
+    return;
+  }
   if (u === '/' || u === '/index.html' || u === '/wall' || u === '/feed' || u === '/explore' ||
       u === '/goontok' || u === '/videos' || u === '/profile') {
     if (mode === 'blank-sw') {
