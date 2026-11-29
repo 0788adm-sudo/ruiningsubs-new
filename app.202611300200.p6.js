@@ -1,4 +1,110 @@
-/* Ruinexpose app chunk 7/7 build 202611300145 */
+/* Ruinexpose app chunk 7/7 build 202611300200 */
+    async function doRegister(){
+      var username=((document.getElementById('reg-username')||{}).value||'').trim().replace(/[^a-zA-Z0-9_]/g,'').slice(0,20);
+      var email=((document.getElementById('reg-email')||{}).value||'').trim();
+      var pass=((document.getElementById('reg-password')||{}).value||'');
+      if(!username||username.length<3){setAuthStatus('Username min 3','err');toast('Username min 3');return}
+      if(isPermanentlyDeletedAccount(username)){
+        setAuthStatus('This username is permanently closed','err');
+        toast('Username permanently deleted — choose another');
+        return;
+      }
+      if(!email||email.indexOf('@')<0){setAuthStatus('Enter a valid email','err');toast('Valid email');return}
+      if(!pass||pass.length<6){setAuthStatus('Password min 6','err');toast('Password min 6');return}
+      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
+      var btn=document.getElementById('btn-register');
+      if(btn){btn.disabled=true;btn.textContent='Creating…'}
+      setAuthStatus('Step 1/3 — Creating account…');
+      toast('Creating account…');
+      try{
+        try{
+          var takenReg=await isUsernameTakenCI(username, null, null);
+          if(takenReg&&takenReg.taken){
+            setAuthStatus('Username already taken','err');
+            toast('Username already taken');
+            return;
+          }
+        }catch(eTaken){}
+        var res=await sbAuthTimeout(sb.auth.signUp({email:email,password:pass,options:{data:{username:username}}}),20000);
+        if(res.error){
+          var em=res.error.message||'Register failed';
+          if(/already|registered|exists/i.test(em)){
+            em='This email is already registered. Use Login.';
+            setAuthStatus(em,'err');
+            toast(em);
+            try{
+              var le=document.getElementById('login-email');
+              if(le)le.value=email;
+              showAuth('login');
+            }catch(e){}
+            return;
+          }
+          setAuthStatus(em,'err');toast(em);return;
+        }
+        setAuthStatus('Step 2/3 — Setting up profile…');
+        var prevAnon='';
+        try{prevAnon=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'')}catch(e){}
+        var prevName='';
+        try{prevName=String((currentUser&&currentUser.name)||localStorage.getItem('rs_uid')||'')}catch(e){}
+        currentUser={name:username,role:'user',email:email,account_type:'registered',anonymous_user_id:prevAnon||null};
+        localStorage.setItem('rs_uid',username);
+        localStorage.setItem('rs_role','user');
+        localStorage.setItem('rs_email',email);
+        try{await sb.from('profiles').upsert({username:username,xp:0,updated_at:new Date().toISOString()})}catch(e){}
+        setUserXp(0);
+        // Link anonymous history → registered account (coins, identity map, server record).
+        try{
+          if(prevAnon){
+            localStorage.setItem('rs_linked_anon', prevAnon);
+            fetch('/api/game-play',{
+              method:'POST',
+              headers:{'Content-Type':'application/json'},
+              credentials:'include',
+              body:JSON.stringify({action:'link_anon',anon_id:prevAnon,registered_user:username})
+            }).catch(function(){});
+          }
+          if(prevName && prevName!==username && (isAnonymousAccountName(prevName) || String(prevName).indexOf('anon_')===0)){
+            try{await migrateCoinsOnRename(prevName, username)}catch(eM){}
+            try{
+              var alias=JSON.parse(localStorage.getItem('rs_wallet_alias')||'{}')||{};
+              alias[prevName]=username;
+              localStorage.setItem('rs_wallet_alias', JSON.stringify(alias));
+            }catch(eA){}
+          }
+        }catch(eL){}
+        setAuthStatus('Step 3/3 — Almost done…');
+        refreshProfileUI();
+        updateProfilePanel();
+        try{hideAllPostsGuestInvite()}catch(e){}
+        try{closeAllPostsGuestModal()}catch(e){}
+        var resumeAllPosts=false;
+        try{
+          resumeAllPosts=window.__afterAuthReturn==='allposts_publish' || sessionStorage.getItem('rs_after_auth_return')==='allposts_publish';
+          window.__afterAuthReturn=null;
+          sessionStorage.removeItem('rs_after_auth_return');
+        }catch(e){}
+        if(res.data&&res.data.session){
+          setAuthStatus('Account ready @'+username+' ✓','ok');
+          toast('Account created @'+username+(prevAnon?' · anonymous history linked':''));
+          if(resumeAllPosts){
+            setTimeout(function(){
+              try{openNormalPostComposer()}catch(e){}
+            },350);
+          }
+        }else{
+          setAuthStatus('Account created. You can login now.','ok');
+          toast('Account created. You can login now.');
+          showAuth('login');
+        }
+        setTimeout(function(){setAuthStatus('')},3000);
+      }catch(e){
+        setAuthStatus((e&&e.message)||'Register failed','err');
+        toast(e.message||'Register failed');
+      }finally{
+        if(btn){btn.disabled=false;btn.textContent='Register'}
+      }
+    }
+    
     async function doForgot(){
       if(window.__rs_forgot_busy) return;
       var email=((document.getElementById('forgot-email')||{}).value||'').trim();
@@ -3034,7 +3140,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300145';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

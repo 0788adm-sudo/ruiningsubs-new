@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 3/7 build 202611300145 */
+/* Ruinexpose app chunk 3/7 build 202611300200 */
     window.spinRoulette=async function spinRoulette(opts){
       opts=opts||{};
       if(rouletteSpinning) return;
@@ -3672,7 +3672,13 @@
           }).slice(0,3).map(function(t){return '<span class="vid-topic-chip">#'+esc(t)+'</span>'}).join('');
         }
       }catch(e){}
-      // Catalog card — 16:9 thumb + title/creator/views. No Download in Videos UI.
+      var likeN=Number(p.likes||0)||0;
+      var cmtN=0;
+      try{
+        cmtN=Number(p.comments_count||p.comment_count||0)||0;
+        if(!cmtN && Array.isArray(p.comments)) cmtN=p.comments.length;
+      }catch(eC){cmtN=0}
+      // Catalog card — 16:9 thumb + title/creator/views + discreet like/comments row.
       return '<article class="vid-catalog-card" data-pid="'+String(p.id).replace(/"/g,'')+'" onclick="openDetail('+jsId(p.id)+')">'
         +'<div class="vid-thumb" onclick="event.stopPropagation();playListedVideo(this,\''+String(it.src||'').replace(/'/g,'')+'\',\''+String(poster||'').replace(/'/g,'')+'\')">'
         +(poster
@@ -3682,7 +3688,11 @@
         +'</div>'
         +'<div class="vid-catalog-body">'
         +'<h4>'+esc(p.title||'Video')+'</h4>'
-        +'<div class="vid-meta">@'+esc(p.user||'')+' · '+timeAgo(p.created)+'<br>👀 <span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+(typeof displayViews==='function'?displayViews(p.views||0):(p.views||0))+'</span> · ❤️ '+(p.likes||0)+(liked?' · liked':'')+(saved?' · saved':'')+'</div>'
+        +'<div class="vid-meta">@'+esc(p.user||'')+' · '+timeAgo(p.created)+'<br>👀 <span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+(typeof displayViews==='function'?displayViews(p.views||0):(p.views||0))+'</span>'+(saved?' · saved':'')+'</div>'
+        +'<div class="vid-acts" onclick="event.stopPropagation()">'
+        +'<button type="button" class="btn-like'+(liked?' on liked':'')+'" data-pid="'+String(p.id).replace(/"/g,'')+'" onclick="quickLike('+jsId(p.id)+',event)">'+(liked?'♥':'♡')+' Like <span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+likeN+'</span></button>'
+        +'<button type="button" onclick="openDetail('+jsId(p.id)+',true)">💬 Comments'+(cmtN?' <span data-comments-id="'+String(p.id).replace(/"/g,'')+'">'+cmtN+'</span>':'')+'</button>'
+        +'</div>'
         +(topicChips?'<div class="vid-topics">'+topicChips+'</div>':'')
         +'</div></article>';
     }

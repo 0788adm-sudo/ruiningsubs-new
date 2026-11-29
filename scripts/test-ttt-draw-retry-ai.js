@@ -4,7 +4,10 @@
  */
 const fs = require('fs');
 const path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+let html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const build = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'build.json'), 'utf8'));
+const appPath = path.join(__dirname, '..', 'app.' + build.build + '.js');
+html = html + '\n' + fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(__dirname, '..', 'app.js'), 'utf8');
 
 function assert(c, m) {
   if (!c) throw new Error(m);
@@ -15,7 +18,13 @@ assert(html.includes("DRAW / EMPATE"), 'DRAW / EMPATE message');
 assert(html.includes('id="ttt-retry"') || html.includes("id=\"ttt-retry\"") || html.includes("id='ttt-retry'") || /id="ttt-retry"/.test(html) || html.indexOf('ttt-retry') >= 0, 'RETRY button id');
 assert(/beginTicTacToe\('ruiningsubs'\)/.test(html), 'RETRY restarts vs Ruiningsubs');
 assert(html.includes('difficulty:difficulty'), 'per-game AI difficulty');
-assert(html.includes("roll<0.28?'easy'") || html.includes("difficulty=roll<0.28?'easy'"), 'easy/medium/hard mix');
+assert(
+  html.includes("roll<0.28?'easy'") ||
+    html.includes("difficulty=roll<0.28?'easy'") ||
+    html.includes("roll<0.55?'easy'") ||
+    html.includes("difficulty=roll<0.55?'easy'"),
+  'easy/medium/hard mix'
+);
 assert(html.includes('function tttForkCells'), 'fork detection for AI wins');
 assert(html.includes('function tttBestAiMove'), 'strong AI path');
 assert(html.includes('Always take an immediate win'), 'AI always finishes winning moves');

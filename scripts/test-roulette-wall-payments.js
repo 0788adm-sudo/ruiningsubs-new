@@ -4,6 +4,11 @@ var fs = require('fs');
 var path = require('path');
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appPath = path.join(root, 'app.' + build.build + '.js');
+var appSrc = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(root, 'app.js'), 'utf8');
+html = html + '\n' + appSrc;
 var game = fs.readFileSync(path.join(root, 'api', 'game-play.js'), 'utf8');
 var spend = fs.readFileSync(path.join(root, 'api', 'fc-spend.js'), 'utf8');
 function assert(c, m) {
@@ -27,7 +32,15 @@ assert(html.includes('lastRoulettePlayId') && html.includes('rs_roulette_last_ch
 assert(html.includes('rs_roulette_published') && html.includes('__pendingRoulettePublish'), 'duplicate publish guard');
 assert(html.includes("tags.push('roulette','roulette_task')") || html.includes("tagsEl.value = 'roulette, roulette_task"), 'publish tags roulette category');
 assert(html.includes("setWallFilter('tasks')") || html.includes("setWallFilter('roulette')"), 'after publish jump to Tasks feed');
-assert(html.includes('roulette-wall-badge') && (html.includes('🎲 Roulette') || html.includes('🎡 Ruin Roulette') || html.includes("label:'🎡 Ruin Roulette'")), 'Roulette badge on cards');
+assert(
+  (html.includes('roulette-wall-badge') || html.includes('game_badge_roulette')) &&
+    (html.includes('🎲 Roulette') ||
+      html.includes('🎡 Ruin Roulette') ||
+      html.includes("label:'🎡 Ruin Roulette'") ||
+      html.includes("label:'ROULETTE'") ||
+      html.includes("emoji:'🎡'")),
+  'Roulette badge on cards'
+);
 assert(html.includes('wallSortMode') && html.includes('rs_wall_sort_'), 'independent per-category sort memory');
 assert(html.includes('(Number(b.created)||0)-(Number(a.created)||0)'), 'Most Recent = created DESC');
 assert(html.includes('PayPal $5 · MartinJimenez205') || html.includes('paypal.me/MartinJimenez205/5'), 'PayPal Jimenez CTAs remain for Coins recharge');

@@ -1,6 +1,6 @@
 {
-  "build": "202611300145",
+  "build": "202611300200",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Stories redesign: circular UI, anon+auth views, owner stats, composer+viewer"
+  "note": "UI cleanup: post-scoped English reports, video likes/comments, roulette Unlock 10 spins/10 Coins, TTT rewards+defeat tasks"
 }

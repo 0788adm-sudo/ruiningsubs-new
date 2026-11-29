@@ -7,6 +7,11 @@ var fs = require('fs');
 var path = require('path');
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appPath = path.join(root, 'app.' + build.build + '.js');
+var appSrc = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(root, 'app.js'), 'utf8');
+html = html + '\n' + appSrc;
 var game = fs.readFileSync(path.join(root, 'api', 'game-play.js'), 'utf8');
 var tasks = fs.readFileSync(path.join(root, 'api', 'game-tasks.js'), 'utf8');
 var mig = fs.readFileSync(path.join(root, 'migrations', '20261127_game_tasks_points.sql'), 'utf8');

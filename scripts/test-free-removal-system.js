@@ -34,23 +34,36 @@ const vercel = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
 const mw = fs.readFileSync(path.join(root, 'middleware.js'), 'utf8');
 const mediaDel = fs.readFileSync(path.join(root, 'workers/media-delete.js'), 'utf8');
 
-// —— UI copy / placement ——
-assert(html.indexOf('Solicitar eliminación por chantaje o acoso') >= 0, 'CTA title Spanish wording');
-assert(
-  code.indexOf(
-    'Si estás siendo víctima de chantaje, acoso o publicación de contenido sin tu consentimiento, puedes enviarnos una solicitud.'
-  ) >= 0,
-  'CTA subtitle Spanish wording'
-);
+// —— UI copy / placement (English, post-scoped) ——
+assert(html.indexOf('Report / Request removal') >= 0, 'modal title English');
+assert(code.indexOf('Report this post') >= 0, 'post CTA English label');
 assert(html.indexOf('id="free-removal-modal"') >= 0, 'dedicated removal form modal');
-assert(html.indexOf('id="site-free-removal-slot"') >= 0, 'footer slot for CTA');
-assert(html.indexOf('id="legal-free-removal-slot"') >= 0, 'legal/footer privacy slot for CTA');
+assert(html.indexOf('id="legal-free-removal-slot"') >= 0, 'legal/privacy slot for CTA');
 assert(code.indexOf('freeRemovalCtaHtml') >= 0, 'shared CTA helper (no duplicate implementations)');
 assert(code.indexOf('openFreeRemovalForm') >= 0, 'form opener wired');
 assert(code.indexOf('/api/removal-request') >= 0, 'SPA posts to removal-request API');
 assert(
-  html.indexOf('Solicitud enviada correctamente. Revisaremos tu reporte.') >= 0,
-  'confirmation message Spanish wording'
+  html.indexOf('Your request has been received. Our team will review it.') >= 0,
+  'confirmation message English'
+);
+assert(html.indexOf('Report submitted') >= 0, 'confirmation title English');
+assert(html.indexOf('>Close<') >= 0 || html.indexOf('id="btn-free-removal-done"') >= 0, 'Close button present');
+// Must NOT mount a global homepage/footer report banner.
+assert(
+  code.indexOf("foot.innerHTML=freeRemovalCtaHtml({footer:true})") < 0,
+  'does not inject report CTA into global site footer'
+);
+assert(
+  html.indexOf('Solicitar eliminación por chantaje o acoso') < 0,
+  'no Spanish report title left in HTML'
+);
+assert(
+  html.indexOf('Check for approved unlock') < 0,
+  'roulette check-for-approved-unlock removed'
+);
+assert(
+  html.indexOf('Unlock 10 spins · 10 Coins') >= 0,
+  'roulette unlock 10 spins / 10 Coins CTA'
 );
 assert(html.indexOf('Published without my consent') >= 0, 'reason option published without consent');
 assert(html.indexOf('Non-consensual intimate content') >= 0, 'reason option intimate');
@@ -80,8 +93,11 @@ assert(html.indexOf('ab-freeremoval') >= 0 || code.indexOf('ab-freeremoval') >= 
 assert(code.indexOf('Pending') >= 0 && code.indexOf('Under review') >= 0 && code.indexOf('Resolved') >= 0 && code.indexOf('Rejected') >= 0, 'status labels present');
 
 // —— No payment / registration ——
-assert(html.indexOf('No necesitas crear una cuenta ni realizar ningún pago') >= 0, 'form states no account/payment');
+assert(html.indexOf('No account or payment required') >= 0, 'form states no account/payment');
 assert(!/submitFreeRemovalForm[\s\S]{0,400}openNeedCoins/.test(code), 'removal does not open coin shop');
+// Post-detail association
+assert(code.indexOf('postDetailContactNoticeHtml(post.id)') >= 0 || code.indexOf('postDetailContactNoticeHtml(postId)') >= 0 || /postDetailContactNoticeHtml\(\s*post\.id\s*\)/.test(code), 'report CTA receives post id in detail');
+assert(code.indexOf('author_id') >= 0 && code.indexOf('content_type') >= 0 && code.indexOf('reporter_id') >= 0, 'report payload includes association fields');
 
 // —— Preserve paid delete system ——
 assert(html.indexOf('asec-removereq') >= 0, 'paid DELETE REQUESTS section preserved');
@@ -105,7 +121,7 @@ assert(api.indexOf('removal_cleanup_jobs') >= 0, 'background cleanup jobs');
 assert(api.indexOf('External downloads/caches are out of scope') >= 0, 'scope disclaimer in audit result');
 assert(api.indexOf('contact_email_required') < 0, 'API no longer requires email');
 assert(api.indexOf('persistCfRemovalRequest') >= 0, 'CF durable fallback when table missing');
-assert(api.indexOf('Solicitud enviada correctamente. Revisaremos tu reporte.') >= 0, 'API success message Spanish');
+assert(api.indexOf('Your request has been received. Our team will review it.') >= 0, 'API success message English');
 assert(api.indexOf('never invent') >= 0 || api.indexOf('null when omitted') >= 0, 'email null documented');
 
 // —— Migration ——
@@ -204,8 +220,8 @@ async function runHandlerTests() {
   });
   assert(a.status === 200 && a.json.ok === true, 'TEST A empty email SUCCESS status');
   assert(
-    a.json.message === 'Solicitud enviada correctamente. Revisaremos tu reporte.',
-    'TEST A Spanish success message'
+    a.json.message === 'Your request has been received. Our team will review it.',
+    'TEST A English success message'
   );
   assert(!!a.json.id, 'TEST A returns request id');
   console.log('PASS · TEST A channels', JSON.stringify(a.json.channels || a.json.storage || {}));

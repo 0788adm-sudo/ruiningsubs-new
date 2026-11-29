@@ -52,7 +52,8 @@ const ALLOWED_STATUSES = new Set([
   'resolved'
 ]);
 const CF_CONTENT_REMOVAL_PROVIDER = 'content_removal';
-const SUCCESS_MSG_ES = 'Solicitud enviada correctamente. Revisaremos tu reporte.';
+const SUCCESS_MSG_ES = 'Your request has been received. Our team will review it.';
+const SUCCESS_MSG_EN = SUCCESS_MSG_ES;
 
 /** In-memory rate buckets (per isolate). DB also enforces recent-email / IP windows. */
 const __rateBuckets = Object.create(null);
@@ -569,6 +570,9 @@ async function persistCfRemovalRequest(row) {
     reason: row.reason,
     additional_info: row.additional_info || '',
     post_id: row.post_id || '',
+    author_id: row.author_id || '',
+    content_type: row.content_type || '',
+    reporter_id: row.reporter_id || '',
     priority: row.priority || 0,
     media_keys: row.media_keys || [],
     status: 'pending',
@@ -830,19 +834,20 @@ function publicSubmitAck(row) {
 }
 
 function spanishError(code, detail) {
+  // Public reporting UI is English — keep API messages aligned.
   const map = {
-    content_url_required: 'La URL del contenido es obligatoria.',
-    invalid_reason: 'Selecciona un motivo de eliminación válido.',
-    invalid_email: 'El correo no es válido. Déjalo vacío o escribe uno correcto.',
-    rate_limited: 'Has enviado demasiadas solicitudes. Intenta de nuevo más tarde.',
-    persist_failed: 'No se pudo guardar la solicitud. Intenta de nuevo.',
-    admin_required: 'Se requiere autenticación de administrador.',
-    not_found: 'Solicitud no encontrada.'
+    content_url_required: 'Content URL is required.',
+    invalid_reason: 'Select a valid reason for reporting.',
+    invalid_email: 'Email is invalid. Leave it blank or enter a valid address.',
+    rate_limited: 'Too many requests. Please try again later.',
+    persist_failed: 'Could not save your report. Please try again.',
+    admin_required: 'Admin authentication required.',
+    not_found: 'Request not found.'
   };
   return {
     ok: false,
     error: code,
-    message: map[code] || 'No se pudo completar la solicitud.',
+    message: map[code] || 'Could not complete the request.',
     detail: detail || undefined
   };
 }
@@ -867,7 +872,21 @@ async function handleSubmit(req, body) {
     }
   }
   const reason = String(body.reason || '').trim();
-  const additional = String(body.additional_info || body.details || body.message || '').trim().slice(0, 2000);
+  let additional = String(body.additional_info || body.details || body.message || '').trim().slice(0, 2000);
+  const authorId = String(body.author_id || body.authorId || '').trim().slice(0, 80);
+  const contentType = String(body.content_type || body.contentType || '').trim().toLowerCase().slice(0, 32);
+  const reporterId = String(body.reporter_id || body.reporterId || '').trim().slice(0, 80);
+  // Keep report association metadata without a schema migration.
+  try {
+    const metaBits = [];
+    if (authorId) metaBits.push('author_id=' + authorId);
+    if (contentType) metaBits.push('content_type=' + contentType);
+    if (reporterId) metaBits.push('reporter_id=' + reporterId);
+    if (metaBits.length) {
+      additional = (additional ? additional + '\n' : '') + '[report_meta] ' + metaBits.join(' · ');
+      additional = additional.slice(0, 2000);
+    }
+  } catch (_) {}
 
   if (!contentUrl || contentUrl.length < 4) {
     return { status: 400, body: spanishError('content_url_required') };
@@ -927,12 +946,30 @@ async function handleSubmit(req, body) {
     reason: reason,
     additional_info: additional,
     post_id: postId || '',
+    author_id: authorId || '',
+    content_type: contentType || '',
+    reporter_id: reporterId || '',
     status: 'pending',
     priority: priority,
     media_keys: mediaKeys,
     ip_hash: ipH,
     user_agent: ua,
     updated_at: new Date().toISOString()
+  };
+  // DB table has no author/content/reporter columns — keep those in additional_info + CF payload only.
+  const sbRow = {
+    public_id: row.public_id,
+    content_url: row.content_url,
+    contact_email: row.contact_email,
+    reason: row.reason,
+    additional_info: row.additional_info,
+    post_id: row.post_id,
+    status: row.status,
+    priority: row.priority,
+    media_keys: row.media_keys,
+    ip_hash: row.ip_hash,
+    user_agent: row.user_agent,
+    updated_at: row.updated_at
   };
 
   const channels = { supabase: false, cf: false, reports: false, notifs: false };
@@ -941,7 +978,7 @@ async function handleSubmit(req, body) {
 
   const ins = await sbRest('/rest/v1/removal_requests', {
     method: 'POST',
-    body: JSON.stringify(row)
+    body: JSON.stringify(sbRow)
   });
   if (ins.ok && Array.isArray(ins.data) && ins.data[0]) {
     saved = Object.assign({ storage: 'supabase' }, ins.data[0]);

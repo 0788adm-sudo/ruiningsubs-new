@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 6/7 build 202611300145 */
+/* Ruinexpose app chunk 6/7 build 202611300200 */
     async function idCardShareHere(){
       try{
         if(!idCardDataUrl){
@@ -1669,10 +1669,15 @@
           var likeBtns=card.querySelectorAll('.btn-like, .dx-ico.heart, [data-nf-act="picker"]');
           Array.prototype.forEach.call(likeBtns,function(b){
             b.classList.toggle('liked',!!mine);
+            b.classList.toggle('on',!!mine);
             if(b.getAttribute('data-nf-act')==='picker'){
               b.innerHTML='<span class="nf-action-icon">'+(mine||'❤️')+'</span>'+(mine?' Reacted':' React')+' · <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
             }else if(b.classList.contains('btn-like')){
-              b.innerHTML=(mine||'❤️')+' Like';
+              if(b.closest && b.closest('.vid-acts')){
+                b.innerHTML=(mine?'♥':'♡')+' Like <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
+              }else{
+                b.innerHTML=(mine||'❤️')+' Like';
+              }
             }
           });
           var hearts=card.querySelectorAll('[title="Likes"], .post-stats span');
@@ -1937,6 +1942,11 @@
 
     async function addComment(postId){
       var input=document.getElementById('cmt-in'),text=(input&&input.value||'').trim();if(!text)return;
+      window.__commentLock=window.__commentLock||{};
+      var lockKey=String(postId)+'|'+text.slice(0,80);
+      var now=Date.now();
+      if(window.__commentLock[lockKey] && now-window.__commentLock[lockKey]<1800) return;
+      window.__commentLock[lockKey]=now;
       var who=(currentUser&&currentUser.name)||localStorage.getItem('rs_guest_name');
       if(!who){who='Guest_'+Math.floor(1000+Math.random()*9000);try{localStorage.setItem('rs_guest_name',who)}catch(e){}}
       var saved=false;
@@ -4046,30 +4056,46 @@
       st=String(st||'pending');
       return FREE_REMOVAL_STATUS_LABELS[st]||st;
     }
+    function freeRemovalContentType(post){
+      try{
+        if(!post) return '';
+        if(typeof isVideoPost==='function' && isVideoPost(post)) return 'video';
+        var media=[];
+        try{media=typeof postMediaList==='function'?postMediaList(post):[]}catch(eM){media=[]}
+        if(media && media.length) return 'photo';
+        if(post.image || (post.images&&post.images.length)) return 'photo';
+        return 'text';
+      }catch(e){return ''}
+    }
     function freeRemovalCtaHtml(opts){
       opts=opts||{};
-      var cls='free-removal-cta'+(opts.compact?' frc-compact':'')+(opts.footer?' frc-footer':'');
+      var privacy=!!(opts.privacy||opts.footer);
+      var cls='free-removal-cta report-post-link'+(opts.compact?' frc-compact':'')+(privacy?' frc-privacy frc-footer':'');
       var postAttr=opts.postId?(' data-post-id="'+String(opts.postId).replace(/"/g,'')+'"'):'';
+      var label=privacy?'Request content removal':'Report this post';
       return '<button type="button" class="'+cls+'"'+postAttr+' onclick="openFreeRemovalForm(this.getAttribute(\'data-post-id\')||null)">'
-        +'<span class="frc-title">Solicitar eliminación por chantaje o acoso</span>'
-        +'<span class="frc-sub">Si estás siendo víctima de chantaje, acoso o publicación de contenido sin tu consentimiento, puedes enviarnos una solicitud.</span>'
+        +'<span class="frc-title">'+label+'</span>'
         +'</button>';
     }
     window.freeRemovalCtaHtml=freeRemovalCtaHtml;
     function mountFreeRemovalSlots(){
+      // Only under Privacy & Security — never global footers, explore, games, or nav.
       try{
         var legal=document.getElementById('legal-free-removal-slot');
-        if(legal && !legal.querySelector('.free-removal-cta')) legal.innerHTML=freeRemovalCtaHtml({footer:true});
+        if(legal && !legal.querySelector('.free-removal-cta')){
+          legal.innerHTML='<div style="margin-top:8px;font-size:12px;color:#9a9aa3">Blackmail, harassment, or non-consensual content: '
+            +freeRemovalCtaHtml({privacy:true})+'</div>';
+        }
       }catch(e){}
       try{
         var foot=document.getElementById('site-free-removal-slot');
-        if(foot && !foot.querySelector('.free-removal-cta')) foot.innerHTML=freeRemovalCtaHtml({footer:true});
+        if(foot) foot.innerHTML='';
       }catch(e){}
     }
     function openFreeRemovalForm(postId){
       try{closeModals()}catch(e){}
       var m=document.getElementById('free-removal-modal');
-      if(!m){toast('Formulario de eliminación no disponible');return}
+      if(!m){toast('Report form unavailable');return}
       var wrap=document.getElementById('free-removal-form-wrap');
       var conf=document.getElementById('free-removal-confirm');
       if(wrap) wrap.style.display='block';
@@ -4085,11 +4111,15 @@
       if(infoEl) infoEl.value='';
       if(hp) hp.value='';
       var pid=postId||window.__removePostId||currentDetailId||'';
+      var post=null;
+      try{if(pid&&typeof findPostAnywhere==='function') post=findPostAnywhere(pid)}catch(e){}
       if(urlEl){
         if(pid) urlEl.value=(location.origin||'https://www.ruinexpose.com')+'/post/'+encodeURIComponent(String(pid));
-        else urlEl.value=String(location.href||'').split('#')[0];
+        else urlEl.value='';
       }
       window.__freeRemovalPostId=pid||'';
+      window.__freeRemovalAuthorId=post&&post.user?String(post.user):'';
+      window.__freeRemovalContentType=freeRemovalContentType(post);
       m.classList.add('show');
       m.style.display='flex';
       try{urlEl&&urlEl.focus()}catch(e){}
@@ -4111,12 +4141,14 @@
       var info=String((document.getElementById('fr-info')||{}).value||'').trim();
       var website=String((document.getElementById('fr-website')||{}).value||'').trim();
       setFreeRemovalError('');
-      if(!contentUrl){setFreeRemovalError('La URL del contenido es obligatoria.');toast('La URL del contenido es obligatoria.');return}
+      if(!contentUrl){setFreeRemovalError('Content URL is required.');toast('Content URL is required.');return}
       // Email is OPTIONAL — only validate format when the user typed something.
-      if(email && email.indexOf('@')<0){setFreeRemovalError('El correo no es válido. Déjalo vacío o escribe uno correcto.');toast('El correo no es válido.');return}
-      if(!reason){setFreeRemovalError('Selecciona un motivo de eliminación.');toast('Selecciona un motivo.');return}
-      if(btn){btn.disabled=true;btn.textContent='Enviando…'}
+      if(email && email.indexOf('@')<0){setFreeRemovalError('Email is invalid. Leave it blank or enter a valid address.');toast('Email is invalid.');return}
+      if(!reason){setFreeRemovalError('Select a reason for reporting.');toast('Select a reason.');return}
+      if(btn){btn.disabled=true;btn.textContent='Submitting…'}
       try{
+        var reporter='';
+        try{reporter=String((currentUser&&currentUser.name)||coinUserId()||getAnonSessionId()||'')}catch(eR){}
         var r=await fetchWithTimeout('/api/removal-request',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
@@ -4127,32 +4159,35 @@
             reason:reason,
             additional_info:info,
             post_id:window.__freeRemovalPostId||'',
+            author_id:window.__freeRemovalAuthorId||'',
+            content_type:window.__freeRemovalContentType||'',
+            reporter_id:reporter||'',
             website:website
           }),
           cache:'no-store'
         },20000);
         var j=await r.json().catch(function(){return{}});
         if(!r.ok||!j||!j.ok){
-          var errEs=(j&&(j.message||j.error))||'No se pudo enviar la solicitud. Intenta de nuevo.';
-          if(j&&j.error==='persist_failed') errEs=j.message||'No se pudo guardar la solicitud. Intenta de nuevo.';
+          var errEn=(j&&(j.message||j.error))||'Could not submit your report. Please try again.';
+          if(j&&j.error==='persist_failed') errEn=j.message||'Could not save your report. Please try again.';
           try{console.error('[removal-request] submit failed', j||{status:r.status})}catch(eLog){}
-          setFreeRemovalError(errEs);
-          toast(errEs);
+          setFreeRemovalError(errEn);
+          toast(errEn);
           return;
         }
         var wrap=document.getElementById('free-removal-form-wrap');
         var conf=document.getElementById('free-removal-confirm');
         var msg=document.getElementById('free-removal-confirm-msg');
-        if(msg) msg.textContent=(j&&j.message)||'Solicitud enviada correctamente. Revisaremos tu reporte.';
+        if(msg) msg.textContent=(j&&j.message)||'Your request has been received. Our team will review it.';
         if(wrap) wrap.style.display='none';
         if(conf) conf.style.display='block';
       }catch(e){
-        var netErr='Error de red. Conservamos tus datos — intenta de nuevo.';
+        var netErr='Network error. Your details were kept — please try again.';
         try{console.error('[removal-request] network error', e)}catch(eLog2){}
         setFreeRemovalError(netErr);
         toast(netErr);
       }finally{
-        if(btn){btn.disabled=false;btn.textContent='Enviar solicitud'}
+        if(btn){btn.disabled=false;btn.textContent='Submit report'}
       }
     }
     window.submitFreeRemovalForm=submitFreeRemovalForm;
@@ -4212,7 +4247,7 @@
         var rows=j.requests||[];
         setAdminBadge('ab-freeremoval', rows.length);
         if(!rows.length){
-          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Solicitar eliminación por chantaje o acoso” submissions appear here.</span></div>';
+          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Report / Request removal” submissions appear here.</span></div>';
           return;
         }
         box.innerHTML=rows.map(function(row){
@@ -5154,109 +5189,3 @@
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eFin){}
       }
     }
-    async function doRegister(){
-      var username=((document.getElementById('reg-username')||{}).value||'').trim().replace(/[^a-zA-Z0-9_]/g,'').slice(0,20);
-      var email=((document.getElementById('reg-email')||{}).value||'').trim();
-      var pass=((document.getElementById('reg-password')||{}).value||'');
-      if(!username||username.length<3){setAuthStatus('Username min 3','err');toast('Username min 3');return}
-      if(isPermanentlyDeletedAccount(username)){
-        setAuthStatus('This username is permanently closed','err');
-        toast('Username permanently deleted — choose another');
-        return;
-      }
-      if(!email||email.indexOf('@')<0){setAuthStatus('Enter a valid email','err');toast('Valid email');return}
-      if(!pass||pass.length<6){setAuthStatus('Password min 6','err');toast('Password min 6');return}
-      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
-      var btn=document.getElementById('btn-register');
-      if(btn){btn.disabled=true;btn.textContent='Creating…'}
-      setAuthStatus('Step 1/3 — Creating account…');
-      toast('Creating account…');
-      try{
-        try{
-          var takenReg=await isUsernameTakenCI(username, null, null);
-          if(takenReg&&takenReg.taken){
-            setAuthStatus('Username already taken','err');
-            toast('Username already taken');
-            return;
-          }
-        }catch(eTaken){}
-        var res=await sbAuthTimeout(sb.auth.signUp({email:email,password:pass,options:{data:{username:username}}}),20000);
-        if(res.error){
-          var em=res.error.message||'Register failed';
-          if(/already|registered|exists/i.test(em)){
-            em='This email is already registered. Use Login.';
-            setAuthStatus(em,'err');
-            toast(em);
-            try{
-              var le=document.getElementById('login-email');
-              if(le)le.value=email;
-              showAuth('login');
-            }catch(e){}
-            return;
-          }
-          setAuthStatus(em,'err');toast(em);return;
-        }
-        setAuthStatus('Step 2/3 — Setting up profile…');
-        var prevAnon='';
-        try{prevAnon=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'')}catch(e){}
-        var prevName='';
-        try{prevName=String((currentUser&&currentUser.name)||localStorage.getItem('rs_uid')||'')}catch(e){}
-        currentUser={name:username,role:'user',email:email,account_type:'registered',anonymous_user_id:prevAnon||null};
-        localStorage.setItem('rs_uid',username);
-        localStorage.setItem('rs_role','user');
-        localStorage.setItem('rs_email',email);
-        try{await sb.from('profiles').upsert({username:username,xp:0,updated_at:new Date().toISOString()})}catch(e){}
-        setUserXp(0);
-        // Link anonymous history → registered account (coins, identity map, server record).
-        try{
-          if(prevAnon){
-            localStorage.setItem('rs_linked_anon', prevAnon);
-            fetch('/api/game-play',{
-              method:'POST',
-              headers:{'Content-Type':'application/json'},
-              credentials:'include',
-              body:JSON.stringify({action:'link_anon',anon_id:prevAnon,registered_user:username})
-            }).catch(function(){});
-          }
-          if(prevName && prevName!==username && (isAnonymousAccountName(prevName) || String(prevName).indexOf('anon_')===0)){
-            try{await migrateCoinsOnRename(prevName, username)}catch(eM){}
-            try{
-              var alias=JSON.parse(localStorage.getItem('rs_wallet_alias')||'{}')||{};
-              alias[prevName]=username;
-              localStorage.setItem('rs_wallet_alias', JSON.stringify(alias));
-            }catch(eA){}
-          }
-        }catch(eL){}
-        setAuthStatus('Step 3/3 — Almost done…');
-        refreshProfileUI();
-        updateProfilePanel();
-        try{hideAllPostsGuestInvite()}catch(e){}
-        try{closeAllPostsGuestModal()}catch(e){}
-        var resumeAllPosts=false;
-        try{
-          resumeAllPosts=window.__afterAuthReturn==='allposts_publish' || sessionStorage.getItem('rs_after_auth_return')==='allposts_publish';
-          window.__afterAuthReturn=null;
-          sessionStorage.removeItem('rs_after_auth_return');
-        }catch(e){}
-        if(res.data&&res.data.session){
-          setAuthStatus('Account ready @'+username+' ✓','ok');
-          toast('Account created @'+username+(prevAnon?' · anonymous history linked':''));
-          if(resumeAllPosts){
-            setTimeout(function(){
-              try{openNormalPostComposer()}catch(e){}
-            },350);
-          }
-        }else{
-          setAuthStatus('Account created. You can login now.','ok');
-          toast('Account created. You can login now.');
-          showAuth('login');
-        }
-        setTimeout(function(){setAuthStatus('')},3000);
-      }catch(e){
-        setAuthStatus((e&&e.message)||'Register failed','err');
-        toast(e.message||'Register failed');
-      }finally{
-        if(btn){btn.disabled=false;btn.textContent='Register'}
-      }
-    }
-    

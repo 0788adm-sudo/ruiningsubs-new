@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300145 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300145';
+/* Ruinexpose app bundle build 202611300200 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7772,8 +7772,49 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300145';
       var listEl=taskListElForGame(game);
       var ptsEl=pointsElForGame(game);
       if(!listEl) return;
-      var tasks=await fetchTaskCatalog(game);
       if(ptsEl) ptsEl.textContent='Points: '+(Number(__taskPointsCache)||getLocalPointsBalance())+' (not Coins)';
+      // Tic-Tac-Toe: only show tasks genuinely assigned to this user (match-linked).
+      // Never dump the full defeat/catalog list as if they were all pending.
+      if(game==='tic_tac_toe'){
+        var assigned=pendingGameTasks().filter(function(t){
+          return t && String(t.gameId||'')==='tic_tac_toe' && t.status!=='completed';
+        });
+        if(!assigned.length){
+          listEl.innerHTML='<div style="font-size:12px;color:var(--muted);line-height:1.45">No assigned match tasks right now. Defeat tasks appear only after a loss.</div>';
+          return;
+        }
+        listEl.innerHTML=assigned.map(function(t){
+          var st=String(t.status||'assigned');
+          var label=st==='accepted'?'Active':(st==='assigned'?'Assigned':'Pending');
+          var xpHint='+20 XP';
+          try{
+            var def=t.challengeId?getChallengeDef(t.challengeId):null;
+            if(def&&def.xp) xpHint='+'+def.xp+' XP';
+            else if(def&&def.points) xpHint='+'+def.points+' pts';
+          }catch(eX){}
+          return '<div class="game-task-card is-progress" data-assigned-task="'+esc(t.id)+'">'
+            +'<div class="gt-top"><span class="gt-status">'+esc(label)+'</span><span class="gt-pts">'+esc(xpHint)+'</span></div>'
+            +'<div class="gt-title">'+esc(t.title||'Match task')+'</div>'
+            +'<div class="gt-desc">'+esc(String(t.desc||t.instructions||'').slice(0,180))+'</div>'
+            +'<div class="gt-reqs">Match: '+esc(String(t.sessionId||'—'))+'</div>'
+            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900" data-view-task="'+esc(t.id)+'">View task</button>'
+            +'</div>';
+        }).join('');
+        Array.prototype.forEach.call(listEl.querySelectorAll('[data-view-task]'),function(btn){
+          btn.onclick=function(ev){
+            try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+            var tid=btn.getAttribute('data-view-task');
+            var task=null;
+            try{
+              pendingGameTasks().forEach(function(x){if(x&&String(x.id)===String(tid)) task=x});
+            }catch(e2){}
+            if(task) openGameTaskPublish(task);
+            else toast('Task not found');
+          };
+        });
+        return;
+      }
+      var tasks=await fetchTaskCatalog(game);
       listEl.innerHTML=(tasks||[]).map(function(t){
         var local=catalogProgressFor(t.id);
         var st=String((t.status)||(local&&local.status)||'available');
@@ -8199,11 +8240,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300145';
       var why=String(opts.why||'this');
       var actionKey=String(opts.action||why||'').toLowerCase();
       var isPinOrDelete=/pin|delete|remove/.test(actionKey);
+      var isRoulettePack=/roulette/.test(actionKey)||/roulette/.test(String(why).toLowerCase());
       var isPrint=(String(why).toLowerCase()==='print' || cost>=350);
-      // Official economy: $5 USD = 60 Coins. Pin/Delete always offer that min recharge pack.
+      // Official economy: $5 USD = 60 Coins. Pin/Delete/Roulette always highlight that min recharge pack.
       var pack=null;
       try{
-        if(isPinOrDelete && FC_PACKS && FC_PACKS.length){
+        if((isPinOrDelete||isRoulettePack) && FC_PACKS && FC_PACKS.length){
           pack=FC_PACKS.find(function(p){return Number(p.usd)===5})||FC_PACKS[0];
         }else{
           for(var i=0;i<(FC_PACKS||[]).length;i++){
@@ -8249,10 +8291,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300145';
           +'<button type="button" class="btn" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#ff8a00,#ff3b1f);color:#111;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins();confirmCoinPackPaid({usd:'+packUsd+',coins:'+packCoins+',url:\''+String(throneUrl).replace(/'/g,'')+'\',paypal:\''+String(paypalUrl).replace(/'/g,'')+'\'})">I paid — request '+packCoins+' Coins</button>';
       }
       window.__coinsNeed={cost:cost,why:whyLabel,action:actionKey};
+      var needLine=isRoulettePack
+        ?('Not enough Coins. Recharge your wallet to unlock 10 spins. Need <strong style="color:#f5c518">'+cost+' Coins</strong>. Balance: <strong style="color:#fff">'+bal+'</strong>.')
+        :('Need <strong style="color:#f5c518">'+cost+' Coins</strong> for '+esc(whyLabel)+'. Balance: <strong style="color:#fff">'+bal+'</strong>.');
+      if(isRoulettePack && !isPrint){
+        bodyHtml='<div style="background:#0c0c0e;border:1px solid rgba(255,106,0,.55);border-radius:14px;padding:14px 12px;margin-bottom:12px;box-shadow:0 0 0 1px rgba(255,106,0,.18)">'
+          +'<div style="font-size:11px;letter-spacing:.12em;color:#ff6a00;font-weight:800;margin-bottom:4px">HIGHLIGHTED PACK</div>'
+          +'<div style="font-size:14px;color:#ffb35c;font-weight:900;margin-bottom:4px">$5 · 60 Coins</div>'
+          +'<div style="font-size:12px;color:#ddd;line-height:1.5">Buy Coins, then unlock 10 spins for 10 Coins.</div>'
+          +'</div>'
+          +'<div style="font-size:12px;color:#9a9aa3;margin:0 0 10px;text-align:center">Pay with an existing method · Coins credit after payment is confirmed</div>'
+          +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
+          +'<a class="btn" href="'+throneUrl+'" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;background:#4c1d95;color:#fff;border:0;font-weight:900;padding:13px;border-radius:12px" onclick="try{startPayTicket({kind:\'coins\',label:\''+packCoins+' Coins pack\',amount:\'$'+packUsd+'\',coins:'+packCoins+'})}catch(e){}">Throne $'+packUsd+'</a>'
+          +'<a class="btn" href="'+paypalUrl+'" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;background:#0070ba;color:#fff;border:0;font-weight:900;padding:13px;border-radius:12px" onclick="try{startPayTicket({kind:\'coins\',label:\''+packCoins+' Coins pack\',amount:\'$'+packUsd+'\',coins:'+packCoins+',provider:\'paypal\'})}catch(e){}">PayPal $'+packUsd+'</a>'
+          +'</div>'
+          +'<button type="button" class="btn btn-secondary" style="width:100%;margin-bottom:8px;font-weight:800" onclick="try{navigator.clipboard.writeText(BTC_WALLET).then(function(){toast(\'BTC wallet copied\')}).catch(function(){toast(\'BTC: \'+BTC_WALLET)})}catch(e){toast(\'BTC: \'+BTC_WALLET)}">₿ Copy Bitcoin wallet</button>'
+          +'<button type="button" class="btn" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#ff8a00,#ff3b1f);color:#111;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins();confirmCoinPackPaid({usd:'+packUsd+',coins:'+packCoins+',url:\''+String(throneUrl).replace(/'/g,'')+'\',paypal:\''+String(paypalUrl).replace(/'/g,'')+'\'})">Buy Coins</button>';
+      }
       ov.innerHTML='<div style="width:100%;max-width:400px;background:#0a0a0c;border:1px solid #1c1c22;border-radius:18px;padding:18px 16px 16px;box-shadow:0 0 0 1px rgba(124,58,237,.12)">'
         +'<div style="font-size:10px;letter-spacing:.18em;color:#7c3aed;font-weight:800;margin-bottom:4px;font-family:Oswald,sans-serif">RECHARGE COINS</div>'
         +'<div style="font-size:20px;font-weight:900;margin-bottom:6px;font-family:Oswald,sans-serif;letter-spacing:.03em;text-transform:uppercase">Recharge Coins</div>'
-        +'<p style="color:#bdbdbd;font-size:13px;line-height:1.45;margin:0 0 12px">Need <strong style="color:#f5c518">'+cost+' Coins</strong> for '+esc(whyLabel)+'. Balance: <strong style="color:#fff">'+bal+'</strong>.</p>'
+        +'<p style="color:#bdbdbd;font-size:13px;line-height:1.45;margin:0 0 12px">'+needLine+'</p>'
         +bodyHtml
         +'<button type="button" class="btn btn-secondary" style="width:100%;margin-bottom:8px" onclick="closeNeedCoins();openCoinShop({cost:'+cost+',why:\''+String(whyLabel).replace(/'/g,'')+'\',action:\''+String(actionKey).replace(/'/g,'')+'\'})">See all packs</button>'
         +'<button type="button" class="btn btn-ghost" style="width:100%" onclick="closeNeedCoins()">Not now</button>'
@@ -9650,7 +9709,7 @@ async function claimPayPalPack(p){
             })
           });
         }catch(e){}
-        toast('Solicitud enviada — admin desbloqueará 10 '+meta.unit+' de '+meta.name);
+        toast('Request sent — admin will unlock 10 '+meta.unit+' for '+meta.name);
       } finally {
         __gamePackBusy=false;
         if(claimBtn){claimBtn.disabled=false;claimBtn.textContent='YA PAGUÉ — RECLAMAR'}
@@ -9673,9 +9732,8 @@ async function claimPayPalPack(p){
       var bal=Number(window.__fcLast||0);
       try{bal=await loadFagBalance()}catch(e){}
       if(bal<ROULETTE_PACK_FC){
-        toast('Insufficient Coins — need '+ROULETTE_PACK_FC+' Coins. Choose PayPal, Throne, or BTC.');
-        try{openRoulettePayment()}catch(e){}
-        try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack'})}catch(e){try{openCoinShop()}catch(err){}}
+        toast('Not enough Coins. Recharge your wallet to unlock 10 spins.');
+        try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack',action:'roulette_pack'})}catch(e){try{openCoinShop()}catch(err){}}
         return;
       }
       var playId='roulette_pack_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
@@ -9691,9 +9749,8 @@ async function claimPayPalPack(p){
       }catch(e){charged={ok:false}}
       if(!charged||!charged.ok){
         if(charged&&charged.error==='insufficient'){
-          toast('Insufficient Coins — need '+ROULETTE_PACK_FC+' Coins. Choose another payment method.');
-          try{openRoulettePayment()}catch(e){}
-          try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack'})}catch(e){}
+          toast('Not enough Coins. Recharge your wallet to unlock 10 spins.');
+          try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack',action:'roulette_pack'})}catch(e){}
           return;
         }
         // Do not deduct/credit locally — pack must be atomic on the server.
@@ -9708,7 +9765,7 @@ async function claimPayPalPack(p){
       }else{
         d2.paidSpins=(Number(d2.paidSpins)||0)+granted;
         saveRouletteSpins(d2);
-        toast('✓ '+granted+' spins for '+ROULETTE_PACK_FC+' Coins');
+        toast('✓ Unlocked '+granted+' spins · '+ROULETTE_PACK_FC+' Coins deducted');
       }
       if(charged.pack_spins!=null) window.__roulettePackSpins=Number(charged.pack_spins)||0;
       if(charged.balance!=null) window.__fcLast=Number(charged.balance)||window.__fcLast;
@@ -14935,7 +14992,13 @@ function pendingRouletteTasks(){
           }).slice(0,3).map(function(t){return '<span class="vid-topic-chip">#'+esc(t)+'</span>'}).join('');
         }
       }catch(e){}
-      // Catalog card — 16:9 thumb + title/creator/views. No Download in Videos UI.
+      var likeN=Number(p.likes||0)||0;
+      var cmtN=0;
+      try{
+        cmtN=Number(p.comments_count||p.comment_count||0)||0;
+        if(!cmtN && Array.isArray(p.comments)) cmtN=p.comments.length;
+      }catch(eC){cmtN=0}
+      // Catalog card — 16:9 thumb + title/creator/views + discreet like/comments row.
       return '<article class="vid-catalog-card" data-pid="'+String(p.id).replace(/"/g,'')+'" onclick="openDetail('+jsId(p.id)+')">'
         +'<div class="vid-thumb" onclick="event.stopPropagation();playListedVideo(this,\''+String(it.src||'').replace(/'/g,'')+'\',\''+String(poster||'').replace(/'/g,'')+'\')">'
         +(poster
@@ -14945,7 +15008,11 @@ function pendingRouletteTasks(){
         +'</div>'
         +'<div class="vid-catalog-body">'
         +'<h4>'+esc(p.title||'Video')+'</h4>'
-        +'<div class="vid-meta">@'+esc(p.user||'')+' · '+timeAgo(p.created)+'<br>👀 <span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+(typeof displayViews==='function'?displayViews(p.views||0):(p.views||0))+'</span> · ❤️ '+(p.likes||0)+(liked?' · liked':'')+(saved?' · saved':'')+'</div>'
+        +'<div class="vid-meta">@'+esc(p.user||'')+' · '+timeAgo(p.created)+'<br>👀 <span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+(typeof displayViews==='function'?displayViews(p.views||0):(p.views||0))+'</span>'+(saved?' · saved':'')+'</div>'
+        +'<div class="vid-acts" onclick="event.stopPropagation()">'
+        +'<button type="button" class="btn-like'+(liked?' on liked':'')+'" data-pid="'+String(p.id).replace(/"/g,'')+'" onclick="quickLike('+jsId(p.id)+',event)">'+(liked?'♥':'♡')+' Like <span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+likeN+'</span></button>'
+        +'<button type="button" onclick="openDetail('+jsId(p.id)+',true)">💬 Comments'+(cmtN?' <span data-comments-id="'+String(p.id).replace(/"/g,'')+'">'+cmtN+'</span>':'')+'</button>'
+        +'</div>'
         +(topicChips?'<div class="vid-topics">'+topicChips+'</div>':'')
         +'</div></article>';
     }
@@ -24214,7 +24281,7 @@ function profileStatsHtml(userPosts, extra){
           })
         }).catch(function(){});
       }catch(e){}
-      toast(((def&&def.title)||'Defeat challenge')+' unlocked — accept & publish proof');
+      toast('Optional defeat task assigned — open View task when ready');
       return spawnId;
     }
     function openRegisteredGame(id){
@@ -24487,8 +24554,8 @@ function profileStatsHtml(userPosts, extra){
         +'<button type="button" class="btn btn-ghost" id="ttt-back" style="width:100%">← Back</button>'
         +'</div>'
         +'<div class="game-tasks-section show" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
-        +'<h4>YOUR TASKS — PICK ANY</h4>'
-        +'<p class="gt-hint">Choose any challenge. Selecting a task does not use a game.</p>'
+        +'<h4>YOUR MATCH TASKS</h4>'
+        +'<p class="gt-hint">Only tasks assigned to you after a match appear here.</p>'
         +'<div class="gt-points" id="ttt-points-bal">Points: —</div>'
         +'<div id="ttt-task-list"></div></div>'
       );
@@ -24509,7 +24576,7 @@ function profileStatsHtml(userPosts, extra){
           sec.className='game-tasks-section show';
           sec.style.maxWidth='360px';
           sec.style.margin='16px auto 0';
-          sec.innerHTML='<h4>YOUR TASKS — PICK ANY</h4><p class="gt-hint">Choose any challenge. Selecting a task does not use a game.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
+          sec.innerHTML='<h4>YOUR MATCH TASKS</h4><p class="gt-hint">Only tasks assigned to you after a match appear here.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
           var playRoot=document.getElementById('challenges-play')||host.parentNode;
           if(playRoot) playRoot.appendChild(sec);
         }
@@ -24753,18 +24820,31 @@ function profileStatsHtml(userPosts, extra){
     }
     async function grantTrikiPinReward(ch){
       if(!ch||ch.pinGranted||ch.wins<3) return null;
+      // Idempotent: same challenge session can only grant once (client + server play_id).
+      var rewardKey='triki_pin_'+String(ch.sessionId||'');
+      try{
+        var prior=JSON.parse(localStorage.getItem('rs_triki_pin_rewards')||'[]')||[];
+        if(prior.some(function(r){return r&&String(r.session)===String(ch.sessionId)})){
+          ch.pinGranted=true;
+          return {postId:String((prior.find(function(r){return r&&String(r.session)===String(ch.sessionId)})||{}).postId||''),reused:true};
+        }
+      }catch(e){}
+      if(isAnonPlayer()){
+        toast('Register to claim the pinned post reward');
+        return null;
+      }
       var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
-        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'');
+        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'') && !(typeof isDeletedId==='function' && isDeletedId(p.id));
       });
       var postId='';
       if(mine.length){
         mine.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
         postId=String(mine[0].id||'');
       }else{
-        postId=String(prompt('3 wins! Paste your post ID to pin it:')||'').trim();
+        postId=String(prompt('Congratulations! Paste the post ID you want to pin:')||'').trim();
       }
-      if(!postId){toast('You need one of your posts for the PINNED reward');return null}
-      var playId='triki_pin_'+ch.sessionId;
+      if(!postId){toast('You need one of your posts for the pinned reward');return null}
+      var playId=rewardKey;
       var j=null;
       try{
         j=await apiGamePlay({
@@ -24778,24 +24858,32 @@ function profileStatsHtml(userPosts, extra){
           post_id:postId,
           user:coinUserId()
         });
-      }catch(e){}
-      // Only authorize client board write after server accepted the Triki result (or local fallback).
-      var serverOk=!!(j&&(j.ok||j.featured_until||j.featuredUntil||j.pinned||j.reward));
-      if(serverOk || !j){
+      }catch(e){j=null}
+      var serverOk=!!(j&&j.ok&&(j.pin_granted||j.featured_until||j.featuredUntil||j.pinned||j.reward));
+      // Persist pin only when server confirms, or when the request could not reach the API at all
+      // (offline) — never treat a deliberate server rejection as success.
+      if(serverOk || j==null){
         try{authorizePinGrant(postId, 120000)}catch(e){}
         try{await adminPin(postId,true)}catch(e){}
+        ch.pinGranted=true;
+        ch.done=true;
+        try{
+          localStorage.setItem('rs_triki_pin_rewards',JSON.stringify((function(){
+            var arr=[];try{arr=JSON.parse(localStorage.getItem('rs_triki_pin_rewards')||'[]')||[]}catch(e){}
+            arr=arr.filter(function(r){return !(r&&String(r.session)===String(ch.sessionId))});
+            arr.unshift({user:coinUserId(),postId:postId,session:ch.sessionId,at:Date.now(),wins:ch.wins,granted:!!serverOk||j==null});
+            return arr.slice(0,40);
+          })()));
+        }catch(e){}
+        toast(serverOk||j==null?'Congratulations! Reward unlocked: 1 pinned post.':'Reward recorded — pin pending server confirm');
+        return {postId:postId,api:j,granted:true};
       }
-      ch.pinGranted=true;
-      ch.done=true;
-      try{
-        localStorage.setItem('rs_triki_pin_rewards',JSON.stringify((function(){
-          var arr=[];try{arr=JSON.parse(localStorage.getItem('rs_triki_pin_rewards')||'[]')||[]}catch(e){}
-          arr.unshift({user:coinUserId(),postId:postId,session:ch.sessionId,at:Date.now(),wins:3});
-          return arr.slice(0,40);
-        })()));
-      }catch(e){}
-      toast(serverOk||!j?'REWARD: post pinned':'Reward recorded — pin pending server confirm');
-      return {postId:postId,api:j};
+      if(j&&j.error==='anon_no_rewards'){
+        toast('Register to claim the pinned post reward');
+        return null;
+      }
+      toast((j&&(j.message||j.error))||'Pin reward not applied — try again from your post');
+      return {postId:postId,api:j,granted:false};
     }
     async function finishTtt(){
       if(!__ttt)return;
@@ -24839,43 +24927,72 @@ function profileStatsHtml(userPosts, extra){
       session.xpGranted=xp>0;
       try{persistGameResult(session)}catch(e){}
 
-      var title=result==='win'?'YOU WON':(result==='draw'?'DRAW / EMPATE':'YOU LOST');
+      var title=result==='win'?'Congratulations! You won.':(result==='draw'?'DRAW / EMPATE':'You lost this match.');
       var spawnedId=null;
       var lossTask=null;
+      var winRewardHtml='';
       // Draw is NOT a defeat — only losses auto-spawn a challenge.
       if(result==='loss'){
         try{spawnedId=spawnDefeatChallenge(session)}catch(e){}
         try{
           var spawnDef0=getChallengeDef(spawnedId)||getChallengeDef('defeat_response');
+          var xpReward=Number((spawnDef0&&(spawnDef0.xp||spawnDef0.points))||20)||20;
           lossTask=assignGameTask({
             gameId:'tic_tac_toe',
             sessionId:session.id,
             challengeId:spawnedId||(spawnDef0&&spawnDef0.id)||'defeat_response',
-            title:(spawnDef0&&spawnDef0.title)||'Defeat challenge',
-            desc:(spawnDef0&&spawnDef0.desc)||'Publish your defeat proof on Wall.',
-            instructions:((spawnDef0&&spawnDef0.desc)||'')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):''),
+            title:(spawnDef0&&spawnDef0.title)||'Defeat Response',
+            desc:(spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.',
+            instructions:((spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):'')+'\n\nReward: +'+xpReward+' XP',
             badge:'tic_tac_toe',
             requireMedia:!(spawnDef0&&spawnDef0.validate==='text')
           });
         }catch(e){}
+      } else if(result==='win'){
+        if(ch.wins>=3){
+          winRewardHtml='<div class="rs-game-card" style="border-color:rgba(245,197,24,.45);margin-bottom:10px">'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">VICTORY REWARD</div>'
+            +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
+            +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Reward unlocked: 1 pinned post · applying to your latest publication…</div></div>';
+        }else{
+          winRewardHtml='<div class="rs-game-card" style="border-color:rgba(124,58,237,.35);margin-bottom:10px">'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#c4b5fd;font-weight:900;margin-bottom:6px">VICTORY</div>'
+            +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
+            +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Progress: '+ch.wins+'/3 wins toward 1 pinned post reward.</div></div>';
+        }
       }
       var spawnDef=spawnedId?getChallengeDef(spawnedId):null;
       var canRetry=result==='draw' && ch.games<3;
-      // Loss screen: YOU LOST + board result + one assigned task. No extra game catalog.
+      var lossXp=20;
+      try{if(spawnDef&&(spawnDef.xp||spawnDef.points)) lossXp=Number(spawnDef.xp||spawnDef.points)||20}catch(e){}
+      // Loss screen: clear defeat + one assigned task. Never show victory rewards or catalog dump.
       var boardHtml='';
       try{
         boardHtml='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:220px;margin:0 auto 12px">'+ended.board.map(function(v){
           return '<div style="aspect-ratio:1;border-radius:12px;border:1px solid #2a2a32;background:#101014;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center">'+(v||'')+'</div>';
         }).join('')+'</div>';
       }catch(e){}
+      var lossCard=result==='loss'?(lossTask||spawnDef?(
+        '<div class="rs-game-card" style="border-color:rgba(255,106,0,.45);margin-bottom:10px">'
+        +'<div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">DEFEAT</div>'
+        +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
+        +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">Optional task: '+esc((lossTask&&lossTask.title)||(spawnDef&&spawnDef.title)||'Publish your response on the Wall.')+'</div>'
+        +'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Reward: +'+lossXp+' XP</div>'
+        +'<button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900">View task</button>'
+        +'</div>'
+      ):(
+        '<div class="rs-game-card" style="border-color:rgba(255,106,0,.35);margin-bottom:10px">'
+        +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
+        +'<div style="font-size:13px;color:var(--muted)">No task required for this result.</div></div>'
+      )):'';
       showGamePlay(
         '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">'+title+'</div>'
         +'<div class="rs-games-meta">vs '+esc(session.opponent)+' · +'+xp+' XP · Game '+ch.games+'/3 · Wins '+ch.wins+'/3'
-        +(result==='loss'?' · defeat task assigned':'')
         +(result==='draw'?' · draw — not a defeat':'')+'</div></div>'
         +(result==='loss'?boardHtml:'')
-        +(spawnDef||lossTask?('<div class="rs-game-card" style="border-color:rgba(255,106,0,.45);margin-bottom:10px"><div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">YOUR TASK</div><div style="font-weight:900;margin-bottom:4px">'+esc((spawnDef&&spawnDef.icon)||'⚔️')+' '+esc((lossTask&&lossTask.title)||(spawnDef&&spawnDef.title)||'Defeat challenge')+'</div><div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">'+esc((lossTask&&lossTask.desc)||(spawnDef&&spawnDef.desc)||'')+'</div><div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Proof: '+esc(((spawnDef&&(spawnDef.proof_type||spawnDef.validate))||'photo').toUpperCase())+' · Publish on Wall</div><button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900;margin-bottom:8px">Accept &amp; fulfill</button><button type="button" class="btn btn-secondary" id="ttt-publish-proof" style="width:100%;min-height:48px;font-weight:900">Publish proof</button></div>'):'')
+        +(result==='win'?winRewardHtml:'')
+        +lossCard
         +'<div class="rs-game-card">'
         +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
         +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
@@ -24884,22 +25001,12 @@ function profileStatsHtml(userPosts, extra){
       );
       var os=document.getElementById('ttt-open-spawn');
       if(os) os.onclick=function(){
-        if(!confirm('Accept this task? Nothing publishes until you confirm on the form.')) return;
         try{
           if(lossTask){ openGameTaskPublish(lossTask); return; }
           var cid=spawnedId||'defeat_response';
           var def=getChallengeDef(cid);
           openChallengeWallPublish(Object.assign({},def||{},{id:cid}));
         }catch(e){toast('Open Games → challenge')}
-      };
-      var pubT=document.getElementById('ttt-publish-proof');
-      if(pubT) pubT.onclick=function(){
-        try{
-          if(lossTask){ openGameTaskPublish(lossTask); return; }
-          var cid=spawnedId||'defeat_response';
-          var def=getChallengeDef(cid);
-          openChallengeWallPublish(Object.assign({},def||{},{id:cid}));
-        }catch(e){}
       };
       var retryBtn=document.getElementById('ttt-retry');
       if(retryBtn) retryBtn.onclick=function(){
@@ -24924,18 +25031,22 @@ function profileStatsHtml(userPosts, extra){
         });
       }catch(e){}
       try{unlockBadge('first_game')}catch(e){}
-      if(ch.wins>=3 && !ch.pinGranted){
+      // Pin reward only on verified 3-win challenge completion — never on draw/loss or refresh.
+      if(result==='win' && ch.wins>=3 && !ch.pinGranted){
         try{
           var pinInfo=await grantTrikiPinReward(ch);
-          if(pinInfo){
-            var meta=document.querySelector('.rs-games-meta');
-            if(meta && /Game \d\/3/.test(meta.textContent||'') && meta.textContent.indexOf('PINNED')<0){
-              meta.textContent=(meta.textContent||'')+' · ⭐ PINNED';
+          if(pinInfo&&(pinInfo.granted||pinInfo.reused)){
+            var rewardBox=document.querySelector('.rs-game-card');
+            if(rewardBox && rewardBox.textContent.indexOf('pinned post')>=0){
+              rewardBox.innerHTML='<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">VICTORY REWARD</div>'
+                +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
+                +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Reward unlocked: 1 pinned post'+(pinInfo.postId?(' · #'+esc(String(pinInfo.postId))):'')+'.</div>';
             }
           }
         }catch(e){}
       }
       try{paintProfileRetention()}catch(e){}
+      try{if(result==='loss') renderGameTasksSection('tic_tac_toe')}catch(e){}
     }
     window.RS_GAME_REGISTRY=RS_GAME_REGISTRY;
     window.openRegisteredGame=openRegisteredGame;
@@ -26496,15 +26607,19 @@ function postCardHtml(p, compact){
     }
     window.syncExtendedPanel=syncExtendedPanel;
     /** Reusable Post Detail contact notice — only inject via openDetail, never feed/cards. */
-    function postDetailContactNoticeHtml(){
+    function postDetailContactNoticeHtml(postId){
+      var pid=postId!=null?String(postId):'';
       return ''
         +'<aside class="dx-contact" aria-label="Contact about this post">'
         +'<span class="dx-contact-title">Problems with this post? Contact us:</span>'
         +'<div class="dx-contact-links">'
         +'<a href="mailto:0788adm@gmail.com"><span class="dx-contact-ico" aria-hidden="true">✉</span>0788adm@gmail.com</a>'
         +'<a href="https://t.me/mastersan01" target="_blank" rel="noopener noreferrer"><span class="dx-contact-ico" aria-hidden="true">✈</span>Telegram: @mastersan01</a>'
-        +'</div></aside>'
-        +(typeof freeRemovalCtaHtml==='function'?freeRemovalCtaHtml({compact:true,context:'detail'}):'');
+        +'</div>'
+        +(pid && typeof freeRemovalCtaHtml==='function'
+          ?('<div class="report-post-wrap">'+freeRemovalCtaHtml({compact:true,context:'detail',postId:pid})+'</div>')
+          :'')
+        +'</aside>';
     }
     window.postDetailContactNoticeHtml=postDetailContactNoticeHtml;
     async function openDetail(id, focusComment){
@@ -26734,7 +26849,7 @@ function postCardHtml(p, compact){
         +'<button class="dx-pin" type="button" onclick="requestPinAction('+jsId(post.id)+')"><b>Pin</b><i>10 Coins · 48h</i></button>'
         +removeBtn
         +'</div>';
-      var contactNotice=postDetailContactNoticeHtml();
+      var contactNotice=postDetailContactNoticeHtml(post.id);
       var dxStats='<div class="dx-stats">'
         +'<div><div class="n">'+neonChip('views','')+'<b data-views-id="'+String(post.id).replace(/"/g,'')+'">'+displayViews(post.views)+'</b></div><em>views</em></div>'
         +'<div><div class="n">'+neonChip('likes','')+'<b data-likes-id="'+String(post.id).replace(/"/g,'')+'">'+(post.likes||0)+'</b></div><em>likes</em></div>'
@@ -29354,10 +29469,15 @@ async function onIdFace(e){
           var likeBtns=card.querySelectorAll('.btn-like, .dx-ico.heart, [data-nf-act="picker"]');
           Array.prototype.forEach.call(likeBtns,function(b){
             b.classList.toggle('liked',!!mine);
+            b.classList.toggle('on',!!mine);
             if(b.getAttribute('data-nf-act')==='picker'){
               b.innerHTML='<span class="nf-action-icon">'+(mine||'❤️')+'</span>'+(mine?' Reacted':' React')+' · <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
             }else if(b.classList.contains('btn-like')){
-              b.innerHTML=(mine||'❤️')+' Like';
+              if(b.closest && b.closest('.vid-acts')){
+                b.innerHTML=(mine?'♥':'♡')+' Like <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
+              }else{
+                b.innerHTML=(mine||'❤️')+' Like';
+              }
             }
           });
           var hearts=card.querySelectorAll('[title="Likes"], .post-stats span');
@@ -29622,6 +29742,11 @@ async function onIdFace(e){
 
     async function addComment(postId){
       var input=document.getElementById('cmt-in'),text=(input&&input.value||'').trim();if(!text)return;
+      window.__commentLock=window.__commentLock||{};
+      var lockKey=String(postId)+'|'+text.slice(0,80);
+      var now=Date.now();
+      if(window.__commentLock[lockKey] && now-window.__commentLock[lockKey]<1800) return;
+      window.__commentLock[lockKey]=now;
       var who=(currentUser&&currentUser.name)||localStorage.getItem('rs_guest_name');
       if(!who){who='Guest_'+Math.floor(1000+Math.random()*9000);try{localStorage.setItem('rs_guest_name',who)}catch(e){}}
       var saved=false;
@@ -31731,30 +31856,46 @@ async function onIdFace(e){
       st=String(st||'pending');
       return FREE_REMOVAL_STATUS_LABELS[st]||st;
     }
+    function freeRemovalContentType(post){
+      try{
+        if(!post) return '';
+        if(typeof isVideoPost==='function' && isVideoPost(post)) return 'video';
+        var media=[];
+        try{media=typeof postMediaList==='function'?postMediaList(post):[]}catch(eM){media=[]}
+        if(media && media.length) return 'photo';
+        if(post.image || (post.images&&post.images.length)) return 'photo';
+        return 'text';
+      }catch(e){return ''}
+    }
     function freeRemovalCtaHtml(opts){
       opts=opts||{};
-      var cls='free-removal-cta'+(opts.compact?' frc-compact':'')+(opts.footer?' frc-footer':'');
+      var privacy=!!(opts.privacy||opts.footer);
+      var cls='free-removal-cta report-post-link'+(opts.compact?' frc-compact':'')+(privacy?' frc-privacy frc-footer':'');
       var postAttr=opts.postId?(' data-post-id="'+String(opts.postId).replace(/"/g,'')+'"'):'';
+      var label=privacy?'Request content removal':'Report this post';
       return '<button type="button" class="'+cls+'"'+postAttr+' onclick="openFreeRemovalForm(this.getAttribute(\'data-post-id\')||null)">'
-        +'<span class="frc-title">Solicitar eliminación por chantaje o acoso</span>'
-        +'<span class="frc-sub">Si estás siendo víctima de chantaje, acoso o publicación de contenido sin tu consentimiento, puedes enviarnos una solicitud.</span>'
+        +'<span class="frc-title">'+label+'</span>'
         +'</button>';
     }
     window.freeRemovalCtaHtml=freeRemovalCtaHtml;
     function mountFreeRemovalSlots(){
+      // Only under Privacy & Security — never global footers, explore, games, or nav.
       try{
         var legal=document.getElementById('legal-free-removal-slot');
-        if(legal && !legal.querySelector('.free-removal-cta')) legal.innerHTML=freeRemovalCtaHtml({footer:true});
+        if(legal && !legal.querySelector('.free-removal-cta')){
+          legal.innerHTML='<div style="margin-top:8px;font-size:12px;color:#9a9aa3">Blackmail, harassment, or non-consensual content: '
+            +freeRemovalCtaHtml({privacy:true})+'</div>';
+        }
       }catch(e){}
       try{
         var foot=document.getElementById('site-free-removal-slot');
-        if(foot && !foot.querySelector('.free-removal-cta')) foot.innerHTML=freeRemovalCtaHtml({footer:true});
+        if(foot) foot.innerHTML='';
       }catch(e){}
     }
     function openFreeRemovalForm(postId){
       try{closeModals()}catch(e){}
       var m=document.getElementById('free-removal-modal');
-      if(!m){toast('Formulario de eliminación no disponible');return}
+      if(!m){toast('Report form unavailable');return}
       var wrap=document.getElementById('free-removal-form-wrap');
       var conf=document.getElementById('free-removal-confirm');
       if(wrap) wrap.style.display='block';
@@ -31770,11 +31911,15 @@ async function onIdFace(e){
       if(infoEl) infoEl.value='';
       if(hp) hp.value='';
       var pid=postId||window.__removePostId||currentDetailId||'';
+      var post=null;
+      try{if(pid&&typeof findPostAnywhere==='function') post=findPostAnywhere(pid)}catch(e){}
       if(urlEl){
         if(pid) urlEl.value=(location.origin||'https://www.ruinexpose.com')+'/post/'+encodeURIComponent(String(pid));
-        else urlEl.value=String(location.href||'').split('#')[0];
+        else urlEl.value='';
       }
       window.__freeRemovalPostId=pid||'';
+      window.__freeRemovalAuthorId=post&&post.user?String(post.user):'';
+      window.__freeRemovalContentType=freeRemovalContentType(post);
       m.classList.add('show');
       m.style.display='flex';
       try{urlEl&&urlEl.focus()}catch(e){}
@@ -31796,12 +31941,14 @@ async function onIdFace(e){
       var info=String((document.getElementById('fr-info')||{}).value||'').trim();
       var website=String((document.getElementById('fr-website')||{}).value||'').trim();
       setFreeRemovalError('');
-      if(!contentUrl){setFreeRemovalError('La URL del contenido es obligatoria.');toast('La URL del contenido es obligatoria.');return}
+      if(!contentUrl){setFreeRemovalError('Content URL is required.');toast('Content URL is required.');return}
       // Email is OPTIONAL — only validate format when the user typed something.
-      if(email && email.indexOf('@')<0){setFreeRemovalError('El correo no es válido. Déjalo vacío o escribe uno correcto.');toast('El correo no es válido.');return}
-      if(!reason){setFreeRemovalError('Selecciona un motivo de eliminación.');toast('Selecciona un motivo.');return}
-      if(btn){btn.disabled=true;btn.textContent='Enviando…'}
+      if(email && email.indexOf('@')<0){setFreeRemovalError('Email is invalid. Leave it blank or enter a valid address.');toast('Email is invalid.');return}
+      if(!reason){setFreeRemovalError('Select a reason for reporting.');toast('Select a reason.');return}
+      if(btn){btn.disabled=true;btn.textContent='Submitting…'}
       try{
+        var reporter='';
+        try{reporter=String((currentUser&&currentUser.name)||coinUserId()||getAnonSessionId()||'')}catch(eR){}
         var r=await fetchWithTimeout('/api/removal-request',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
@@ -31812,32 +31959,35 @@ async function onIdFace(e){
             reason:reason,
             additional_info:info,
             post_id:window.__freeRemovalPostId||'',
+            author_id:window.__freeRemovalAuthorId||'',
+            content_type:window.__freeRemovalContentType||'',
+            reporter_id:reporter||'',
             website:website
           }),
           cache:'no-store'
         },20000);
         var j=await r.json().catch(function(){return{}});
         if(!r.ok||!j||!j.ok){
-          var errEs=(j&&(j.message||j.error))||'No se pudo enviar la solicitud. Intenta de nuevo.';
-          if(j&&j.error==='persist_failed') errEs=j.message||'No se pudo guardar la solicitud. Intenta de nuevo.';
+          var errEn=(j&&(j.message||j.error))||'Could not submit your report. Please try again.';
+          if(j&&j.error==='persist_failed') errEn=j.message||'Could not save your report. Please try again.';
           try{console.error('[removal-request] submit failed', j||{status:r.status})}catch(eLog){}
-          setFreeRemovalError(errEs);
-          toast(errEs);
+          setFreeRemovalError(errEn);
+          toast(errEn);
           return;
         }
         var wrap=document.getElementById('free-removal-form-wrap');
         var conf=document.getElementById('free-removal-confirm');
         var msg=document.getElementById('free-removal-confirm-msg');
-        if(msg) msg.textContent=(j&&j.message)||'Solicitud enviada correctamente. Revisaremos tu reporte.';
+        if(msg) msg.textContent=(j&&j.message)||'Your request has been received. Our team will review it.';
         if(wrap) wrap.style.display='none';
         if(conf) conf.style.display='block';
       }catch(e){
-        var netErr='Error de red. Conservamos tus datos — intenta de nuevo.';
+        var netErr='Network error. Your details were kept — please try again.';
         try{console.error('[removal-request] network error', e)}catch(eLog2){}
         setFreeRemovalError(netErr);
         toast(netErr);
       }finally{
-        if(btn){btn.disabled=false;btn.textContent='Enviar solicitud'}
+        if(btn){btn.disabled=false;btn.textContent='Submit report'}
       }
     }
     window.submitFreeRemovalForm=submitFreeRemovalForm;
@@ -31897,7 +32047,7 @@ async function onIdFace(e){
         var rows=j.requests||[];
         setAdminBadge('ab-freeremoval', rows.length);
         if(!rows.length){
-          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Solicitar eliminación por chantaje o acoso” submissions appear here.</span></div>';
+          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Report / Request removal” submissions appear here.</span></div>';
           return;
         }
         box.innerHTML=rows.map(function(row){

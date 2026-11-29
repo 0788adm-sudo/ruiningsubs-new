@@ -8,6 +8,11 @@ var fs=require('fs');
 var path=require('path');
 var https=require('https');
 var html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+
+var build = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'build.json'), 'utf8'));
+var appPath = path.join(__dirname, '..', 'app.' + build.build + '.js');
+var appSrc = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(__dirname, '..', 'app.js'), 'utf8');
+html = html + '\n' + appSrc;
 function assert(c,m){if(!c){console.error('FAIL:',m);process.exit(1)}console.log('PASS ·',m)}
 
 assert(html.includes('function persistLikes('), 'persistLikes helper present');

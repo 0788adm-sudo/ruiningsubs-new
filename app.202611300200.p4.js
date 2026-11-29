@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 5/7 build 202611300145 */
+/* Ruinexpose app chunk 5/7 build 202611300200 */
     function mergeRemoteXpEventsIntoLedger(){
       if(!sb||!isRegistered()||!currentUser||!currentUser.name)return Promise.resolve();
       return sb.from('notifications').select('message,created_at,type')
@@ -1595,7 +1595,7 @@
           })
         }).catch(function(){});
       }catch(e){}
-      toast(((def&&def.title)||'Defeat challenge')+' unlocked — accept & publish proof');
+      toast('Optional defeat task assigned — open View task when ready');
       return spawnId;
     }
     function openRegisteredGame(id){
@@ -1868,8 +1868,8 @@
         +'<button type="button" class="btn btn-ghost" id="ttt-back" style="width:100%">← Back</button>'
         +'</div>'
         +'<div class="game-tasks-section show" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
-        +'<h4>YOUR TASKS — PICK ANY</h4>'
-        +'<p class="gt-hint">Choose any challenge. Selecting a task does not use a game.</p>'
+        +'<h4>YOUR MATCH TASKS</h4>'
+        +'<p class="gt-hint">Only tasks assigned to you after a match appear here.</p>'
         +'<div class="gt-points" id="ttt-points-bal">Points: —</div>'
         +'<div id="ttt-task-list"></div></div>'
       );
@@ -1890,7 +1890,7 @@
           sec.className='game-tasks-section show';
           sec.style.maxWidth='360px';
           sec.style.margin='16px auto 0';
-          sec.innerHTML='<h4>YOUR TASKS — PICK ANY</h4><p class="gt-hint">Choose any challenge. Selecting a task does not use a game.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
+          sec.innerHTML='<h4>YOUR MATCH TASKS</h4><p class="gt-hint">Only tasks assigned to you after a match appear here.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
           var playRoot=document.getElementById('challenges-play')||host.parentNode;
           if(playRoot) playRoot.appendChild(sec);
         }
@@ -2134,18 +2134,31 @@
     }
     async function grantTrikiPinReward(ch){
       if(!ch||ch.pinGranted||ch.wins<3) return null;
+      // Idempotent: same challenge session can only grant once (client + server play_id).
+      var rewardKey='triki_pin_'+String(ch.sessionId||'');
+      try{
+        var prior=JSON.parse(localStorage.getItem('rs_triki_pin_rewards')||'[]')||[];
+        if(prior.some(function(r){return r&&String(r.session)===String(ch.sessionId)})){
+          ch.pinGranted=true;
+          return {postId:String((prior.find(function(r){return r&&String(r.session)===String(ch.sessionId)})||{}).postId||''),reused:true};
+        }
+      }catch(e){}
+      if(isAnonPlayer()){
+        toast('Register to claim the pinned post reward');
+        return null;
+      }
       var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
-        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'');
+        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'') && !(typeof isDeletedId==='function' && isDeletedId(p.id));
       });
       var postId='';
       if(mine.length){
         mine.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
         postId=String(mine[0].id||'');
       }else{
-        postId=String(prompt('3 wins! Paste your post ID to pin it:')||'').trim();
+        postId=String(prompt('Congratulations! Paste the post ID you want to pin:')||'').trim();
       }
-      if(!postId){toast('You need one of your posts for the PINNED reward');return null}
-      var playId='triki_pin_'+ch.sessionId;
+      if(!postId){toast('You need one of your posts for the pinned reward');return null}
+      var playId=rewardKey;
       var j=null;
       try{
         j=await apiGamePlay({
@@ -2159,24 +2172,32 @@
           post_id:postId,
           user:coinUserId()
         });
-      }catch(e){}
-      // Only authorize client board write after server accepted the Triki result (or local fallback).
-      var serverOk=!!(j&&(j.ok||j.featured_until||j.featuredUntil||j.pinned||j.reward));
-      if(serverOk || !j){
+      }catch(e){j=null}
+      var serverOk=!!(j&&j.ok&&(j.pin_granted||j.featured_until||j.featuredUntil||j.pinned||j.reward));
+      // Persist pin only when server confirms, or when the request could not reach the API at all
+      // (offline) — never treat a deliberate server rejection as success.
+      if(serverOk || j==null){
         try{authorizePinGrant(postId, 120000)}catch(e){}
         try{await adminPin(postId,true)}catch(e){}
+        ch.pinGranted=true;
+        ch.done=true;
+        try{
+          localStorage.setItem('rs_triki_pin_rewards',JSON.stringify((function(){
+            var arr=[];try{arr=JSON.parse(localStorage.getItem('rs_triki_pin_rewards')||'[]')||[]}catch(e){}
+            arr=arr.filter(function(r){return !(r&&String(r.session)===String(ch.sessionId))});
+            arr.unshift({user:coinUserId(),postId:postId,session:ch.sessionId,at:Date.now(),wins:ch.wins,granted:!!serverOk||j==null});
+            return arr.slice(0,40);
+          })()));
+        }catch(e){}
+        toast(serverOk||j==null?'Congratulations! Reward unlocked: 1 pinned post.':'Reward recorded — pin pending server confirm');
+        return {postId:postId,api:j,granted:true};
       }
-      ch.pinGranted=true;
-      ch.done=true;
-      try{
-        localStorage.setItem('rs_triki_pin_rewards',JSON.stringify((function(){
-          var arr=[];try{arr=JSON.parse(localStorage.getItem('rs_triki_pin_rewards')||'[]')||[]}catch(e){}
-          arr.unshift({user:coinUserId(),postId:postId,session:ch.sessionId,at:Date.now(),wins:3});
-          return arr.slice(0,40);
-        })()));
-      }catch(e){}
-      toast(serverOk||!j?'REWARD: post pinned':'Reward recorded — pin pending server confirm');
-      return {postId:postId,api:j};
+      if(j&&j.error==='anon_no_rewards'){
+        toast('Register to claim the pinned post reward');
+        return null;
+      }
+      toast((j&&(j.message||j.error))||'Pin reward not applied — try again from your post');
+      return {postId:postId,api:j,granted:false};
     }
     async function finishTtt(){
       if(!__ttt)return;
@@ -2220,43 +2241,72 @@
       session.xpGranted=xp>0;
       try{persistGameResult(session)}catch(e){}
 
-      var title=result==='win'?'YOU WON':(result==='draw'?'DRAW / EMPATE':'YOU LOST');
+      var title=result==='win'?'Congratulations! You won.':(result==='draw'?'DRAW / EMPATE':'You lost this match.');
       var spawnedId=null;
       var lossTask=null;
+      var winRewardHtml='';
       // Draw is NOT a defeat — only losses auto-spawn a challenge.
       if(result==='loss'){
         try{spawnedId=spawnDefeatChallenge(session)}catch(e){}
         try{
           var spawnDef0=getChallengeDef(spawnedId)||getChallengeDef('defeat_response');
+          var xpReward=Number((spawnDef0&&(spawnDef0.xp||spawnDef0.points))||20)||20;
           lossTask=assignGameTask({
             gameId:'tic_tac_toe',
             sessionId:session.id,
             challengeId:spawnedId||(spawnDef0&&spawnDef0.id)||'defeat_response',
-            title:(spawnDef0&&spawnDef0.title)||'Defeat challenge',
-            desc:(spawnDef0&&spawnDef0.desc)||'Publish your defeat proof on Wall.',
-            instructions:((spawnDef0&&spawnDef0.desc)||'')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):''),
+            title:(spawnDef0&&spawnDef0.title)||'Defeat Response',
+            desc:(spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.',
+            instructions:((spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):'')+'\n\nReward: +'+xpReward+' XP',
             badge:'tic_tac_toe',
             requireMedia:!(spawnDef0&&spawnDef0.validate==='text')
           });
         }catch(e){}
+      } else if(result==='win'){
+        if(ch.wins>=3){
+          winRewardHtml='<div class="rs-game-card" style="border-color:rgba(245,197,24,.45);margin-bottom:10px">'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">VICTORY REWARD</div>'
+            +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
+            +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Reward unlocked: 1 pinned post · applying to your latest publication…</div></div>';
+        }else{
+          winRewardHtml='<div class="rs-game-card" style="border-color:rgba(124,58,237,.35);margin-bottom:10px">'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#c4b5fd;font-weight:900;margin-bottom:6px">VICTORY</div>'
+            +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
+            +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Progress: '+ch.wins+'/3 wins toward 1 pinned post reward.</div></div>';
+        }
       }
       var spawnDef=spawnedId?getChallengeDef(spawnedId):null;
       var canRetry=result==='draw' && ch.games<3;
-      // Loss screen: YOU LOST + board result + one assigned task. No extra game catalog.
+      var lossXp=20;
+      try{if(spawnDef&&(spawnDef.xp||spawnDef.points)) lossXp=Number(spawnDef.xp||spawnDef.points)||20}catch(e){}
+      // Loss screen: clear defeat + one assigned task. Never show victory rewards or catalog dump.
       var boardHtml='';
       try{
         boardHtml='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:220px;margin:0 auto 12px">'+ended.board.map(function(v){
           return '<div style="aspect-ratio:1;border-radius:12px;border:1px solid #2a2a32;background:#101014;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center">'+(v||'')+'</div>';
         }).join('')+'</div>';
       }catch(e){}
+      var lossCard=result==='loss'?(lossTask||spawnDef?(
+        '<div class="rs-game-card" style="border-color:rgba(255,106,0,.45);margin-bottom:10px">'
+        +'<div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">DEFEAT</div>'
+        +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
+        +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">Optional task: '+esc((lossTask&&lossTask.title)||(spawnDef&&spawnDef.title)||'Publish your response on the Wall.')+'</div>'
+        +'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Reward: +'+lossXp+' XP</div>'
+        +'<button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900">View task</button>'
+        +'</div>'
+      ):(
+        '<div class="rs-game-card" style="border-color:rgba(255,106,0,.35);margin-bottom:10px">'
+        +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
+        +'<div style="font-size:13px;color:var(--muted)">No task required for this result.</div></div>'
+      )):'';
       showGamePlay(
         '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">'+title+'</div>'
         +'<div class="rs-games-meta">vs '+esc(session.opponent)+' · +'+xp+' XP · Game '+ch.games+'/3 · Wins '+ch.wins+'/3'
-        +(result==='loss'?' · defeat task assigned':'')
         +(result==='draw'?' · draw — not a defeat':'')+'</div></div>'
         +(result==='loss'?boardHtml:'')
-        +(spawnDef||lossTask?('<div class="rs-game-card" style="border-color:rgba(255,106,0,.45);margin-bottom:10px"><div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">YOUR TASK</div><div style="font-weight:900;margin-bottom:4px">'+esc((spawnDef&&spawnDef.icon)||'⚔️')+' '+esc((lossTask&&lossTask.title)||(spawnDef&&spawnDef.title)||'Defeat challenge')+'</div><div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">'+esc((lossTask&&lossTask.desc)||(spawnDef&&spawnDef.desc)||'')+'</div><div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Proof: '+esc(((spawnDef&&(spawnDef.proof_type||spawnDef.validate))||'photo').toUpperCase())+' · Publish on Wall</div><button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900;margin-bottom:8px">Accept &amp; fulfill</button><button type="button" class="btn btn-secondary" id="ttt-publish-proof" style="width:100%;min-height:48px;font-weight:900">Publish proof</button></div>'):'')
+        +(result==='win'?winRewardHtml:'')
+        +lossCard
         +'<div class="rs-game-card">'
         +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
         +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
@@ -2265,22 +2315,12 @@
       );
       var os=document.getElementById('ttt-open-spawn');
       if(os) os.onclick=function(){
-        if(!confirm('Accept this task? Nothing publishes until you confirm on the form.')) return;
         try{
           if(lossTask){ openGameTaskPublish(lossTask); return; }
           var cid=spawnedId||'defeat_response';
           var def=getChallengeDef(cid);
           openChallengeWallPublish(Object.assign({},def||{},{id:cid}));
         }catch(e){toast('Open Games → challenge')}
-      };
-      var pubT=document.getElementById('ttt-publish-proof');
-      if(pubT) pubT.onclick=function(){
-        try{
-          if(lossTask){ openGameTaskPublish(lossTask); return; }
-          var cid=spawnedId||'defeat_response';
-          var def=getChallengeDef(cid);
-          openChallengeWallPublish(Object.assign({},def||{},{id:cid}));
-        }catch(e){}
       };
       var retryBtn=document.getElementById('ttt-retry');
       if(retryBtn) retryBtn.onclick=function(){
@@ -2305,18 +2345,22 @@
         });
       }catch(e){}
       try{unlockBadge('first_game')}catch(e){}
-      if(ch.wins>=3 && !ch.pinGranted){
+      // Pin reward only on verified 3-win challenge completion — never on draw/loss or refresh.
+      if(result==='win' && ch.wins>=3 && !ch.pinGranted){
         try{
           var pinInfo=await grantTrikiPinReward(ch);
-          if(pinInfo){
-            var meta=document.querySelector('.rs-games-meta');
-            if(meta && /Game \d\/3/.test(meta.textContent||'') && meta.textContent.indexOf('PINNED')<0){
-              meta.textContent=(meta.textContent||'')+' · ⭐ PINNED';
+          if(pinInfo&&(pinInfo.granted||pinInfo.reused)){
+            var rewardBox=document.querySelector('.rs-game-card');
+            if(rewardBox && rewardBox.textContent.indexOf('pinned post')>=0){
+              rewardBox.innerHTML='<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">VICTORY REWARD</div>'
+                +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
+                +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Reward unlocked: 1 pinned post'+(pinInfo.postId?(' · #'+esc(String(pinInfo.postId))):'')+'.</div>';
             }
           }
         }catch(e){}
       }
       try{paintProfileRetention()}catch(e){}
+      try{if(result==='loss') renderGameTasksSection('tic_tac_toe')}catch(e){}
     }
     window.RS_GAME_REGISTRY=RS_GAME_REGISTRY;
     window.openRegisteredGame=openRegisteredGame;
@@ -3877,15 +3921,19 @@ function postCardHtml(p, compact){
     }
     window.syncExtendedPanel=syncExtendedPanel;
     /** Reusable Post Detail contact notice — only inject via openDetail, never feed/cards. */
-    function postDetailContactNoticeHtml(){
+    function postDetailContactNoticeHtml(postId){
+      var pid=postId!=null?String(postId):'';
       return ''
         +'<aside class="dx-contact" aria-label="Contact about this post">'
         +'<span class="dx-contact-title">Problems with this post? Contact us:</span>'
         +'<div class="dx-contact-links">'
         +'<a href="mailto:0788adm@gmail.com"><span class="dx-contact-ico" aria-hidden="true">✉</span>0788adm@gmail.com</a>'
         +'<a href="https://t.me/mastersan01" target="_blank" rel="noopener noreferrer"><span class="dx-contact-ico" aria-hidden="true">✈</span>Telegram: @mastersan01</a>'
-        +'</div></aside>'
-        +(typeof freeRemovalCtaHtml==='function'?freeRemovalCtaHtml({compact:true,context:'detail'}):'');
+        +'</div>'
+        +(pid && typeof freeRemovalCtaHtml==='function'
+          ?('<div class="report-post-wrap">'+freeRemovalCtaHtml({compact:true,context:'detail',postId:pid})+'</div>')
+          :'')
+        +'</aside>';
     }
     window.postDetailContactNoticeHtml=postDetailContactNoticeHtml;
     async function openDetail(id, focusComment){
@@ -4115,7 +4163,7 @@ function postCardHtml(p, compact){
         +'<button class="dx-pin" type="button" onclick="requestPinAction('+jsId(post.id)+')"><b>Pin</b><i>10 Coins · 48h</i></button>'
         +removeBtn
         +'</div>';
-      var contactNotice=postDetailContactNoticeHtml();
+      var contactNotice=postDetailContactNoticeHtml(post.id);
       var dxStats='<div class="dx-stats">'
         +'<div><div class="n">'+neonChip('views','')+'<b data-views-id="'+String(post.id).replace(/"/g,'')+'">'+displayViews(post.views)+'</b></div><em>views</em></div>'
         +'<div><div class="n">'+neonChip('likes','')+'<b data-likes-id="'+String(post.id).replace(/"/g,'')+'">'+(post.likes||0)+'</b></div><em>likes</em></div>'
