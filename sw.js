@@ -4,17 +4,16 @@
    fetch handlers left Safari/Chrome on white/black screens while Incognito
    worked. This worker replaces that script URL in-place and claims clients.
 
-   CRITICAL lifecycle (v5):
+   CRITICAL lifecycle (v6):
    1) Alive pages with recovery JS ACK RS_SW_NOOP_READY → never force-navigate
       (Safari mid-session client.navigate froze taps after login).
    2) Blank documents served by the old intercepting SW have NO recovery JS,
       so they never ACK. After activate completes we client.navigate those tabs
-      once so the real network HTML loads. That is the only way returning users
-      recover without manually refreshing or using Incognito.
-   3) NEVER await client.navigate inside activate's waitUntil — that deadlocks
-      (navigate waits for activated; activated waits for waitUntil).
-   4) Intentionally no fetch handler — after claim, navigations hit the network. */
-var RS_SW_VERSION = 5;
+      once so the real network HTML loads.
+   3) NEVER await client.navigate inside activate's waitUntil — that deadlocks.
+   4) Intentionally no fetch handler — after claim, navigations hit the network.
+   5) Version bump forces browsers still on v5 no-op to re-activate + recover. */
+var RS_SW_VERSION = 6;
 var __rsAcked = Object.create(null);
 var __rsBlankRecoveryArmed = false;
 
@@ -30,7 +29,6 @@ self.addEventListener('message', function (event) {
 function scheduleBlankClientRecovery() {
   if (__rsBlankRecoveryArmed) return;
   __rsBlankRecoveryArmed = true;
-  // Run AFTER activate waitUntil resolves so the worker is fully "activated".
   setTimeout(function () {
     (async function () {
       var clients = [];
@@ -97,7 +95,6 @@ self.addEventListener('activate', function (event) {
         } catch (e) {}
       });
 
-      // Arm blank recovery outside this promise so activate can finish.
       scheduleBlankClientRecovery();
     })()
   );
