@@ -1,0 +1,127 @@
+{
+  "incident": "emergency_moderation_sub3063",
+  "reason": "harassment_blackmail_abusive_exposure",
+  "recorded_at": "2026-11-29T10:05:00.000Z",
+  "access": "admin_only_repo_record",
+  "account": {
+    "display_name": "Sub3063",
+    "anonymous_user_id": "amwywnn3ojr3t623r82",
+    "username": "anon_amwywnn3ojr3t623r82",
+    "sub_number": 3063
+  },
+  "publication_ids": [4279, 4282, 4286, 4296, 4388, 4389, 4405, 4436, 4437],
+  "publications": [
+    {
+      "id": 4279,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-27T11:39:03.301404+00:00",
+      "expires_at": "2026-12-03T11:39:00.425+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795779537699-51b140ef-bb1a-4977-b678-f0b9c48a9d0c.jpg"]
+    },
+    {
+      "id": 4282,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-27T13:02:48.672291+00:00",
+      "expires_at": "2026-12-03T13:02:45.305+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795784563714-b941a7ac-f128-4621-9610-4770bf395c8f.jpg"]
+    },
+    {
+      "id": 4286,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-27T14:13:00.817565+00:00",
+      "expires_at": "2026-12-08T14:12:57.587+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795788775933-17fea3f8-514e-4da7-9f9c-7de70fdf2d7d.jpg"]
+    },
+    {
+      "id": 4296,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-27T20:33:11.806725+00:00",
+      "expires_at": "2026-12-02T20:33:08.698+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795811586568-1b2a7ec3-68ec-46b7-8098-65c8f0b34370.jpg"]
+    },
+    {
+      "id": 4388,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-28T07:00:19.422191+00:00",
+      "expires_at": "2026-12-03T07:00:16.619+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795849215352-619c381e-625e-4674-839c-046d5891e960.jpg"]
+    },
+    {
+      "id": 4389,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-28T08:20:23.533903+00:00",
+      "expires_at": "2026-12-02T08:20:21.018+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795854019651-21967c12-d29f-49c7-ad29-804c43843b29.jpg"]
+    },
+    {
+      "id": 4405,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-28T15:34:21.348551+00:00",
+      "expires_at": "2026-12-01T15:33:56.174+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795880034517-f092f371-1556-4212-8b58-1c09abd50ff8.jpg"]
+    },
+    {
+      "id": 4436,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-29T06:23:36.815562+00:00",
+      "expires_at": "2026-11-30T06:23:32.255+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795933407648-a2c96aaa-27d0-4f4a-8240-235e237c58f6.jpg"]
+    },
+    {
+      "id": 4437,
+      "username": "anon_amwywnn3ojr3t623r82",
+      "created_at": "2026-11-29T06:29:00.570578+00:00",
+      "expires_at": "2026-12-01T06:28:56.811+00:00",
+      "featured": false,
+      "kind": "post",
+      "media_keys": ["1795933734789-b2431b37-c696-4f5d-8f49-e42e85242d50.jpg"]
+    }
+  ],
+  "story_ids": [],
+  "media_keys": [
+    "1795779537699-51b140ef-bb1a-4977-b678-f0b9c48a9d0c.jpg",
+    "1795784563714-b941a7ac-f128-4621-9610-4770bf395c8f.jpg",
+    "1795788775933-17fea3f8-514e-4da7-9f9c-7de70fdf2d7d.jpg",
+    "1795811586568-1b2a7ec3-68ec-46b7-8098-65c8f0b34370.jpg",
+    "1795849215352-619c381e-625e-4674-839c-046d5891e960.jpg",
+    "1795854019651-21967c12-d29f-49c7-ad29-804c43843b29.jpg",
+    "1795880034517-f092f371-1556-4212-8b58-1c09abd50ff8.jpg",
+    "1795933407648-a2c96aaa-27d0-4f4a-8240-235e237c58f6.jpg",
+    "1795933734789-b2431b37-c696-4f5d-8f49-e42e85242d50.jpg"
+  ],
+  "notification_ids_scrubbed": [
+    42382, 42437, 42438, 42467, 42468, 42533, 42534, 42559, 42560, 42564, 42714, 42715, 42756, 42757, 42797
+  ],
+  "counts": {
+    "posts": 9,
+    "regular_posts": 9,
+    "stories": 0,
+    "id_pea": 0,
+    "media": 9,
+    "notifications_scrubbed": 15
+  },
+  "execution": {
+    "completed_at": "2026-11-29T10:05:30.000Z",
+    "posts_deleted": [4279, 4282, 4286, 4296, 4388, 4389, 4405, 4436, 4437],
+    "account_suspended": true,
+    "profiles_tombstoned": ["anon_amwywnn3ojr3t623r82", "Sub3063"],
+    "media_r2_manual_cleanup_required": true,
+    "notes": "Posts removed from Supabase + CF mirrors. R2 objects still publicly reachable until admin Worker DELETE / R2 console cleanup. Site /api/media proxy blocklist added in deploy."
+  }
+}

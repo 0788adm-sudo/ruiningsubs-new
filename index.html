@@ -6459,19 +6459,32 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     var currentExtendPostId=null,currentDetailId=null,currentFilter='new',viewingSaved=false,photos=[],avatarData=null,bannerData=null,selectedGender='man',feedGenderFilter='all';
     var notifs=[],profileCache={},chatWith=null,msgPhoto=null,viewingUser=null;
     var bannedUsers={}; // username(lowercase) -> true
-    /** Hard-deleted accounts — cannot register, log in, or publish again (admin permanent purge). */
+    /** Hard-deleted / emergency-suspended accounts — cannot register, log in, or publish again. */
     var PERMANENTLY_DELETED_USERNAMES={
       ukpakiumayr29:true,
-      ukpaki29:true
+      ukpaki29:true,
+      // Emergency moderation 2026-11-29: @Sub3063 (anon)
+      anon_amwywnn3ojr3t623r82:true,
+      sub3063:true
     };
     var PERMANENTLY_DELETED_AUTH_IDS={
       '3941a783-0543-46df-96b8-6aa3d21bb6fa':true
     };
-    function isPermanentlyDeletedAccount(username, authId){
+    /** Suspended anonymous session IDs — existing cookies/localStorage cannot keep publishing. */
+    var PERMANENTLY_DELETED_ANON_IDS={
+      amwywnn3ojr3t623r82:true
+    };
+    function isPermanentlyDeletedAnonId(anonId){
+      var a=String(anonId||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
+      return !!(a && PERMANENTLY_DELETED_ANON_IDS[a]);
+    }
+    function isPermanentlyDeletedAccount(username, authId, anonId){
       var u=String(username||'').replace(/^@/,'').trim().toLowerCase();
       if(u && PERMANENTLY_DELETED_USERNAMES[u]) return true;
+      if(u && u.indexOf('anon_')===0 && PERMANENTLY_DELETED_ANON_IDS[u.slice(5)]) return true;
       var aid=String(authId||'').trim().toLowerCase();
       if(aid && PERMANENTLY_DELETED_AUTH_IDS[aid]) return true;
+      if(isPermanentlyDeletedAnonId(anonId)) return true;
       try{
         if(typeof resolveCurrentUsername==='function'){
           var cur=String(resolveCurrentUsername(username)||'').replace(/^@/,'').trim().toLowerCase();
@@ -8590,6 +8603,17 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       }catch(e){}
       var existing='';
       try{existing=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(e){}
+      // Invalidate suspended anonymous sessions (emergency moderation).
+      try{
+        if(existing && isPermanentlyDeletedAnonId(existing)){
+          existing='';
+          try{
+            localStorage.removeItem('rs_anon_id');
+            localStorage.removeItem('rs_anon_session');
+            localStorage.removeItem('rs_uid');
+          }catch(eClr){}
+        }
+      }catch(eBlk){}
       var j=null;
       try{
         var r=await fetch('/api/game-play',{
@@ -8602,6 +8626,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         j=await r.json().catch(function(){return null});
       }catch(e){j=null}
       var id=(j&&j.anonymous_user_id)?String(j.anonymous_user_id).toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48):existing;
+      if(id && isPermanentlyDeletedAnonId(id)){
+        id='';
+        j=null;
+      }
       if(!id || id.length<8){
         id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,12);
       }
@@ -8634,9 +8662,24 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       var email=localStorage.getItem('rs_email')||'';
       var anonId='';
       try{anonId=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(e){}
+      // Emergency suspension: drop blocked anon sessions before adopting them.
+      try{
+        if(anonId && isPermanentlyDeletedAnonId(anonId)){
+          anonId='';
+          try{localStorage.removeItem('rs_anon_id');localStorage.removeItem('rs_anon_session')}catch(e0){}
+          if(uid && String(uid).toLowerCase().indexOf('anon_amwywnn3ojr3t623r82')>=0){
+            try{localStorage.removeItem('rs_uid')}catch(e1){}
+            uid='';
+          }
+        }
+        if(uid && isPermanentlyDeletedAccount(uid)){
+          try{localStorage.removeItem('rs_uid')}catch(e2){}
+          uid='';
+        }
+      }catch(eInitBlk){}
       if(!uid || uid==='guest' || uid==='anon'){
         // Stable anonymous identity — never mint a new Anon_#### on every load when we already have rs_anon_id.
-        if(anonId && anonId.length>=8) uid='anon_'+anonId;
+        if(anonId && anonId.length>=8 && !isPermanentlyDeletedAnonId(anonId)) uid='anon_'+anonId;
         else {
           anonId='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,12);
           try{localStorage.setItem('rs_anon_id',anonId);localStorage.setItem('rs_anon_session',anonId)}catch(e){}
@@ -32235,7 +32278,9 @@ async function onIdFace(e){
         var pubName=(currentUser&&currentUser.name)||'';
         var pubAuth='';
         try{pubAuth=String((currentUser&&currentUser.auth_user_id)||getAuthUserId()||'')}catch(eA){}
-        if(isPermanentlyDeletedAccount(pubName, pubAuth) || isUserBanned(pubName)){
+        var pubAnon='';
+        try{pubAnon=String((currentUser&&currentUser.anonymous_user_id)||(typeof getStableAnonId==='function'?getStableAnonId():'')||'')}catch(eAnon){}
+        if(isPermanentlyDeletedAccount(pubName, pubAuth, pubAnon) || isUserBanned(pubName) || isPermanentlyDeletedAnonId(pubAnon)){
           toast('This account was permanently deleted and cannot publish');
           return;
         }
