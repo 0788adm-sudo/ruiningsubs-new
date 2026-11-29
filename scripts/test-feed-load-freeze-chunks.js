@@ -54,12 +54,20 @@ assert(html.indexOf('earlyFeedFromCache') >= 0, 'earlyFeedFromCache present');
 assert(html.indexOf('__rsAppChunksReady') >= 0, 'gates start on __rsAppChunksReady');
 assert(/function boot\(\)\s*\{[\s\S]{0,200}setTimeout/.test(fs.readFileSync(path.join(root, 'app.js'), 'utf8')),
   'boot yields via setTimeout');
-assert(/RS_SW_VERSION\s*=\s*6/.test(sw), 'SW is v6');
-assert(html.indexOf('rs_sw_recovered_v6') >= 0, 'page recovery key is v6');
+assert(/RS_SW_VERSION\s*=\s*7/.test(sw), 'SW is v7');
+assert(html.indexOf('rs_sw_recovered_v7') >= 0, 'page recovery key is v7');
+assert(html.indexOf('chunk-preload') >= 0 || html.indexOf('preloadChunks') >= 0, 'chunk preload present');
+assert(html.indexOf('canStartHeavy') >= 0 || html.indexOf('__rsLightEntered') >= 0, 'heavy start gated on light entry');
+assert(html.indexOf('hardReloadOnce') >= 0, 'stuck-boot hard reload present');
 
 var vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 assert((vercel.headers || []).some(function (h) { return h.source === '/app.:build.p:part.js'; }),
   'vercel immutable headers for chunks');
+var csdSources = (vercel.headers || []).filter(function (h) {
+  return (h.headers || []).some(function (x) { return /clear-site-data/i.test(x.key || ''); });
+}).map(function (h) { return h.source; });
+assert(csdSources.length === 1 && csdSources[0] === '/sw.js',
+  'Clear-Site-Data only on /sw.js (not HTML/build): ' + csdSources.join(','));
 
 console.log('\nStatic feed-freeze guards passed.\n');
 

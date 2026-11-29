@@ -36,7 +36,7 @@ assert(html.indexOf("register('/sw.js')") >= 0 || html.indexOf('register("/sw.js
 assert(/reg\.update|r\.update/.test(html), 'calls registration.update() on existing SWs');
 assert(html.indexOf('RS_SW_NOOP_READY') >= 0, 'listens for no-op ready message');
 assert(html.indexOf('controllerchange') >= 0, 'reloads once on controllerchange');
-assert(html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0 || html.indexOf('rs_sw_recovered_v4') >= 0,
+assert(html.indexOf('rs_sw_recovered_v7') >= 0 || html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0 || html.indexOf('rs_sw_recovered_v4') >= 0,
   'one-shot reload key prevents infinite loops');
 assert(html.indexOf('RS_SW_ACK') >= 0, 'live pages ACK so SW skips navigate');
 assert(/__rsAcked/.test(sw) && /client\.navigate/.test(sw),

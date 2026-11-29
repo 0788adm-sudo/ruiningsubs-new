@@ -39,7 +39,7 @@ assert(html.indexOf('__rsSbReady') >= 0 && html.indexOf('loadWithFallback') >= 0
 assert(html.indexOf("cdn.jsdelivr.net/npm/@supabase") > html.indexOf('id="age-gate"') ||
   html.indexOf('__rsSbReady') > 0,
   'CDN does not block age-gate parse');
-assert(html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0, 'SW recovery key bumped (localStorage)');
+assert(html.indexOf('rs_sw_recovered_v7') >= 0 || html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0, 'SW recovery key bumped (localStorage)');
 assert(html.indexOf('RS_SW_ACK') >= 0, 'page ACKs SW so live SPA is not force-navigated');
 assert(html.indexOf('rs_storage_schema') >= 0, 'ephemeral storage schema migration present');
 assert(html.indexOf('rs_boot_trace') >= 0 && html.indexOf('__rsTrace') >= 0, 'boot trace instrumentation');
@@ -67,13 +67,18 @@ assert(html.indexOf('content="' + build.build + '"') >= 0, 'meta build matches b
 
 var rootHdr = (vercel.headers || []).find(function (h) { return h.source === '/'; });
 assert(!!rootHdr, 'vercel / headers exist');
-var csd = (rootHdr.headers || []).some(function (h) {
-  return /clear-site-data/i.test(h.key || '') && /cache/i.test(h.value || '');
-});
-assert(csd, 'Clear-Site-Data: cache on HTML (not storage — sessions kept)');
+// Document HTML must NOT send Clear-Site-Data:cache — it thrashed normal-profile
+// HTTP caches mid-chunk-load (Incognito empty cache looked fine). Keep no-store.
 assert(!(rootHdr.headers || []).some(function (h) {
-  return /clear-site-data/i.test(h.key || '') && /storage/i.test(h.value || '');
-}), 'Clear-Site-Data must NOT clear storage/sessions');
+  return /clear-site-data/i.test(h.key || '');
+}), 'Clear-Site-Data must NOT be on document HTML routes');
+assert((rootHdr.headers || []).some(function (h) {
+  return /cache-control/i.test(h.key || '') && /no-store/i.test(h.value || '');
+}), 'document HTML still Cache-Control: no-store');
+var swHdr = (vercel.headers || []).find(function (h) { return h.source === '/sw.js'; });
+assert(!!swHdr && (swHdr.headers || []).some(function (h) {
+  return /clear-site-data/i.test(h.key || '') && /cache/i.test(h.value || '');
+}), 'Clear-Site-Data:cache remains on /sw.js only');
 
 console.log('\nStatic blank-screen guards passed.\n');
 

@@ -75,7 +75,7 @@ assert(/Surrogate-Control:[^|]*no-store/i.test(wallBlob), 'Surrogate-Control on 
 assert(!/addEventListener\(\s*['"]fetch['"]/.test(sw), 'sw.js has no fetch handler');
 assert(html.indexOf("register('/sw.js')") >= 0, 'registers canonical /sw.js');
 assert(html.indexOf("register('/sw.js?v=") < 0, 'never registers query-string SW');
-assert(html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0 || html.indexOf('rs_sw_recovered_v4') >= 0,
+assert(html.indexOf('rs_sw_recovered_v7') >= 0 || html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0 || html.indexOf('rs_sw_recovered_v4') >= 0,
   'one-shot SW recovery key');
 assert(html.indexOf('RS_SW_ACK') >= 0 && /__rsAcked/.test(sw),
   'ACK protocol: live pages skip force-navigate');

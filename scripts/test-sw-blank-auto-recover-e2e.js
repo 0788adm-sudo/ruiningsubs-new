@@ -214,7 +214,7 @@ async function main() {
         hasGate: !!document.getElementById('age-gate'),
         hasApp: !!document.getElementById('app'),
         probe: localStorage.getItem('rs_session_probe'),
-        ackKey: localStorage.getItem('rs_sw_recovered_v6') || localStorage.getItem('rs_sw_recovered_v5') || localStorage.getItem('rs_sw_recovered_v4')
+        ackKey: localStorage.getItem('rs_sw_recovered_v7') || localStorage.getItem('rs_sw_recovered_v6') || localStorage.getItem('rs_sw_recovered_v5') || localStorage.getItem('rs_sw_recovered_v4')
       };
     });
     assert(after.hasGate && after.hasApp, 'live SPA still has real shell after SW update');

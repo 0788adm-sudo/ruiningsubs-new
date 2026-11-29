@@ -62,7 +62,7 @@ assert(html.indexOf('__rsStartApp') >= 0, 'schedules heavy start via __rsStartAp
 assert(!/btn-enter[^>]*onclick=/.test(html), 'btn-enter has no heavy inline onclick');
 assert(html.indexOf(build.build) >= 0, 'build id synced');
 assert(/__rsAcked/.test(sw) && /client\.navigate/.test(sw), 'SW blank recovery still present');
-assert(/RS_SW_VERSION\s*=\s*6/.test(sw), 'SW version bumped to v6');
+assert(/RS_SW_VERSION\s*=\s*[67]/.test(sw), 'SW version bumped to v6+');
 assert(html.length < 900000, 'index.html slimmed below 900KB (was ~2.2MB): ' + html.length);
 
 var vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
