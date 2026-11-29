@@ -575,7 +575,16 @@ async function verifySupabaseBearer(req) {
   }
 }
 
-async function loadAliasBoardMap() {
+var __aliasBoardCache = null;
+var __aliasBoardCacheAt = 0;
+var ALIAS_BOARD_TTL_MS = 60000;
+
+async function loadAliasBoardMap(opts) {
+  opts = opts || {};
+  var now = Date.now();
+  if (!opts.force && __aliasBoardCache && (now - __aliasBoardCacheAt) < ALIAS_BOARD_TTL_MS) {
+    return __aliasBoardCache;
+  }
   var rows = await fetchBoard(BOARD_USERNAME_ALIASES);
   var map = {};
   (rows || []).forEach(function (n) {
@@ -592,6 +601,8 @@ async function loadAliasBoardMap() {
       previous_username: sanitizeUsername(msg.previous_username || msg.from || alias) || alias
     };
   });
+  __aliasBoardCache = map;
+  __aliasBoardCacheAt = now;
   return map;
 }
 
@@ -609,6 +620,8 @@ async function recordUsernameAlias(alias, current, userId, previous) {
   try {
     await postBoard(BOARD_USERNAME_ALIASES, current, 'username_alias', alias, payload);
   } catch (e) {}
+  __aliasBoardCache = null;
+  __aliasBoardCacheAt = 0;
   // Optional SQL table (migration 20261118). Ignore if missing.
   try {
     await sbRestIdentity('/rest/v1/username_aliases', {

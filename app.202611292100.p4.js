@@ -1,4 +1,50 @@
-/* Ruinexpose app chunk 5/7 build 202611292030 */
+/* Ruinexpose app chunk 5/7 build 202611292100 */
+    async function loadXpFromProfile(){
+      if(!sb||!isRegistered()||!currentUser||!currentUser.name)return;
+      try{await mergeRemoteXpEventsIntoLedger()}catch(e){}
+      try{
+        var r=await sb.from('profiles').select('xp').eq('username',currentUser.name).maybeSingle();
+        if(r.data&&r.data.xp!=null){
+          var local=getUserXp();
+          var remote=Number(r.data.xp)||0;
+          // Prefer higher total to avoid clobbering cross-device progress; ledger blocks re-grants.
+          if(remote>local)setUserXp(remote);
+          else if(local>remote){try{await sb.from('profiles').update({xp:local}).eq('username',currentUser.name)}catch(e){}}
+        }
+      }catch(e){}
+      try{tickDailyRetention();paintProfileRetention()}catch(e){}
+    }
+    window.grantXp=grantXp;
+    window.levelForXp=levelForXp;
+    window.getStreakState=getStreakState;
+    window.tickDailyRetention=tickDailyRetention;
+    window.unlockBadge=unlockBadge;
+    window.paintProfileRetention=paintProfileRetention;
+    window.evaluateProfileBadges=evaluateProfileBadges;
+    window.notifyFollowersOfPublish=notifyFollowersOfPublish;
+    window.bumpCommentsGiven=bumpCommentsGiven;
+    window.canGrantXp=canGrantXp;
+    window.makeXpEventId=makeXpEventId;
+    window.RS_DAILY_XP_CAP=RS_DAILY_XP_CAP;
+    window.RS_LEVELS=RS_LEVELS;
+    window.RS_GAME_XP_CAP=RS_GAME_XP_CAP;
+
+    /* —— Challenges system (replaces arcade Games) ——
+       Autonomous daily missions for the findom/submission community.
+       Reuses grantXp anti-farm. No payment/Coins changes. */
+    var RS_XP_PER_NUMERIC_LEVEL=100;
+    var RS_CHALLENGE_XP_CAP=150;
+    var RS_GAME_XP_CAP=RS_CHALLENGE_XP_CAP; // alias for older callers
+    var RS_LEVEL_REWARDS={
+      2:{xpAction:'level_reward',ref:'lvl2',badge:null,label:'+30 XP kickoff'},
+      3:{xpAction:'level_reward',ref:'lvl3',badge:null,label:'+30 XP boost'},
+      5:{xpAction:'level_reward',ref:'lvl5',badge:'quiz_ace',label:'+30 XP · Devotion path'},
+      10:{xpAction:'level_reward',ref:'lvl10',badge:'memory_master',label:'+30 XP · Obedience path'},
+      15:{xpAction:'level_reward',ref:'lvl15',badge:'speed_demon',label:'+30 XP · Discipline path'},
+      20:{xpAction:'level_reward',ref:'lvl20',badge:'word_smith',label:'+30 XP · Exposure path'}
+    };
+    var RS_DIFF_XP={EASY:10,MEDIUM:20,HARD:35,ELITE:50};
+    // Actionable daily missions — short, verifiable, community-themed (not school prompts).
     var RS_CHALLENGE_POOL=[
       // Hidden from active UI (kept for historical completions — do not delete id)
       {id:'ob_evening',cat:'OBEDIENCE',icon:'👑',title:'DAILY REPORT',desc:'Legacy daily report.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Today I kept discipline by…',hidden:true},
@@ -5035,65 +5081,3 @@ async function onIdFace(e){
         toast((e&&e.message)||'Upload failed');
       }
     }
-    async function loadMyGallery(){
-      var box=document.getElementById('my-gallery');
-      if(!box||!isRegistered())return;
-      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading gallery…</div>';
-      try{
-        try{await refreshUsernameAliasMap(false)}catch(e){}
-        var meName=String(currentUser.name||'');
-        var gallery=[];
-        // Primary: Supabase by permanent account (user_id / aliases / anon_id) — not CF username feed.
-        try{
-          var sbRows=await fetchSbPostsForAccount(meName,{limit:120});
-          (sbRows||[]).forEach(function(item){
-            if(!item) return;
-            var tags=item.tags||[];
-            if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-            if(!Array.isArray(tags))tags=[];
-            var isGal=tags.indexOf('profile_only')>=0 || tags.indexOf('profile_gallery')>=0 || tags.indexOf('normal_feed')>=0 || tags.indexOf('generated_id')>=0 || tags.indexOf('generated_pea')>=0 || tags.indexOf('idcard')>=0 || tags.indexOf('pea')>=0;
-            if(!isGal && !(typeof isProfileOnly==='function' && isProfileOnly(item))) {
-              // Still keep wall/exposure posts out of the "Photos on my profile" strip unless tagged.
-              return;
-            }
-            gallery.push(item);
-          });
-        }catch(e){console.warn('sb gallery',e)}
-        // Secondary: CF feed (may be empty when Worker D1 is down)
-        try{
-          var cf=await fetchCfFeed();
-          var me=normUserKey(meName);
-          (cf||[]).forEach(function(r){
-            var who=String(r.username||r.user||'');
-            if(!accountNamesMatch(who, meName) && normUserKey(who)!==me) return;
-            var tags=r.tags||[];
-            if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-            if(!Array.isArray(tags))tags=[];
-            if(!(tags.indexOf('profile_only')>=0 || tags.indexOf('profile_gallery')>=0 || tags.indexOf('normal_feed')>=0)) return;
-            var item=typeof cfRowToFeed==='function'?cfRowToFeed(r):null;
-            if(!item) return;
-            applyDisplayUsernameToPost(item);
-            if(!gallery.some(function(g){return String(g.id)===String(item.id)})) gallery.push(item);
-          });
-        }catch(e){}
-        if(!gallery.length){
-          box.innerHTML='<div style="color:var(--muted);font-size:13px;margin-top:8px">No profile photos yet</div>';
-          return;
-        }
-        var html='<div class="gallery-section" style="border-top:0;padding-top:0;margin-top:4px"><div class="gallery-head"><h3>Photos on my profile</h3><span class="gallery-count">'+gallery.length+'</span></div><div class="profile-gallery-feed">';
-        window.myGalleryPosts=[];
-        gallery.forEach(function(localPost){
-          applyDisplayUsernameToPost(localPost);
-          window.myGalleryPosts.push(localPost);
-          html+=profileGalleryPostHtml(localPost,true);
-          if(!posts.some(function(p){return String(p.id)===String(localPost.id)})) posts.push(localPost);
-        });
-        html+='</div></div>';
-        box.innerHTML=html;
-        try{setupProfileGallerySwipes()}catch(e){}
-      }catch(e){
-        console.warn(e);
-        box.innerHTML='';
-      }
-    }
-    

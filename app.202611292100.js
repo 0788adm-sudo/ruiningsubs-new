@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611292030 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
+/* Ruinexpose app bundle build 202611292100 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292100';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -188,6 +188,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
       return /exceed_cached_egress_quota|egress_quota|project is restricted|Service for this project is restricted|542|PGRST002|Could not query the database|upstream connect error|ENOTFOUND|Failed to fetch|NetworkError|503|502/i.test(s);
     }
     function noteSupabaseOutage(err){
+      // Stale authenticated JWT → recover to anon key (guest path). Do not treat as quota outage.
+      try{
+        if(typeof isJwtAuthError==='function' && isJwtAuthError(err) && typeof recoverBadSupabaseJwt==='function'){
+          recoverBadSupabaseJwt('note-outage');
+          return false;
+        }
+      }catch(eJwt){}
       if(!isSupabaseUnavailableError(err)) return false;
       __sbOutageUntil=Date.now()+120000;
       try{
@@ -1620,12 +1627,66 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
         }catch(err){console.error(err)}
       });
     }
+    // Authenticated-only failure: a stale/corrupt JWT on the Supabase client makes
+    // EVERY REST call 401 (feed, profiles, notifs) while guests (anon key) work.
+    // Recover by clearing the bad session locally so subsequent public reads use
+    // the anon key again — keep rs_role/rs_uid shell so the user is not force-logged-out.
+    var __rsJwtRecoverAt=0;
+    var __rsJwtRecoverInflight=null;
+    function isJwtAuthError(err){
+      try{
+        var status=Number(err&&(err.status||err.statusCode||err.code))||0;
+        if(status===401) return true;
+        var s='';
+        if(!err) s='';
+        else if(typeof err==='string') s=err;
+        else s=String(err.message||err.error_description||err.error||err.code||JSON.stringify(err)||'');
+        return /invalid.?jwt|jwt.?expired|jwt.?malformed|bad_jwt|PGRST301|not.?authenticated|invalid.?claim|token.?expired|401/i.test(s);
+      }catch(e){ return false; }
+    }
+    function recoverBadSupabaseJwt(reason){
+      if(Date.now()-__rsJwtRecoverAt<8000) return __rsJwtRecoverInflight;
+      __rsJwtRecoverAt=Date.now();
+      try{window.__rsTrace && window.__rsTrace('jwt-recover', reason||'')}catch(eT){}
+      __rsJwtRecoverInflight=Promise.resolve().then(async function(){
+        try{
+          if(sb&&sb.auth){
+            // Local-only — do not hit the network; just drop the poison token.
+            try{ await sb.auth.signOut({scope:'local'}); }catch(e1){
+              try{ await sb.auth.signOut(); }catch(e2){}
+            }
+          }
+        }catch(e){}
+        // Re-paint public feed with anon key; do not run auth hydrate storm here.
+        try{
+          window.__loadPostsAt=0; window.__loadPostsBusy=null;
+          if(typeof loadPosts==='function') Promise.resolve(loadPosts()).catch(function(){});
+        }catch(e3){}
+      }).catch(function(){}).finally(function(){ __rsJwtRecoverInflight=null; });
+      return __rsJwtRecoverInflight;
+    }
+    window.isJwtAuthError=isJwtAuthError;
+    window.recoverBadSupabaseJwt=recoverBadSupabaseJwt;
     function ensureSbClient(){
       try{
         if(sb&&sb.auth) return sb;
         if(window.sb&&window.sb.auth){ sb=window.sb; bindSbAuthListener(sb); return sb; }
         if(!(window.supabase&&window.supabase.createClient)) return null;
-        sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+        sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
+          auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true},
+          global:{
+            fetch:function(url, options){
+              return fetch(url, options).then(function(res){
+                try{
+                  if(res && res.status===401 && String(url||'').indexOf(SUPABASE_URL)===0){
+                    recoverBadSupabaseJwt('fetch-401');
+                  }
+                }catch(e){}
+                return res;
+              });
+            }
+          }
+        });
         window.sb=sb;
         bindSbAuthListener(sb);
         try{window.__rsTrace('sb-ready')}catch(e){}
@@ -3709,7 +3770,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
           setTimeout(function(){openHashPost({force:true})},700);
         }
         checkRecoveryHash();
-        updateProfilePanel();
+        // Shell only — authenticated profile/stats hydrate is scheduled below.
+        try{syncAuthShell()}catch(eShellBoot){}
+        try{refreshProfileUI()}catch(eRBoot){}
       }).catch(function(e){
         console.warn('initial feed bootstrap',e);
         try{if(!window.__rs_recovery) loadPosts()}catch(e2){}
@@ -3737,8 +3800,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
           },2500);
         }catch(e){}
       },4500);
-      loadNotifs();updateMsgBadge();loadXpFromProfile();updateProfilePanel();setupPullRefresh();
-      try{setTimeout(function(){tickDailyRetention();paintProfileRetention()},600)}catch(e){}
+      // CRITICAL: do NOT run updateProfilePanel / loadXp / loadNotifs / wallet here for
+      // returning registered users. Local rs_role=user makes isRegistered() true before
+      // getSession returns, and the alias/profile storm froze the authenticated shell
+      // while guests (who skip those paths) looked fine.
+      try{setupPullRefresh()}catch(ePull){}
+      try{scheduleAuthenticatedHydrate({reason:'boot'})}catch(eHyd){}
       setInterval(function(){try{pollMessagesLive()}catch(e){}},8000);
       window.addEventListener('hashchange',function(){
         if(window.__suppressAutoOpenPost && Date.now()<window.__suppressAutoOpenPost){ try{applyLocationRoute()}catch(e){} return; }
@@ -3923,7 +3990,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
           }
           var session=res&&res.data&&res.data.session;
           if(session&&session.user){
-            applyAuthFromSession(session,{quiet:true,skipHeavy:false});
+            // skipHeavy — never run profile/alias/wallet storm on the session
+            // restore stack. Authenticated hydrate is scheduled after first paint.
+            applyAuthFromSession(session,{quiet:true,skipHeavy:true});
+            try{if(typeof scheduleAuthenticatedHydrate==='function') scheduleAuthenticatedHydrate({reason:'session'})}catch(eH){}
           } else if(role==='user' && uid && !isAnonymousAccountName(uid)){
             // Local said registered but Supabase has no session — show Login.
             applySignedOutLocal({quiet:true,force:true});
@@ -4049,6 +4119,65 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
     window.applyAuthFromSession=applyAuthFromSession;
     window.applySignedOutLocal=applySignedOutLocal;
     window.doLogout=doLogout;
+
+    /**
+     * Authenticated-only hydrate — isolated from first paint / feed / nav.
+     * Guest boot must stay light. Returning registered users previously stacked
+     * list_aliases (~8s) + profile posts + gallery + wallet + XP on boot and froze.
+     */
+    var __rsAuthHydrateInflight=null;
+    var __rsAuthHydrateAt=0;
+    function scheduleAuthenticatedHydrate(opts){
+      opts=opts||{};
+      try{
+        if(window.__rs_recovery) return __rsAuthHydrateInflight;
+        if(!isRegistered()){
+          // Guests: retention/XP/notifs are no-ops or early-return — skip the storm.
+          return null;
+        }
+      }catch(e){ return null; }
+      var now=Date.now();
+      if(__rsAuthHydrateInflight) return __rsAuthHydrateInflight;
+      // Coalesce rapid boot+session+login triggers within 2.5s.
+      if(!opts.force && __rsAuthHydrateAt && (now-__rsAuthHydrateAt)<2500) return null;
+      __rsAuthHydrateAt=now;
+      try{window.__rsTrace && window.__rsTrace('auth-hydrate-arm', opts.reason||'')}catch(eT){}
+      __rsAuthHydrateInflight=Promise.resolve().then(function(){
+        return new Promise(function(resolve){
+          // Yield so Feed/nav paint before authenticated network work.
+          setTimeout(resolve, opts.delay!=null?Number(opts.delay):0);
+        });
+      }).then(async function(){
+        try{window.__rsTrace && window.__rsTrace('auth-hydrate-start', opts.reason||'')}catch(eT2){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+        // Phase 1 — independent services in parallel (each timed / self-catching).
+        await Promise.all([
+          Promise.resolve().then(function(){ return typeof loadNotifs==='function'?loadNotifs():null; }).catch(function(){}),
+          Promise.resolve().then(function(){ return typeof updateMsgBadge==='function'?updateMsgBadge():null; }).catch(function(){}),
+          Promise.resolve().then(function(){ return typeof loadFagBalance==='function'?loadFagBalance():null; }).catch(function(){})
+        ]);
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel2){}
+        // Phase 2 — profile stats (alias map + posts). Never block nav if this fails.
+        try{ if(typeof updateProfilePanel==='function') await updateProfilePanel(); }catch(eP){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel3){}
+        // Phase 3 — XP/retention + gallery (isolated; failures must not freeze shell).
+        try{ if(typeof loadXpFromProfile==='function') await loadXpFromProfile(); }catch(eX){}
+        try{
+          setTimeout(function(){
+            try{if(typeof tickDailyRetention==='function') tickDailyRetention()}catch(e1){}
+            try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(e2){}
+          }, 0);
+        }catch(eR){}
+        try{ if(typeof loadMyGallery==='function') Promise.resolve(loadMyGallery()).catch(function(){}); }catch(eG){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
+        try{window.__rsTrace && window.__rsTrace('auth-hydrate-done', opts.reason||'')}catch(eT3){}
+      }).catch(function(e){
+        try{console.warn('auth hydrate', e)}catch(e2){}
+        try{window.__rsTrace && window.__rsTrace('auth-hydrate-err', String(e&&e.message||e))}catch(e3){}
+      }).finally(function(){ __rsAuthHydrateInflight=null; });
+      return __rsAuthHydrateInflight;
+    }
+    window.scheduleAuthenticatedHydrate=scheduleAuthenticatedHydrate;
     async function revalidateAuthSession(opts){
       opts=opts||{};
       if(!sb||!sb.auth) return;
@@ -4266,21 +4395,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
         }
       }
 
-      if(logged){try{loadMyGallery()}catch(e){}}
+      // Gallery is heavy (alias map + 120 posts) — never await it inside the panel paint.
+      if(logged){
+        try{ Promise.resolve(loadMyGallery()).catch(function(){}); }catch(e){}
+      }
 
       if(logged){
         try{
-          loadXpFromProfile().then(function(){
-            try{
-              var s=document.getElementById('my-stats');
-              if(s&&isRegistered()){
-                var mine=(window.__profileStatsPosts&&window.__profileStatsPosts.length)
-                  ?window.__profileStatsPosts
-                  :posts.filter(function(p){return sameAccountPost(p, currentUser.name)});
-                s.innerHTML=profileStatsHtml(mine,{comments:0,saves:sumSavesOnPosts(mine),username:currentUser.name,xp:getUserXp()})+savedPostsBtnHtml();
-              }
-            }catch(e){}
-          });
+          // Stats XP refresh is owned by scheduleAuthenticatedHydrate; keep a light
+          // local paint here so Profile is not blank while hydrate catches up.
+          var sQuick=document.getElementById('my-stats');
+          if(sQuick&&isRegistered()){
+            var mineQuick=(window.__profileStatsPosts&&window.__profileStatsPosts.length)
+              ?window.__profileStatsPosts
+              :posts.filter(function(p){return sameAccountPost(p, currentUser.name)});
+            sQuick.innerHTML=profileStatsHtml(mineQuick,{comments:0,saves:sumSavesOnPosts(mineQuick),username:currentUser.name,xp:getUserXp()})+savedPostsBtnHtml();
+          }
         }catch(e){}
       }
 
@@ -4705,7 +4835,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
       }catch(e){}
       try{
         // Never hang profile/search navigation on a stalled aliases fetch (Telegram/Safari).
-        var r=await fetchWithTimeout('/api/game-play?action=list_aliases',{cache:'no-store'},4500);
+        var r=await fetchWithTimeout('/api/game-play?action=list_aliases',{cache:'no-store'},2500);
         var j=await r.json().catch(function(){return {}});
         (j.aliases||[]).forEach(function(row){
           if(!row) return;
@@ -4779,22 +4909,40 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292030';
         });
       }
       var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
-      // Try with user_id column first
+      // Cap aliases and fetch in parallel — sequential per-alias awaits stacked
+      // multi-second waits on every authenticated profile hydrate.
+      names=(names||[]).filter(Boolean).slice(0,4);
       try{
         var cols2=cols+',user_id';
-        for(var i=0;i<names.length;i++){
-          var r=await sbQueryTimeout(sb.from('posts').select(cols2).ilike('username', names[i]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-          if(r.error && /user_id/i.test(String(r.error.message||''))){
-            r=await sbQueryTimeout(sb.from('posts').select(cols).ilike('username', names[i]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-          }
-          if(r && !r.error) absorb(r.data);
-        }
+        var parts=names.map(function(nm){
+          return sbQueryTimeout(
+            sb.from('posts').select(cols2).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+            5000,
+            {data:null,error:null}
+          ).then(function(r){
+            if(r&&r.error&&/user_id/i.test(String(r.error.message||''))){
+              return sbQueryTimeout(
+                sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+                5000,
+                {data:null,error:null}
+              );
+            }
+            return r;
+          }).catch(function(){return {data:null,error:null}});
+        });
+        var settled=await Promise.all(parts);
+        settled.forEach(function(r){ if(r&&!r.error) absorb(r.data); });
       }catch(e){
         try{
-          for(var j=0;j<names.length;j++){
-            var r2=await sbQueryTimeout(sb.from('posts').select(cols).ilike('username', names[j]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-            if(r2 && !r2.error) absorb(r2.data);
-          }
+          var parts2=names.map(function(nm){
+            return sbQueryTimeout(
+              sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+              5000,
+              {data:null,error:null}
+            );
+          });
+          var settled2=await Promise.all(parts2);
+          settled2.forEach(function(r2){ if(r2&&!r2.error) absorb(r2.data); });
         }catch(e2){}
       }
       // Also match permanent anon_id tag when known for this account
@@ -16008,7 +16156,23 @@ function pendingRouletteTasks(){
           startViewVisit('feed');
         }
       }
-      if(name==='profile'){var mine=posts.filter(function(p){return p.user===currentUser.name});document.getElementById('profile-extra').innerHTML=mine.length?'You have '+mine.length+' active exposure(s).':'';refreshProfileUI();updateProfilePanel();if(!isRegistered()&&!window.__rs_recovery)showAuth('login')}
+      if(name==='profile'){
+        var mine=posts.filter(function(p){return p.user===currentUser.name});
+        var pe=document.getElementById('profile-extra');
+        if(pe) pe.innerHTML=mine.length?'You have '+mine.length+' active exposure(s).':'';
+        refreshProfileUI();
+        // If boot/session hydrate owns the profile refresh, do not stack another
+        // alias+posts storm on top (authenticated nav freeze).
+        try{
+          if(__rsAuthHydrateInflight){ /* hydrate in flight */ }
+          else if(typeof scheduleAuthenticatedHydrate==='function' && isRegistered()){
+            scheduleAuthenticatedHydrate({reason:'profile-nav',delay:0});
+          }else{
+            updateProfilePanel();
+          }
+        }catch(eProfNav){try{updateProfilePanel()}catch(e2){}}
+        if(!isRegistered()&&!window.__rs_recovery)showAuth('login');
+      }
       if(name==='notifs'){notifs=[];renderNotifs();loadNotifs();}
       if(name==='explore'){
         try{renderTrendingTags()}catch(e){}
@@ -29054,7 +29218,9 @@ async function onIdFace(e){
         badge.style.display='none';return;
       }
       try{
-        var r=await sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80);
+        var r=await (typeof chatPromiseTimeout==='function'
+          ? chatPromiseTimeout(sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80),4500,{data:[]})
+          : sbQueryTimeout(sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80),4500,{data:[]}));
         var rows=r.data||[];
         var map=getMsgReadMap();
         var count=0;
@@ -29083,7 +29249,11 @@ async function onIdFace(e){
         return;
       }
       try{
-        var r=await sb.from('notifications').select('*').eq('to_username',currentUser.name).order('created_at',{ascending:false}).limit(80);
+        var r=await sbQueryTimeout(
+          sb.from('notifications').select('*').eq('to_username',currentUser.name).order('created_at',{ascending:false}).limit(80),
+          4500,
+          {data:[],error:null}
+        );
         notifs=(r.data||[]).filter(function(n){return n&&n.to_username===currentUser.name});
         // Hide internal XP event log rows from the inbox UI
         notifs=notifs.filter(function(n){return String(n.type||'')!=='xp_event'});
@@ -32126,15 +32296,19 @@ async function onIdFace(e){
         setAuthStatus('');
         toast('Signed in @'+name);
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
-        // Defer wallet/XP/profile stats — failed or slow CF must not freeze navigation.
+        // Isolated authenticated hydrate — must not freeze nav after "Signed in @…".
         setTimeout(function(){
+          try{
+            if(typeof scheduleAuthenticatedHydrate==='function'){
+              scheduleAuthenticatedHydrate({reason:'login',force:true,delay:0});
+            }
+          }catch(eH){}
+          // Optional one-shot user_id link — never await on the login path.
           Promise.resolve().then(async function(){
-            try{await refreshUsernameAliasMap(true)}catch(e){}
-            // profiles.user_id does not exist in production (42703) — skip after first miss.
             try{
               if(!window.__rsProfilesUserIdDead){
                 var aid=getPermanentAccountId();
-                if(aid){
+                if(aid&&sb){
                   var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
                   if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
                     window.__rsProfilesUserIdDead=1;
@@ -32142,11 +32316,7 @@ async function onIdFace(e){
                 }
               }
             }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
-            try{await loadXpFromProfile()}catch(e){}
-            try{await loadUserSaves()}catch(e){}
-            try{updateMsgBadge()}catch(e){}
-            try{await loadFagBalance()}catch(e){}
-            try{updateProfilePanel()}catch(e){}
+            try{if(typeof loadUserSaves==='function') await loadUserSaves()}catch(e){}
           }).catch(function(){});
           try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
           try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}

@@ -40,9 +40,10 @@ ok(/__anonSubBoardCache/.test(api), 'server caches anon sub board');
 ok(/RS_SW_VERSION = 7/.test(sw), 'service worker bumped to v7');
 ok(/rs_sw_recovered_v7/.test(html), 'HTML recovery key is v7');
 ok(html.indexOf('app.' + build.build + '.p0.js') >= 0, 'HTML points at current chunk build');
-ok(String(build.build) === '202611292030', 'build.json is 202611292030');
+ok(/^20\d{10}$/.test(String(build.build)), 'build.json has timestamp build id');
+ok(html.indexOf(String(build.build)) >= 0, 'HTML references current build id');
 ok(fs.existsSync(path.join(root, 'app.' + build.build + '.p0.js')), 'chunk p0 exists');
-ok(fs.existsSync(path.join(root, 'app.' + build.build + '.p6.js')), 'chunk p6 exists');
+ok(fs.existsSync(path.join(root, 'app.' + build.build + '.p6.js')), 'final chunk exists');
 
 console.log('\nStatic P0 remaining-outage guards passed.\n');
 

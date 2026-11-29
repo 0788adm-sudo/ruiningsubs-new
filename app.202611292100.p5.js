@@ -1,4 +1,66 @@
-/* Ruinexpose app chunk 6/7 build 202611292030 */
+/* Ruinexpose app chunk 6/7 build 202611292100 */
+    async function loadMyGallery(){
+      var box=document.getElementById('my-gallery');
+      if(!box||!isRegistered())return;
+      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading gallery…</div>';
+      try{
+        try{await refreshUsernameAliasMap(false)}catch(e){}
+        var meName=String(currentUser.name||'');
+        var gallery=[];
+        // Primary: Supabase by permanent account (user_id / aliases / anon_id) — not CF username feed.
+        try{
+          var sbRows=await fetchSbPostsForAccount(meName,{limit:120});
+          (sbRows||[]).forEach(function(item){
+            if(!item) return;
+            var tags=item.tags||[];
+            if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+            if(!Array.isArray(tags))tags=[];
+            var isGal=tags.indexOf('profile_only')>=0 || tags.indexOf('profile_gallery')>=0 || tags.indexOf('normal_feed')>=0 || tags.indexOf('generated_id')>=0 || tags.indexOf('generated_pea')>=0 || tags.indexOf('idcard')>=0 || tags.indexOf('pea')>=0;
+            if(!isGal && !(typeof isProfileOnly==='function' && isProfileOnly(item))) {
+              // Still keep wall/exposure posts out of the "Photos on my profile" strip unless tagged.
+              return;
+            }
+            gallery.push(item);
+          });
+        }catch(e){console.warn('sb gallery',e)}
+        // Secondary: CF feed (may be empty when Worker D1 is down)
+        try{
+          var cf=await fetchCfFeed();
+          var me=normUserKey(meName);
+          (cf||[]).forEach(function(r){
+            var who=String(r.username||r.user||'');
+            if(!accountNamesMatch(who, meName) && normUserKey(who)!==me) return;
+            var tags=r.tags||[];
+            if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+            if(!Array.isArray(tags))tags=[];
+            if(!(tags.indexOf('profile_only')>=0 || tags.indexOf('profile_gallery')>=0 || tags.indexOf('normal_feed')>=0)) return;
+            var item=typeof cfRowToFeed==='function'?cfRowToFeed(r):null;
+            if(!item) return;
+            applyDisplayUsernameToPost(item);
+            if(!gallery.some(function(g){return String(g.id)===String(item.id)})) gallery.push(item);
+          });
+        }catch(e){}
+        if(!gallery.length){
+          box.innerHTML='<div style="color:var(--muted);font-size:13px;margin-top:8px">No profile photos yet</div>';
+          return;
+        }
+        var html='<div class="gallery-section" style="border-top:0;padding-top:0;margin-top:4px"><div class="gallery-head"><h3>Photos on my profile</h3><span class="gallery-count">'+gallery.length+'</span></div><div class="profile-gallery-feed">';
+        window.myGalleryPosts=[];
+        gallery.forEach(function(localPost){
+          applyDisplayUsernameToPost(localPost);
+          window.myGalleryPosts.push(localPost);
+          html+=profileGalleryPostHtml(localPost,true);
+          if(!posts.some(function(p){return String(p.id)===String(localPost.id)})) posts.push(localPost);
+        });
+        html+='</div></div>';
+        box.innerHTML=html;
+        try{setupProfileGallerySwipes()}catch(e){}
+      }catch(e){
+        console.warn(e);
+        box.innerHTML='';
+      }
+    }
+    
     function setProfilePostMode(opts){
       opts=opts||{};
       var keepFields=!!opts.keepFields || !!window.__pendingComposerPrefill || !!window.__pendingGamePublish;
@@ -1532,7 +1594,9 @@
         badge.style.display='none';return;
       }
       try{
-        var r=await sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80);
+        var r=await (typeof chatPromiseTimeout==='function'
+          ? chatPromiseTimeout(sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80),4500,{data:[]})
+          : sbQueryTimeout(sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80),4500,{data:[]}));
         var rows=r.data||[];
         var map=getMsgReadMap();
         var count=0;
@@ -1561,7 +1625,11 @@
         return;
       }
       try{
-        var r=await sb.from('notifications').select('*').eq('to_username',currentUser.name).order('created_at',{ascending:false}).limit(80);
+        var r=await sbQueryTimeout(
+          sb.from('notifications').select('*').eq('to_username',currentUser.name).order('created_at',{ascending:false}).limit(80),
+          4500,
+          {data:[],error:null}
+        );
         notifs=(r.data||[]).filter(function(n){return n&&n.to_username===currentUser.name});
         // Hide internal XP event log rows from the inbox UI
         notifs=notifs.filter(function(n){return String(n.type||'')!=='xp_event'});
@@ -4604,15 +4672,19 @@
         setAuthStatus('');
         toast('Signed in @'+name);
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
-        // Defer wallet/XP/profile stats — failed or slow CF must not freeze navigation.
+        // Isolated authenticated hydrate — must not freeze nav after "Signed in @…".
         setTimeout(function(){
+          try{
+            if(typeof scheduleAuthenticatedHydrate==='function'){
+              scheduleAuthenticatedHydrate({reason:'login',force:true,delay:0});
+            }
+          }catch(eH){}
+          // Optional one-shot user_id link — never await on the login path.
           Promise.resolve().then(async function(){
-            try{await refreshUsernameAliasMap(true)}catch(e){}
-            // profiles.user_id does not exist in production (42703) — skip after first miss.
             try{
               if(!window.__rsProfilesUserIdDead){
                 var aid=getPermanentAccountId();
-                if(aid){
+                if(aid&&sb){
                   var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
                   if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
                     window.__rsProfilesUserIdDead=1;
@@ -4620,11 +4692,7 @@
                 }
               }
             }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
-            try{await loadXpFromProfile()}catch(e){}
-            try{await loadUserSaves()}catch(e){}
-            try{updateMsgBadge()}catch(e){}
-            try{await loadFagBalance()}catch(e){}
-            try{updateProfilePanel()}catch(e){}
+            try{if(typeof loadUserSaves==='function') await loadUserSaves()}catch(e){}
           }).catch(function(){});
           try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
           try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
@@ -5223,52 +5291,4 @@
         console.error(e);
         toast('Could not change IP ban. Add ip_banned + RLS policy.');
       }
-    }
-    async function enforceCurrentAccount(){
-      if(!sb||!isRegistered())return true;
-      try{
-        var authId='';
-        try{authId=String((currentUser&&currentUser.auth_user_id)||getAuthUserId()||'')}catch(e){}
-        if(isPermanentlyDeletedAccount(currentUser&&currentUser.name, authId)){
-          try{await sb.auth.signOut()}catch(e){}
-          var aid0='';
-          try{aid0=getAnonSessionId()}catch(e){aid0='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-          currentUser={name:'anon_'+aid0,role:'guest',account_type:'anonymous',anonymous_user_id:aid0};
-          localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest');localStorage.removeItem('rs_email');
-          try{ensureAnonIdentity(false)}catch(e){}
-          refreshProfileUI();updateProfilePanel();
-          toast('This account was permanently deleted');
-          return false;
-        }
-        var r=await sb.from('profiles').select('status,banned,suspended,ip_banned,ip_address').eq('username',currentUser.name).maybeSingle();
-        if(r.error||!r.data)return true;
-        var u=r.data;
-        var st=String(u.status||'').toLowerCase();
-        if(u.banned===true||u.suspended===true||st==='banned'||st==='suspended'||st==='deleted'){
-          try{await sb.auth.signOut()}catch(e){}
-          var aid='';
-          try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-          currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
-          localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest');localStorage.removeItem('rs_email');
-          try{ensureAnonIdentity(false)}catch(e){}
-          refreshProfileUI();updateProfilePanel();
-          toast(st==='deleted'?'This account was permanently deleted':'This account is blocked by admin');
-          return false;
-        }
-      }catch(e){console.warn('account status',e)}
-      return true;
-    }
-
-
-    async function renderAdminPostsOnly(){
-      var list=document.getElementById('admin-list');
-      if(!list)return;
-      list.innerHTML='<div class="empty">Loading posts…</div>';
-      try{await loadPosts()}catch(e){}
-      if(!posts.length){list.innerHTML='<div class="empty">No posts</div>';return}
-      list.innerHTML=posts.slice(0,80).map(function(p){
-        var fu=postFeaturedUntil(p);var isF=fu>Date.now();
-        var isH=typeof isAdminHot==='function'&&isAdminHot(p);
-        return '<div style="background:var(--elev);border:1px solid '+(isH?'#f5c518':(isF?'var(--orange)':'var(--border)'))+';border-radius:12px;padding:12px;margin-bottom:8px"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><strong style="font-size:14px">'+(isH?'🔥 ':'')+(isF?'⭐ ':'')+esc(p.title)+'</strong><br><small style="color:var(--muted)">@'+esc(p.user)+' · ID '+p.id+(isH?' · HOT':'')+'</small><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn '+(isH?'btn-ghost':'btn-primary')+' btn-sm" type="button" onclick="adminToggleHot('+jsId(p.id)+','+(!isH)+')">'+(isH?'Un-HOT':'Mark HOT')+'</button><button class="btn '+(isF?'btn-ghost':'btn-primary')+' btn-sm" type="button" onclick="adminPin('+jsId(p.id)+','+(!isF)+')">'+(isF?'Unpin':'Pin 48h')+'</button><button class="btn btn-danger btn-sm" type="button" onclick="deletePost('+jsId(p.id)+')">Delete</button></div></div></div></div>';
-      }).join('');
     }

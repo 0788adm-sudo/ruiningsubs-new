@@ -1,4 +1,260 @@
-/* Ruinexpose app chunk 2/7 build 202611292030 */
+/* Ruinexpose app chunk 2/7 build 202611292100 */
+    async function submitPublicExposureRequest(opts){
+      opts=opts||{};
+      if(window.__printSubmitting){toast('Already sending…');return false}
+      if(!requireConsent('consent-pe')) return false;
+      var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
+      var age=(document.getElementById('pe-age')&&document.getElementById('pe-age').value||'').trim();
+      var city=(document.getElementById('pe-city')&&document.getElementById('pe-city').value||'').trim();
+      var socials=(document.getElementById('pe-socials')&&document.getElementById('pe-socials').value||'').trim();
+      var story=(document.getElementById('pe-desc')&&document.getElementById('pe-desc').value||'').trim();
+      if(story) socials=socials? (socials+' · '+story):story;
+      if(!name) name=(currentUser&&currentUser.name)||'Anon';
+      if(!pePhotosData.length){toast('Add at least 1 flyer photo');refreshPrintPayStatus();return false}
+      if(pePhotosData.length>5){toast('Max 5 flyer photos');refreshPrintPayStatus();return false}
+
+      var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
+      if(!wantFc && !peProofData){
+        toast('Pay 350 Coins or upload a Throne payment screenshot first');
+        refreshPrintPayStatus();
+        return false;
+      }
+
+      var orderCode=ensurePrintOrderCode();
+      var author=(currentUser&&currentUser.name)||('Anon_'+Math.floor(Math.random()*9000+1000));
+      var btn=document.getElementById('btn-pe-submit');
+      window.__printSubmitting=true;
+      if(btn){btn.disabled=true;btn.setAttribute('data-label',btn.textContent);btn.textContent='Sending…'}
+
+      try{
+        toast('Uploading photos…');
+        var photos=[];
+        for(var i=0;i<pePhotosData.length;i++){
+          var dataUrl=pePhotosData[i];
+          try{
+            if(typeof compressDataUrl==='function' && String(dataUrl).indexOf('data:')===0){
+              dataUrl=await compressDataUrl(dataUrl,900,140000,0.62);
+            }
+          }catch(e){}
+          var url=await uploadPePublicUrl(dataUrl, i);
+          if(url && String(url).indexOf('http')===0) photos.push(url);
+        }
+        photos=(photos||[]).filter(function(u){return String(u).indexOf('http')===0});
+        if(!photos.length || photos.length>5){
+          toast('Could not upload flyer photos. Try smaller images.');
+          return false;
+        }
+
+        var paymentProof='';
+        var paymentMethod=wantFc?'fc':'throne';
+        if(!wantFc){
+          try{
+            var proofSrc=peProofData;
+            if(typeof compressDataUrl==='function' && String(proofSrc).indexOf('data:')===0){
+              proofSrc=await compressDataUrl(proofSrc,1100,180000,0.7);
+            }
+            paymentProof=await uploadPePublicUrl(proofSrc, 'proof');
+          }catch(e){console.warn('proof upload',e)}
+          if(!paymentProof || String(paymentProof).indexOf('http')!==0){
+            toast('Could not upload payment screenshot. Try again.');
+            return false;
+          }
+        }
+
+        // Secure server intake — validates payment. Do NOT call CF /requests directly from the browser for prints.
+        var apiRes=await fetch('/api/print-submit',{
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json',
+            'Idempotency-Key':orderCode
+          },
+          cache:'no-store',
+          body:JSON.stringify({
+            order_code:orderCode,
+            user:author,
+            name:name,
+            age:age,
+            city:city,
+            socials:socials,
+            photos:photos,
+            payment_method:paymentMethod,
+            payment_proof:paymentProof||''
+          })
+        });
+        var apiJson=await apiRes.json().catch(function(){return{}});
+        if(!apiRes.ok || !apiJson || apiJson.ok!==true){
+          var msg=(apiJson&&(apiJson.message||apiJson.error))||('Print rejected ('+apiRes.status+')');
+          toast(msg);
+          return false;
+        }
+
+        var paidVia=apiJson.paid_via||paymentMethod;
+        var amountLabel=apiJson.amount||(wantFc?'350 Coins':'$40');
+        var req={
+          id:Date.now(),
+          name:name,
+          age:age,
+          city:city,
+          socials:socials,
+          photos:photos,
+          payment_proof:paymentProof||'',
+          order_code:orderCode,
+          paid_via:paidVia,
+          author:author,
+          at:Date.now(),
+          paid:true,
+          cf_request_id:apiJson.request_id||'',
+          status:apiJson.status||'submitted'
+        };
+        try{
+          var arr=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]')||[];
+          arr.unshift(req);
+          localStorage.setItem('rs_public_exposure_req',JSON.stringify(arr.slice(0,40)));
+        }catch(e){}
+
+        try{
+          document.getElementById('pe-name').value='';
+          document.getElementById('pe-age').value='';
+          document.getElementById('pe-city').value='';
+          document.getElementById('pe-socials').value='';
+          if(document.getElementById('pe-desc')) document.getElementById('pe-desc').value='';
+          document.getElementById('pe-photos').value='';
+          document.getElementById('pe-photos-preview').innerHTML='';
+          if(document.getElementById('pe-proof')) document.getElementById('pe-proof').value='';
+          if(document.getElementById('pe-proof-preview')) document.getElementById('pe-proof-preview').innerHTML='';
+          var consentEl=document.getElementById('consent-pe'); if(consentEl) consentEl.checked=false;
+        }catch(e){}
+        pePhotosData=[];
+        peProofData='';
+        window.__peProofData='';
+        window.__printPaidFC=false;
+        window.__printPayMethod='';
+        updatePePhotosCount();
+        ensurePrintOrderCode(true);
+        syncPrintOrderCodeUI();
+        try{await loadFagBalance()}catch(e){}
+        toast(apiJson.deduped
+          ?('Already submitted · '+orderCode)
+          :(paidVia==='fc'
+            ?('Paid '+amountLabel+' · sent · '+orderCode)
+            :('Paid request sent · '+orderCode+' · Admin notified')));
+        showPanel('print-dirty');
+        return true;
+      }catch(e){
+        console.warn('print submit',e);
+        toast((e&&e.message)||'Could not send print request');
+        return false;
+      }finally{
+        window.__printSubmitting=false;
+        if(btn){
+          btn.textContent=btn.getAttribute('data-label')||'Send paid print request';
+          try{refreshPrintPayStatus()}catch(e){btn.disabled=false}
+        }
+      }
+    }
+
+    async function uploadPePublicUrl(dataUrl, i){
+      if(!dataUrl) return '';
+      if(String(dataUrl).indexOf('http')===0) return dataUrl;
+      var src=dataUrl;
+      try{
+        if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0){
+          src=await compressDataUrl(src,1000,160000,0.62);
+        }
+      }catch(e){}
+      var blob=null;
+      try{
+        if(typeof dataUrlToBlob==='function') blob=dataUrlToBlob(src);
+        if(!blob && String(src).indexOf('data:')===0) blob=await(await fetch(src)).blob();
+      }catch(e){}
+      if(!blob) return '';
+      try{
+        var file=new File([blob],'pe'+i+'.jpg',{type:blob.type||'image/jpeg'});
+        var cfUrl=await uploadCfFile(file);
+        if(cfUrl) return cfUrl;
+      }catch(e){}
+      if(!sb) return '';
+      var stamp=Date.now()+'_'+(i||0)+'_'+Math.floor(Math.random()*99999);
+      var paths=['pe_print_'+stamp+'.jpg','feed/pe_print_'+stamp+'.jpg','print/pe_'+stamp+'.jpg'];
+      var buckets=['posts','videos'];
+      for(var b=0;b<buckets.length;b++){
+        for(var p=0;p<paths.length;p++){
+          try{
+            var up=await sb.storage.from(buckets[b]).upload(paths[p], blob, {contentType:'image/jpeg', upsert:true});
+            if(up && !up.error){
+              var pub=sb.storage.from(buckets[b]).getPublicUrl(paths[p]);
+              var url=pub&&pub.data&&pub.data.publicUrl;
+              if(url) return url;
+            }
+          }catch(e){}
+        }
+      }
+      return '';
+    }
+    function peMediaTag(src){
+      src=String(src||'');
+      if(!src)return '';
+      if(/^data:video/i.test(src) || /\.mp4(\?|$)/i.test(src) || /\.webm(\?|$)/i.test(src) || /\.mov(\?|$)/i.test(src) || /video\//i.test(src)){
+        return '<video src="'+src+'" controls playsinline webkit-playsinline="true" style="width:100%;max-height:420px;border-radius:12px;background:#000;margin-top:6px"></video>';
+      }
+      var thumb=feedThumb(src,720);
+      return '<img src="'+thumb+'" data-orig="'+src+'" alt="" loading="lazy" onclick="openTaskPhoto(this)" style="width:100%;max-height:480px;object-fit:contain;border-radius:12px;background:#000;margin-top:6px;display:block" onerror="this.onerror=null;if(this.dataset.orig)this.src=this.dataset.orig"/>';
+    }
+    function peSlim(item){
+      item=item||{};
+      function okUrl(u){
+        u=String(u||'');
+        return u && u.indexOf('data:')!==0 && u.length<2000;
+      }
+      return {
+        id:String(item.id||('pe_'+Date.now())),
+        postId:item.postId||null,
+        name:item.name||'Exposure',
+        age:item.age||'',
+        city:item.city||'',
+        socials:String(item.socials||'').slice(0,400),
+        photos:(item.photos||[]).filter(okUrl).slice(0,12),
+        proof:(item.proof||[]).filter(okUrl).slice(0,8),
+        author:item.author||'print',
+        note:String(item.note||'').slice(0,800),
+        replies:(item.replies||[]).slice(-40).map(function(r){
+          return {user:r.user||'user',text:String(r.text||'').slice(0,400),photos:(r.photos||[]).filter(okUrl).slice(0,6),admin:!!r.admin,at:r.at||Date.now()};
+        }),
+        reactions:item.reactions||{},
+        at:item.at||Date.now()
+      };
+    }
+    function peCaseFromPost(row){
+      if(!row)return null;
+      var extra={};
+      try{extra=JSON.parse(row.description||'')}catch(e){extra={}}
+      var tags=row.tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=String(tags).split(',')}}
+      var tagStr=(Array.isArray(tags)?tags.join(' '):String(tags||''))+' '+(row.title||'');
+      var isPrint= (extra&&extra.pe===1) || /print_case|PRINT ·/i.test(tagStr);
+      if(!isPrint) return null;
+      extra=extra&&typeof extra==='object'?extra:{};
+      var photos=[];
+      try{photos=parseImages(row.image_url)}catch(e){photos=row.image_url?[row.image_url]:[]}
+      if(extra.photos&&extra.photos.length){
+        extra.photos.forEach(function(u){if(u&&photos.indexOf(u)<0)photos.push(u)});
+      }
+      photos=photos.filter(function(u){return u && String(u).indexOf('http')===0});
+      return {
+        id:String(extra.caseId||('post_'+row.id)),
+        postId:row.id,
+        name:(row.title||'').replace(/^PRINT · /, '') || extra.name || 'Exposure',
+        age:extra.age||'',
+        city:extra.city||'',
+        socials:extra.socials||'',
+        photos:photos,
+        author:row.username||extra.author||'',
+        note:extra.note||'',
+        replies:extra.replies||[],
+        reactions:extra.reactions||row.reactions||{},
+        at:row.created_at?new Date(row.created_at).getTime():Date.now()
+      };
+    }
     async function upsertPrintPost(item){
       if(!sb)return item;
       item=peSlim(item);
@@ -5053,467 +5309,3 @@ function pendingRouletteTasks(){
         try{onDone&&onDone()}catch(e){}
       }, 6200);
     }
-    window.spinRoulette=async function spinRoulette(opts){
-      opts=opts||{};
-      if(rouletteSpinning) return;
-      if(window.__spinLock && Date.now()-window.__spinLock<800) return;
-      // Lock + visual spin immediately so one tap feels instant (API may still be in flight).
-      rouletteSpinning = true;
-      window.__spinLock=Date.now();
-      try{updateRouletteSpinsUI()}catch(e){}
-      var resBox = document.getElementById('roulette-result');
-      if(resBox) resBox.classList.remove('show');
-      startRouletteTeaser();
-
-      var state = {freeLeft:ROULETTE_FREE_PER_DAY,paidLeft:0,bal:0};
-      try{state = updateRouletteSpinsUI()||state}catch(e){}
-      var freeLeft = Number(state.freeLeft)||0;
-      var paidLeft = Number(state.paidLeft)||0;
-      var bal = Number(state.bal||window.__fcLast||0);
-      var forcePaid=!!opts.forcePaid;
-      var useFree=freeLeft>0 && !forcePaid;
-      // Soft pre-check (authoritative charge still happens server-side). Keep teaser running.
-      if(!useFree && paidLeft<=0){
-        // Refresh once before aborting — free left may have recovered.
-        try{await syncRouletteServerState()}catch(e){}
-        try{await loadFagBalance()}catch(e){}
-        try{state = updateRouletteSpinsUI()||state}catch(e){}
-        freeLeft = Number(state.freeLeft)||0;
-        paidLeft = Number(state.paidLeft)||0;
-        bal = Number(state.bal||window.__fcLast||0);
-        useFree=freeLeft>0 && !forcePaid;
-      }
-      if(!useFree && paidLeft<=0){
-        stopRouletteTeaser();
-        rouletteSpinning=false;
-        try{openRoulettePayment()}catch(e){}
-        try{openGamePackModal('roulette')}catch(e){}
-        toast('Free uses exhausted. Get 10 additional spins for 10 Coins.');
-        try{if(bal<ROULETTE_PACK_FC) openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack'})}catch(e){}
-        try{updateRouletteSpinsUI()}catch(e){}
-        return;
-      }
-      var playId='roulette_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
-      var charged=null;
-      try{
-        charged=await apiGamePlay({
-          game:'roulette',
-          play_id:playId,
-          force_paid:!useFree,
-          paid:!useFree,
-          option_count:ROULETTE_OPTIONS.length||30,
-          prize_indices:(function(){
-            var idxs=[];
-            for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
-              var o=ROULETTE_OPTIONS[pi];
-              if(o&&(o.pin||o.pin_prize||o.extend_10d)) idxs.push(pi);
-            }
-            return idxs;
-          })(),
-          user:coinUserId()
-        });
-      }catch(e){charged={ok:false}}
-      if(!charged||!charged.ok){
-        stopRouletteTeaser();
-        rouletteSpinning=false;
-        if(charged&&charged.recovery_ends_at){
-          window.__gameFreeRecovery=window.__gameFreeRecovery||{};
-          window.__gameFreeRecovery.roulette=Number(charged.recovery_ends_at)||0;
-        }
-        if(charged&&(charged.error==='free_exhausted'||charged.error==='insufficient')){
-          toast('Free uses exhausted'+(gameRecoveryLabel('roulette')?(' · '+gameRecoveryLabel('roulette')):'. Get 10 spins for 10 Coins.'));
-          try{openRoulettePayment()}catch(e){}
-          try{openGamePackModal('roulette')}catch(e){}
-          try{updateRouletteSpinsUI()}catch(e){}
-          return;
-        }
-        // Every spin must be recorded server-side — do not spin on client-only state.
-        try{openRoulettePayment()}catch(e){}
-        toast('Could not record spin on server — try again');
-        try{updateRouletteSpinsUI()}catch(e){}
-        return;
-      }
-      if(charged.free_left!=null) window.__rouletteFreeLeft=Number(charged.free_left)||0;
-      if(charged.pack_spins!=null) window.__roulettePackSpins=Number(charged.pack_spins)||0;
-      if(charged.recovery_ends_at){
-        window.__gameFreeRecovery=window.__gameFreeRecovery||{};
-        window.__gameFreeRecovery.roulette=Number(charged.recovery_ends_at)||0;
-      }
-      // Prefer server free/pack accounting over localStorage.
-      if(charged.free===true) useFree=true;
-      else if(charged.pack===true || charged.paid===true) useFree=false;
-      if(!isFinite(rouletteAngle)) rouletteAngle=0;
-      try{updateRouletteSpinsUI()}catch(e){}
-
-      var n = ROULETTE_OPTIONS.length||1;
-      // Server-authoritative landing index (fallback only if missing)
-      var idx = (charged.result_idx!=null && isFinite(Number(charged.result_idx)))
-        ? (Math.floor(Number(charged.result_idx)) % n)
-        : Math.floor(Math.random() * n);
-      if(idx<0) idx=0;
-
-      settleRouletteOnIndex(idx, function(){
-        rouletteSpinning = false;
-        var opt = ROULETTE_OPTIONS[idx];
-        var d = getRouletteSpins();
-        if(useFree){
-          d.used = (d.used || 0) + 1;
-        } else if(paidLeft > 0){
-          d.paidSpins = Math.max(0, (d.paidSpins||0) - 1);
-        }
-        d.hist = d.hist || [];
-        d.hist.unshift({title: opt.title, at: Date.now(), idx: idx, playId:playId});
-        d.hist = d.hist.slice(0, 12);
-        saveRouletteSpins(d);
-        updateRouletteSpinsUI();
-        renderRouletteHistory();
-        try{loadFagBalance()}catch(e){}
-
-        lastRouletteOpt = opt;
-        lastRoulettePlayId = playId;
-        try{localStorage.setItem('rs_roulette_last_challenge', JSON.stringify({
-          playId:playId,
-          title:opt.title,
-          desc:opt.desc||'',
-          idx:idx,
-          at:Date.now(),
-          user:(currentUser&&currentUser.name)||'',
-          permanent:!!opt.permanent,
-          free_delete:!!opt.free_delete,
-          deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':'')),
-          pin:!!(opt.pin||opt.pin_prize),
-          extend_10d:!!opt.extend_10d
-        }))}catch(e){}
-        var titleEl = document.getElementById('roulette-result-title');
-        var descEl = document.getElementById('roulette-result-desc');
-        var payBox = document.getElementById('roulette-pay-box');
-        var payLink = document.getElementById('roulette-pay-link');
-        var pubBtn = document.getElementById('btn-roulette-publish');
-        var acceptBtn = document.getElementById('btn-roulette-accept');
-        if(titleEl) titleEl.textContent = opt.title;
-        if(descEl) descEl.textContent = opt.desc;
-        if(payBox) payBox.style.display = 'none';
-        if(payLink){
-          payLink.href = (typeof THRONE_PACK_5!=='undefined'?THRONE_PACK_5:(typeof THRONE_PACK_10!=='undefined'?THRONE_PACK_10:'https://throne.com/mastersan'));
-          payLink.textContent = 'Buy Coins ($5 → 60 Coins)';
-        }
-        var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d));
-        if(pubBtn){
-          pubBtn.style.display = isPrize ? 'none' : 'block';
-          pubBtn.textContent = opt && opt.permanent ? 'Publish PERMANENT proof' : (opt && opt.free_delete ? 'Publish (free delete)' : 'Publish this to the feed');
-        }
-        if(acceptBtn){
-          acceptBtn.style.display = isPrize ? 'none' : 'block';
-          acceptBtn.textContent = 'I accept — do it';
-        }
-        if(resBox) resBox.classList.add('show');
-        try{ resBox.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(e){}
-        if(opt && (opt.pin || opt.pin_prize)){
-          try{grantRoulettePinReward(playId, opt)}catch(e){console.warn(e)}
-          toast('🏆 PINNED reward — claim on your post');
-        }else if(opt && opt.extend_10d){
-          try{grantRouletteExtendReward(playId, opt)}catch(e){console.warn(e)}
-          toast('📅 +10 DAYS — pick a timed post to extend');
-        }else if(opt && opt.permanent){
-          toast('🔒 PERMANENT — pick the task & publish proof');
-        }else if(opt && opt.free_delete){
-          toast('🗑️ FREE DELETE — pick the task & publish proof');
-        }else{
-          toast('Challenge ready — pick any task below');
-        }
-        try{if(isRegistered()) awardGameXp('game_play','roulette_'+playId)}catch(e){}
-        // Progressive challenge after every completed spin (win or loss / prize or not). Max 3.
-        if(opt){
-          try{
-            var spawnId=null;
-            if(!isPrize){
-              spawnId=spawnDefeatChallenge({
-                id:playId,
-                gameId:'roulette',
-                user:(currentUser&&currentUser.name)||coinUserId(),
-                result:'loss',
-                at:Date.now(),
-                opt:opt
-              });
-              window.__pendingRouletteChallengeId=spawnId||null;
-            }
-            var rouTaskOpts={
-              gameId:'roulette',
-              sessionId:playId,
-              challengeId:spawnId||null,
-              title:opt.title||'Roulette task',
-              desc:opt.desc||'',
-              instructions:'Roulette task: '+(opt.title||'')+((opt.desc)?('\n'+opt.desc):'')+(isPrize?'\n\n(Prize outcome — still counts as your play challenge.)':''),
-              badge:'roulette',
-              requireMedia:!isPrize,
-              permanent:!!opt.permanent,
-              free_delete:!!opt.free_delete,
-              deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':''))
-            };
-            var progR=registerProgressivePlayTask('roulette', playId, rouTaskOpts);
-            if(!progR && !isPrize){
-              try{assignGameTask(rouTaskOpts)}catch(e2){}
-            }
-          }catch(e){}
-        }
-        try{renderProgressiveTasks('roulette')}catch(e){}
-        try{renderRouletteTaskPicker()}catch(e){}
-        try{renderRouletteHistory()}catch(e){}
-      });
-    };
-    async function grantRouletteExtendReward(playId, opt){
-      if(isAnonPlayer()){toast('Register to claim the +10 days reward');return null}
-      var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
-        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'')
-          && Number(p.expires||0)>Date.now();
-      });
-      var postId='';
-      if(mine.length){
-        mine.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
-        postId=String(mine[0].id||'');
-      }else{
-        postId=String(prompt('+10 days! Paste a timed post ID to extend:')||'').trim();
-      }
-      if(!postId){toast('You need a timed post for the +10 days reward');return null}
-      var j=null;
-      try{
-        j=await apiGamePlay({
-          game:'roulette',
-          action:'claim_extend',
-          play_id:String(playId||('roulette_ext_'+Date.now())),
-          post_id:postId,
-          user:coinUserId()
-        });
-      }catch(e){}
-      if(j&&j.ok&&j.expires_at){
-        try{
-          var p=typeof findPostAnywhere==='function'?findPostAnywhere(postId):null;
-          if(p) p.expires=Number(j.expires_at)||p.expires;
-        }catch(e){}
-        toast('+10 days applied to post #'+postId);
-        try{renderPosts()}catch(e){}
-        try{renderNormalFeed()}catch(e){}
-      }else{
-        toast((j&&j.label)||'Extend reward pending — try again');
-      }
-      return j;
-    }
-    window.grantRouletteExtendReward=grantRouletteExtendReward;
-    async function grantRoulettePinReward(playId, opt){
-      if(isAnonPlayer()){toast('Register to claim the pin reward on your post');return null}
-      var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
-        return p&&currentUser&&String(p.user||'')===String(currentUser.name||'');
-      });
-      var postId='';
-      if(mine.length){
-        mine.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
-        postId=String(mine[0].id||'');
-      }else{
-        postId=String(prompt('Lucky pin! Paste your post ID to pin it:')||'').trim();
-      }
-      if(!postId){toast('You need one of your posts for the PINNED reward');return null}
-      var j=null;
-      try{
-        j=await apiGamePlay({
-          game:'roulette',
-          action:'claim_pin',
-          play_id:String(playId||('roulette_pin_'+Date.now())),
-          post_id:postId,
-          pin:true,
-          result:{title:(opt&&opt.title)||'PINNED 48h',pin:true},
-          user:coinUserId()
-        });
-      }catch(e){}
-      var serverOk=!!(j&&(j.ok||j.featured_until||j.pin_granted));
-      if(serverOk){
-        try{authorizePinGrant(postId, 120000)}catch(e){}
-        try{
-          var until=Number(j.featured_until)|| (Date.now()+48*60*60*1000);
-          rememberRouletteWonPin(postId, until, j);
-          await adminPin(postId, true);
-        }catch(e){}
-        toast('🏆 Fijada ganada en la ruleta');
-      }else if(j&&j.error==='anon_no_rewards'){
-        toast('Register to claim pin rewards');
-      }else{
-        toast((j&&j.message)||'Pin reward pending — try again');
-      }
-      return j;
-    }
-    function rememberRouletteWonPin(postId, until, meta){
-      postId=String(postId||'');
-      if(!postId)return;
-      try{
-        var map=JSON.parse(localStorage.getItem('rs_roulette_won_pins')||'{}')||{};
-        map[postId]={
-          postId:postId,
-          until:Number(until)||0,
-          source:'roulette',
-          badge:'roulette_won',
-          label:'🏆 Fijada ganada en la ruleta',
-          at:Date.now(),
-          play_id:(meta&&meta.play_id)||''
-        };
-        localStorage.setItem('rs_roulette_won_pins', JSON.stringify(map));
-      }catch(e){}
-      try{
-        (posts||[]).forEach(function(p){if(String(p.id)===postId){p.pinSource='roulette';p.rouletteWon=true;p.pinBadge='roulette_won'}});
-        (normalFeedPosts||[]).forEach(function(p){if(String(p.id)===postId){p.pinSource='roulette';p.rouletteWon=true;p.pinBadge='roulette_won'}});
-      }catch(e){}
-    }
-    function isRouletteWonPin(post){
-      if(!post) return false;
-      if(post.rouletteWon || post.pinSource==='roulette' || post.pinBadge==='roulette_won') return true;
-      try{
-        var map=JSON.parse(localStorage.getItem('rs_roulette_won_pins')||'{}')||{};
-        var row=map[String(post.id||post.post_id||'')];
-        if(row && row.source==='roulette'){
-          if(row.until && Number(row.until)<Date.now()) return false;
-          return true;
-        }
-      }catch(e){}
-      try{
-        var board=window.__pinBoard||[];
-        for(var i=0;i<board.length;i++){
-          var b=board[i];
-          if(!b) continue;
-          if(String(b.id||b.post_id)!==String(post.id)) continue;
-          if(b.source==='roulette' || b.rouletteWon || b.badge==='roulette_won') return true;
-        }
-      }catch(e){}
-      return false;
-    }
-    function pinBadgeHtml(post, feat){
-      if(!feat) return '';
-      if(isRouletteWonPin(post)){
-        return '<div class="pinned-badge roulette-won">🏆 Fijada ganada en la ruleta</div>';
-      }
-      var pinLabel=(typeof isFeaturedProfile==='function' && isFeaturedProfile(post&&post.user))?'Featured':'Pinned';
-      return '<div class="pinned-badge">'+pinLabel+'</div>';
-    }
-    window.grantRoulettePinReward=grantRoulettePinReward;
-    window.isRouletteWonPin=isRouletteWonPin;
-    window.pinBadgeHtml=pinBadgeHtml;
-
-
-    function openSideMenu(){
-      var bg=document.getElementById('side-menu-bg');
-      var m=document.getElementById('side-menu');
-      if(bg){bg.classList.add('show');bg.style.display='block';try{bg.style.pointerEvents='auto'}catch(e){}}
-      if(m){m.classList.add('open');m.setAttribute('aria-hidden','false')}
-    }
-    function closeSideMenu(){
-      var bg=document.getElementById('side-menu-bg');
-      var m=document.getElementById('side-menu');
-      if(m){m.classList.remove('open');m.setAttribute('aria-hidden','true')}
-      if(bg){
-        bg.classList.remove('show');
-        // Drop hit-testing immediately — do not wait for the opacity transition
-        // (an opacity:0 + display:block layer freezes the whole site).
-        try{bg.style.pointerEvents='none'}catch(e){}
-        setTimeout(function(){if(bg&&!bg.classList.contains('show')){bg.style.display='none'}},220);
-      }
-    }
-
-    var feedSearchQuery = '';
-    function applyFeedSearch(){
-      var q = (feedSearchQuery||'').trim().toLowerCase();
-      var box = document.getElementById('posts-container');
-      if(!box) return;
-      // re-render with filter via existing renderPosts if available
-      try{ renderPosts(); }catch(e){}
-    }
-    
-    function postGender(p){
-      var tags=p&&p.tags;
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      if(!Array.isArray(tags)) tags=[];
-      var s=tags.join(' ').toLowerCase();
-      if(tags.indexOf('gender_woman')>=0 || /(^|\s)#?woman\b|(^|\s)#?women\b|(^|\s)#?female\b/.test(s)) return 'woman';
-      if(tags.indexOf('gender_trans')>=0 || /(^|\s)#?trans\b/.test(s)) return 'trans';
-      if(tags.indexOf('gender_man')>=0 || /(^|\s)#?man\b|(^|\s)#?men\b|(^|\s)#?male\b/.test(s)) return 'man';
-      if(tags.indexOf('gender_other')>=0 || /(^|\s)#?other\b|(^|\s)#?nb\b|(^|\s)#?nonbinary\b/.test(s)) return 'other';
-      return '';
-    }
-    function genderLabel(g){
-      return g==='woman'?'Woman':g==='trans'?'Trans':g==='other'?'Other':g==='man'?'Man':'';
-    }
-    function matchesFeedGender(p, filter){
-      filter=String(filter||'all');
-      if(!filter || filter==='all') return true;
-      var g=postGender(p);
-      // Other = explicitly tagged other OR untagged (still in All).
-      if(filter==='other') return g==='other' || !g;
-      return g===filter;
-    }
-    function syncFeedGenderUi(){
-      var row=document.getElementById('feed-gender-row');
-      if(!row)return;
-      var cur=String(feedGenderFilter||'all');
-      row.querySelectorAll('[data-gf]').forEach(function(x){
-        var on=x.getAttribute('data-gf')===cur;
-        x.classList.toggle('sel', on);
-        x.setAttribute('aria-selected', on?'true':'false');
-      });
-      var tog=document.getElementById('btn-gender-toggle');
-      if(tog){
-        var lab=cur==='all'?'All':cur==='man'?'Men':cur==='woman'?'Women':cur==='other'?'Other':'Trans';
-        tog.textContent='Filter: '+lab;
-      }
-    }
-    function setFeedGenderFilter(g, btnEl){
-      g=String(g||'all');
-      if(['all','man','woman','trans','other'].indexOf(g)<0) g='all';
-      var now=Date.now();
-      if(window.__genderStamp && now-window.__genderStamp<160 && window.__genderLast===g) return;
-      window.__genderStamp=now;
-      window.__genderLast=g;
-      feedGenderFilter=g;
-      syncFeedGenderUi();
-      try{renderPosts()}catch(e){}
-    }
-    window.setFeedGenderFilter=setFeedGenderFilter;
-    window.matchesFeedGender=matchesFeedGender;
-    function setupGenderPickers(){
-      var box=document.getElementById('create-gender');
-      if(box && !box.dataset.bound){
-        box.dataset.bound='1';
-        box.addEventListener('click',function(e){
-          var b=e.target.closest('.gender-btn'); if(!b)return;
-          selectedGender=b.getAttribute('data-g')||'man';
-          box.querySelectorAll('.gender-btn').forEach(function(x){x.classList.toggle('sel',x===b)});
-        });
-      }
-      var flt=document.getElementById('feed-gender-filter');
-      var row=document.getElementById('feed-gender-row');
-      if(flt && row && !flt.dataset.bound){
-        flt.dataset.bound='1';
-        row.style.display='flex';
-        row.style.gap='8px';
-        function pick(e){
-          var b=e&&e.target&&e.target.closest?e.target.closest('[data-gf]'):null;
-          if(!b||!row.contains(b))return;
-          try{e.preventDefault();e.stopPropagation()}catch(err){}
-          setFeedGenderFilter(b.getAttribute('data-gf')||'all', b);
-        }
-        row.addEventListener('pointerup',function(e){
-          if(e.pointerType==='mouse' && e.button!==0)return;
-          pick(e);
-        },true);
-        row.addEventListener('click',pick,true);
-        syncFeedGenderUi();
-      }
-    }
-    function setupFeedSearch(){
-      try{setupGenderPickers()}catch(e){}
-      var inp = document.getElementById('feed-search');
-      if(!inp) return;
-      var t = null;
-      inp.addEventListener('input', function(){
-        feedSearchQuery = inp.value||'';
-        clearTimeout(t);
-        t = setTimeout(applyFeedSearch, 180);
-      });
-    }
-
-
