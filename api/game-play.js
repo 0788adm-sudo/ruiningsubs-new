@@ -1456,7 +1456,9 @@ module.exports = async function handler(req, res) {
         qAction === 'stories_list' ||
         qAction === 'story_list' ||
         qAction === 'stories_users' ||
-        qAction === 'stories_migrate')
+        qAction === 'stories_migrate' ||
+        qAction === 'stories_stats' ||
+        qAction === 'story_stats')
     ) {
       return storiesApi.handleStoriesRequest(req, res, null, req.query || {}, {
         json: json,
@@ -1587,7 +1589,9 @@ module.exports = async function handler(req, res) {
       action === 'stories_unlike' ||
       action === 'stories_delete' ||
       action === 'stories_migrate' ||
-      action === 'stories_users')
+      action === 'stories_users' ||
+      action === 'stories_stats' ||
+      action === 'story_stats')
   ) {
     return storiesApi.handleStoriesRequest(req, res, body, null, {
       json: json,

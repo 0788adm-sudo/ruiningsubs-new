@@ -1,4 +1,398 @@
-/* Ruinexpose app chunk 5/7 build 202611292345 */
+/* Ruinexpose app chunk 5/7 build 202611300145 */
+    function mergeRemoteXpEventsIntoLedger(){
+      if(!sb||!isRegistered()||!currentUser||!currentUser.name)return Promise.resolve();
+      return sb.from('notifications').select('message,created_at,type')
+        .eq('to_username',currentUser.name).eq('type','xp_event')
+        .order('created_at',{ascending:false}).limit(120)
+        .then(function(r){
+          var rows=(r&&r.data)||[];
+          if(!rows.length)return;
+          var ledger=loadXpLedger();
+          var u=ledger[currentUser.name]||(ledger[currentUser.name]={});
+          rows.forEach(function(row){
+            var msg=row.message, obj=null;
+            try{obj=typeof msg==='string'?JSON.parse(msg):msg}catch(e){obj=null}
+            var eventId=obj&&obj.id?String(obj.id):(typeof msg==='string'?msg:'');
+            if(!eventId)return;
+            var day=(obj&&obj.day)||rsDayKey(new Date(row.created_at).getTime());
+            var bucket=u[day]||(u[day]={counts:{},seen:{},events:{},earned:0});
+            if(bucket.events[eventId])return;
+            bucket.events[eventId]=1;
+            var action=obj&&obj.action;
+            if(action&&RS_XP_ACTIONS[action]){
+              var rule=RS_XP_ACTIONS[action];
+              var refPart=eventId.split(':')[3]||day;
+              var dedupeKey=action+'|'+(rule.dedupe==='day'?day:refPart);
+              if(rule.dedupe==='forever'){
+                u.__forever=u.__forever||{};
+                u.__forever[dedupeKey]=1;
+                u.__forever[eventId]=1;
+              }else{
+                bucket.seen[dedupeKey]=1;
+              }
+              bucket.counts[action]=(Number(bucket.counts[action]||0)||0)+1;
+              var amt=(Number(obj.xp)||Number(rule.xp)||0);
+              bucket.earned=(Number(bucket.earned)||0)+amt;
+              if(rule.game) bucket.gameEarned=(Number(bucket.gameEarned)||0)+amt;
+            }
+          });
+          ledger[currentUser.name]=u;
+          saveXpLedger(ledger);
+        }).catch(function(){});
+    }
+    function showLevelUp(level, extra){
+      try{
+        var el=document.getElementById('rs-levelup');
+        if(!el||!level)return;
+        extra=extra||{};
+        var icon=document.getElementById('rs-lu-icon');
+        var title=document.getElementById('rs-lu-title');
+        var sub=document.getElementById('rs-lu-sub');
+        if(icon)icon.textContent=level.icon||'⭐';
+        var num=extra.toNum||numericLevelForXp(extra.xp!=null?extra.xp:getUserXp());
+        if(title)title.textContent='LEVEL UP · '+num+' · '+String(level.name||'').toUpperCase();
+        if(sub){
+          var bits=[];
+          if(extra.fromNum!=null) bits.push('Was level '+extra.fromNum);
+          bits.push((Number(extra.xp!=null?extra.xp:getUserXp())||0).toLocaleString()+' XP');
+          if(extra.reward) bits.push(extra.reward);
+          else{
+            var next=null;
+            for(var i=0;i<RS_LEVELS.length;i++){if(RS_LEVELS[i].id===level.id){next=RS_LEVELS[i+1]||null;break}}
+            if(next) bits.push('Next rank: '+next.icon+' '+next.name);
+          }
+          sub.textContent=bits.join(' · ');
+        }
+        el.classList.add('show');
+        clearTimeout(window.__rsLuTimer);
+        window.__rsLuTimer=setTimeout(function(){hideLevelUp()},5200);
+      }catch(e){}
+    }
+    function hideLevelUp(){
+      try{document.getElementById('rs-levelup').classList.remove('show')}catch(e){}
+    }
+    window.hideLevelUp=hideLevelUp;
+    function grantXp(action, refId, silent){
+      var gate=canGrantXp(action, refId);
+      if(!gate.ok)return 0;
+      var amount=Number(gate.rule.xp)||0;
+      if(amount<=0)return 0;
+      __xpGrantBusy=true;
+      try{
+        var before=getUserXp();
+        var beforeLv=levelForXp(before).current;
+        var beforeNum=numericLevelForXp(before);
+        gate.bucket.counts[action]=(Number(gate.bucket.counts[action]||0)||0)+1;
+        if(gate.rule.dedupe==='forever'){
+          gate.forever[gate.dedupeKey]=1;
+          gate.forever[gate.eventId]=1;
+          gate.ledger[currentUser.name].__forever=gate.forever;
+        }else if(gate.dedupeKey){
+          gate.bucket.seen[gate.dedupeKey]=1;
+        }
+        gate.bucket.events=gate.bucket.events||{};
+        gate.bucket.events[gate.eventId]=1;
+        gate.bucket.earned=(Number(gate.earned)||0)+amount;
+        if(gate.rule.game) gate.bucket.gameEarned=(Number(gate.bucket.gameEarned)||0)+amount;
+        saveXpLedger(gate.ledger);
+        var next=before+amount;
+        setUserXp(next,{eventId:gate.eventId,action:action});
+        persistXpEventRemote(gate.eventId, action, amount);
+        var afterLv=levelForXp(next).current;
+        var afterNum=numericLevelForXp(next);
+        if(afterLv.id!==beforeLv.id || afterNum>beforeNum){
+          try{unlockBadge(afterLv.id==='elite'||afterLv.id==='legend'?'elite':null)}catch(e){}
+          try{
+            if(typeof pushNotif==='function'){
+              pushNotif(currentUser.name,'system','level',null,'👑 Level '+afterNum+' · '+afterLv.icon+' '+afterLv.name);
+            }
+          }catch(e){}
+          // Nested level-reward grants need the busy lock released briefly
+          __xpGrantBusy=false;
+          var rewardTxt='';
+          try{rewardTxt=claimLevelRewardsUpTo(afterNum)||''}catch(e){}
+          __xpGrantBusy=true;
+          try{showLevelUp(afterLv,{fromNum:beforeNum,toNum:afterNum,xp:next,reward:rewardTxt})}catch(e){}
+          if(!silent) try{toast(afterLv.icon+' Level up · '+afterLv.name)}catch(e){}
+        }
+        try{maybeUnlockXpGoalReward(next, silent)}catch(e){}
+        try{
+          // NEVER call updateProfilePanel from grantXp — that re-entered
+          // loadXpFromProfile → tickDailyRetention → grantXp after every login
+          // while My Profile was active (toast "Signed in" + dead nav).
+          if(document.getElementById('panel-profile')&&document.getElementById('panel-profile').classList.contains('active')){
+            if(!window.__rsPaintRetentionSched){
+              window.__rsPaintRetentionSched=1;
+              setTimeout(function(){
+                window.__rsPaintRetentionSched=0;
+                try{paintProfileRetention()}catch(eP){}
+              },0);
+            }
+          }
+          if((document.getElementById('panel-challenges')&&document.getElementById('panel-challenges').classList.contains('active'))
+            ||(document.getElementById('panel-games')&&document.getElementById('panel-games').classList.contains('active'))){
+            if(!window.__rsChallengesSched){
+              window.__rsChallengesSched=1;
+              setTimeout(function(){
+                window.__rsChallengesSched=0;
+                try{renderChallengesHub()}catch(e){try{renderGamesHub()}catch(e2){}}
+              },0);
+            }
+          }
+        }catch(e){}
+        return amount;
+      }finally{
+        __xpGrantBusy=false;
+      }
+    }
+    // Back-compat wrapper — MUST use stable refs (never Date.now) to avoid farm-by-refresh
+    async function awardXp(amount, reason, refId){
+      if(!isRegistered()||!currentUser||!currentUser.name)return;
+      reason=String(reason||'misc');
+      var map={react:'like',comment:'comment',publish:'publish',profile_gallery:'profile_gallery',save:'save',download:'download',extend:'extend',daily:'daily_login'};
+      var action=map[reason]||(RS_XP_ACTIONS[reason]?reason:null);
+      if(!action){
+        var soft=canGrantXp('save', 'legacy:'+reason);
+        if(soft.ok) grantXp('save', 'legacy:'+reason, true);
+        return;
+      }
+      var rule=RS_XP_ACTIONS[action];
+      var stable=refId!=null&&String(refId)!==''?String(refId):null;
+      if(!stable){
+        if(rule&&rule.dedupe==='day') stable=rsDayKey();
+        else{
+          // No stable ref for post-scoped actions → refuse (prevents timestamp farming)
+          return;
+        }
+      }
+      grantXp(action, stable, true);
+    }
+    function loadStreakMap(){
+      try{return JSON.parse(localStorage.getItem('rs_streak')||'{}')||{}}catch(e){return{}}
+    }
+    function saveStreakMap(m){
+      try{localStorage.setItem('rs_streak',JSON.stringify(m||{}))}catch(e){}
+    }
+    function getStreakState(username){
+      username=username||(currentUser&&currentUser.name)||'';
+      var m=loadStreakMap();
+      return m[username]||{current:0,best:0,lastDay:'',days:[]};
+    }
+    function streakRewardAction(n){
+      if(n===3)return 'streak_3';
+      if(n===7)return 'streak_7';
+      if(n===14)return 'streak_14';
+      if(n===30)return 'streak_30';
+      return '';
+    }
+    function nextStreakReward(n){
+      var steps=[3,7,14,30];
+      for(var i=0;i<steps.length;i++){if(n<steps[i])return steps[i]}
+      return 30+Math.ceil((n-30+1)/30)*30;
+    }
+    function tickDailyRetention(){
+      if(!isRegistered()||!currentUser||!currentUser.name)return null;
+      // Re-entrancy guard — paintProfileRetention used to call tick which called
+      // paint again (and grantXp → paint) on the post-login profile path.
+      if(window.__rsTickRetentionBusy) return getStreakState(currentUser.name);
+      window.__rsTickRetentionBusy=1;
+      try{
+      var user=currentUser.name;
+      var today=rsDayKey();
+      var map=loadStreakMap();
+      var st=map[user]||{current:0,best:0,lastDay:'',days:[]};
+      if(st.lastDay===today){
+        grantXp('daily_login','login:'+today,true);
+        return st;
+      }
+      var yest=rsPrevDayKey(today);
+      if(st.lastDay===yest) st.current=(Number(st.current)||0)+1;
+      else st.current=1;
+      st.best=Math.max(Number(st.best)||0, st.current);
+      st.lastDay=today;
+      st.days=(st.days||[]).concat([today]).slice(-40);
+      map[user]=st;
+      saveStreakMap(map);
+      grantXp('daily_login','login:'+today,true);
+      var reward=streakRewardAction(st.current);
+      if(reward){
+        // Forever-deduped milestone — cannot re-claim the same streak reward
+        grantXp(reward, 'milestone:'+reward, true);
+        if(st.current>=7) unlockBadge('streak_7');
+        try{pushNotif(user,'system','streak',null,'🔥 '+st.current+' day streak · bonus XP')}catch(e){}
+      }
+      // Schedule paint — never call paintProfileRetention synchronously here
+      // (it calls tickDailyRetention and used to recurse on first login of the day).
+      if(!window.__rsPaintRetentionSched){
+        window.__rsPaintRetentionSched=1;
+        setTimeout(function(){
+          window.__rsPaintRetentionSched=0;
+          try{paintProfileRetention()}catch(e){}
+        },0);
+      }
+      return st;
+      }finally{ window.__rsTickRetentionBusy=0; }
+    }
+    function loadBadgeMap(){
+      try{return JSON.parse(localStorage.getItem('rs_badges')||'{}')||{}}catch(e){return{}}
+    }
+    function saveBadgeMap(m){
+      try{localStorage.setItem('rs_badges',JSON.stringify(m||{}))}catch(e){}
+    }
+    function userBadges(username){
+      username=username||(currentUser&&currentUser.name)||'';
+      return (loadBadgeMap()[username])||{};
+    }
+    function unlockBadge(id){
+      if(!id||!RS_BADGE_DEFS[id]||!currentUser||!currentUser.name)return false;
+      var m=loadBadgeMap();
+      var u=m[currentUser.name]||(m[currentUser.name]={});
+      if(u[id])return false;
+      u[id]=Date.now();
+      saveBadgeMap(m);
+      try{pushNotif(currentUser.name,'system','badge',null,(RS_BADGE_DEFS[id].icon||'🏆')+' Badge unlocked · '+RS_BADGE_DEFS[id].label)}catch(e){}
+      // Schedule paint — never recurse into tick/paint while unlocking a streak of badges.
+      if(!window.__rsPaintRetentionSched){
+        window.__rsPaintRetentionSched=1;
+        setTimeout(function(){
+          window.__rsPaintRetentionSched=0;
+          try{paintProfileRetention()}catch(e){}
+        },0);
+      }
+      return true;
+    }
+    function noteEngagementAuthor(username){
+      if(!username)return;
+      try{
+        var m=JSON.parse(localStorage.getItem('rs_eng_authors')||'{}')||{};
+        m[String(username).toLowerCase()]=(Number(m[String(username).toLowerCase()]||0)||0)+1;
+        localStorage.setItem('rs_eng_authors',JSON.stringify(m));
+      }catch(e){}
+    }
+    function noteEngagementTags(tags){
+      try{
+        var m=JSON.parse(localStorage.getItem('rs_eng_tags')||'{}')||{};
+        (tags||[]).slice(0,8).forEach(function(t){
+          t=String(t||'').toLowerCase().replace(/^#/,'');
+          if(!t||t.indexOf('album:')===0||t.indexOf('hot:')===0||t.indexOf('optv:')===0)return;
+          m[t]=(Number(m[t]||0)||0)+1;
+        });
+        localStorage.setItem('rs_eng_tags',JSON.stringify(m));
+      }catch(e){}
+    }
+    function maybeViralReward(post){
+      if(!post||!post.id)return;
+      var score=(Number(post.likes)||0)*8+(Number(post.views)||0)+(Number(post.commentCount||post.comments)||0)*5+(typeof postHotCount==='function'?postHotCount(post):0)*12;
+      if(score<80)return;
+      // Reward the AUTHOR once when their post gets hot — via local flag only (author device may learn later via notif)
+      try{
+        var key='rs_viral_'+String(post.id);
+        if(localStorage.getItem(key)==='1')return;
+        localStorage.setItem(key,'1');
+      }catch(e){}
+      if(currentUser&&post.user&&String(post.user)===String(currentUser.name)){
+        grantXp('viral', String(post.id), false);
+        unlockBadge('trending_creator');
+      }else if(post.user && typeof pushNotif==='function'){
+        try{pushNotif(post.user,'system','trending',post.id,'🔥 Your post is trending')}catch(e){}
+      }
+    }
+    function streakCalendarHtml(st){
+      st=st||{days:[]};
+      var set={};
+      (st.days||[]).forEach(function(d){set[String(d)]=1});
+      var today=rsDayKey();
+      var parts=[];
+      for(var i=6;i>=0;i--){
+        var d=new Date();
+        d.setDate(d.getDate()-i);
+        var key=rsDayKey(d.getTime());
+        var on=!!set[key]||(key===today&&(Number(st.current)||0)>0);
+        var lab=String(d.getDate());
+        parts.push('<span title="'+esc(key)+'" style="display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:8px;font-size:10px;font-weight:800;'
+          +(on?'background:rgba(255,106,0,.35);color:#ffd7a8;border:1px solid rgba(255,106,0,.55)':'background:#14141a;color:#6a6a72;border:1px solid #2a2a32')
+          +'">'+lab+'</span>');
+      }
+      return '<div style="display:flex;gap:4px;margin-top:10px;justify-content:space-between" aria-label="Last 7 days">'+parts.join('')+'</div>';
+    }
+    function dedupeBadgeIds(badges){
+      var seen={}, out=[];
+      var b=badges||{};
+      Object.keys(RS_BADGE_DEFS).forEach(function(id){
+        if(!b[id]||seen[id])return;
+        seen[id]=1;
+        out.push(id);
+      });
+      return out;
+    }
+    function retentionCardHtml(xp, streak, badges){
+      // PROGRESS only — achievements render once in #profile-badges-row (root-cause of badge dupe).
+      var lv=levelForXp(xp);
+      var st=streak||{current:0,best:0,days:[]};
+      var nextLabel=lv.next?(lv.next.icon+' '+lv.next.name):'MAX';
+      var dayBucket=null;
+      try{
+        var led=loadXpLedger();
+        var un=(currentUser&&currentUser.name)||'';
+        dayBucket=(led[un]&&led[un][rsDayKey()])||null;
+      }catch(e){}
+      var earnedToday=dayBucket?Number(dayBucket.earned)||dayXpTotal(dayBucket):0;
+      var remain=Math.max(0,RS_DAILY_XP_CAP-earnedToday);
+      return '<div class="rs-level-title">'+(lv.current.icon||'⭐')+' '+esc(lv.current.name.toUpperCase())+'</div>'
+        +'<div class="rs-level-meta">'+Number(xp||0).toLocaleString()+' / '+Number(lv.ceil||0).toLocaleString()+' XP'
+        +(lv.next?(' · '+lv.need.toLocaleString()+' to '+nextLabel):' · Legend')
+        +'</div>'
+        +'<div class="rs-xp-bar"><i style="width:'+lv.pct+'%"></i></div>'
+        +'<div style="font-size:11px;color:#9a9aa3;margin:6px 0 0">Today '+earnedToday.toLocaleString()+' / '+RS_DAILY_XP_CAP.toLocaleString()+' XP'
+        +(remain<=0?' · daily cap reached':' · '+remain.toLocaleString()+' left')+'</div>'
+        +'<div style="font-size:12px;color:#cfcfd6;margin:8px 0 0">Level '+numericLevelForXp(xp)
+        +' · Challenges: '+(function(){try{return Number(challengeUserState().stats.completed)||0}catch(e){return 0}})()
+        +'</div>'
+        +'<div class="rs-streak-chip">🔥 '+(Number(st.current)||0)+' day streak · best '+(Number(st.best)||0)
+        +' · next reward @ '+nextStreakReward(Number(st.current)||0)+'d</div>'
+        +streakCalendarHtml(st)
+        +'<button type="button" class="btn btn-secondary" style="width:100%;margin-top:12px;min-height:44px;font-weight:900" onclick="openChallengesHub()">🎯 Open Challenges</button>';
+    }
+    function bumpCommentsGiven(){
+      if(!currentUser||!currentUser.name)return;
+      try{
+        var m=JSON.parse(localStorage.getItem('rs_cmt_given')||'{}')||{};
+        var u=currentUser.name;
+        m[u]=(Number(m[u]||0)||0)+1;
+        localStorage.setItem('rs_cmt_given',JSON.stringify(m));
+        if(m[u]>=50) unlockBadge('comments_50');
+      }catch(e){}
+    }
+    function evaluateProfileBadges(userPosts){
+      if(!isRegistered()||!currentUser||!currentUser.name)return;
+      try{
+        var likes=0, posts=0;
+        (userPosts||[]).forEach(function(p){
+          if(!p)return;
+          posts++;
+          likes+=Number(p.likes||0)||0;
+        });
+        if(posts>=1) unlockBadge('first_post');
+        if(likes>=100) unlockBadge('likes_100');
+        var lv=levelForXp(getUserXp());
+        if(lv&&(lv.current.id==='elite'||lv.current.id==='legend')) unlockBadge('elite');
+        var st=getStreakState(currentUser.name);
+        if((Number(st.current)||0)>=7||(Number(st.best)||0)>=7) unlockBadge('streak_7');
+      }catch(e){}
+    }
+    async function notifyFollowersOfPublish(postId, title){
+      if(!sb||!isRegistered()||!currentUser||!currentUser.name||!postId)return;
+      try{
+        var r=await sb.from('follows').select('follower').eq('following',currentUser.name).limit(60);
+        var rows=(r&&r.data)||[];
+        var msg='🔔 @'+currentUser.name+' posted'+(title?(' · '+String(title).slice(0,60)):'');
+        for(var i=0;i<rows.length;i++){
+          var f=rows[i]&&rows[i].follower;
+          if(!f||f===currentUser.name)continue;
+          try{await pushNotif(f,currentUser.name,'post',postId,msg)}catch(e){}
+        }
+      }catch(e){}
+    }
     function paintProfileRetention(){
       var card=document.getElementById('profile-level-card');
       var row=document.getElementById('profile-badges-row');
@@ -4671,445 +5065,3 @@ async function onIdFace(e){
     }
     var GUEST_DAILY_PUBLISH_LIMIT=1;
 
-    async function idCardShareHere(){
-      try{
-        if(!idCardDataUrl){
-          try{ if(idRenderMode==='pea') renderPeaCard(); else renderIdCard(); }catch(e){}
-        }
-        if(!idCardDataUrl){toast('Render the card first');return}
-        if(!requireConsent('consent-idcard')) return;
-        if(!currentUser||!currentUser.name){
-          try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
-          if(!currentUser||!currentUser.name){
-            var aid='';
-            try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)}
-            currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
-            try{localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest')}catch(e){}
-          }
-        }
-        if(typeof isGuestUser==='function' && isGuestUser()){
-          var used=(typeof getGuestPublishCount==='function')?getGuestPublishCount():0;
-          if(used>=(GUEST_DAILY_PUBLISH_LIMIT||1)){
-            toast('Anonymous limit: 1 public post per day. Register for unlimited.');
-            return;
-          }
-        }
-        if(idShareBusy){toast('Already publishing…');return}
-        idShareBusy=true;
-        var isPea=(idRenderMode==='pea');
-        var btn=document.getElementById('btn-id-share-here');
-        if(btn){btn.disabled=true;btn.textContent='Publishing…'}
-        toast(isPea?'Publishing PEA…':'Publishing ID…');
-        var src=idCardDataUrl;
-        try{
-          if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0 && String(src).length>350000){
-            toast('Compressing image…');
-            src=await compressDataUrl(src,900,200000,0.7);
-          }
-        }catch(e){}
-        var uploaded=[];
-        try{uploaded=await uploadPostPhotos([src])}catch(e){console.warn('upload',e);uploaded=[src]}
-        if(!uploaded||!uploaded.length)uploaded=[src];
-        if(String(uploaded[0]).indexOf('data:')===0 && String(uploaded[0]).length>900000){
-          try{ if(typeof compressDataUrl==='function') uploaded[0]=await compressDataUrl(uploaded[0],720,120000,0.5); }catch(e){}
-        }
-        var far=new Date(Date.now()+10*365*24*60*60*1000).toISOString();
-        var name=(document.getElementById('id-name')||{}).value||'';
-        var loc=(document.getElementById('id-loc')||{}).value||'';
-        var social=(document.getElementById('id-social')||{}).value||'';
-        var desc=[name,loc,social].filter(Boolean).join(' · ');
-        var payload={
-          username:currentUser.name,
-          title:isPea?'Published PEA':'Published ID',
-          description:desc||(isPea?'Published PEA card':'Published ID card'),
-          tags:isPea?['generated_pea','pea','profile_gallery','normal_feed']:['generated_id','idcard','id','profile_gallery','normal_feed'],
-          image_url:uploaded[0],
-          expires_at:far,
-          extend_amount:0,
-          views:0,likes_count:0,extensions_count:0
-        };
-        toast('Saving to archive…');
-        var cfShare=null;
-        try{
-          cfShare=await createCfPost({
-            username:payload.username,
-            title:payload.title,
-            description:payload.description,
-            tags:payload.tags,
-            media_url:payload.image_url,
-            thumb_url:payload.image_url,
-            media_type:'image',
-            expires_at:null,
-            feed:'wall',
-            extend_amount:0
-          });
-        }catch(e){console.warn('cf id share',e);cfShare=null}
-        // Prefer a real persisted row (CF or Supabase fallback). Never invent phantom cf_* ids —
-        // those looked published locally then vanished from ALL POSTS → ID / PEA.
-        var row=(cfShare&&(cfShare.post||cfShare.data))||null;
-        if(!row && cfShare && cfShare.id!=null) row=cfShare;
-        if(!row || row.id==null){
-          toast('Could not publish — try again');
-          return;
-        }
-        if(!row.image_url) row.image_url=row.media_url||payload.image_url;
-        if(!row.username) row.username=payload.username;
-        if(!row.tags) row.tags=payload.tags;
-        if(Array.isArray(payload.tags)){
-          if(payload.tags.indexOf('profile_gallery')<0) payload.tags.push('profile_gallery');
-          if(payload.tags.indexOf('normal_feed')<0) payload.tags.push('normal_feed');
-          if(isPea){
-            if(payload.tags.indexOf('generated_pea')<0) payload.tags.push('generated_pea');
-            if(payload.tags.indexOf('pea')<0) payload.tags.push('pea');
-          }else{
-            if(payload.tags.indexOf('generated_id')<0) payload.tags.push('generated_id');
-            if(payload.tags.indexOf('idcard')<0) payload.tags.push('idcard');
-          }
-          row.tags=payload.tags;
-        }
-        if(typeof isGuestUser==='function' && isGuestUser()){
-          try{bumpGuestPublishCount()}catch(e){}
-          var left=Math.max(0,(GUEST_DAILY_PUBLISH_LIMIT||1)-((typeof getGuestPublishCount==='function')?getGuestPublishCount():0));
-          toast(isPea?'PEA published on The Wall ✓':'ID published on The Wall ✓');
-          setTimeout(function(){
-            toast(left>0
-              ?('Anonymous post. '+left+' left today. Register to attach posts to your account.')
-              :('Anonymous limit reached (1/day). Register for unlimited.'));
-          },1600);
-        } else {
-          toast(isPea?'PEA published on The Wall ✓':'ID published on The Wall ✓');
-        }
-        try{
-          var arch=JSON.parse(localStorage.getItem('rs_id_archive')||'[]')||[];
-          arch.unshift({id:row.id,username:row.username||payload.username,title:payload.title,description:payload.description,tags:payload.tags,image_url:payload.image_url,created_at:new Date().toISOString(),views:0,likes_count:0});
-          localStorage.setItem('rs_id_archive',JSON.stringify(arch.slice(0,80)));
-        }catch(e){}
-        try{loadIdArchive()}catch(e){}
-        try{
-          if(row){
-            var imgs=[];try{imgs=parseImages(row.image_url)}catch(e){imgs=row.image_url?[row.image_url]:[]}
-            var shared={
-              id:row.id,user:row.username,title:row.title||payload.title,desc:row.description||'',
-              tags:row.tags||payload.tags,created:new Date(row.created_at||Date.now()).getTime(),
-              expires:0,views:0,likes:0,extensions:0,extendAmount:0,
-              extenders:[],likedBy:[],image:imgs[0]||uploaded[0],images:imgs.length?imgs:[uploaded[0]],
-              featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},_needImg:false,_cf:true,_kind:'wall'
-            };
-            posts.unshift(shared);
-            normalFeedPosts=normalFeedPosts||[];
-            if(!normalFeedPosts.some(function(p){return String(p.id)===String(shared.id)})) normalFeedPosts.unshift(shared);
-            try{localStorage.setItem('rs_last_pub',JSON.stringify({id:shared.id,user:shared.user,title:shared.title,desc:shared.desc,tags:shared.tags,image:shared.image,expires:0,t:Date.now()}))}catch(e){}
-            try{if(typeof renderFeed==='function')renderFeed()}catch(e){}
-            try{if(typeof renderWallHot==='function')renderWallHot()}catch(e){}
-            try{
-              // Land on the matching All Posts category so the new card is visible immediately.
-              try{localStorage.setItem('rs_feed_tab','all')}catch(eTab){}
-              try{showPanel('wall')}catch(eWall){}
-              try{setWallFilter('id_pea')}catch(eFilt){
-                try{renderNormalFeed({force:true})}catch(eRend){}
-              }
-              setTimeout(function(){
-                try{renderNormalFeed({force:true})}catch(e){}
-                try{if(row&&row.id&&typeof openDetail==='function')openDetail(row.id)}catch(e){}
-              },350);
-            }catch(e){}
-          }
-        }catch(e){console.warn(e)}
-      }catch(e){
-        console.error(e);
-        var em=(e&&e.message)?e.message:'Could not publish — try again';
-        toast(em);
-      }finally{
-        idShareBusy=false;
-        var b=document.getElementById('btn-id-share-here');
-        if(b){b.disabled=false;b.textContent='Share'}
-      }
-    }
-
-    function copyIdPageLink(){
-      var isPea=(idRenderMode==='pea');
-      var hash=isPea?'#pea':'#idcard';
-      var origin=siteOrigin();
-      var path=location.pathname||'/';
-      if(!path||path==='/' ) path='/';
-      var url=origin+path+hash;
-      // Prefer production host if opened as local file
-      if(String(location.origin||'').indexOf('file:')===0||location.origin==='null'){url=SITE_CANONICAL+'/'+hash}
-      try{
-        if(navigator.clipboard&&navigator.clipboard.writeText){
-          navigator.clipboard.writeText(url).then(function(){toast(isPea?'PEA generator link copied':'ID generator link copied')}).catch(function(){prompt('Copy this link:',url)});
-        } else {
-          prompt('Copy this link:',url);
-        }
-      }catch(e){prompt('Copy this link:',url)}
-    }
-    async function loadIdArchive(){
-      var box=document.getElementById('id-archive-list');
-      if(!box)return;
-      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading…</div>';
-      function withTimeout(promise, ms){
-        return Promise.race([
-          promise,
-          new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'))},ms)})
-        ]);
-      }
-      function matchArchiveRow(r){
-        var tags=r.tags||[];
-        if(typeof tags==='string'){
-          try{tags=JSON.parse(tags)}catch(e){tags=String(tags).split(/[\s,]+/)}
-        }
-        if(!Array.isArray(tags))tags=[];
-        tags=tags.map(function(t){return String(t||'').toLowerCase().trim()});
-        var title=String(r.title||'').toLowerCase();
-        var desc=String(r.description||r.desc||'').toLowerCase();
-        if(idRenderMode==='pea'){
-          return tags.indexOf('generated_pea')>=0||tags.indexOf('pea')>=0
-            ||title.indexOf('pea')>=0||title.indexOf('published pea')>=0
-            ||desc.indexOf('pea')>=0;
-        }
-        // id / idcard / generated_id — older posts often used just "id"
-        return tags.indexOf('generated_id')>=0||tags.indexOf('idcard')>=0||tags.indexOf('id')>=0
-          ||title.indexOf('published id')>=0||title==='id'||title.indexOf('id card')>=0
-          ||title.indexOf('id generator')>=0;
-      }
-      function renderArchiveRows(rows){
-        if(!rows||!rows.length){
-          box.innerHTML='<div style="color:var(--muted);font-size:13px">'+(idRenderMode==='pea'?'No published PEAs yet — generate one above and Share here.':'No published IDs yet — generate one above and Share here.')+'</div>';
-          return;
-        }
-        var html='';
-        var seen={};
-        rows.forEach(function(r){
-          if(seen[String(r.id)])return;
-          seen[String(r.id)]=1;
-          var imgs=[];try{imgs=parseImages(r.image_url||r.image)}catch(e){imgs=(r.image_url||r.image)?[r.image_url||r.image]:[]}
-          var src=imgs[0]||'';
-          var when='';
-          try{when=ago(new Date(r.created_at||r.created||Date.now()).getTime())}catch(e){}
-          var uname=r.username||r.user||'Anon';
-          var likesN=Number(r.likes_count||r.likes||0);
-          var viewsN=Number(r.views||0);
-          html+='<article class="id-archive-card post" data-pid="'+String(r.id).replace(/"/g,'')+'" role="button" tabindex="0" onclick="openDetail('+jsId(r.id)+')">';
-          if(src) html+='<div class="id-arch-media"><img src="'+esc(src)+'" alt="'+esc((idRenderMode==='pea'?'PEA':'ID')+' by @'+uname)+'" loading="lazy" decoding="async"/></div>';
-          else html+='<div class="id-arch-media" style="display:flex;align-items:center;justify-content:center;color:#666;font-size:12px">No image</div>';
-          html+='<div class="id-arch-meta"><div class="id-arch-user">@'+esc(uname)+'</div>';
-          html+='<div class="id-arch-sub">'+esc(r.description||r.desc||r.title||(idRenderMode==='pea'?'Published PEA':'Published ID'))+' · '+when+' · 👀 '+viewsN+' · ❤️ '+likesN+'</div></div>';
-          var hotN=0;
-          try{
-            var hotPost=(typeof findPostAnywhere==='function'?findPostAnywhere(r.id):null)||null;
-            hotN=typeof postHotCount==='function'?postHotCount(hotPost||r):Number((hotPost&&hotPost.hotCount)||r.hotCount||0);
-          }catch(e){hotN=Number(r.hotCount||0)}
-          var alreadyHot=false;
-          try{alreadyHot=typeof iAlreadyHotted==='function'&&iAlreadyHotted(r.id)}catch(e){}
-          html+='<div class="id-archive-actions" onclick="event.stopPropagation()">';
-          html+='<button class="btn btn-like" type="button" onclick="openReact('+jsId(r.id)+',event)">❤️ '+likesN+'</button>';
-          html+='<button class="btn btn-hot'+(alreadyHot?' on':'')+'" type="button" '+(alreadyHot?'disabled':'')+' onclick="hotBumpWall('+jsId(r.id)+')"><span class="nf-action-icon">🔥</span> HOT'+(hotN?' · '+hotN:'')+'</button>';
-          html+='<button class="btn btn-secondary" type="button" onclick="openDetail('+jsId(r.id)+',true)">💬</button>';
-          try{
-            var archPost=(typeof findPostAnywhere==='function'?findPostAnywhere(r.id):null)||{id:r.id,user:uname,tags:r.tags||[]};
-            html+=typeof universalDeleteButtonHtml==='function'?universalDeleteButtonHtml(archPost):('<button class="btn btn-secondary" type="button" onclick="openRemove('+jsId(r.id)+')">🗑 Delete</button>');
-          }catch(eDel){html+='<button class="btn btn-secondary" type="button" onclick="openRemove('+jsId(r.id)+')">🗑 Delete</button>'}
-          html+='</div>';
-          html+='</article>';
-          if(typeof posts!=='undefined' && Array.isArray(posts) && !posts.some(function(p){return String(p.id)===String(r.id)})){
-            posts.push({id:r.id,user:uname,title:r.title||(idRenderMode==='pea'?'Published PEA':'Published ID'),desc:r.description||r.desc||'',tags:r.tags||(idRenderMode==='pea'?['generated_pea','pea']:['generated_id','idcard','id']),created:new Date(r.created_at||r.created||Date.now()).getTime(),expires:0,views:r.views||0,likes:r.likes_count||r.likes||0,extensions:0,extendAmount:0,extenders:[],likedBy:[],image:src||r.image_url,images:imgs,featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},hotCount:hotN,_needImg:false});
-          } else if(typeof posts!=='undefined' && Array.isArray(posts)){
-            // ensure existing entry has latest likes
-            var existing=posts.find(function(p){return String(p.id)===String(r.id)});
-            if(existing){existing.likes=Math.max(Number(existing.likes)||0, Number(r.likes_count||r.likes)||0, typeof localLikesFloor==='function'?localLikesFloor(existing.id):0); if(hotN) existing.hotCount=Math.max(Number(existing.hotCount||0),hotN);}
-          }
-        });
-        box.innerHTML=html||('<div style="color:var(--muted);font-size:13px">'+(idRenderMode==='pea'?'No published PEAs yet.':'No published IDs yet.')+'</div>');
-      }
-      try{
-        var isPea=(idRenderMode==='pea');
-        // pea → pea | id → id, idcard, generated_id (older used just "id")
-        var tagList=isPea?['generated_pea','pea']:['generated_id','idcard','id'];
-        var rows=[];
-        var seenIds={};
-        function pushRows(list){
-          (list||[]).forEach(function(r){
-            if(!r||r.id==null)return;
-            var k=String(r.id);
-            if(seenIds[k])return;
-            if(!matchArchiveRow(r))return;
-            seenIds[k]=1;
-            rows.push(r);
-          });
-        }
-        try{
-          var cfRows=await fetchCfFeed();
-          pushRows(cfRows||[]);
-        }catch(e0){console.warn('cf archive',e0)}
-        // Supabase by tag — CF /feed is often empty; do not leave the archive blank.
-        try{
-          if(typeof sb!=='undefined' && sb){
-            var ARCH_COLS='id,username,title,description,tags,image_url,created_at,views,likes_count';
-            var archQs=tagList.map(function(tag){
-              return sb.from('posts').select(ARCH_COLS).contains('tags',[tag]).order('created_at',{ascending:false}).limit(40);
-            });
-            var archRes=await withTimeout(Promise.all(archQs),8000).catch(function(){return []});
-            (archRes||[]).forEach(function(res){
-              if(res&&res.error) return;
-              pushRows((res&&res.data)||[]);
-            });
-          }
-        }catch(eSbArch){console.warn('sb archive',eSbArch)}
-        // Memory posts already in the app
-        if(typeof posts!=='undefined' && Array.isArray(posts) && posts.length){
-          pushRows(posts.map(function(p){
-            return {id:p.id,username:p.user,title:p.title,description:p.desc,image_url:p.image||(p.images&&p.images[0]),created_at:p.created,tags:p.tags,views:p.views,likes_count:p.likes};
-          }));
-        }
-        try{
-          var localArch=JSON.parse(localStorage.getItem('rs_id_archive')||'[]')||[];
-          pushRows(localArch);
-        }catch(e){}
-        rows.sort(function(a,b){
-          var ta=new Date(a.created_at||a.created||0).getTime();
-          var tb=new Date(b.created_at||b.created||0).getTime();
-          return tb-ta;
-        });
-        renderArchiveRows(rows);
-      }catch(e){
-        console.warn(e);
-        try{
-          if(typeof posts!=='undefined' && Array.isArray(posts) && posts.length){
-            var mem=posts.filter(function(p){return matchArchiveRow({tags:p.tags,title:p.title,description:p.desc})}).map(function(p){
-              return {id:p.id,username:p.user,title:p.title,description:p.desc,image_url:p.image||(p.images&&p.images[0]),created_at:p.created,tags:p.tags,views:p.views,likes_count:p.likes};
-            });
-            if(mem.length){renderArchiveRows(mem);return}
-          }
-        }catch(e3){}
-        box.innerHTML='<div style="color:var(--muted);font-size:13px">Could not load archive — pull to refresh</div>';
-      }
-    }
-
-    function openIdCard(mode){
-      if(mode==='pea'||mode==='id')idRenderMode=mode;
-      showPanel('idcard');
-      try{
-        setPanelRoute('idcard',{
-          path:idRenderMode==='pea'?'/pea':'/idcard',
-          replace:true
-        });
-      }catch(e){}
-      var act=document.getElementById('id-actions');if(act)act.style.display='none';
-      var h2=document.querySelector('#panel-idcard .panel-h h2');
-      if(h2)h2.textContent=(idRenderMode==='pea'?'PEA Generator':'ID Generator');
-      var archTitle=document.querySelector('#id-public-archive > div');
-      if(archTitle)archTitle.textContent=(idRenderMode==='pea'?'Published PEAs':'Published IDs');
-      var archSub=document.querySelector('#id-public-archive > p');
-      if(archSub)archSub.textContent=(idRenderMode==='pea'
-        ?'Every PEA below was shared here by its creator.'
-        :'Every ID below was shared here by its creator.');
-      try{loadIdArchive()}catch(e){}
-    }
-    function wireIdCard(){
-      var bId=document.getElementById('btn-open-idcard');if(bId)bId.onclick=function(){openIdCard()};
-      // Keep scroll-safe taps from setupTaskUI — do not replace with raw onclick
-      var bId2=document.getElementById('btn-explore-idcard');if(bId2&&!bId2.__rsTapSafe)bId2.onclick=function(){openIdCard('id')};
-      var bPea=document.getElementById('btn-explore-pea');if(bPea&&!bPea.__rsTapSafe)bPea.onclick=function(){openIdCard('pea')};
-      var bIdBack=document.getElementById('btn-idcard-back');if(bIdBack)bIdBack.onclick=function(){showPanel('wall')};
-      var bIdFace=document.getElementById('id-face');if(bIdFace)bIdFace.onchange=onIdFace;
-      var bIdBody=document.getElementById('id-body');if(bIdBody)bIdBody.onchange=onIdBody;
-      var bIdRen=document.getElementById('btn-id-render');if(bIdRen)bIdRen.onclick=renderIdCard;
-      var bIdDl=document.getElementById('btn-id-download');if(bIdDl)bIdDl.onclick=downloadIdCard;
-      var bIdShare=document.getElementById('btn-id-share-here');if(bIdShare)bIdShare.onclick=idCardShareHere;
-      var bIdProf=document.getElementById('btn-id-profile');if(bIdProf)bIdProf.onclick=idCardToProfile;
-      var bIdLink=document.getElementById('btn-id-share-link');if(bIdLink)bIdLink.onclick=copyIdPageLink;
-    }
-
-    
-    function isIdCardPost(p){
-      if(!p)return false;
-      var tags=p.tags||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      if(!Array.isArray(tags))tags=[];
-      tags=tags.map(function(t){return String(t||'').toLowerCase().replace(/^#/,'')});
-      if(tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0||tags.indexOf('id')>=0)return true;
-      var t=String(p.title||'').toLowerCase();
-      if(t==='published id'||t==='published pea'||t==='id'||t.indexOf('id card')>=0||t.indexOf('pea')>=0)return true;
-      return false;
-    }
-    function isVideoPost(p){
-      if(!p)return false;
-      if(p.media_type==='video'||p._kind==='video')return true;
-      var tags=p.tags||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      if(!Array.isArray(tags)) tags=[];
-      var tagged=tags.map(function(t){return String(t||'').toLowerCase().replace(/^#/,'')}).indexOf('video')>=0;
-      var urls=(p.images||[]).concat([p.image,p.media_url,p.video]);
-      if(typeof isVideoUrl==='function' && urls.some(isVideoUrl))return true;
-      if(tagged && urls.some(function(u){return u && !(typeof isImageUrl==='function' && isImageUrl(u))}))return true;
-      return false;
-    }
-    function isProfileOnly(p){
-      if(!p)return false;
-      var tags=p.tags||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      if(!Array.isArray(tags)) tags=[];
-      // These are permanent by design: profile gallery photos and generated IDs.
-      if(tags.indexOf('profile_only')>=0 || tags.indexOf('profile_gallery')>=0 || tags.indexOf('normal_feed')>=0 || tags.indexOf('generated_id')>=0 || tags.indexOf('generated_pea')>=0 || tags.indexOf('pea')>=0 || tags.indexOf('idcard')>=0 || tags.indexOf('id')>=0) return true;
-      return false;
-    }
-    
-    
-    async function addProfilePhotos(files){
-      if(!sb||!isRegistered()){toast('Register first');return}
-      if(!files||!files.length)return;
-      toast('Uploading profile photos…');
-      try{
-        var list=[];
-        for(var i=0;i<files.length&&i<4;i++){
-          var dataUrl=await new Promise(function(res,rej){
-            var r=new FileReader();
-            r.onload=function(){res(r.result)};
-            r.onerror=rej;
-            r.readAsDataURL(files[i]);
-          });
-          if(typeof compressDataUrl==='function'){
-            try{dataUrl=await compressDataUrl(dataUrl,900,180000,0.55)}catch(e){}
-          }
-          list.push(dataUrl);
-        }
-        var uploaded=await uploadPostPhotos(list);
-        var imageField=uploaded.length===1?uploaded[0]:JSON.stringify(uploaded);
-        var far=null;
-        var galTags=['profile_only','profile_gallery','normal_feed'];
-        try{
-          var aidG=getStableAnonId();
-          if(aidG) galTags.push('anon_id:'+aidG);
-          var permG=getPermanentAccountId();
-          if(permG) galTags.push('uid:'+String(permG).slice(0,64));
-        }catch(e){}
-        var payload={
-          username:currentUser.name,
-          title:'Profile Gallery',
-          description:'',
-          tags:galTags,
-          image_url:imageField,
-          expires_at:far,
-          extend_amount:0,
-          views:0,likes_count:0,extensions_count:0
-        };
-        try{var uidG=getPermanentAccountId(); if(uidG) payload.user_id=uidG}catch(e){}
-        var res=await sb.from('posts').insert(payload).select('*').limit(1);
-        if(res.error && /user_id/i.test(String(res.error.message||''))){
-          delete payload.user_id;
-          res=await sb.from('posts').insert(payload).select('*').limit(1);
-        }
-        if(res.error){
-          res=await sb.from('posts').insert({
-            username:payload.username,title:payload.title,description:'',
-            tags:payload.tags,image_url:payload.image_url,expires_at:far
-          }).select('*').limit(1);
-        }
-        if(res.error)throw res.error;
-        toast('Profile photo added');
-        try{loadMyGallery()}catch(e){}
-      }catch(e){
-        console.error(e);
-        toast((e&&e.message)||'Upload failed');
-      }
-    }
