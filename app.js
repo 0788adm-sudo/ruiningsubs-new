@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611291900 — loaded async after light entry. */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
+/* Ruinexpose app bundle build 202611291930 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -32,9 +32,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       }catch(eShell){}
       function startBoot(){
         try{if(typeof ensureSbClient==='function') ensureSbClient()}catch(e0){}
-        try{boot()}catch(e){console.error(e);try{window.__rsTrace('boot-err', String(e&&e.message||e))}catch(e2){}}
-        try{loadFagBalance()}catch(e){}
-        try{setupPwaInstall()}catch(e){}
+        // Yield between heavy boot phases so Chrome can paint the feed shell.
+        try{
+          setTimeout(function(){
+            try{boot()}catch(e){console.error(e);try{window.__rsTrace('boot-err', String(e&&e.message||e))}catch(e2){}}
+          }, 0);
+        }catch(eBoot){ try{boot()}catch(e){console.error(e)} }
+        try{setTimeout(function(){ try{loadFagBalance()}catch(e){} }, 0)}catch(e){}
+        try{setTimeout(function(){ try{setupPwaInstall()}catch(e){} }, 0)}catch(e){}
         setTimeout(checkRecoveryHash, 300);
         setTimeout(checkRecoveryHash, 1000);
         setTimeout(function(){
@@ -63,12 +68,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
         armBoot();
       }
     };
-    // If light entry already dismissed the gate, start app now (still deferred).
-    try{
-      if(window.__rsLightEntered || window.__rsEarlyEntered || localStorage.getItem('rs_age_ok')==='1'){
-        setTimeout(function(){ try{ window.__rsStartApp(); }catch(e){} }, 0);
-      }
-    }catch(e){}
     // Light script owns #btn-enter / #btn-exit — do not rebind to heavy enterSite.
     var bx=document.getElementById('btn-exit');if(bx && !bx.__rsBound){bx.__rsBound=1;bx.onclick=function(){window.location.href='https://google.com'};}
 
@@ -3609,11 +3608,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       }catch(e){console.error(e);window.__rs_recovery_check_busy=false}
     }
     function boot(){
-      initUser();setupUI();
-      try{armGlobalErrorRecovery()}catch(eArm){}
-      try{armInteractionWatchdog()}catch(eWd){}
-      try{setTimeout(checkAppFreshness, 2500)}catch(eFresh){}
-      try{setInterval(checkAppFreshness, 5*60*1000)}catch(eFresh2){}
+      try{initUser()}catch(eIU){console.warn('initUser',eIU)}
+      // Yield before setupUI (large listener wiring) and before first feed fetch.
+      setTimeout(function(){
+        try{setupUI()}catch(eSU){console.warn('setupUI',eSU)}
+        try{armGlobalErrorRecovery()}catch(eArm){}
+        try{armInteractionWatchdog()}catch(eWd){}
+        try{setTimeout(checkAppFreshness, 2500)}catch(eFresh){}
+        try{setInterval(checkAppFreshness, 5*60*1000)}catch(eFresh2){}
+        setTimeout(function(){ bootFeedAndRoutes(); }, 0);
+      }, 0);
+    }
+    function bootFeedAndRoutes(){
       var recoveringBoot=false;
       try{recoveringBoot=!!(window.__rs_recovery || isRecoveryUrl())}catch(eRecBoot){}
       if(recoveringBoot){
@@ -20721,6 +20727,8 @@ function pendingRouletteTasks(){
         }catch(e){console.warn('renderPosts',e)}
         try{
           var hold=document.getElementById('posts-container');
+          // Keep early-cache skeleton until real cards arrive — never flash empty.
+          if(hold && hold.querySelector('article.post[data-early]')) return;
           if(hold && /Loading/i.test(hold.textContent||'') && !hold.querySelector('article.post')){
             hold.innerHTML='<div class="empty">No active exposures</div>';
           }
@@ -25532,8 +25540,15 @@ function postCardHtml(p, compact){
         })) return false;
         return true;
       });
-      if(!rest.length && !featured){box.innerHTML='<div class="empty">No active exposures</div>';updateTimers();return}
-      if(!rest.length){box.innerHTML='';updateTimers();return}
+      if(!rest.length && !featured){
+        // Keep early-cache skeleton until network posts arrive.
+        if(box && box.querySelector('article.post[data-early]')){ updateTimers(); return; }
+        box.innerHTML='<div class="empty">No active exposures</div>';updateTimers();return
+      }
+      if(!rest.length){
+        if(box && box.querySelector('article.post[data-early]')){ updateTimers(); return; }
+        box.innerHTML='';updateTimers();return
+      }
       window.__feedRest=rest;
       // CRITICAL: never wipe already-scrolled cards on progressive loadPosts / timer refreshes.
       // Only reset the window when the user changes filter, search, or gender.
@@ -35074,4 +35089,13 @@ async function onIdFace(e){
       window.openRecoveryUI=openRecoveryUI;
       window.showAuth=showAuth;
     }catch(e){}
-  
+
+/* —— chunk complete: mark app ready and start if light entry already happened —— */
+try{
+  window.__rsAppChunksReady=1;
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
+  if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
+    setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
+  }
+  try{window.__rsTrace && window.__rsTrace('app-chunks-ready', 7)}catch(e){}
+}catch(e){}

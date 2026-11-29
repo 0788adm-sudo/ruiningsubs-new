@@ -39,7 +39,7 @@ assert(html.indexOf('__rsSbReady') >= 0 && html.indexOf('loadWithFallback') >= 0
 assert(html.indexOf("cdn.jsdelivr.net/npm/@supabase") > html.indexOf('id="age-gate"') ||
   html.indexOf('__rsSbReady') > 0,
   'CDN does not block age-gate parse');
-assert(html.indexOf('rs_sw_recovered_v5') >= 0, 'SW recovery key bumped to v5 (localStorage)');
+assert(html.indexOf('rs_sw_recovered_v6') >= 0 || html.indexOf('rs_sw_recovered_v5') >= 0, 'SW recovery key bumped (localStorage)');
 assert(html.indexOf('RS_SW_ACK') >= 0, 'page ACKs SW so live SPA is not force-navigated');
 assert(html.indexOf('rs_storage_schema') >= 0, 'ephemeral storage schema migration present');
 assert(html.indexOf('rs_boot_trace') >= 0 && html.indexOf('__rsTrace') >= 0, 'boot trace instrumentation');

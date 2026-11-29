@@ -47,17 +47,22 @@ assert(html.indexOf('function enterSite(){') < 0, 'heavy enterSite is NOT inline
 // Map widget may keep a local boot(); the app entry boot must live in app.js only.
 assert(html.indexOf('function boot(){\n      initUser();setupUI();') < 0,
   'main app boot()/initUser is NOT inline in index.html');
-assert(fs.readFileSync(fs.existsSync(appPath) ? appPath : appFallback, 'utf8').indexOf('function boot(){\n      initUser();setupUI();') >= 0 ||
-  fs.readFileSync(fs.existsSync(appPath) ? appPath : appFallback, 'utf8').indexOf('initUser();setupUI();') >= 0,
-  'main app boot lives in app.js');
-assert(html.indexOf("loadApp('/app.'+BUILD+'.js'") >= 0 || html.indexOf(appName) >= 0,
-  'async app loader present');
+(function () {
+  var appSrc = fs.readFileSync(fs.existsSync(appPath) ? appPath : appFallback, 'utf8');
+  assert(/function boot\(\)\s*\{/.test(appSrc) && /initUser\(\)/.test(appSrc) && /setupUI\(\)/.test(appSrc),
+    'main app boot lives in app.js');
+})();
+assert(html.indexOf('loadAppChunks') >= 0 || html.indexOf("loadApp('/app.'+BUILD+'.js'") >= 0 || html.indexOf(appName) >= 0,
+  'async/chunked app loader present');
+assert(html.indexOf('app.' + build.build + '.p0.js') >= 0, 'chunked app URLs wired in index.html');
+assert(html.indexOf('early-feed') >= 0 || html.indexOf('earlyFeedFromCache') >= 0, 'early feed from cache present');
 assert(html.indexOf('__rsLightEnter') >= 0 && html.indexOf('light-enter') >= 0, 'light entry path present');
 assert(html.indexOf('rs-early-enter') >= 0, 'return-visitor early CSS hide present');
 assert(html.indexOf('__rsStartApp') >= 0, 'schedules heavy start via __rsStartApp');
 assert(!/btn-enter[^>]*onclick=/.test(html), 'btn-enter has no heavy inline onclick');
-assert(String(build.build) === '202611291900' || html.indexOf(build.build) >= 0, 'build id synced');
+assert(html.indexOf(build.build) >= 0, 'build id synced');
 assert(/__rsAcked/.test(sw) && /client\.navigate/.test(sw), 'SW blank recovery still present');
+assert(/RS_SW_VERSION\s*=\s*6/.test(sw), 'SW version bumped to v6');
 assert(html.length < 900000, 'index.html slimmed below 900KB (was ~2.2MB): ' + html.length);
 
 var vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
@@ -65,6 +70,8 @@ assert((vercel.headers || []).some(function (h) { return h.source === '/app.js';
   'vercel headers for /app.js');
 assert((vercel.headers || []).some(function (h) { return h.source === '/app.:build.js'; }),
   'vercel headers for versioned app bundle');
+assert((vercel.headers || []).some(function (h) { return h.source === '/app.:build.p:part.js'; }),
+  'vercel headers for chunked app parts');
 
 console.log('\nStatic age-gate guards passed.\n');
 
@@ -80,6 +87,7 @@ var BLANK_SW =
   "});";
 var mode = 'app'; // app | blank-sw | delay-app
 var appDelayMs = 0;
+var appDelayArmed = false; // delay only the first app*.js so click-before-load still works with chunks
 
 function sleep(ms) {
   return new Promise(function (r) { setTimeout(r, ms); });
@@ -127,7 +135,8 @@ var server = http.createServer(function (req, res) {
   }
   fs.readFile(file, function (err, buf) {
     if (err) { res.writeHead(404); res.end('missing ' + u); return; }
-    if (mode === 'delay-app' && /\.js$/.test(u) && /\/app/.test(u) && appDelayMs > 0) {
+    if (mode === 'delay-app' && /\.js$/.test(u) && /\/app/.test(u) && appDelayMs > 0 && !appDelayArmed) {
+      appDelayArmed = true;
       setTimeout(function () { sendFile(buf); }, appDelayMs);
       return;
     }
@@ -152,6 +161,7 @@ async function main() {
     // 1) First visit Chrome — age gate click must work BEFORE app.js arrives
     mode = 'delay-app';
     appDelayMs = 2500;
+    appDelayArmed = false;
     var ctx1 = await browser.createBrowserContext();
     var p1 = await ctx1.newPage();
     await p1.goto(base + '?first=1', { waitUntil: 'domcontentloaded', timeout: 30000 });

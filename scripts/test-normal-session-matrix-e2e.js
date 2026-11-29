@@ -59,7 +59,7 @@ var server = http.createServer(function (req, res) {
     res.end(body);
     return;
   }
-  if (u === '/app.js' || /^\/app\.[A-Za-z0-9_-]+\.js$/.test(u)) {
+  if (u === '/app.js' || /^\/app\.[A-Za-z0-9_.-]+\.js$/.test(u)) {
     var appFile = path.join(root, u.replace(/^\//, ''));
     if (!appFile.startsWith(root)) { res.writeHead(403); res.end('x'); return; }
     fs.readFile(appFile, function (err, buf) {

@@ -57,7 +57,7 @@ var server = http.createServer(function (req, res) {
     res.end(BUILD);
     return;
   }
-  if (u === '/app.js' || /^\/app\.[A-Za-z0-9_-]+\.js$/.test(u)) {
+  if (u === '/app.js' || /^\/app\.[A-Za-z0-9_.-]+\.js$/.test(u)) {
     var appFile = path.join(root, u.replace(/^\//, ''));
     if (!appFile.startsWith(root)) { res.writeHead(403); res.end('x'); return; }
     fs.readFile(appFile, function (err, buf) {
@@ -214,7 +214,7 @@ async function main() {
         hasGate: !!document.getElementById('age-gate'),
         hasApp: !!document.getElementById('app'),
         probe: localStorage.getItem('rs_session_probe'),
-        ackKey: localStorage.getItem('rs_sw_recovered_v5') || localStorage.getItem('rs_sw_recovered_v4')
+        ackKey: localStorage.getItem('rs_sw_recovered_v6') || localStorage.getItem('rs_sw_recovered_v5') || localStorage.getItem('rs_sw_recovered_v4')
       };
     });
     assert(after.hasGate && after.hasApp, 'live SPA still has real shell after SW update');

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611291900"/>
+  <meta name="rs-app-build" content="202611291930"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611291900';
+  window.__RS_APP_BUILD='202611291930';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -108,7 +108,7 @@
       if(!('serviceWorker' in navigator)) return;
       // localStorage primary — Safari private / ITP can drop sessionStorage across
       // navigations and re-arm SW recovery forever (stuck spinner + dead taps).
-      var RECOVERED_KEY='rs_sw_recovered_v5';
+      var RECOVERED_KEY='rs_sw_recovered_v6';
       var reloadArmed=false;
       function wipeCaches(){
         try{
@@ -124,6 +124,7 @@
         try{ if(sessionStorage.getItem(RECOVERED_KEY)) return true; }catch(e2){}
         // Honor prior recovery flags so healthy returning clients do not re-register.
         try{
+          if(localStorage.getItem('rs_sw_recovered_v5') || sessionStorage.getItem('rs_sw_recovered_v5')) return true;
           if(localStorage.getItem('rs_sw_recovered_v4') || sessionStorage.getItem('rs_sw_recovered_v4')) return true;
           if(localStorage.getItem('rs_sw_recovered_v3') || sessionStorage.getItem('rs_sw_recovered_v3')) return true;
         }catch(e3){}
@@ -146,9 +147,9 @@
         try{
           var src=(ev && ev.source) || (navigator.serviceWorker && navigator.serviceWorker.controller);
           if(src && typeof src.postMessage==='function'){
-            src.postMessage({ type:'RS_SW_ACK', v:5 });
+            src.postMessage({ type:'RS_SW_ACK', v:6 });
           }else if(navigator.serviceWorker && navigator.serviceWorker.controller){
-            navigator.serviceWorker.controller.postMessage({ type:'RS_SW_ACK', v:5 });
+            navigator.serviceWorker.controller.postMessage({ type:'RS_SW_ACK', v:6 });
           }
         }catch(e){}
       }
@@ -200,8 +201,22 @@
         });
       }catch(e){}
       if(alreadyRecovered()){
-        // Prior pass already recovered — just sweep. Never re-register.
-        sweepUnregister();
+        // Prior recovery: still force an in-place update if a controller remains
+        // (blank SW can survive an unregister until the next navigation).
+        // Mark v6 so we don't re-register on every subsequent visit.
+        markRecovered();
+        navigator.serviceWorker.getRegistrations().then(function(regs){
+          regs=regs||[];
+          var hasController=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
+          if(!regs.length && !hasController){ return wipeCaches(); }
+          var updates=regs.map(function(reg){
+            try{ return reg && reg.update ? reg.update().catch(function(){}) : null; }catch(e){ return null; }
+          });
+          updates.push(navigator.serviceWorker.register('/sw.js').catch(function(){}));
+          return Promise.all(updates).then(function(){
+            return new Promise(function(r){ setTimeout(r, 1000); });
+          }).then(function(){ return sweepUnregister(); });
+        }).catch(function(){ try{sweepUnregister()}catch(e){} });
         return;
       }
       navigator.serviceWorker.getRegistrations().then(function(regs){
@@ -4867,7 +4882,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611291900';
+    window.__RS_APP_BUILD='202611291930';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -4916,12 +4931,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     })();
   </script>
   <script>
-  /* LIGHT ENTRY — runs after DOM is ready, BEFORE app.js parse.
-     Click only toggles CSS + localStorage; never calls boot() on the click stack.
-     Heavy app loads async so the age-gate stays responsive (fixes Chrome
-     "La página no responde" while the 1.7MB inline script was compiling). */
+  /* LIGHT ENTRY — runs after DOM is ready, BEFORE heavy app parse.
+     1) Click / return visit only toggles CSS + localStorage (never boot on click stack).
+     2) Early feed paints from rs_home_cache so returning users see posts immediately.
+     3) App loads as sequential chunks with setTimeout yields between them — a single
+        1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611291900';
+    var BUILD='202611291930';
+    var CHUNKS=["/app.202611291930.p0.js", "/app.202611291930.p1.js", "/app.202611291930.p2.js", "/app.202611291930.p3.js", "/app.202611291930.p4.js", "/app.202611291930.p5.js", "/app.202611291930.p6.js"];
+
     function paintEntered(){
       try{
         var g=document.getElementById('age-gate');
@@ -4935,38 +4953,95 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         try{ window.__rsBootPainted=1; }catch(e0){}
       }catch(e){}
     }
+
+    function earlyFeedFromCache(){
+      try{
+        var box=document.getElementById('posts-container');
+        if(!box || box.querySelector('article.post')) return;
+        var raw=localStorage.getItem('rs_home_cache')||localStorage.getItem('rs_home_cache_v2')||'[]';
+        var cached=JSON.parse(raw);
+        if(!Array.isArray(cached) || !cached.length) return;
+        var out='';
+        var n=Math.min(cached.length, 12);
+        for(var i=0;i<n;i++){
+          var p=cached[i]; if(!p) continue;
+          var esc=function(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});};
+          out+='<article class="post" data-early="1" style="padding:14px 0;border-bottom:1px solid #1c1c22">'
+            +'<div style="font-size:12px;color:#9a9aa3;margin-bottom:4px">@'+esc(p.user||p.username||'')+'</div>'
+            +'<div style="font-weight:700;color:#ececef;line-height:1.35">'+esc(p.title||'Post')+'</div>'
+            +'</article>';
+        }
+        if(out){
+          box.innerHTML=out+'<div style="padding:14px;text-align:center;color:#7a7a86;font-size:12px">Updating feed…</div>';
+          window.__rsEarlyFeed=1;
+          try{window.__rsTrace && window.__rsTrace('early-feed', n)}catch(e){}
+        }
+      }catch(e){}
+    }
+
+    function armFeedStuckWatchdog(){
+      if(window.__rsFeedWatchdog) return;
+      window.__rsFeedWatchdog=1;
+      setTimeout(function(){
+        try{
+          var box=document.getElementById('posts-container');
+          if(!box) return;
+          if(box.querySelector('article.post:not([data-early])')) return;
+          if(window.__rsStartAppRan && typeof loadPosts==='function'){
+            try{ Promise.resolve(loadPosts()).catch(function(){}); }catch(e){}
+            setTimeout(function(){
+              try{
+                if(box.querySelector('article.post:not([data-early])')) return;
+                if(box.querySelector('article.post')) return;
+                box.innerHTML='<div class="empty" style="padding:28px;text-align:center;color:#9a9aa3">'
+                  +'<p style="margin:0 0 14px">Still opening the feed…</p>'
+                  +'<button type="button" id="rs-feed-retry" style="border:none;border-radius:999px;padding:12px 22px;font-weight:800;background:#ff6a00;color:#111;cursor:pointer">Retry</button></div>';
+                var b=document.getElementById('rs-feed-retry');
+                if(b) b.onclick=function(){ try{ location.reload(); }catch(e){} };
+              }catch(e2){}
+            }, 4000);
+            return;
+          }
+          box.innerHTML='<div class="empty" style="padding:28px;text-align:center;color:#9a9aa3">'
+            +'<p style="margin:0 0 14px">Still opening the feed…</p>'
+            +'<button type="button" id="rs-feed-retry" style="border:none;border-radius:999px;padding:12px 22px;font-weight:800;background:#ff6a00;color:#111;cursor:pointer">Retry</button></div>';
+          var btn=document.getElementById('rs-feed-retry');
+          if(btn) btn.onclick=function(){ try{ location.reload(); }catch(e){} };
+          try{window.__rsTrace && window.__rsTrace('feed-stuck-ui')}catch(e3){}
+        }catch(e){}
+      }, 7000);
+    }
+
     function scheduleHeavy(){
-      if(window.__rsHeavyScheduled) return;
-      window.__rsHeavyScheduled=1;
       var tries=0;
       (function go(){
         tries++;
-        if(typeof window.__rsStartApp==='function'){
+        if(typeof window.__rsStartApp==='function' && window.__rsAppChunksReady){
+          if(window.__rsHeavyStarted) return;
+          window.__rsHeavyStarted=1;
           setTimeout(function(){
             try{ window.__rsStartApp(); }catch(err){ try{console.error(err)}catch(e){} }
           }, 0);
           return;
         }
-        if(tries<240) setTimeout(go, 50);
+        if(tries<320) setTimeout(go, 40);
         else {
           try{ window.__rsTrace && window.__rsTrace('app-js-timeout'); }catch(e){}
-          var rescue=document.getElementById('rs-boot-rescue');
-          if(!rescue && document.body){
-            try{ if(typeof window.__rsRescueBlankShell==='function') window.__rsRescueBlankShell(); }catch(e2){}
-          }
+          try{ if(typeof window.__rsRescueBlankShell==='function') window.__rsRescueBlankShell(); }catch(e2){}
         }
       })();
     }
+
     function lightEnter(reason){
-      if(window.__rsLightEntered){ paintEntered(); scheduleHeavy(); return; }
+      if(window.__rsLightEntered){ paintEntered(); earlyFeedFromCache(); scheduleHeavy(); return; }
       window.__rsLightEntered=1;
       try{ localStorage.setItem('rs_age_ok','1'); }catch(e){}
       try{ window.__rsTrace && window.__rsTrace('light-enter', reason||''); }catch(e2){}
       paintEntered();
+      earlyFeedFromCache();
       scheduleHeavy();
     }
     window.__rsLightEnter=lightEnter;
-    // Compat for any legacy callers — must NOT run boot synchronously.
     window.enterSite=function(){ lightEnter('compat'); };
 
     var btn=document.getElementById('btn-enter');
@@ -4983,7 +5058,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       bx.addEventListener('click', function(){ try{ window.location.href='https://google.com'; }catch(e){} });
     }
 
-    // Return visitors / bots / recovery: enter without waiting for a click.
     try{
       var ua=String(navigator.userAgent||'');
       var isBot=/googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|facebookexternalhit|twitterbot|linkedinbot|crawler|spider/i.test(ua);
@@ -4996,23 +5070,40 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       }
     }catch(e){}
 
-    // Async app bundle — parse happens off the age-gate click path.
-    function loadApp(src, fallback){
-      try{
-        var s=document.createElement('script');
-        s.src=src;
-        s.async=true;
-        s.onload=function(){ try{ window.__rsTrace && window.__rsTrace('app-js', 'ok'); }catch(e){}; scheduleHeavy(); };
-        s.onerror=function(){
-          try{ window.__rsTrace && window.__rsTrace('app-js', 'fail'); }catch(e){}
-          if(fallback) loadApp(fallback, null);
-        };
-        (document.head||document.documentElement).appendChild(s);
-      }catch(e){
-        if(fallback) loadApp(fallback, null);
+    function loadAppChunks(urls, fallbackMono){
+      var i=0;
+      function next(){
+        if(i>=urls.length){
+          try{ window.__rsTrace && window.__rsTrace('app-chunks', 'ok'); }catch(e){}
+          try{ if(!window.__rsAppChunksReady) window.__rsAppChunksReady=1; }catch(e2){}
+          scheduleHeavy();
+          return;
+        }
+        var src=urls[i++];
+        try{
+          var s=document.createElement('script');
+          s.src=src;
+          s.async=false;
+          s.onload=function(){ setTimeout(next, 0); };
+          s.onerror=function(){
+            try{ window.__rsTrace && window.__rsTrace('app-chunk-fail', src); }catch(e){}
+            if(fallbackMono){
+              var s2=document.createElement('script');
+              s2.src=fallbackMono;
+              s2.async=true;
+              s2.onload=function(){ try{ window.__rsAppChunksReady=1; }catch(e){}; scheduleHeavy(); };
+              s2.onerror=function(){ scheduleHeavy(); };
+              (document.head||document.documentElement).appendChild(s2);
+            } else scheduleHeavy();
+          };
+          (document.head||document.documentElement).appendChild(s);
+        }catch(e){ setTimeout(next, 0); }
       }
+      next();
     }
-    loadApp('/app.'+BUILD+'.js', '/app.js?b='+encodeURIComponent(BUILD));
+
+    armFeedStuckWatchdog();
+    loadAppChunks(CHUNKS, '/app.'+BUILD+'.js');
   })();
 </script>
 
