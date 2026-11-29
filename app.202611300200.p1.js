@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/7 build 202611300145 */
+/* Ruinexpose app chunk 2/7 build 202611300200 */
     function setupPublicExposureForm(){
       try{syncPrintOrderCodeUI()}catch(e){}
       var input=document.getElementById('pe-photos');
@@ -1886,8 +1886,49 @@
       var listEl=taskListElForGame(game);
       var ptsEl=pointsElForGame(game);
       if(!listEl) return;
-      var tasks=await fetchTaskCatalog(game);
       if(ptsEl) ptsEl.textContent='Points: '+(Number(__taskPointsCache)||getLocalPointsBalance())+' (not Coins)';
+      // Tic-Tac-Toe: only show tasks genuinely assigned to this user (match-linked).
+      // Never dump the full defeat/catalog list as if they were all pending.
+      if(game==='tic_tac_toe'){
+        var assigned=pendingGameTasks().filter(function(t){
+          return t && String(t.gameId||'')==='tic_tac_toe' && t.status!=='completed';
+        });
+        if(!assigned.length){
+          listEl.innerHTML='<div style="font-size:12px;color:var(--muted);line-height:1.45">No assigned match tasks right now. Defeat tasks appear only after a loss.</div>';
+          return;
+        }
+        listEl.innerHTML=assigned.map(function(t){
+          var st=String(t.status||'assigned');
+          var label=st==='accepted'?'Active':(st==='assigned'?'Assigned':'Pending');
+          var xpHint='+20 XP';
+          try{
+            var def=t.challengeId?getChallengeDef(t.challengeId):null;
+            if(def&&def.xp) xpHint='+'+def.xp+' XP';
+            else if(def&&def.points) xpHint='+'+def.points+' pts';
+          }catch(eX){}
+          return '<div class="game-task-card is-progress" data-assigned-task="'+esc(t.id)+'">'
+            +'<div class="gt-top"><span class="gt-status">'+esc(label)+'</span><span class="gt-pts">'+esc(xpHint)+'</span></div>'
+            +'<div class="gt-title">'+esc(t.title||'Match task')+'</div>'
+            +'<div class="gt-desc">'+esc(String(t.desc||t.instructions||'').slice(0,180))+'</div>'
+            +'<div class="gt-reqs">Match: '+esc(String(t.sessionId||'—'))+'</div>'
+            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900" data-view-task="'+esc(t.id)+'">View task</button>'
+            +'</div>';
+        }).join('');
+        Array.prototype.forEach.call(listEl.querySelectorAll('[data-view-task]'),function(btn){
+          btn.onclick=function(ev){
+            try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+            var tid=btn.getAttribute('data-view-task');
+            var task=null;
+            try{
+              pendingGameTasks().forEach(function(x){if(x&&String(x.id)===String(tid)) task=x});
+            }catch(e2){}
+            if(task) openGameTaskPublish(task);
+            else toast('Task not found');
+          };
+        });
+        return;
+      }
+      var tasks=await fetchTaskCatalog(game);
       listEl.innerHTML=(tasks||[]).map(function(t){
         var local=catalogProgressFor(t.id);
         var st=String((t.status)||(local&&local.status)||'available');
@@ -2313,11 +2354,12 @@
       var why=String(opts.why||'this');
       var actionKey=String(opts.action||why||'').toLowerCase();
       var isPinOrDelete=/pin|delete|remove/.test(actionKey);
+      var isRoulettePack=/roulette/.test(actionKey)||/roulette/.test(String(why).toLowerCase());
       var isPrint=(String(why).toLowerCase()==='print' || cost>=350);
-      // Official economy: $5 USD = 60 Coins. Pin/Delete always offer that min recharge pack.
+      // Official economy: $5 USD = 60 Coins. Pin/Delete/Roulette always highlight that min recharge pack.
       var pack=null;
       try{
-        if(isPinOrDelete && FC_PACKS && FC_PACKS.length){
+        if((isPinOrDelete||isRoulettePack) && FC_PACKS && FC_PACKS.length){
           pack=FC_PACKS.find(function(p){return Number(p.usd)===5})||FC_PACKS[0];
         }else{
           for(var i=0;i<(FC_PACKS||[]).length;i++){
@@ -2363,10 +2405,27 @@
           +'<button type="button" class="btn" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#ff8a00,#ff3b1f);color:#111;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins();confirmCoinPackPaid({usd:'+packUsd+',coins:'+packCoins+',url:\''+String(throneUrl).replace(/'/g,'')+'\',paypal:\''+String(paypalUrl).replace(/'/g,'')+'\'})">I paid — request '+packCoins+' Coins</button>';
       }
       window.__coinsNeed={cost:cost,why:whyLabel,action:actionKey};
+      var needLine=isRoulettePack
+        ?('Not enough Coins. Recharge your wallet to unlock 10 spins. Need <strong style="color:#f5c518">'+cost+' Coins</strong>. Balance: <strong style="color:#fff">'+bal+'</strong>.')
+        :('Need <strong style="color:#f5c518">'+cost+' Coins</strong> for '+esc(whyLabel)+'. Balance: <strong style="color:#fff">'+bal+'</strong>.');
+      if(isRoulettePack && !isPrint){
+        bodyHtml='<div style="background:#0c0c0e;border:1px solid rgba(255,106,0,.55);border-radius:14px;padding:14px 12px;margin-bottom:12px;box-shadow:0 0 0 1px rgba(255,106,0,.18)">'
+          +'<div style="font-size:11px;letter-spacing:.12em;color:#ff6a00;font-weight:800;margin-bottom:4px">HIGHLIGHTED PACK</div>'
+          +'<div style="font-size:14px;color:#ffb35c;font-weight:900;margin-bottom:4px">$5 · 60 Coins</div>'
+          +'<div style="font-size:12px;color:#ddd;line-height:1.5">Buy Coins, then unlock 10 spins for 10 Coins.</div>'
+          +'</div>'
+          +'<div style="font-size:12px;color:#9a9aa3;margin:0 0 10px;text-align:center">Pay with an existing method · Coins credit after payment is confirmed</div>'
+          +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
+          +'<a class="btn" href="'+throneUrl+'" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;background:#4c1d95;color:#fff;border:0;font-weight:900;padding:13px;border-radius:12px" onclick="try{startPayTicket({kind:\'coins\',label:\''+packCoins+' Coins pack\',amount:\'$'+packUsd+'\',coins:'+packCoins+'})}catch(e){}">Throne $'+packUsd+'</a>'
+          +'<a class="btn" href="'+paypalUrl+'" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;background:#0070ba;color:#fff;border:0;font-weight:900;padding:13px;border-radius:12px" onclick="try{startPayTicket({kind:\'coins\',label:\''+packCoins+' Coins pack\',amount:\'$'+packUsd+'\',coins:'+packCoins+',provider:\'paypal\'})}catch(e){}">PayPal $'+packUsd+'</a>'
+          +'</div>'
+          +'<button type="button" class="btn btn-secondary" style="width:100%;margin-bottom:8px;font-weight:800" onclick="try{navigator.clipboard.writeText(BTC_WALLET).then(function(){toast(\'BTC wallet copied\')}).catch(function(){toast(\'BTC: \'+BTC_WALLET)})}catch(e){toast(\'BTC: \'+BTC_WALLET)}">₿ Copy Bitcoin wallet</button>'
+          +'<button type="button" class="btn" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#ff8a00,#ff3b1f);color:#111;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins();confirmCoinPackPaid({usd:'+packUsd+',coins:'+packCoins+',url:\''+String(throneUrl).replace(/'/g,'')+'\',paypal:\''+String(paypalUrl).replace(/'/g,'')+'\'})">Buy Coins</button>';
+      }
       ov.innerHTML='<div style="width:100%;max-width:400px;background:#0a0a0c;border:1px solid #1c1c22;border-radius:18px;padding:18px 16px 16px;box-shadow:0 0 0 1px rgba(124,58,237,.12)">'
         +'<div style="font-size:10px;letter-spacing:.18em;color:#7c3aed;font-weight:800;margin-bottom:4px;font-family:Oswald,sans-serif">RECHARGE COINS</div>'
         +'<div style="font-size:20px;font-weight:900;margin-bottom:6px;font-family:Oswald,sans-serif;letter-spacing:.03em;text-transform:uppercase">Recharge Coins</div>'
-        +'<p style="color:#bdbdbd;font-size:13px;line-height:1.45;margin:0 0 12px">Need <strong style="color:#f5c518">'+cost+' Coins</strong> for '+esc(whyLabel)+'. Balance: <strong style="color:#fff">'+bal+'</strong>.</p>'
+        +'<p style="color:#bdbdbd;font-size:13px;line-height:1.45;margin:0 0 12px">'+needLine+'</p>'
         +bodyHtml
         +'<button type="button" class="btn btn-secondary" style="width:100%;margin-bottom:8px" onclick="closeNeedCoins();openCoinShop({cost:'+cost+',why:\''+String(whyLabel).replace(/'/g,'')+'\',action:\''+String(actionKey).replace(/'/g,'')+'\'})">See all packs</button>'
         +'<button type="button" class="btn btn-ghost" style="width:100%" onclick="closeNeedCoins()">Not now</button>'
@@ -3764,7 +3823,7 @@ async function claimPayPalPack(p){
             })
           });
         }catch(e){}
-        toast('Solicitud enviada — admin desbloqueará 10 '+meta.unit+' de '+meta.name);
+        toast('Request sent — admin will unlock 10 '+meta.unit+' for '+meta.name);
       } finally {
         __gamePackBusy=false;
         if(claimBtn){claimBtn.disabled=false;claimBtn.textContent='YA PAGUÉ — RECLAMAR'}
@@ -3787,9 +3846,8 @@ async function claimPayPalPack(p){
       var bal=Number(window.__fcLast||0);
       try{bal=await loadFagBalance()}catch(e){}
       if(bal<ROULETTE_PACK_FC){
-        toast('Insufficient Coins — need '+ROULETTE_PACK_FC+' Coins. Choose PayPal, Throne, or BTC.');
-        try{openRoulettePayment()}catch(e){}
-        try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack'})}catch(e){try{openCoinShop()}catch(err){}}
+        toast('Not enough Coins. Recharge your wallet to unlock 10 spins.');
+        try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack',action:'roulette_pack'})}catch(e){try{openCoinShop()}catch(err){}}
         return;
       }
       var playId='roulette_pack_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
@@ -3805,9 +3863,8 @@ async function claimPayPalPack(p){
       }catch(e){charged={ok:false}}
       if(!charged||!charged.ok){
         if(charged&&charged.error==='insufficient'){
-          toast('Insufficient Coins — need '+ROULETTE_PACK_FC+' Coins. Choose another payment method.');
-          try{openRoulettePayment()}catch(e){}
-          try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack'})}catch(e){}
+          toast('Not enough Coins. Recharge your wallet to unlock 10 spins.');
+          try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack',action:'roulette_pack'})}catch(e){}
           return;
         }
         // Do not deduct/credit locally — pack must be atomic on the server.
@@ -3822,7 +3879,7 @@ async function claimPayPalPack(p){
       }else{
         d2.paidSpins=(Number(d2.paidSpins)||0)+granted;
         saveRouletteSpins(d2);
-        toast('✓ '+granted+' spins for '+ROULETTE_PACK_FC+' Coins');
+        toast('✓ Unlocked '+granted+' spins · '+ROULETTE_PACK_FC+' Coins deducted');
       }
       if(charged.pack_spins!=null) window.__roulettePackSpins=Number(charged.pack_spins)||0;
       if(charged.balance!=null) window.__fcLast=Number(charged.balance)||window.__fcLast;

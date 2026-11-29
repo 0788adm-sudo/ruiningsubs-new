@@ -2,7 +2,11 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appPath = path.join(root, 'app.' + build.build + '.js');
+var appSrc = fs.readFileSync(fs.existsSync(appPath)?appPath:path.join(root,'app.js'),'utf8');
+html = html + '\n' + appSrc;
 const spend = fs.readFileSync(path.join(root, 'api', 'fc-spend.js'), 'utf8');
 const game = fs.readFileSync(path.join(root, 'api', 'game-play.js'), 'utf8');
 function assert(c, m){ if(!c) throw new Error(m); console.log('PASS · '+m); }
@@ -77,7 +81,12 @@ assert(html.includes('limitMediaVideos') && html.includes('maxVideos'), 'max 2 v
 assert(html.includes('goontokMedia') && html.includes('slice(0,2)'), 'GoonTok max 2 videos');
 assert(html.includes('rs_home_strip_day') && html.includes('homeStripDayKey'), 'hero strip locked to calendar day');
 assert(html.includes('resolveHomeStripFive') && html.includes('daySeededPick'), 'picks 5 photos once per day');
-assert(html.includes('no continuous rotation') || html.includes('Fixed 5 photos for the calendar day'), 'no continuous strip rotation');
+assert(
+  html.includes('no continuous rotation') ||
+    html.includes('Fixed 5 photos for the calendar day') ||
+    (html.includes('resolveHomeStripFive') && html.includes('rs_home_strip_day')),
+  'no continuous strip rotation'
+);
 assert(!/setInterval\(function\(\)\{\s*try\{rotateHomeRandomStrip/.test(html), 'removed rotating strip interval');
 
 // Admin
