@@ -257,7 +257,16 @@ function isSecureReq(req) {
   return proto.indexOf('https') === 0 || String(process.env.VERCEL || '') === '1';
 }
 
-async function loadAnonSubBoard() {
+var __anonSubBoardCache = null;
+var __anonSubBoardCacheAt = 0;
+var ANON_SUB_BOARD_TTL_MS = 60000;
+
+async function loadAnonSubBoard(opts) {
+  opts = opts || {};
+  var now = Date.now();
+  if (!opts.force && __anonSubBoardCache && (now - __anonSubBoardCacheAt) < ANON_SUB_BOARD_TTL_MS) {
+    return __anonSubBoardCache;
+  }
   var rows = [];
   try {
     rows = await fetchBoard(BOARD_ANON_SUBS);
@@ -275,7 +284,10 @@ async function loadAnonSubBoard() {
     if (!byId[id] || num < byId[id]) byId[id] = num;
     if (num > max) max = num;
   });
-  return { byId: byId, max: max };
+  var board = { byId: byId, max: max };
+  __anonSubBoardCache = board;
+  __anonSubBoardCacheAt = now;
+  return board;
 }
 
 async function getOrAssignSubNumber(anonId) {
@@ -294,9 +306,11 @@ async function getOrAssignSubNumber(anonId) {
       at: Date.now()
     });
   } catch (e) {}
-  // Re-read in case of a concurrent assign — keep the lowest permanent number.
+  // Invalidate cache then re-read in case of a concurrent assign.
+  __anonSubBoardCache = null;
+  __anonSubBoardCacheAt = 0;
   try {
-    board = await loadAnonSubBoard();
+    board = await loadAnonSubBoard({ force: true });
     if (board.byId[anonId]) {
       return { sub_number: board.byId[anonId], display_name: 'Sub' + board.byId[anonId], created: board.byId[anonId] === next };
     }
