@@ -80,7 +80,9 @@ Por eso Incógnito / anónimos funcionaban: no disparan `list_aliases` con mapa 
 | `test-authenticated-vs-guest-freeze.js` | PASS (static) |
 | `test-p0-outage-remaining.js` | PASS |
 | `test-auth-nav-freeze.js` | PASS |
-| Login real MasterSan en prod | Confirmó freeze pre-fix; post-deploy pendiente |
+| Login real MasterSan en prod (build 2330) | Freeze confirmado; stack = alias recursion |
+| Login real MasterSan en build fijo local 2345 | PASS — 19 aliases; responsive 18s+; Feed/Explore/GoonTok/Profile/Notifs/Messages/Wallet/Edit Profile |
+| Reload autenticado (build fijo) | PASS — session + 19 aliases; nav OK |
 
 ---
 
@@ -91,3 +93,5 @@ Por eso Incógnito / anónimos funcionaban: no disparan `list_aliases` con mapa 
 3. Refresh autenticado sigue usable
 4. Guest / Incógnito sin regresión
 5. Sembrar `rs_username_aliases` ya no congela el boot
+
+**Estado:** fix en PR #204. Producción sigue en `202611292345` pendiente de merge/deploy.
