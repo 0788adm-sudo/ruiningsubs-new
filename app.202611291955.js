@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611291900 — loaded async after light entry. */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
+/* Ruinexpose app bundle build 202611291955 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -32,9 +32,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       }catch(eShell){}
       function startBoot(){
         try{if(typeof ensureSbClient==='function') ensureSbClient()}catch(e0){}
-        try{boot()}catch(e){console.error(e);try{window.__rsTrace('boot-err', String(e&&e.message||e))}catch(e2){}}
-        try{loadFagBalance()}catch(e){}
-        try{setupPwaInstall()}catch(e){}
+        // Yield between heavy boot phases so Chrome can paint the feed shell.
+        try{
+          setTimeout(function(){
+            try{boot()}catch(e){console.error(e);try{window.__rsTrace('boot-err', String(e&&e.message||e))}catch(e2){}}
+          }, 0);
+        }catch(eBoot){ try{boot()}catch(e){console.error(e)} }
+        try{setTimeout(function(){ try{loadFagBalance()}catch(e){} }, 0)}catch(e){}
+        try{setTimeout(function(){ try{setupPwaInstall()}catch(e){} }, 0)}catch(e){}
         setTimeout(checkRecoveryHash, 300);
         setTimeout(checkRecoveryHash, 1000);
         setTimeout(function(){
@@ -63,12 +68,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
         armBoot();
       }
     };
-    // If light entry already dismissed the gate, start app now (still deferred).
-    try{
-      if(window.__rsLightEntered || window.__rsEarlyEntered || localStorage.getItem('rs_age_ok')==='1'){
-        setTimeout(function(){ try{ window.__rsStartApp(); }catch(e){} }, 0);
-      }
-    }catch(e){}
     // Light script owns #btn-enter / #btn-exit — do not rebind to heavy enterSite.
     var bx=document.getElementById('btn-exit');if(bx && !bx.__rsBound){bx.__rsBound=1;bx.onclick=function(){window.location.href='https://google.com'};}
 
@@ -1584,11 +1583,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
           if(event==='SIGNED_IN' || event==='TOKEN_REFRESHED' || event==='INITIAL_SESSION' || event==='USER_UPDATED'){
             if(window.__rs_recovery) return;
             if(session&&session.user){
+              // Debounce TOKEN_REFRESHED / repeated SIGNED_IN — same user must not
+              // re-enter applyAuthFromSession in a tight loop (was stacking profile work).
+              try{
+                var uidEvt=String(session.user.id||'');
+                var nowEvt=Date.now();
+                if(event!=='SIGNED_IN' && window.__rsAuthAppliedId===uidEvt && window.__rsAuthAppliedAt && (nowEvt-window.__rsAuthAppliedAt)<4000){
+                  return;
+                }
+                window.__rsAuthAppliedId=uidEvt;
+                window.__rsAuthAppliedAt=nowEvt;
+              }catch(eDeb){}
               setTimeout(function(){
                 try{
                     if(typeof applyAuthFromSession==='function') applyAuthFromSession(session,{quiet:true,skipHeavy:true});
                     else if(typeof syncAuthShell==='function') syncAuthShell();
-                    if(event==='SIGNED_IN' && typeof releaseInteractionBlockers==='function'){
+                    if((event==='SIGNED_IN' || event==='INITIAL_SESSION') && typeof releaseInteractionBlockers==='function'){
                       // force:true — invite overlays / rescue must not trap nav after login.
                       releaseInteractionBlockers({force:true,unlockBody:true});
                       setTimeout(function(){
@@ -1800,6 +1810,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
           if(el.id==='video-upload-progress' && !window.__publishingVideo){
             el.classList.remove('show'); el.setAttribute('aria-hidden','true'); return true;
           }
+          if(el.id==='edit-profile-modal'){
+            el.classList.remove('show');
+            try{document.body.style.overflow=''}catch(eEp){}
+            return true;
+          }
+          if(el.id==='boost-modal'){ el.style.display='none'; return true; }
           if(el.id==='lightbox' || (el.classList && el.classList.contains('lb-overlay'))){
             el.classList.remove('on'); return true;
           }
@@ -1867,17 +1883,38 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       }catch(e6){}
       try{
         var ep=document.getElementById('edit-profile-modal');
-        if(ep && opts.closeEdit){
+        if(ep && (opts.closeEdit || opts.force || isGhostOverlay(ep))){
           ep.classList.remove('show');
           try{document.body.style.overflow=''}catch(eEp){}
         }
       }catch(e7){}
+      try{
+        var boost=document.getElementById('boost-modal');
+        if(boost && (opts.force || isGhostOverlay(boost))){
+          boost.style.display='none';
+        }
+      }catch(eBoost){}
       try{
         var lb=document.getElementById('lightbox');
         if(lb && (opts.force || isGhostOverlay(lb))){
           lb.classList.remove('on');
         }
       }catch(eLb){}
+      try{
+        // Force-clear any stuck .modal-bg.show that covers the bottom nav.
+        if(opts.force){
+          document.querySelectorAll('.modal-bg.show').forEach(function(m){
+            try{
+              if(m.id==='extend-modal'||m.id==='remove-modal'||m.id==='pin-modal'||m.id==='free-removal-modal'||m.id==='allposts-guest-modal'||m.id==='game-pack-modal'||m.id==='donate-modal'){
+                // Only tear down if invisible/ghost or login just forced a full unlock.
+                if(isGhostOverlay(m) || opts.unlockBody){
+                  m.classList.remove('show');
+                }
+              }
+            }catch(eM){}
+          });
+        }
+      }catch(eModals){}
       try{
         // Probe the bottom nav hit target — if a known shield sits on top while
         // invisible/ghosty, tear it down even when force was not requested.
@@ -3609,11 +3646,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       }catch(e){console.error(e);window.__rs_recovery_check_busy=false}
     }
     function boot(){
-      initUser();setupUI();
-      try{armGlobalErrorRecovery()}catch(eArm){}
-      try{armInteractionWatchdog()}catch(eWd){}
-      try{setTimeout(checkAppFreshness, 2500)}catch(eFresh){}
-      try{setInterval(checkAppFreshness, 5*60*1000)}catch(eFresh2){}
+      try{initUser()}catch(eIU){console.warn('initUser',eIU)}
+      // Yield before setupUI (large listener wiring) and before first feed fetch.
+      setTimeout(function(){
+        try{setupUI()}catch(eSU){console.warn('setupUI',eSU)}
+        try{armGlobalErrorRecovery()}catch(eArm){}
+        try{armInteractionWatchdog()}catch(eWd){}
+        try{setTimeout(checkAppFreshness, 2500)}catch(eFresh){}
+        try{setInterval(checkAppFreshness, 5*60*1000)}catch(eFresh2){}
+        setTimeout(function(){ bootFeedAndRoutes(); }, 0);
+      }, 0);
+    }
+    function bootFeedAndRoutes(){
       var recoveringBoot=false;
       try{recoveringBoot=!!(window.__rs_recovery || isRecoveryUrl())}catch(eRecBoot){}
       if(recoveringBoot){
@@ -4137,7 +4181,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       (postIds||[]).forEach(function(id){if(s.indexOf(String(id))>=0)n++});
       return n;
     }
+    var __updateProfileInflight=null;
     async function updateProfilePanel(){
+      // Coalesce — login + SIGNED_IN + grantXp used to stack many parallel profile
+      // refreshes (each fetching ≤120 posts) and stall the main thread after sign-in.
+      if(__updateProfileInflight) return __updateProfileInflight;
+      __updateProfileInflight=(async function(){
       var logged=isRegistered();
       var serverMine=[];
       // Sync shell FIRST — never wait on network before hiding Login/Register.
@@ -4280,6 +4329,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
           if(paw){paw.classList.remove('has-story','seen');paw.onclick=null;paw.title='';paw.removeAttribute('role')}
         }
       }catch(e){}
+      })().finally(function(){ __updateProfileInflight=null; });
+      return __updateProfileInflight;
     }
     var VERIFIED_USERS = ['mastersan','mastersan01','master_san','loserfagg'];
     // Featured badge only — do NOT auto-pin their posts (admin must pin explicitly).
@@ -7925,9 +7976,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291900';
       return 'anon_'+getAnonSessionId();
     }
     async function cfWalletGet(user){
-      var r=await fetch(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'});
-      var j=await r.json().catch(function(){return{}});
-      return Number(j.balance)||0;
+      // CF miss/cold paths intermittently hang ~8–9s (same class as /avatars 404).
+      // Never await bare fetch — post-login loadFagBalance probed MasterSan + mastersan
+      // sequentially and froze navigation until both returned.
+      try{
+        var r=await fetchWithTimeout(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500);
+        if(!r || !r.ok) return 0;
+        var j=await r.json().catch(function(){return{}});
+        return Number(j.balance)||0;
+      }catch(e){ return 0; }
     }
     async function cfWalletAdd(user, coins){
       var body=JSON.stringify({user:user,add:Number(coins)||0,action:'admin_credit'});
@@ -8267,7 +8324,12 @@ async function claimPayPalPack(p){
     }
     window.confirmCoinPackPaid=confirmCoinPackPaid;
 
+    var __fcBalInflight=null;
     async function loadFagBalance(){
+      // Coalesce — boot + login + intervals used to stack 4× sequential CF wallet
+      // probes (exact + lowercase + aliases). A single hung miss froze the shell.
+      if(__fcBalInflight) return __fcBalInflight;
+      __fcBalInflight=(async function(){
       var el=document.getElementById('coin-balance');
       var uid=coinUserId();
       var n=0;
@@ -8291,28 +8353,32 @@ async function claimPayPalPack(p){
       try{consider(await cfWalletGet(uid), uid)}catch(e){}
       try{
         var low=String(uid||'').toLowerCase();
-        if(low && low!==String(uid||'')) consider(await cfWalletGet(low), low);
+        // Skip casefold probe when exact wallet already funded — CF miss on
+        // "mastersan" while "MasterSan" hits used to hang ~8s after every login.
+        if(low && low!==String(uid||'') && n<=0) consider(await cfWalletGet(low), low);
       }catch(e){}
       try{
         var aliases=JSON.parse(localStorage.getItem('rs_wallet_alias')||'{}')||{};
         var olds=Object.keys(aliases).filter(function(k){return aliases[k]===uid});
-        for(var ai=0;ai<olds.length;ai++){
+        // Cap alias probes — never walk a long rename chain on the login path.
+        for(var ai=0;ai<olds.length && ai<4;ai++){
           try{
             var ab=await cfWalletGet(olds[ai]);
             if(ab){consider(ab, olds[ai]); try{await migrateCoinsOnRename(olds[ai],uid)}catch(e){}}
           }catch(e){}
+          if(n>0) break;
         }
       }catch(e){}
       if(window.sb){
         try{
-          var r=await sb.from('coin_wallets').select('balance').eq('user_id',uid).maybeSingle();
-          if(r.data&&r.data.balance!=null) consider(r.data.balance, uid);
+          var r=await sbQueryTimeout(sb.from('coin_wallets').select('balance').eq('user_id',uid).maybeSingle(),4000,{data:null,error:null});
+          if(r&&r.data&&r.data.balance!=null) consider(r.data.balance, uid);
         }catch(e){}
         try{
           var low2=String(uid||'').toLowerCase();
-          if(low2 && low2!==String(uid||'')){
-            var r2=await sb.from('coin_wallets').select('balance').eq('user_id',low2).maybeSingle();
-            if(r2.data&&r2.data.balance!=null) consider(r2.data.balance, low2);
+          if(low2 && low2!==String(uid||'') && n<=0){
+            var r2=await sbQueryTimeout(sb.from('coin_wallets').select('balance').eq('user_id',low2).maybeSingle(),4000,{data:null,error:null});
+            if(r2&&r2.data&&r2.data.balance!=null) consider(r2.data.balance, low2);
           }
         }catch(e){}
       }
@@ -8346,6 +8412,8 @@ async function claimPayPalPack(p){
       window.__fcLast=n;
       try{renderCoinPending()}catch(e){}
       return n;
+      })().finally(function(){ __fcBalInflight=null; });
+      return __fcBalInflight;
     }
     async function claimFagCoins(){
       var sel=document.getElementById('coin-paypal-pack');
@@ -8525,13 +8593,15 @@ async function claimPayPalPack(p){
       var rows=[];
       var balances=[];
       try{
-        var lg=await fetch(CF_API+'/ledger',{cache:'no-store'}).then(function(x){return x.json()});
+        var lgR=await fetchWithTimeout(CF_API+'/ledger',{cache:'no-store'},3500);
+        var lg=lgR&&lgR.ok?await lgR.json().catch(function(){return{}}):{};
         (lg.rows||[]).forEach(function(r){
           rows.push({user:r.user_id||'—',kind:r.kind||'',what:(r.action||'')+' · '+(r.coins||'')+' Coins',at:r.created_at,extra:r.ref||''});
         });
       }catch(e){}
       try{
-        var wb=await fetch(CF_API+'/wallet/list',{cache:'no-store'}).then(function(x){return x.json()}).catch(function(){return{}});
+        var wbR=await fetchWithTimeout(CF_API+'/wallet/list',{cache:'no-store'},3500);
+        var wb=wbR&&wbR.ok?await wbR.json().catch(function(){return{}}):{};
         (wb.wallets||wb.rows||[]).forEach(function(w){
           balances.push({user:w.user_id||w.user||w.username||'—',bal:Number(w.balance||w.coins||0)||0});
         });
@@ -20721,6 +20791,8 @@ function pendingRouletteTasks(){
         }catch(e){console.warn('renderPosts',e)}
         try{
           var hold=document.getElementById('posts-container');
+          // Keep early-cache skeleton until real cards arrive — never flash empty.
+          if(hold && hold.querySelector('article.post[data-early]')) return;
           if(hold && /Loading/i.test(hold.textContent||'') && !hold.querySelector('article.post')){
             hold.innerHTML='<div class="empty">No active exposures</div>';
           }
@@ -21956,13 +22028,27 @@ function profileStatsHtml(userPosts, extra){
         }
         try{maybeUnlockXpGoalReward(next, silent)}catch(e){}
         try{
+          // NEVER call updateProfilePanel from grantXp — that re-entered
+          // loadXpFromProfile → tickDailyRetention → grantXp after every login
+          // while My Profile was active (toast "Signed in" + dead nav).
           if(document.getElementById('panel-profile')&&document.getElementById('panel-profile').classList.contains('active')){
-            paintProfileRetention();
-            updateProfilePanel();
+            if(!window.__rsPaintRetentionSched){
+              window.__rsPaintRetentionSched=1;
+              setTimeout(function(){
+                window.__rsPaintRetentionSched=0;
+                try{paintProfileRetention()}catch(eP){}
+              },0);
+            }
           }
           if((document.getElementById('panel-challenges')&&document.getElementById('panel-challenges').classList.contains('active'))
             ||(document.getElementById('panel-games')&&document.getElementById('panel-games').classList.contains('active'))){
-            try{renderChallengesHub()}catch(e){try{renderGamesHub()}catch(e2){}}
+            if(!window.__rsChallengesSched){
+              window.__rsChallengesSched=1;
+              setTimeout(function(){
+                window.__rsChallengesSched=0;
+                try{renderChallengesHub()}catch(e){try{renderGamesHub()}catch(e2){}}
+              },0);
+            }
           }
         }catch(e){}
         return amount;
@@ -22017,6 +22103,11 @@ function profileStatsHtml(userPosts, extra){
     }
     function tickDailyRetention(){
       if(!isRegistered()||!currentUser||!currentUser.name)return null;
+      // Re-entrancy guard — paintProfileRetention used to call tick which called
+      // paint again (and grantXp → paint) on the post-login profile path.
+      if(window.__rsTickRetentionBusy) return getStreakState(currentUser.name);
+      window.__rsTickRetentionBusy=1;
+      try{
       var user=currentUser.name;
       var today=rsDayKey();
       var map=loadStreakMap();
@@ -22041,8 +22132,17 @@ function profileStatsHtml(userPosts, extra){
         if(st.current>=7) unlockBadge('streak_7');
         try{pushNotif(user,'system','streak',null,'🔥 '+st.current+' day streak · bonus XP')}catch(e){}
       }
-      try{paintProfileRetention()}catch(e){}
+      // Schedule paint — never call paintProfileRetention synchronously here
+      // (it calls tickDailyRetention and used to recurse on first login of the day).
+      if(!window.__rsPaintRetentionSched){
+        window.__rsPaintRetentionSched=1;
+        setTimeout(function(){
+          window.__rsPaintRetentionSched=0;
+          try{paintProfileRetention()}catch(e){}
+        },0);
+      }
       return st;
+      }finally{ window.__rsTickRetentionBusy=0; }
     }
     function loadBadgeMap(){
       try{return JSON.parse(localStorage.getItem('rs_badges')||'{}')||{}}catch(e){return{}}
@@ -22062,7 +22162,14 @@ function profileStatsHtml(userPosts, extra){
       u[id]=Date.now();
       saveBadgeMap(m);
       try{pushNotif(currentUser.name,'system','badge',null,(RS_BADGE_DEFS[id].icon||'🏆')+' Badge unlocked · '+RS_BADGE_DEFS[id].label)}catch(e){}
-      try{paintProfileRetention()}catch(e){}
+      // Schedule paint — never recurse into tick/paint while unlocking a streak of badges.
+      if(!window.__rsPaintRetentionSched){
+        window.__rsPaintRetentionSched=1;
+        setTimeout(function(){
+          window.__rsPaintRetentionSched=0;
+          try{paintProfileRetention()}catch(e){}
+        },0);
+      }
       return true;
     }
     function noteEngagementAuthor(username){
@@ -22206,7 +22313,13 @@ function profileStatsHtml(userPosts, extra){
         if(row)row.style.display='none';
         return;
       }
-      tickDailyRetention();
+      if(window.__rsPaintRetentionBusy) return;
+      window.__rsPaintRetentionBusy=1;
+      try{
+      // Tick only when not already inside tick (avoids tick↔paint recursion).
+      if(!window.__rsTickRetentionBusy){
+        try{tickDailyRetention()}catch(eTick){}
+      }
       var xp=getUserXp();
       var st=getStreakState(currentUser.name);
       var badges=userBadges(currentUser.name);
@@ -22221,6 +22334,7 @@ function profileStatsHtml(userPosts, extra){
         row.innerHTML=html;
         row.style.display=html?'flex':'none';
       }
+      }finally{ window.__rsPaintRetentionBusy=0; }
     }
     async function loadXpFromProfile(){
       if(!sb||!isRegistered()||!currentUser||!currentUser.name)return;
@@ -25532,8 +25646,15 @@ function postCardHtml(p, compact){
         })) return false;
         return true;
       });
-      if(!rest.length && !featured){box.innerHTML='<div class="empty">No active exposures</div>';updateTimers();return}
-      if(!rest.length){box.innerHTML='';updateTimers();return}
+      if(!rest.length && !featured){
+        // Keep early-cache skeleton until network posts arrive.
+        if(box && box.querySelector('article.post[data-early]')){ updateTimers(); return; }
+        box.innerHTML='<div class="empty">No active exposures</div>';updateTimers();return
+      }
+      if(!rest.length){
+        if(box && box.querySelector('article.post[data-early]')){ updateTimers(); return; }
+        box.innerHTML='';updateTimers();return
+      }
       window.__feedRest=rest;
       // CRITICAL: never wipe already-scrolled cards on progressive loadPosts / timer refreshes.
       // Only reset the window when the user changes filter, search, or gender.
@@ -31954,27 +32075,35 @@ async function onIdFace(e){
         applyAuthFromSession(session,{quiet:true,skipHeavy:true});
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
         if(await enforceCurrentAccount()===false)return;
-        // Shell already shows logged-in — sync extras without keeping Login visible.
-        try{await refreshUsernameAliasMap(true)}catch(e){}
-        try{
-          var aid=getPermanentAccountId();
-          if(aid) await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
-        }catch(e){}
-        try{await loadXpFromProfile()}catch(e){}
-        try{await loadUserSaves()}catch(e){}
-        try{updateMsgBadge()}catch(e){}
+        // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
         refreshProfileUI();
         syncAuthShell();
-        updateProfilePanel();
-        // force after keyboard dismiss / invite timers — ghost-only was not enough.
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
-        setTimeout(function(){
-          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
-          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
-        },450);
+        try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(ePaint){}
         var name=(currentUser&&currentUser.name)||'user';
         setAuthStatus('');
         toast('Signed in @'+name);
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
+        // Defer wallet/XP/profile stats — failed or slow CF must not freeze navigation.
+        setTimeout(function(){
+          Promise.resolve().then(async function(){
+            try{await refreshUsernameAliasMap(true)}catch(e){}
+            try{
+              var aid=getPermanentAccountId();
+              if(aid) await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
+            }catch(e){}
+            try{await loadXpFromProfile()}catch(e){}
+            try{await loadUserSaves()}catch(e){}
+            try{updateMsgBadge()}catch(e){}
+            try{await loadFagBalance()}catch(e){}
+            try{updateProfilePanel()}catch(e){}
+          }).catch(function(){});
+          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
+          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
+        },0);
+        setTimeout(function(){
+          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
+          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG2){}
+        },450);
       }catch(e){
         setAuthStatus((e&&e.message)||'Login failed','err');
       }finally{
@@ -35074,4 +35203,13 @@ async function onIdFace(e){
       window.openRecoveryUI=openRecoveryUI;
       window.showAuth=showAuth;
     }catch(e){}
-  
+
+/* —— chunk complete: mark app ready and start if light entry already happened —— */
+try{
+  window.__rsAppChunksReady=1;
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
+  if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
+    setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
+  }
+  try{window.__rsTrace && window.__rsTrace('app-chunks-ready', 7)}catch(e){}
+}catch(e){}

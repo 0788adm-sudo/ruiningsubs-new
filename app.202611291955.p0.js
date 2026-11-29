@@ -1,5 +1,6 @@
-/* Ruinexpose app chunk 1/7 build 202611291930 */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
+/* Ruinexpose app chunk 1/8 build 202611291955 */
+/* Ruinexpose app bundle build 202611291955 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291955';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1583,11 +1584,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
           if(event==='SIGNED_IN' || event==='TOKEN_REFRESHED' || event==='INITIAL_SESSION' || event==='USER_UPDATED'){
             if(window.__rs_recovery) return;
             if(session&&session.user){
+              // Debounce TOKEN_REFRESHED / repeated SIGNED_IN — same user must not
+              // re-enter applyAuthFromSession in a tight loop (was stacking profile work).
+              try{
+                var uidEvt=String(session.user.id||'');
+                var nowEvt=Date.now();
+                if(event!=='SIGNED_IN' && window.__rsAuthAppliedId===uidEvt && window.__rsAuthAppliedAt && (nowEvt-window.__rsAuthAppliedAt)<4000){
+                  return;
+                }
+                window.__rsAuthAppliedId=uidEvt;
+                window.__rsAuthAppliedAt=nowEvt;
+              }catch(eDeb){}
               setTimeout(function(){
                 try{
                     if(typeof applyAuthFromSession==='function') applyAuthFromSession(session,{quiet:true,skipHeavy:true});
                     else if(typeof syncAuthShell==='function') syncAuthShell();
-                    if(event==='SIGNED_IN' && typeof releaseInteractionBlockers==='function'){
+                    if((event==='SIGNED_IN' || event==='INITIAL_SESSION') && typeof releaseInteractionBlockers==='function'){
                       // force:true — invite overlays / rescue must not trap nav after login.
                       releaseInteractionBlockers({force:true,unlockBody:true});
                       setTimeout(function(){
@@ -1799,6 +1811,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
           if(el.id==='video-upload-progress' && !window.__publishingVideo){
             el.classList.remove('show'); el.setAttribute('aria-hidden','true'); return true;
           }
+          if(el.id==='edit-profile-modal'){
+            el.classList.remove('show');
+            try{document.body.style.overflow=''}catch(eEp){}
+            return true;
+          }
+          if(el.id==='boost-modal'){ el.style.display='none'; return true; }
           if(el.id==='lightbox' || (el.classList && el.classList.contains('lb-overlay'))){
             el.classList.remove('on'); return true;
           }
@@ -1866,17 +1884,38 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
       }catch(e6){}
       try{
         var ep=document.getElementById('edit-profile-modal');
-        if(ep && opts.closeEdit){
+        if(ep && (opts.closeEdit || opts.force || isGhostOverlay(ep))){
           ep.classList.remove('show');
           try{document.body.style.overflow=''}catch(eEp){}
         }
       }catch(e7){}
+      try{
+        var boost=document.getElementById('boost-modal');
+        if(boost && (opts.force || isGhostOverlay(boost))){
+          boost.style.display='none';
+        }
+      }catch(eBoost){}
       try{
         var lb=document.getElementById('lightbox');
         if(lb && (opts.force || isGhostOverlay(lb))){
           lb.classList.remove('on');
         }
       }catch(eLb){}
+      try{
+        // Force-clear any stuck .modal-bg.show that covers the bottom nav.
+        if(opts.force){
+          document.querySelectorAll('.modal-bg.show').forEach(function(m){
+            try{
+              if(m.id==='extend-modal'||m.id==='remove-modal'||m.id==='pin-modal'||m.id==='free-removal-modal'||m.id==='allposts-guest-modal'||m.id==='game-pack-modal'||m.id==='donate-modal'){
+                // Only tear down if invisible/ghost or login just forced a full unlock.
+                if(isGhostOverlay(m) || opts.unlockBody){
+                  m.classList.remove('show');
+                }
+              }
+            }catch(eM){}
+          });
+        }
+      }catch(eModals){}
       try{
         // Probe the bottom nav hit target — if a known shield sits on top while
         // invisible/ghosty, tear it down even when force was not requested.
@@ -4143,7 +4182,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
       (postIds||[]).forEach(function(id){if(s.indexOf(String(id))>=0)n++});
       return n;
     }
+    var __updateProfileInflight=null;
     async function updateProfilePanel(){
+      // Coalesce — login + SIGNED_IN + grantXp used to stack many parallel profile
+      // refreshes (each fetching ≤120 posts) and stall the main thread after sign-in.
+      if(__updateProfileInflight) return __updateProfileInflight;
+      __updateProfileInflight=(async function(){
       var logged=isRegistered();
       var serverMine=[];
       // Sync shell FIRST — never wait on network before hiding Login/Register.
@@ -4286,6 +4330,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
           if(paw){paw.classList.remove('has-story','seen');paw.onclick=null;paw.title='';paw.removeAttribute('role')}
         }
       }catch(e){}
+      })().finally(function(){ __updateProfileInflight=null; });
+      return __updateProfileInflight;
     }
     var VERIFIED_USERS = ['mastersan','mastersan01','master_san','loserfagg'];
     // Featured badge only — do NOT auto-pin their posts (admin must pin explicitly).
@@ -5451,796 +5497,3 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
         +'<span>'+esc(String(likes))+' likes</span>'
         +'<span>'+esc(String(cmts))+' comments</span></div></div>';
     }
-    async function loadPrintJobs(){
-      var box=document.getElementById('print-jobs-list');
-      if(!box)return;
-      try{await fetchVideoPosts()}catch(e){}
-      var FORCE_PRINT_IDS=['1b547db1-1fc0-45ff-89ed-ee343b85363d'];
-      var list=[];
-      try{
-        var all=collectVideos()||[];
-        function asItem(p){
-          if(!p)return null;
-          var src=p.video||p.media_url||'';
-          try{
-            var media=typeof postMediaList==='function'?postMediaList(p):((p.images||[]).concat([p.image,p.video,p.media_url]));
-            src=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov)/i.test(String(u||''))})[0]||src;
-          }catch(e){}
-          return src?{p:p,src:src}:null;
-        }
-        try{
-          (posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(function(p){
-            var it=asItem(p);
-            if(!it)return;
-            if(!all.some(function(x){return String(x.p&&x.p.id)===String(p.id)})) all.push(it);
-          });
-        }catch(e){}
-        function blobOf(it){
-          var p=it&&it.p||{};
-          return [p.title,p.desc,p.description,p.user,p.username,it.src].join(' ').toLowerCase();
-        }
-        function isErnesto(it){
-          return /ernesto/.test(blobOf(it));
-        }
-        function isPart8(it){
-          return /part\s*#?\s*8\b|part#8|parte\s*8/.test(blobOf(it));
-        }
-        var byId={};
-        all.forEach(function(it){if(it&&it.p&&it.p.id!=null)byId[String(it.p.id)]=it});
-        FORCE_PRINT_IDS.forEach(function(id){if(byId[id]&&!isErnesto(byId[id])) list.push(byId[id])});
-        all.forEach(function(it){
-          if(!it||isErnesto(it))return;
-          if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
-          if(isPart8(it)) list.push(it);
-        });
-        if(list.length<2){
-          all.forEach(function(it){
-            if(list.length>=2)return;
-            var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
-            if(!isMasterSanName(u)||isErnesto(it))return;
-            if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
-            if(/part\s*#?\s*8\b|part#8/.test(blobOf(it)) || String(it.p&&it.p.id)==='1b547db1-1fc0-45ff-89ed-ee343b85363d') list.push(it);
-          });
-        }
-        list=list.slice(0,2);
-      }catch(e){list=[]}
-      var html=list.map(function(it){
-        var p=it.p||{};
-        try{
-          var live=(posts||[]).concat(window.__videoCache||[]).find(function(x){return String(x.id)===String(p.id)});
-          if(live) p=Object.assign({},p,live);
-        }catch(e){}
-        var poster='';
-        try{poster=videoPosterOf(p,it.src)||''}catch(e){}
-        var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
-        var likes=p.likes||p.likes_count||0;
-        var cmts=p.commentCount||p.comments_count||p.comment_count||0;
-        return printJobCard(it.src, poster, {views:views,likes:likes,comments_count:cmts});
-      }).join('');
-      box.innerHTML=html||'<div style="color:#666;font-size:12px;padding:8px 0">No print jobs yet</div>';
-      Array.prototype.forEach.call(box.querySelectorAll('video'),function(v){
-        v.addEventListener('loadedmetadata',function(){
-          try{if(v.currentTime<0.3)v.currentTime=0.4}catch(e){}
-        },{once:true});
-      });
-    }
-    window.loadPrintJobs=loadPrintJobs;
-
-    var pePhotosData=[]; // flyer photos (1–5)
-    var peProofData=''; // payment screenshot data URL
-    function updatePePhotosCount(){
-      var el=document.getElementById('pe-photos-count');
-      var n=pePhotosData.length||0;
-      if(el) el.textContent=n+' / 5 selected · '+(n<1?'need at least 1':(n>5?'too many':'ok'));
-      try{refreshPrintPayStatus()}catch(e){}
-    }
-    function setupPublicExposureForm(){
-      try{syncPrintOrderCodeUI()}catch(e){}
-      var input=document.getElementById('pe-photos');
-      if(input)input.onchange=function(e){
-        var files=Array.prototype.slice.call(e.target.files||[]);
-        if(files.length>5){toast('Max 5 flyer photos');files=files.slice(0,5)}
-        pePhotosData=[];
-        var preview=document.getElementById('pe-photos-preview');
-        if(preview)preview.innerHTML='';
-        files.forEach(function(f){
-          var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
-          if(!ok){toast('Use a photo from your camera roll');return}
-          if(f.size>30*1024*1024){toast('That file is too heavy — pick a smaller photo');return}
-          var r=new FileReader();
-          r.onload=function(){
-            pePhotosData.push(r.result);
-            updatePePhotosCount();
-            if(preview)preview.innerHTML+='<img src="'+r.result+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--border)"/>';
-          };
-          r.readAsDataURL(f);
-        });
-        updatePePhotosCount();
-      };
-      var proof=document.getElementById('pe-proof');
-      if(proof)proof.onchange=function(e){
-        var f=(e.target.files&&e.target.files[0])||null;
-        peProofData='';
-        window.__peProofData='';
-        if(window.__printPayMethod==='throne') window.__printPayMethod='';
-        var preview=document.getElementById('pe-proof-preview');
-        if(preview)preview.innerHTML='';
-        if(!f){refreshPrintPayStatus();return}
-        var ok=/image|heic|heif|jpeg|jpg|png|webp/i.test((f.type||'')+' '+(f.name||''));
-        if(!ok){toast('Payment proof must be a screenshot/photo');e.target.value='';refreshPrintPayStatus();return}
-        if(f.size>30*1024*1024){toast('Screenshot too heavy');e.target.value='';refreshPrintPayStatus();return}
-        var r=new FileReader();
-        r.onload=function(){
-          peProofData=r.result;
-          window.__peProofData=peProofData;
-          window.__printPayMethod='throne';
-          if(preview)preview.innerHTML='<div style="font-size:11px;color:#22c55e;margin-bottom:6px">Payment screenshot ready</div><img src="'+r.result+'" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;border:1px solid #f5c518;background:#000"/>';
-          refreshPrintPayStatus();
-        };
-        r.readAsDataURL(f);
-      };
-      var copyBtn=document.getElementById('btn-pe-copy-code');
-      if(copyBtn)copyBtn.onclick=copyPrintOrderCode;
-      function remindCodeBeforeThrone(ev){
-        try{
-          var code=ensurePrintOrderCode();
-          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(code).catch(function(){});
-          toast('Order code '+code+' copied — paste it in Throne note, then upload the screenshot');
-        }catch(e){}
-      }
-      ['pe-pay-link','pe-pay-throne-top'].forEach(function(id){
-        var a=document.getElementById(id);
-        if(a) a.addEventListener('click', remindCodeBeforeThrone);
-      });
-      var consent=document.getElementById('consent-pe');
-      if(consent) consent.addEventListener('change', function(){try{refreshPrintPayStatus()}catch(e){}});
-      var sub=document.getElementById('btn-pe-submit');
-      if(sub)sub.onclick=submitPublicExposureRequest;
-      var adb=document.getElementById('btn-pe-admin-post');
-      if(adb)adb.onclick=submitAdminPrintFollowup;
-      try{refreshPrintPayStatus()}catch(e){}
-    }
-
-    async function submitPublicExposureRequest(opts){
-      opts=opts||{};
-      if(window.__printSubmitting){toast('Already sending…');return false}
-      if(!requireConsent('consent-pe')) return false;
-      var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
-      var age=(document.getElementById('pe-age')&&document.getElementById('pe-age').value||'').trim();
-      var city=(document.getElementById('pe-city')&&document.getElementById('pe-city').value||'').trim();
-      var socials=(document.getElementById('pe-socials')&&document.getElementById('pe-socials').value||'').trim();
-      var story=(document.getElementById('pe-desc')&&document.getElementById('pe-desc').value||'').trim();
-      if(story) socials=socials? (socials+' · '+story):story;
-      if(!name) name=(currentUser&&currentUser.name)||'Anon';
-      if(!pePhotosData.length){toast('Add at least 1 flyer photo');refreshPrintPayStatus();return false}
-      if(pePhotosData.length>5){toast('Max 5 flyer photos');refreshPrintPayStatus();return false}
-
-      var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
-      if(!wantFc && !peProofData){
-        toast('Pay 350 Coins or upload a Throne payment screenshot first');
-        refreshPrintPayStatus();
-        return false;
-      }
-
-      var orderCode=ensurePrintOrderCode();
-      var author=(currentUser&&currentUser.name)||('Anon_'+Math.floor(Math.random()*9000+1000));
-      var btn=document.getElementById('btn-pe-submit');
-      window.__printSubmitting=true;
-      if(btn){btn.disabled=true;btn.setAttribute('data-label',btn.textContent);btn.textContent='Sending…'}
-
-      try{
-        toast('Uploading photos…');
-        var photos=[];
-        for(var i=0;i<pePhotosData.length;i++){
-          var dataUrl=pePhotosData[i];
-          try{
-            if(typeof compressDataUrl==='function' && String(dataUrl).indexOf('data:')===0){
-              dataUrl=await compressDataUrl(dataUrl,900,140000,0.62);
-            }
-          }catch(e){}
-          var url=await uploadPePublicUrl(dataUrl, i);
-          if(url && String(url).indexOf('http')===0) photos.push(url);
-        }
-        photos=(photos||[]).filter(function(u){return String(u).indexOf('http')===0});
-        if(!photos.length || photos.length>5){
-          toast('Could not upload flyer photos. Try smaller images.');
-          return false;
-        }
-
-        var paymentProof='';
-        var paymentMethod=wantFc?'fc':'throne';
-        if(!wantFc){
-          try{
-            var proofSrc=peProofData;
-            if(typeof compressDataUrl==='function' && String(proofSrc).indexOf('data:')===0){
-              proofSrc=await compressDataUrl(proofSrc,1100,180000,0.7);
-            }
-            paymentProof=await uploadPePublicUrl(proofSrc, 'proof');
-          }catch(e){console.warn('proof upload',e)}
-          if(!paymentProof || String(paymentProof).indexOf('http')!==0){
-            toast('Could not upload payment screenshot. Try again.');
-            return false;
-          }
-        }
-
-        // Secure server intake — validates payment. Do NOT call CF /requests directly from the browser for prints.
-        var apiRes=await fetch('/api/print-submit',{
-          method:'POST',
-          headers:{
-            'Content-Type':'application/json',
-            'Idempotency-Key':orderCode
-          },
-          cache:'no-store',
-          body:JSON.stringify({
-            order_code:orderCode,
-            user:author,
-            name:name,
-            age:age,
-            city:city,
-            socials:socials,
-            photos:photos,
-            payment_method:paymentMethod,
-            payment_proof:paymentProof||''
-          })
-        });
-        var apiJson=await apiRes.json().catch(function(){return{}});
-        if(!apiRes.ok || !apiJson || apiJson.ok!==true){
-          var msg=(apiJson&&(apiJson.message||apiJson.error))||('Print rejected ('+apiRes.status+')');
-          toast(msg);
-          return false;
-        }
-
-        var paidVia=apiJson.paid_via||paymentMethod;
-        var amountLabel=apiJson.amount||(wantFc?'350 Coins':'$40');
-        var req={
-          id:Date.now(),
-          name:name,
-          age:age,
-          city:city,
-          socials:socials,
-          photos:photos,
-          payment_proof:paymentProof||'',
-          order_code:orderCode,
-          paid_via:paidVia,
-          author:author,
-          at:Date.now(),
-          paid:true,
-          cf_request_id:apiJson.request_id||'',
-          status:apiJson.status||'submitted'
-        };
-        try{
-          var arr=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]')||[];
-          arr.unshift(req);
-          localStorage.setItem('rs_public_exposure_req',JSON.stringify(arr.slice(0,40)));
-        }catch(e){}
-
-        try{
-          document.getElementById('pe-name').value='';
-          document.getElementById('pe-age').value='';
-          document.getElementById('pe-city').value='';
-          document.getElementById('pe-socials').value='';
-          if(document.getElementById('pe-desc')) document.getElementById('pe-desc').value='';
-          document.getElementById('pe-photos').value='';
-          document.getElementById('pe-photos-preview').innerHTML='';
-          if(document.getElementById('pe-proof')) document.getElementById('pe-proof').value='';
-          if(document.getElementById('pe-proof-preview')) document.getElementById('pe-proof-preview').innerHTML='';
-          var consentEl=document.getElementById('consent-pe'); if(consentEl) consentEl.checked=false;
-        }catch(e){}
-        pePhotosData=[];
-        peProofData='';
-        window.__peProofData='';
-        window.__printPaidFC=false;
-        window.__printPayMethod='';
-        updatePePhotosCount();
-        ensurePrintOrderCode(true);
-        syncPrintOrderCodeUI();
-        try{await loadFagBalance()}catch(e){}
-        toast(apiJson.deduped
-          ?('Already submitted · '+orderCode)
-          :(paidVia==='fc'
-            ?('Paid '+amountLabel+' · sent · '+orderCode)
-            :('Paid request sent · '+orderCode+' · Admin notified')));
-        showPanel('print-dirty');
-        return true;
-      }catch(e){
-        console.warn('print submit',e);
-        toast((e&&e.message)||'Could not send print request');
-        return false;
-      }finally{
-        window.__printSubmitting=false;
-        if(btn){
-          btn.textContent=btn.getAttribute('data-label')||'Send paid print request';
-          try{refreshPrintPayStatus()}catch(e){btn.disabled=false}
-        }
-      }
-    }
-
-    async function uploadPePublicUrl(dataUrl, i){
-      if(!dataUrl) return '';
-      if(String(dataUrl).indexOf('http')===0) return dataUrl;
-      var src=dataUrl;
-      try{
-        if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0){
-          src=await compressDataUrl(src,1000,160000,0.62);
-        }
-      }catch(e){}
-      var blob=null;
-      try{
-        if(typeof dataUrlToBlob==='function') blob=dataUrlToBlob(src);
-        if(!blob && String(src).indexOf('data:')===0) blob=await(await fetch(src)).blob();
-      }catch(e){}
-      if(!blob) return '';
-      try{
-        var file=new File([blob],'pe'+i+'.jpg',{type:blob.type||'image/jpeg'});
-        var cfUrl=await uploadCfFile(file);
-        if(cfUrl) return cfUrl;
-      }catch(e){}
-      if(!sb) return '';
-      var stamp=Date.now()+'_'+(i||0)+'_'+Math.floor(Math.random()*99999);
-      var paths=['pe_print_'+stamp+'.jpg','feed/pe_print_'+stamp+'.jpg','print/pe_'+stamp+'.jpg'];
-      var buckets=['posts','videos'];
-      for(var b=0;b<buckets.length;b++){
-        for(var p=0;p<paths.length;p++){
-          try{
-            var up=await sb.storage.from(buckets[b]).upload(paths[p], blob, {contentType:'image/jpeg', upsert:true});
-            if(up && !up.error){
-              var pub=sb.storage.from(buckets[b]).getPublicUrl(paths[p]);
-              var url=pub&&pub.data&&pub.data.publicUrl;
-              if(url) return url;
-            }
-          }catch(e){}
-        }
-      }
-      return '';
-    }
-    function peMediaTag(src){
-      src=String(src||'');
-      if(!src)return '';
-      if(/^data:video/i.test(src) || /\.mp4(\?|$)/i.test(src) || /\.webm(\?|$)/i.test(src) || /\.mov(\?|$)/i.test(src) || /video\//i.test(src)){
-        return '<video src="'+src+'" controls playsinline webkit-playsinline="true" style="width:100%;max-height:420px;border-radius:12px;background:#000;margin-top:6px"></video>';
-      }
-      var thumb=feedThumb(src,720);
-      return '<img src="'+thumb+'" data-orig="'+src+'" alt="" loading="lazy" onclick="openTaskPhoto(this)" style="width:100%;max-height:480px;object-fit:contain;border-radius:12px;background:#000;margin-top:6px;display:block" onerror="this.onerror=null;if(this.dataset.orig)this.src=this.dataset.orig"/>';
-    }
-    function peSlim(item){
-      item=item||{};
-      function okUrl(u){
-        u=String(u||'');
-        return u && u.indexOf('data:')!==0 && u.length<2000;
-      }
-      return {
-        id:String(item.id||('pe_'+Date.now())),
-        postId:item.postId||null,
-        name:item.name||'Exposure',
-        age:item.age||'',
-        city:item.city||'',
-        socials:String(item.socials||'').slice(0,400),
-        photos:(item.photos||[]).filter(okUrl).slice(0,12),
-        proof:(item.proof||[]).filter(okUrl).slice(0,8),
-        author:item.author||'print',
-        note:String(item.note||'').slice(0,800),
-        replies:(item.replies||[]).slice(-40).map(function(r){
-          return {user:r.user||'user',text:String(r.text||'').slice(0,400),photos:(r.photos||[]).filter(okUrl).slice(0,6),admin:!!r.admin,at:r.at||Date.now()};
-        }),
-        reactions:item.reactions||{},
-        at:item.at||Date.now()
-      };
-    }
-    function peCaseFromPost(row){
-      if(!row)return null;
-      var extra={};
-      try{extra=JSON.parse(row.description||'')}catch(e){extra={}}
-      var tags=row.tags||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=String(tags).split(',')}}
-      var tagStr=(Array.isArray(tags)?tags.join(' '):String(tags||''))+' '+(row.title||'');
-      var isPrint= (extra&&extra.pe===1) || /print_case|PRINT ·/i.test(tagStr);
-      if(!isPrint) return null;
-      extra=extra&&typeof extra==='object'?extra:{};
-      var photos=[];
-      try{photos=parseImages(row.image_url)}catch(e){photos=row.image_url?[row.image_url]:[]}
-      if(extra.photos&&extra.photos.length){
-        extra.photos.forEach(function(u){if(u&&photos.indexOf(u)<0)photos.push(u)});
-      }
-      photos=photos.filter(function(u){return u && String(u).indexOf('http')===0});
-      return {
-        id:String(extra.caseId||('post_'+row.id)),
-        postId:row.id,
-        name:(row.title||'').replace(/^PRINT · /, '') || extra.name || 'Exposure',
-        age:extra.age||'',
-        city:extra.city||'',
-        socials:extra.socials||'',
-        photos:photos,
-        author:row.username||extra.author||'',
-        note:extra.note||'',
-        replies:extra.replies||[],
-        reactions:extra.reactions||row.reactions||{},
-        at:row.created_at?new Date(row.created_at).getTime():Date.now()
-      };
-    }
-    async function upsertPrintPost(item){
-      if(!sb)return item;
-      item=peSlim(item);
-      var far=new Date(Date.now()+10*365*24*3600*1000).toISOString();
-      var desc=JSON.stringify({pe:1,caseId:item.id,name:item.name,age:item.age,city:item.city,socials:item.socials,note:item.note,replies:item.replies,reactions:item.reactions,author:item.author,photos:item.photos||[]});
-      var payload={
-        username:item.author||'print',
-        title:'PRINT · '+(item.name||'case'),
-        description:desc,
-        tags:['print_case','print', String(item.id)],
-        image_url: (item.photos&&item.photos.length===1)?item.photos[0]:JSON.stringify(item.photos||[]),
-        expires_at:far
-      };
-      try{
-        var media=(item.photos&&item.photos[0])||'';
-        if(item.postId){
-          var up=await patchCfPost(item.postId,{
-            title:payload.title,
-            description:payload.description,
-            tags:payload.tags,
-            media_url:media,
-            thumb_url:media
-          });
-          if(up && up.ok) return item;
-        }
-        var ins=await createCfPost({
-          username:payload.username,
-          title:payload.title,
-          description:payload.description,
-          tags:payload.tags,
-          media_url:media,
-          thumb_url:media,
-          media_type:'image',
-          expires_at:null
-        });
-        if(ins && ins.post && ins.post.id){
-          item.postId=ins.post.id;
-        }
-      }catch(e){console.warn('upsertPrintPost',e)}
-      return item;
-    }
-    function peCaseHtml(c, canReply){
-      var admin=isSiteAdmin();
-      var cid=String(c.id).replace(/'/g,"\\'");
-      var photos=(c.photos||[]).filter(Boolean);
-      var proof=(c.proof||[]).filter(Boolean);
-      if(!proof.length && (c.replies||[]).length){
-        (c.replies||[]).forEach(function(r){
-          if(r && r.admin && (r.photos||[]).length) proof=proof.concat(r.photos);
-        });
-      }
-      var media='';
-      if(photos.length===1) media=peMediaTag(photos[0]);
-      else if(photos.length>1){
-        media='<div class="pe-carousel"><div class="pe-carousel-track">'
-          +photos.map(function(src){return peMediaTag(src)}).join('')
-          +'</div><div class="pe-carousel-count">1/'+photos.length+'</div></div>';
-      }
-      if(proof.length){
-        media += '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #1c1c24">'
-          +'<div style="font-size:11px;font-weight:800;letter-spacing:.8px;color:#b7a8d4;margin-bottom:8px">WHAT THEY PAID FOR</div>'
-          +proof.map(function(src){return peMediaTag(src)}).join('')
-          +'</div>';
-      }
-      var reactions=c.reactions||{};
-      var reactRow='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'+['🔥','😂','😮','👎'].map(function(e){
-        var n=reactions[e]||0;
-        return '<button type="button" class="btn btn-ghost btn-sm" style="padding:6px 10px" onclick="reactPublicExposure(\''+cid+'\',\''+e+'\')">'+e+(n?' '+n:'')+'</button>';
-      }).join('')+'</div>';
-      var replies=c.replies||[];
-      var replyHtml=replies.map(function(r,ri){
-        var im=(r.photos||[]).map(function(src){return peMediaTag(src)}).join('');
-        var isAd=!!r.admin;
-        return '<div style="margin-top:10px;padding:10px;border-radius:12px;background:'+(isAd?'rgba(124,58,237,.10)':'rgba(255,255,255,.04)')+';border:1px solid '+(isAd?'rgba(124,58,237,.35)':'var(--border)')+'">'
-          +'<div style="font-size:11px;font-weight:800;color:'+(isAd?'var(--orange)':'var(--muted)')+'">'+(isAd?'Admin · ':'')+'@'+esc(r.user||'user')+' · '+ago(r.at||Date.now())+'</div>'
-          +(r.text?'<div style="font-size:13px;margin-top:4px;white-space:pre-wrap">'+esc(r.text)+'</div>':'')
-          +im+'</div>';
-      }).join('');
-      var replyBox='';
-      if(admin){
-        replyBox+='<div style="margin-top:12px;padding:10px;border:1px solid var(--orange);border-radius:12px">'
-          +'<div style="font-size:12px;font-weight:800;color:var(--orange);margin-bottom:6px">Admin proof — photos / video</div>'
-          +'<textarea id="pe-reply-'+String(c.id)+'" placeholder="Proof / update for this paid print…" style="min-height:56px"></textarea>'
-          +'<input type="file" id="pe-reply-file-'+String(c.id)+'" accept="image/*,video/*,.mp4,.mov,video/mp4,video/quicktime" multiple style="font-size:12px;margin:6px 0;width:100%"/>'
-          +'<button class="btn btn-primary btn-sm" type="button" style="width:100%" onclick="replyPublicExposure(\''+cid+'\',true)">Publish proof</button>'
-          +'</div>';
-      }
-      replyBox+='<div style="margin-top:10px">'
-        +'<textarea id="pe-comment-'+String(c.id)+'" placeholder="Comment (text only)…" style="min-height:48px"></textarea>'
-        +'<button class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:6px" onclick="commentPublicExposure(\''+cid+'\')">Comment</button>'
-        +'</div>';
-      var openBtn=c.postId?('<button class="btn btn-ghost btn-sm" type="button" style="width:100%;margin-top:8px" onclick="openDetail('+JSON.stringify(String(c.postId))+')">Open as feed post</button>'):'';
-      return '<article class="pe-case" data-peid="'+esc(String(c.id))+'" style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:12px">'
-        +'<div style="font-weight:800;font-size:16px">'+esc(c.name||'Exposure')+'</div>'
-        +'<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">@'+esc(c.author||'')+(c.age?' · '+esc(c.age)+'y':'')+(c.city?' · '+esc(c.city):'')+'</div>'
-        +(c.socials?'<div style="font-size:13px;white-space:pre-wrap;margin-bottom:8px">'+esc(c.socials)+'</div>':'')
-        +media
-        +(c.note?'<div style="font-size:13px;margin-top:6px;white-space:pre-wrap">'+esc(c.note)+'</div>':'')
-        +reactRow+replyHtml+replyBox+openBtn
-        +'</article>';
-    }
-    async function loadPublicExposureLive(){
-      var box=document.getElementById('pe-live-list');
-      if(!box)return;
-      var list=[];
-      try{list=JSON.parse(localStorage.getItem('rs_public_exposure_live')||'[]')||[]}catch(e){list=[]}
-      if(sb){
-        try{
-          var pr=await sb.from('posts').select('*').contains('tags',['print_case']).order('created_at',{ascending:false}).limit(60);
-          if(pr.error || !(pr.data||[]).length){
-            var pr2=await sb.from('posts').select('*').ilike('title','PRINT%').order('created_at',{ascending:false}).limit(60);
-            if(pr2 && pr2.data) pr={data:(pr.data||[]).concat(pr2.data)};
-          }
-          (pr.data||[]).forEach(function(row){
-            var c=peCaseFromPost(row);
-            if(!c)return;
-            var i=list.findIndex(function(x){return String(x.id)===String(c.id) || String(x.postId)===String(row.id)});
-            if(i>=0) list[i]=Object.assign({},list[i],c);
-            else list.push(c);
-          });
-        }catch(e){console.warn('load pe posts',e)}
-        try{
-          var res=await sb.from('notifications').select('*').eq('type','public_exposure_live').order('created_at',{ascending:false}).limit(40);
-          (res.data||[]).forEach(function(n){
-            var parsed=null;
-            try{parsed=JSON.parse(n.message||'')}catch(e){}
-            if(!parsed)return;
-            parsed.id=parsed.id||n.id;
-            if(!list.some(function(x){return String(x.id)===String(parsed.id)})) list.push(parsed);
-          });
-        }catch(e){}
-      }
-      if(sb){
-        try{
-          var tall={};
-          var rx=await sb.from('notifications').select('message').eq('type','pe_react').limit(200);
-          (rx.data||[]).forEach(function(n){
-            var m=null; try{m=JSON.parse(n.message||'')}catch(e){}
-            if(!m||!m.caseId||!m.emoji)return;
-            var k=String(m.caseId);
-            tall[k]=tall[k]||{};
-            tall[k][m.emoji]=(tall[k][m.emoji]||0)+1;
-          });
-          list.forEach(function(it){
-            var add=tall[String(it.id)];
-            if(!add)return;
-            it.reactions=it.reactions||{};
-            Object.keys(add).forEach(function(em){
-              it.reactions[em]=Math.max(Number(it.reactions[em]||0), add[em]);
-            });
-          });
-        }catch(e){}
-      }
-      list.forEach(function(it){
-        try{
-          var loc=JSON.parse(localStorage.getItem('rs_pe_react_'+it.id)||'null');
-          if(loc&&typeof loc==='object'){
-            it.reactions=it.reactions||{};
-            Object.keys(loc).forEach(function(k){
-              it.reactions[k]=Math.max(Number(it.reactions[k]||0), Number(loc[k]||0));
-            });
-          }
-        }catch(e){}
-      });
-      list.sort(function(a,b){return (b.at||0)-(a.at||0)});
-      box.innerHTML=list.length?list.map(function(c){return peCaseHtml(c,true)}).join(''):'<div class="empty">No approved cases yet</div>';
-      window.__peLive=list;
-      try{localStorage.setItem('rs_public_exposure_live',JSON.stringify(list.map(peSlim).slice(0,40)))}catch(e){}
-    }
-    async function savePublicExposureLive(item){
-      item=peSlim(item);
-      item=await upsertPrintPost(item);
-      var list=[];
-      try{list=JSON.parse(localStorage.getItem('rs_public_exposure_live')||'[]')||[]}catch(e){list=[]}
-      list=list.filter(function(x){return String(x.id)!==String(item.id)});
-      list.unshift(item);
-      try{localStorage.setItem('rs_public_exposure_live',JSON.stringify(list.slice(0,40)))}catch(e){}
-      if(sb){
-        try{
-          await sb.from('notifications').insert({
-            to_username:'public',
-            from_username:(currentUser&&currentUser.name)||'admin',
-            type:'public_exposure_live',
-            post_id:item.postId||null,
-            message:JSON.stringify(item),
-            created_at:new Date().toISOString(),
-            read:false
-          });
-        }catch(e){console.warn('pe notif',e)}
-      }
-      window.__peLive=list;
-      return item;
-    }
-    async function approvePublicExposureReq(id){
-      if(String(id).indexOf('PRINT-')===0){
-        try{var rr=await cfAdminApproveRequest(String(id),0);toast('Accepted & published');await renderAdminPrints();try{await loadPosts()}catch(e){};return}catch(e){toast((e&&e.message)||'Could not publish');return}
-      }
-
-      id=String(id);
-      var found=null;
-      try{
-        var arr=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]')||[];
-        found=arr.find(function(x){return String(x.id)===id})||null;
-      }catch(e){}
-      if(!found && window.__peAdminCache){
-        found=window.__peAdminCache.find(function(x){return String(x.id)===id})||null;
-      }
-      if(!found){toast('Request not found');return}
-      var first='';
-      try{
-        var ta=document.getElementById('pe-admin-first-'+id.replace(/[^a-zA-Z0-9_-]/g,'_'));
-        first=(ta&&ta.value||'').trim();
-      }catch(e){}
-      var photos=[];
-      var raw=(found.photos||[]).filter(Boolean);
-      for(var pi=0;pi<raw.length;pi++){
-        var u=raw[pi];
-        if(String(u).indexOf('http')===0) photos.push(u);
-        else {
-          var up=await uploadPePublicUrl(u, pi);
-          if(up) photos.push(up);
-        }
-      }
-      if(!photos.length){toast('No public photos on this request — ask them to resend');return}
-      var item={
-        id:'pe_'+Date.now(),
-        name:found.name||'',
-        age:found.age||'',
-        city:found.city||'',
-        socials:found.socials||'',
-        photos:photos,
-        author:found.author||'',
-        note:'',
-        replies:first?[{user:(currentUser&&currentUser.name)||'admin',text:first,photos:[],admin:true,at:Date.now()}]:[],
-        reactions:{},
-        at:Date.now()
-      };
-      toast('Publishing…');
-      await savePublicExposureLive(item);
-      try{await dismissPublicExposureReq(id,true)}catch(e){}
-      toast('Published in Public exposure + feed');
-      try{showPanel('print-dirty')}catch(e){}
-      try{loadPosts()}catch(e){}
-    }
-    async function uploadPeMedia(file, i){
-      if(!file)return null;
-      var max=80*1024*1024;
-      if(file.size>max){
-        toast('File too heavy ('+Math.round(file.size/1024/1024)+'MB). Under 80MB.');
-        return null;
-      }
-      if(!sb){toast('No connection to Storage');return null}
-      var name=(file.name||'file').toLowerCase();
-      var isVid=/video|mp4|mov|quicktime|webm/i.test((file.type||'')+' '+name);
-      var ext=(name.split('.').pop()||'').replace(/[^a-z0-9]/g,'') || (isVid?'mp4':'jpg');
-      if(ext==='qt') ext='mov';
-      var path='pe_'+Date.now()+'_'+i+'_'+Math.floor(Math.random()*9999)+'.'+ext;
-      var ctypes=[file.type, isVid?'video/mp4':'image/jpeg','application/octet-stream',''];
-      var lastErr='';
-      for(var t=0;t<ctypes.length;t++){
-        try{
-          var opts={upsert:true};
-          if(ctypes[t]) opts.contentType=ctypes[t];
-          var up=await sb.storage.from('posts').upload(path,file,opts);
-          if(up&&!up.error){
-            var pub=sb.storage.from('posts').getPublicUrl(path);
-            var url=pub&&pub.data&&pub.data.publicUrl;
-            if(url) return url;
-          }
-          lastErr=(up&&up.error&&(up.error.message||up.error.error||''))||'';
-        }catch(e){lastErr=(e&&e.message)||String(e)}
-      }
-      toast('Upload failed: '+(lastErr||'storage blocked the file'));
-      return null;
-    }
-    async function replyPublicExposure(id, asAdmin){
-      if(asAdmin && !isSiteAdmin()){toast('Only admin');return}
-      if(!asAdmin){return commentPublicExposure(id)}
-      id=String(id);
-      var ta=document.getElementById('pe-reply-'+id);
-      var text=(ta&&ta.value||'').trim();
-      var input=document.getElementById('pe-reply-file-'+id);
-      var files=input&&input.files?Array.prototype.slice.call(input.files,0,5):[];
-      if(!text && !files.length){toast('Add text, photo or video');return}
-      var list=window.__peLive||[];
-      var item=list.find(function(x){return String(x.id)===id});
-      if(!item){toast('Case not found — open Print again');return}
-      toast('Uploading…');
-      var photos=[];
-      for(var i=0;i<files.length;i++){
-        var url=await uploadPeMedia(files[i], i);
-        if(url)photos.push(url);
-      }
-      if(files.length && !photos.length){toast('Media did not upload. Try MP4 / JPG under 40MB.');return}
-      item.replies=item.replies||[];
-      item.replies.push({user:(currentUser&&currentUser.name)||'admin',text:text,photos:photos,admin:true,at:Date.now()});
-      if(photos.length){
-        item.proof=item.proof||[];
-        photos.forEach(function(u){if(item.proof.indexOf(u)<0)item.proof.push(u)});
-      }
-      await savePublicExposureLive(item);
-      toast(photos.length?'Proof published':'Note published');
-      loadPublicExposureLive();
-      try{loadPosts()}catch(e){}
-    }
-    async function commentPublicExposure(id){
-      var ta=document.getElementById('pe-comment-'+id);
-      var text=(ta&&ta.value||'').trim();
-      if(!text){toast('Write a comment');return}
-      var list=window.__peLive||[];
-      var item=list.find(function(x){return String(x.id)===String(id)});
-      if(!item){toast('Case not found');return}
-      item.replies=item.replies||[];
-      item.replies.push({user:(currentUser&&currentUser.name)||'guest',text:text,photos:[],admin:false,at:Date.now()});
-      await savePublicExposureLive(item);
-      if(sb && item.postId){
-        try{await sb.from('comments').insert({post_id:item.postId,username:(currentUser&&currentUser.name)||'guest',text:text})}catch(e){}
-      }
-      toast('Comment posted');
-      loadPublicExposureLive();
-    }
-    async function reactPublicExposure(id, emoji){
-      id=String(id||'');
-      var list=window.__peLive||[];
-      var item=list.find(function(x){return String(x.id)===id});
-      if(!item){
-        try{await loadPublicExposureLive()}catch(e){}
-        list=window.__peLive||[];
-        item=list.find(function(x){return String(x.id)===id});
-      }
-      if(!item){toast('Case not found');return}
-      item.reactions=item.reactions||{};
-      item.reactions[emoji]=(item.reactions[emoji]||0)+1;
-      try{
-        var rk='rs_pe_react_'+id;
-        localStorage.setItem(rk, JSON.stringify(item.reactions));
-      }catch(e){}
-      try{await savePublicExposureLive(item)}catch(e){console.warn(e)}
-      if(sb){
-        try{
-          await sb.from('notifications').insert({
-            to_username:'public',
-            from_username:(currentUser&&currentUser.name)||'guest',
-            type:'pe_react',
-            post_id:item.postId||null,
-            message:JSON.stringify({caseId:id,emoji:emoji}),
-            read:false
-          });
-        }catch(e){}
-      }
-      loadPublicExposureLive();
-    }
-    async function reportPeComment(caseId, idx){
-      toast('Reported to admin');
-    }
-    async function submitAdminPrintFollowup(){
-      if(!isSiteAdmin()){toast('Only admin');return}
-      var text=(document.getElementById('pe-admin-text')&&document.getElementById('pe-admin-text').value||'').trim();
-      var input=document.getElementById('pe-admin-photos');
-      var files=input&&input.files?Array.prototype.slice.call(input.files,0,5):[];
-      if(!text && !files.length){toast('Write something or add photo/video');return}
-      toast('Uploading…');
-      var photos=[];
-      for(var i=0;i<files.length;i++){
-        var url=await uploadPeMedia(files[i], i);
-        if(url) photos.push(url);
-      }
-      if(files.length && !photos.length){toast('Upload failed — try MP4/JPG');return}
-      var item={
-        id:'pe_admin_'+Date.now(),
-        name:'Admin proof',
-        age:'',city:'',socials:'',
-        photos:photos,
-        author:(currentUser&&currentUser.name)||'MasterSan',
-        note:text,
-        replies:[],
-        reactions:{},
-        at:Date.now()
-      };
-      await savePublicExposureLive(item);
-      try{document.getElementById('pe-admin-text').value='';if(input)input.value='';}catch(e){}
-      toast('Published');
-      loadPublicExposureLive();
-      try{loadPosts()}catch(e){}
-    }
-
-    
