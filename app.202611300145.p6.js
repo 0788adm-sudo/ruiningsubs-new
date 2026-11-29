@@ -1,4 +1,483 @@
-/* Ruinexpose app chunk 7/7 build 202611292345 */
+/* Ruinexpose app chunk 7/7 build 202611300145 */
+    async function doForgot(){
+      if(window.__rs_forgot_busy) return;
+      var email=((document.getElementById('forgot-email')||{}).value||'').trim();
+      if(!email){
+        var le=document.getElementById('login-email');
+        email=(le&&le.value||'').trim();
+      }
+      if(!email||email.indexOf('@')<0){setAuthStatus('Enter your email','err');toast('Enter email');return}
+      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
+      var btn=document.getElementById('btn-reset');
+      window.__rs_forgot_busy=true;
+      if(btn){btn.disabled=true;btn.textContent='Sending…'}
+      setAuthStatus('Step 1/2 — Sending recovery email…');
+      try{
+        var hn=String(location.hostname||'');
+        var redirect=(/ruinexpose\.com|ruiningsubs\.com/i.test(hn))?(location.origin+'/'):(SITE_CANONICAL+'/');
+        var res=await sbAuthTimeout(sb.auth.resetPasswordForEmail(email,{redirectTo:redirect}),20000);
+        if(res.error)throw res.error;
+        setAuthStatus('Step 2/2 — Email sent. Open the link on this phone, then set a new password.','ok');
+        toast('Check your email for the reset link');
+        setTimeout(function(){showAuth('login');setAuthStatus('Open the email link, then set your new password')},1800);
+      }catch(e){
+        var msg=(e&&e.message)||'Error';
+        if(/rate limit|email rate/i.test(msg))msg='Too many emails. Wait a few minutes.';
+        if(/timed out/i.test(msg))msg='Request timed out. Try again on a stable connection.';
+        setAuthStatus(msg,'err');
+        toast(msg);
+      }finally{
+        window.__rs_forgot_busy=false;
+        if(btn){btn.disabled=false;btn.textContent='Send reset link'}
+      }
+    }
+    function clearRecoveryModeFlags(){
+      window.__rs_recovery=false;
+      window.__rs_recovery_session_ok=false;
+      window.__rs_recovery_ui_ready=false;
+      window.__rs_recovery_verify_busy=false;
+      window.__rs_recovery_toast_shown=false;
+      window.__rs_recovery_focused=false;
+      try{document.body.classList.remove('rs-recovery-mode')}catch(e){}
+      // Leaving recovery must never leave an invisible TG / menu layer over the nav.
+      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({all:false})}catch(eRel){}
+    }
+    function ensureRecoveryFormInteractive(){
+      try{
+        ['new-password','new-password2'].forEach(function(id){
+          var el=document.getElementById(id);
+          if(!el) return;
+          el.disabled=false;
+          el.readOnly=false;
+          try{el.removeAttribute('readonly');el.removeAttribute('disabled')}catch(e){}
+          el.style.pointerEvents='auto';
+          el.style.webkitUserSelect='text';
+          el.style.userSelect='text';
+        });
+        var btn=document.getElementById('btn-save-pass');
+        if(btn && window.__rs_recovery_session_ok && !window.__rs_saving_pass){
+          btn.disabled=false;
+          btn.textContent='Save new password';
+        }
+      }catch(e){}
+    }
+    function markRecoveryVerified(){
+      window.__rs_recovery=true;
+      window.__rs_recovery_session_ok=true;
+      window.__rs_recovery_ui_ready=true;
+      try{window.__rsBootPainted=1}catch(e){}
+      try{document.body.classList.add('rs-recovery-mode')}catch(e){}
+      setAuthStatus('');
+      setRecoverySessionStatus('Link verified. Choose a new password and tap Save.','ok');
+      ensureRecoveryFormInteractive();
+      if(!window.__rs_recovery_toast_shown){
+        window.__rs_recovery_toast_shown=true;
+        toast('Set your new password now');
+      }
+      if(!window.__rs_recovery_focused){
+        window.__rs_recovery_focused=true;
+        setTimeout(function(){
+          try{
+            var inp=document.getElementById('new-password');
+            if(!inp) return;
+            // Focus without scrolling the page (iOS keyboard stays usable).
+            if(typeof inp.focus==='function'){
+              try{inp.focus({preventScroll:true})}catch(e1){inp.focus()}
+            }
+          }catch(e2){}
+        },60);
+      }
+    }
+    function bindPasswordToggles(){
+      function wire(btnId, inputId){
+        var btn=document.getElementById(btnId);
+        var inp=document.getElementById(inputId);
+        if(!btn||!inp||btn.__rsPwBound) return;
+        btn.__rsPwBound=true;
+        btn.onclick=function(ev){
+          try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+          var show=inp.type==='password';
+          inp.type=show?'text':'password';
+          btn.textContent=show?'Hide':'Show';
+          btn.setAttribute('aria-label', show?'Hide password':'Show password');
+          try{inp.focus({preventScroll:true})}catch(e2){try{inp.focus()}catch(e3){}}
+        };
+      }
+      wire('btn-toggle-new-pass','new-password');
+      wire('btn-toggle-new-pass2','new-password2');
+    }
+    async function doSaveNewPassword(){
+      if(window.__rs_saving_pass) return;
+      var p1=((document.getElementById('new-password')||{}).value||'');
+      var p2=((document.getElementById('new-password2')||{}).value||'');
+      if(!p1||p1.length<6){setAuthStatus('');setRecoverySessionStatus('Password must be at least 6 characters.','err');toast('Password min 6');return}
+      if(p1!==p2){setAuthStatus('');setRecoverySessionStatus('Passwords do not match.','err');toast('Passwords do not match');return}
+      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
+      var btn=document.getElementById('btn-save-pass');
+      window.__rs_saving_pass=true;
+      if(btn){btn.disabled=true;btn.textContent='Saving…'}
+      setAuthStatus('Step 1/2 — Updating password…');
+      setRecoverySessionStatus('Saving new password…','warn');
+      try{
+        // Prefer the already-verified recovery session — avoid a long re-poll that
+        // blocks the Save button while the user waits on mobile networks.
+        var gate=null;
+        if(window.__rs_recovery_session_ok){
+          var quick=await sbAuthTimeout(sb.auth.getSession(),6000);
+          var qs=quick&&quick.data&&quick.data.session;
+          if(qs&&qs.user) gate={ok:true,session:qs};
+        }
+        if(!(gate&&gate.ok)){
+          setRecoverySessionStatus('Verifying recovery session…','warn');
+          gate=await ensureRecoverySession({maxWait:8000});
+        }
+        if(!(gate&&gate.ok&&gate.session)){
+          var em=(gate&&gate.error)||'Recovery link expired or already used. Request a new one.';
+          setAuthStatus(em,'err');
+          setRecoverySessionStatus(em,'err');
+          toast(em);
+          return;
+        }
+        setRecoverySessionStatus('Updating password…','ok');
+        var res=await sbAuthTimeout(sb.auth.updateUser({password:p1}),20000);
+        if(res.error)throw res.error;
+        if(!(res.data&&res.data.user)){
+          throw {message:'Server did not confirm the password change. Try again.'};
+        }
+        clearRecoveryModeFlags();
+        try{document.getElementById('new-password').value='';document.getElementById('new-password2').value=''}catch(e){}
+        setAuthStatus('Password updated. Sign in with your new password.','ok');
+        setRecoverySessionStatus('Password updated. Sign in with the new password.','ok');
+        toast('Password updated. Login with the new one.');
+        try{await sbAuthTimeout(sb.auth.signOut(),8000)}catch(e){}
+        try{clearRecoveryUrlArtifacts()}catch(e){}
+        // Only leave the form after a confirmed updateUser success.
+        applySignedOutLocal({quiet:true,force:true});
+        showAuth('login',{noScroll:true});
+        showPanel('profile',{keepScroll:true});
+        syncAuthShell();
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+      }catch(e){
+        var msg=(e&&e.message)||'Could not update password';
+        if(/timed out/i.test(msg)) msg='Update timed out. Do not retry endlessly — request a new link if this keeps failing.';
+        if(/session|jwt|expired|invalid|Auth session/i.test(msg)) msg='Recovery session expired. Request a new reset link.';
+        setAuthStatus(msg,'err');
+        setRecoverySessionStatus(msg,'err');
+        toast(msg);
+      }finally{
+        window.__rs_saving_pass=false;
+        if(btn){btn.disabled=false;btn.textContent='Save new password'}
+        try{ensureRecoveryFormInteractive()}catch(eFin){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel2){}
+      }
+    }
+    function openRecoveryUI(opts){
+      try{
+        opts=opts||{};
+        // Idempotent: once the verified form is up, ignore repeat PASSWORD_RECOVERY /
+        // checkRecoveryHash / updateProfilePanel calls that would forceTop + steal focus.
+        if(window.__rs_recovery_ui_ready && opts.sessionOk!==false && !opts.force){
+          ensureRecoveryFormInteractive();
+          return;
+        }
+        window.__rs_recovery=true;
+        try{window.__rsBootPainted=1}catch(ePaint){}
+        try{document.body.classList.add('rs-recovery-mode')}catch(eBody){}
+        try{
+          var tg=document.getElementById('modal-tg');
+          if(tg) tg.classList.remove('show');
+          var tgg=document.getElementById('modal-tg-group');
+          if(tgg){tgg.classList.remove('show');tgg.classList.remove('hiding');tgg.setAttribute('aria-hidden','true')}
+        }catch(eTg){}
+        showPanel('profile',{keepScroll:true,fromRecovery:true});
+        showAuth('newpass',{noScroll:true});
+        var aw=document.getElementById('auth-wrap');
+        if(aw)aw.style.display='block';
+        var lw=document.getElementById('logged-wrap');
+        if(lw)lw.style.display='none';
+        var box=document.getElementById('auth-newpass');
+        if(box)box.style.display='block';
+        try{bindPasswordToggles()}catch(eBind){}
+        var btn=document.getElementById('btn-save-pass');
+        if(opts.sessionOk===false){
+          window.__rs_recovery_session_ok=false;
+          window.__rs_recovery_ui_ready=false;
+          setAuthStatus('');
+          setRecoverySessionStatus(opts.error||'This reset link is expired, invalid, or already used. Request a new one.','err');
+          if(btn){btn.disabled=true}
+          try{
+            setTimeout(function(){
+              var target=document.getElementById('btn-recovery-resend')||btn||box;
+              if(target&&target.scrollIntoView) target.scrollIntoView({block:'nearest',behavior:'smooth'});
+            },80);
+          }catch(eScroll){}
+        } else if(opts.sessionOk===true || window.__rs_recovery_session_ok){
+          markRecoveryVerified();
+          try{clearRecoveryUrlArtifacts()}catch(eClr){}
+        } else {
+          if(window.__rs_recovery_verify_busy){
+            setRecoverySessionStatus('Checking recovery link…','warn');
+            return;
+          }
+          window.__rs_recovery_verify_busy=true;
+          setAuthStatus('');
+          setRecoverySessionStatus('Checking recovery link…','warn');
+          if(btn){btn.disabled=true}
+          ensureRecoverySession({maxWait:10000}).then(function(out){
+            window.__rs_recovery_verify_busy=false;
+            if(out&&out.ok){
+              markRecoveryVerified();
+              try{clearRecoveryUrlArtifacts()}catch(e){}
+            } else {
+              window.__rs_recovery_session_ok=false;
+              window.__rs_recovery_ui_ready=false;
+              setRecoverySessionStatus((out&&out.error)||'Recovery link expired or already used. Request a new one.','err');
+              if(btn){btn.disabled=true}
+            }
+          }).catch(function(){
+            window.__rs_recovery_verify_busy=false;
+            window.__rs_recovery_ui_ready=false;
+            setRecoverySessionStatus('Could not verify recovery link. Request a new one.','err');
+            if(btn){btn.disabled=true}
+          });
+        }
+      }catch(e){console.error(e);toast('Open Profile to set new password')}
+    }
+    var adminUsersCache=[];
+    var adminUsersTotal=0;
+    var adminUsersFiltered=0;
+    var ADMIN_USERS_PAGE_SIZE=50;
+    window.__adminUsersPage=1;
+    function adminIsUnlocked(){try{return typeof isSiteAdmin==='function'?isSiteAdmin():(sessionStorage.getItem('rs_admin')==='1'&&!!sessionStorage.getItem('rs_cf_admin_token'))}catch(e){return false}}
+    function toggleAdminUsers(){
+      var panel=document.getElementById('admin-users-panel');
+      var chev=document.getElementById('admin-users-chevron');
+      if(!panel)return;
+      var open=panel.style.display!=='none';
+      if(open){
+        panel.style.display='none';
+        if(chev)chev.textContent='▼';
+      } else {
+        panel.style.display='block';
+        if(chev)chev.textContent='▲';
+        try{loadAdminUsers(1)}catch(e){}
+      }
+    }
+    function adminEsc(v){return esc(v==null?'':String(v))}
+    function adminStatus(u){
+      if(u.banned===true || String(u.status||'').toLowerCase()==='banned')return 'banned';
+      if(u.suspended===true || String(u.status||'').toLowerCase()==='suspended')return 'suspended';
+      return 'active';
+    }
+    function adminStatusLabel(st){return st==='banned'?'BANNED':(st==='suspended'?'SUSPENDED':'ACTIVE')}
+    function adminStatusStyle(st){
+      if(st==='banned')return 'color:#ff453a;background:rgba(255,59,48,.12);border-color:rgba(255,59,48,.35)';
+      if(st==='suspended')return 'color:#7c6ab5;background:rgba(217,70,239,.12);border-color:rgba(124,58,237,.35)';
+      return 'color:#34c759;background:rgba(52,199,89,.10);border-color:rgba(52,199,89,.3)';
+    }
+    function adminUsersSearchQ(){
+      return ((document.getElementById('admin-user-search')||{}).value||'').trim();
+    }
+    /** Lean profiles fetch via anon key (avoids 14MB select(*) + user-JWT RLS empty lists). */
+    async function adminFetchProfilesPage(page, q){
+      page=Math.max(1, Number(page)||1);
+      var limit=ADMIN_USERS_PAGE_SIZE;
+      var from=(page-1)*limit;
+      var to=from+limit-1;
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      // Prefer server API (exact DB totals + auth) when admin token exists.
+      if(token){
+        try{
+          var url='/api/admin-users?page='+page+'&limit='+limit+(q?('&q='+encodeURIComponent(q)):'');
+          var r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+          if(r.status===401){
+            try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
+            token=await cfAdminLogin();
+            r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+          }
+          if(r.ok){
+            var j=await r.json().catch(function(){return{}});
+            if(j&&j.ok){
+              return {
+                users:j.users||[],
+                total:Number(j.total||0)||0,
+                filtered:Number(j.filtered!=null?j.filtered:j.total)||0,
+                page:Number(j.page||page)||page,
+                pages:Number(j.pages||1)||1
+              };
+            }
+          }
+        }catch(e){console.warn('admin-users api',e)}
+      }
+      if(!SUPABASE_URL||!SUPABASE_KEY) throw new Error('Database offline');
+      var headers={
+        apikey:SUPABASE_KEY,
+        Authorization:'Bearer '+SUPABASE_KEY,
+        Accept:'application/json',
+        Prefer:'count=exact'
+      };
+      // Total registered accounts (unfiltered).
+      var total=0;
+      try{
+        var tr=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=username',{
+          method:'HEAD',
+          headers:Object.assign({},headers,{'Range-Unit':'items','Range':'0-0'}),
+          cache:'no-store'
+        });
+        var cr=tr.headers.get('content-range')||'';
+        var m=cr.match(/\/(\d+|\*)/);
+        if(m&&m[1]!=='*') total=parseInt(m[1],10)||0;
+      }catch(e){}
+      if(!total){
+        try{
+          var tc=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=username',{
+            headers:Object.assign({},headers,{'Range-Unit':'items','Range':'0-0',Prefer:'count=exact'}),
+            cache:'no-store'
+          });
+          var cr2=tc.headers.get('content-range')||'';
+          var m2=cr2.match(/\/(\d+|\*)/);
+          if(m2&&m2[1]!=='*') total=parseInt(m2[1],10)||0;
+        }catch(e){}
+      }
+      var cols='username,avatar_url,status,banned,suspended,ip_banned,ip_address,xp,updated_at';
+      var path='/rest/v1/profiles?select='+encodeURIComponent(cols)+'&order=username.asc';
+      if(q){
+        var like='*'+String(q).replace(/[*,]/g,'')+'*';
+        path+='&or='+encodeURIComponent('(username.ilike.'+like+',ip_address.ilike.'+like+')');
+      }
+      var lr=await fetch(SUPABASE_URL+path,{
+        headers:Object.assign({},headers,{'Range-Unit':'items','Range':from+'-'+to}),
+        cache:'no-store'
+      });
+      if(!lr.ok){
+        var errTxt=await lr.text().catch(function(){return''});
+        throw new Error(errTxt.slice(0,120)||('profiles HTTP '+lr.status));
+      }
+      var rows=await lr.json().catch(function(){return[]});
+      var filtered=total;
+      var cr3=lr.headers.get('content-range')||'';
+      var m3=cr3.match(/\/(\d+|\*)/);
+      if(m3&&m3[1]!=='*') filtered=parseInt(m3[1],10)||filtered;
+      if(!q) filtered=total||filtered;
+      return {
+        users:Array.isArray(rows)?rows:[],
+        total:total||filtered,
+        filtered:filtered,
+        page:page,
+        pages:Math.max(1, Math.ceil((filtered||1)/limit)||1)
+      };
+    }
+    async function runEmergencySessionReset(dryRun){
+      var st=document.getElementById('admin-session-reset-status');
+      if(!adminIsUnlocked()){
+        if(st) st.textContent='Unlock admin first.';
+        toast('Unlock admin first');
+        return;
+      }
+      dryRun=!!dryRun;
+      if(!dryRun){
+        var okConfirm=confirm('EMERGENCY: revoke ALL Supabase auth sessions?\n\nAccounts, profiles, posts, coins and XP are NOT deleted.\nEveryone must sign in again.');
+        if(!okConfirm) return;
+      }
+      if(st) st.textContent=dryRun?'Dry run…':'Revoking sessions…';
+      try{
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(!token){ throw new Error('admin token missing'); }
+        var r=await fetchWithTimeout('/api/session-reset',{
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json',
+            Authorization:'Bearer '+token
+          },
+          body:JSON.stringify({confirm:'RESET_ALL_SESSIONS', dry_run:dryRun}),
+          cache:'no-store'
+        },55000);
+        var j=await r.json().catch(function(){return {}});
+        if(!r.ok || j.ok===false){
+          var err=(j&&(j.error||j.detail))||('HTTP '+r.status);
+          if(st) st.textContent='Failed: '+err;
+          toast('Session reset failed: '+err);
+          return;
+        }
+        var msg=dryRun
+          ?('Dry run OK — would process '+(j.users_seen||0)+' users')
+          :('Reset OK — users '+(j.users_seen||0)+', succeeded '+(j.succeeded!=null?j.succeeded:(j.rpc?'rpc':0))+', failed '+(j.failed||0));
+        if(st) st.textContent=msg+(j.strategy?' · '+j.strategy:'');
+        toast(msg);
+        console.log('[session-reset]', j);
+      }catch(e){
+        var m=(e&&e.message)||'error';
+        if(st) st.textContent='Failed: '+m;
+        toast('Session reset failed');
+        console.warn('session-reset', e);
+      }
+    }
+    window.runEmergencySessionReset=runEmergencySessionReset;
+    async function loadAdminUsers(page){
+      var box=document.getElementById('admin-users-list');
+      if(!box)return;
+      if(!adminIsUnlocked()){box.innerHTML='<div style="color:var(--muted);font-size:13px">Unlock admin first.</div>';return}
+      page=Math.max(1, Number(page)||window.__adminUsersPage||1);
+      window.__adminUsersPage=page;
+      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading users…</div>';
+      try{
+        var q=adminUsersSearchQ();
+        var data=await adminFetchProfilesPage(page, q);
+        adminUsersCache=data.users||[];
+        adminUsersTotal=Number(data.total||0)||0;
+        adminUsersFiltered=Number(data.filtered||0)||0;
+        window.__adminUsersPage=Number(data.page||page)||page;
+        window.__adminUsersPages=Number(data.pages||1)||1;
+        renderAdminUsers();
+      }catch(e){
+        console.error('admin users',e);
+        box.innerHTML='<div style="color:#ff6b6b;font-size:13px;line-height:1.45">Could not load profiles. '+(esc((e&&e.message)||'error'))+'</div>';
+        var c=document.getElementById('admin-users-count');if(c)c.textContent='Load failed';
+      }
+    }
+    function renderAdminUsers(){
+      var box=document.getElementById('admin-users-list');if(!box)return;
+      var list=adminUsersCache||[];
+      var visible=list.length;
+      var total=adminUsersTotal||0;
+      var filtered=adminUsersFiltered||total;
+      var q=adminUsersSearchQ();
+      var c=document.getElementById('admin-users-count');
+      if(c){
+        if(q) c.textContent=visible+' visible · '+filtered+' filtered · '+total+' total registered';
+        else c.textContent=visible+' visible · '+total+' total registered';
+      }
+      var page=window.__adminUsersPage||1;
+      var pages=window.__adminUsersPages||1;
+      var lab=document.getElementById('admin-users-page-label');
+      if(lab) lab.textContent='Page '+page+' / '+pages;
+      var prev=document.getElementById('admin-users-prev');
+      var next=document.getElementById('admin-users-next');
+      if(prev) prev.disabled=page<=1;
+      if(next) next.disabled=page>=pages;
+      if(!list.length){box.innerHTML='<div style="color:var(--muted);font-size:13px;padding:10px 2px">'+(total===0?'No registered accounts found.':'No users match this search.')+'</div>';return}
+      box.innerHTML=list.map(function(u){
+        var st=adminStatus(u), ip=u.ip_address||u.ip||'Not recorded';
+        var ipBanned=u.ip_banned===true;
+        var created=u.created_at?ago(new Date(u.created_at).getTime()):(u.updated_at?ago(new Date(u.updated_at).getTime()):'');
+        var avatar=u.avatar_url?'<img src="'+adminEsc(u.avatar_url)+'" style="width:34px;height:34px;border-radius:50%;object-fit:cover"/>':'<div class="av" style="width:34px;height:34px;font-size:13px">'+adminEsc(String(u.username||'?').charAt(0).toUpperCase())+'</div>';
+        var actions='';
+        if(st==='active') actions+='<button class="btn btn-secondary btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'suspended\')">Suspend</button><button class="btn btn-danger btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'banned\')">Ban</button>';
+        else actions+='<button class="btn btn-primary btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'active\')">Unblock</button>';
+        if(ip!=='Not recorded') actions+='<button class="btn '+(ipBanned?'btn-primary':'btn-ghost')+' btn-sm" type="button" onclick="adminSetIpBan(\''+adminEsc(ip).replace(/'/g,"\\'")+'\','+(!ipBanned)+')">'+(ipBanned?'Unban IP':'Ban IP')+'</button>';
+        return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">'
+          +'<div style="display:flex;gap:9px;align-items:flex-start">'+avatar+'<div style="flex:1;min-width:0">'
+          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><strong style="font-size:14px">@'+adminEsc(u.username||'unknown')+'</strong><span style="font-size:10px;font-weight:800;padding:3px 7px;border-radius:999px;border:1px solid;'+adminStatusStyle(st)+'">'+adminStatusLabel(st)+'</span></div>'
+          +'<div style="font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all">'+adminEsc(u.email||'No email on profile')+'</div>'
+          +'<div style="font-size:11px;color:var(--muted);margin-top:2px">IP: '+adminEsc(ip)+(ipBanned?' · IP BANNED':'')+(created?' · '+adminEsc(created):'')+'</div>'
+          +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px">'+actions+'</div>'
+          +'</div></div></div>';
+      }).join('');
+    }
+    window.loadAdminUsers=loadAdminUsers;
+    window.renderAdminUsers=renderAdminUsers;
     async function adminSetUserStatus(username,status){
       if(!adminIsUnlocked()||!sb)return;
       var action=status==='banned'?'ban':(status==='suspended'?'suspend':'unblock');
@@ -2555,7 +3034,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292345';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300145';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

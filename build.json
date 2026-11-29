@@ -1,6 +1,6 @@
 {
-  "build": "202611292345",
+  "build": "202611300145",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix authenticated main-thread freeze: username alias recursion"
+  "note": "Stories redesign: circular UI, anon+auth views, owner stats, composer+viewer"
 }

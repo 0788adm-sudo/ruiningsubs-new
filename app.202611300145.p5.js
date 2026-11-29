@@ -1,4 +1,446 @@
-/* Ruinexpose app chunk 6/7 build 202611292345 */
+/* Ruinexpose app chunk 6/7 build 202611300145 */
+    async function idCardShareHere(){
+      try{
+        if(!idCardDataUrl){
+          try{ if(idRenderMode==='pea') renderPeaCard(); else renderIdCard(); }catch(e){}
+        }
+        if(!idCardDataUrl){toast('Render the card first');return}
+        if(!requireConsent('consent-idcard')) return;
+        if(!currentUser||!currentUser.name){
+          try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+          if(!currentUser||!currentUser.name){
+            var aid='';
+            try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)}
+            currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
+            try{localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest')}catch(e){}
+          }
+        }
+        if(typeof isGuestUser==='function' && isGuestUser()){
+          var used=(typeof getGuestPublishCount==='function')?getGuestPublishCount():0;
+          if(used>=(GUEST_DAILY_PUBLISH_LIMIT||1)){
+            toast('Anonymous limit: 1 public post per day. Register for unlimited.');
+            return;
+          }
+        }
+        if(idShareBusy){toast('Already publishing…');return}
+        idShareBusy=true;
+        var isPea=(idRenderMode==='pea');
+        var btn=document.getElementById('btn-id-share-here');
+        if(btn){btn.disabled=true;btn.textContent='Publishing…'}
+        toast(isPea?'Publishing PEA…':'Publishing ID…');
+        var src=idCardDataUrl;
+        try{
+          if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0 && String(src).length>350000){
+            toast('Compressing image…');
+            src=await compressDataUrl(src,900,200000,0.7);
+          }
+        }catch(e){}
+        var uploaded=[];
+        try{uploaded=await uploadPostPhotos([src])}catch(e){console.warn('upload',e);uploaded=[src]}
+        if(!uploaded||!uploaded.length)uploaded=[src];
+        if(String(uploaded[0]).indexOf('data:')===0 && String(uploaded[0]).length>900000){
+          try{ if(typeof compressDataUrl==='function') uploaded[0]=await compressDataUrl(uploaded[0],720,120000,0.5); }catch(e){}
+        }
+        var far=new Date(Date.now()+10*365*24*60*60*1000).toISOString();
+        var name=(document.getElementById('id-name')||{}).value||'';
+        var loc=(document.getElementById('id-loc')||{}).value||'';
+        var social=(document.getElementById('id-social')||{}).value||'';
+        var desc=[name,loc,social].filter(Boolean).join(' · ');
+        var payload={
+          username:currentUser.name,
+          title:isPea?'Published PEA':'Published ID',
+          description:desc||(isPea?'Published PEA card':'Published ID card'),
+          tags:isPea?['generated_pea','pea','profile_gallery','normal_feed']:['generated_id','idcard','id','profile_gallery','normal_feed'],
+          image_url:uploaded[0],
+          expires_at:far,
+          extend_amount:0,
+          views:0,likes_count:0,extensions_count:0
+        };
+        toast('Saving to archive…');
+        var cfShare=null;
+        try{
+          cfShare=await createCfPost({
+            username:payload.username,
+            title:payload.title,
+            description:payload.description,
+            tags:payload.tags,
+            media_url:payload.image_url,
+            thumb_url:payload.image_url,
+            media_type:'image',
+            expires_at:null,
+            feed:'wall',
+            extend_amount:0
+          });
+        }catch(e){console.warn('cf id share',e);cfShare=null}
+        // Prefer a real persisted row (CF or Supabase fallback). Never invent phantom cf_* ids —
+        // those looked published locally then vanished from ALL POSTS → ID / PEA.
+        var row=(cfShare&&(cfShare.post||cfShare.data))||null;
+        if(!row && cfShare && cfShare.id!=null) row=cfShare;
+        if(!row || row.id==null){
+          toast('Could not publish — try again');
+          return;
+        }
+        if(!row.image_url) row.image_url=row.media_url||payload.image_url;
+        if(!row.username) row.username=payload.username;
+        if(!row.tags) row.tags=payload.tags;
+        if(Array.isArray(payload.tags)){
+          if(payload.tags.indexOf('profile_gallery')<0) payload.tags.push('profile_gallery');
+          if(payload.tags.indexOf('normal_feed')<0) payload.tags.push('normal_feed');
+          if(isPea){
+            if(payload.tags.indexOf('generated_pea')<0) payload.tags.push('generated_pea');
+            if(payload.tags.indexOf('pea')<0) payload.tags.push('pea');
+          }else{
+            if(payload.tags.indexOf('generated_id')<0) payload.tags.push('generated_id');
+            if(payload.tags.indexOf('idcard')<0) payload.tags.push('idcard');
+          }
+          row.tags=payload.tags;
+        }
+        if(typeof isGuestUser==='function' && isGuestUser()){
+          try{bumpGuestPublishCount()}catch(e){}
+          var left=Math.max(0,(GUEST_DAILY_PUBLISH_LIMIT||1)-((typeof getGuestPublishCount==='function')?getGuestPublishCount():0));
+          toast(isPea?'PEA published on The Wall ✓':'ID published on The Wall ✓');
+          setTimeout(function(){
+            toast(left>0
+              ?('Anonymous post. '+left+' left today. Register to attach posts to your account.')
+              :('Anonymous limit reached (1/day). Register for unlimited.'));
+          },1600);
+        } else {
+          toast(isPea?'PEA published on The Wall ✓':'ID published on The Wall ✓');
+        }
+        try{
+          var arch=JSON.parse(localStorage.getItem('rs_id_archive')||'[]')||[];
+          arch.unshift({id:row.id,username:row.username||payload.username,title:payload.title,description:payload.description,tags:payload.tags,image_url:payload.image_url,created_at:new Date().toISOString(),views:0,likes_count:0});
+          localStorage.setItem('rs_id_archive',JSON.stringify(arch.slice(0,80)));
+        }catch(e){}
+        try{loadIdArchive()}catch(e){}
+        try{
+          if(row){
+            var imgs=[];try{imgs=parseImages(row.image_url)}catch(e){imgs=row.image_url?[row.image_url]:[]}
+            var shared={
+              id:row.id,user:row.username,title:row.title||payload.title,desc:row.description||'',
+              tags:row.tags||payload.tags,created:new Date(row.created_at||Date.now()).getTime(),
+              expires:0,views:0,likes:0,extensions:0,extendAmount:0,
+              extenders:[],likedBy:[],image:imgs[0]||uploaded[0],images:imgs.length?imgs:[uploaded[0]],
+              featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},_needImg:false,_cf:true,_kind:'wall'
+            };
+            posts.unshift(shared);
+            normalFeedPosts=normalFeedPosts||[];
+            if(!normalFeedPosts.some(function(p){return String(p.id)===String(shared.id)})) normalFeedPosts.unshift(shared);
+            try{localStorage.setItem('rs_last_pub',JSON.stringify({id:shared.id,user:shared.user,title:shared.title,desc:shared.desc,tags:shared.tags,image:shared.image,expires:0,t:Date.now()}))}catch(e){}
+            try{if(typeof renderFeed==='function')renderFeed()}catch(e){}
+            try{if(typeof renderWallHot==='function')renderWallHot()}catch(e){}
+            try{
+              // Land on the matching All Posts category so the new card is visible immediately.
+              try{localStorage.setItem('rs_feed_tab','all')}catch(eTab){}
+              try{showPanel('wall')}catch(eWall){}
+              try{setWallFilter('id_pea')}catch(eFilt){
+                try{renderNormalFeed({force:true})}catch(eRend){}
+              }
+              setTimeout(function(){
+                try{renderNormalFeed({force:true})}catch(e){}
+                try{if(row&&row.id&&typeof openDetail==='function')openDetail(row.id)}catch(e){}
+              },350);
+            }catch(e){}
+          }
+        }catch(e){console.warn(e)}
+      }catch(e){
+        console.error(e);
+        var em=(e&&e.message)?e.message:'Could not publish — try again';
+        toast(em);
+      }finally{
+        idShareBusy=false;
+        var b=document.getElementById('btn-id-share-here');
+        if(b){b.disabled=false;b.textContent='Share'}
+      }
+    }
+
+    function copyIdPageLink(){
+      var isPea=(idRenderMode==='pea');
+      var hash=isPea?'#pea':'#idcard';
+      var origin=siteOrigin();
+      var path=location.pathname||'/';
+      if(!path||path==='/' ) path='/';
+      var url=origin+path+hash;
+      // Prefer production host if opened as local file
+      if(String(location.origin||'').indexOf('file:')===0||location.origin==='null'){url=SITE_CANONICAL+'/'+hash}
+      try{
+        if(navigator.clipboard&&navigator.clipboard.writeText){
+          navigator.clipboard.writeText(url).then(function(){toast(isPea?'PEA generator link copied':'ID generator link copied')}).catch(function(){prompt('Copy this link:',url)});
+        } else {
+          prompt('Copy this link:',url);
+        }
+      }catch(e){prompt('Copy this link:',url)}
+    }
+    async function loadIdArchive(){
+      var box=document.getElementById('id-archive-list');
+      if(!box)return;
+      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading…</div>';
+      function withTimeout(promise, ms){
+        return Promise.race([
+          promise,
+          new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'))},ms)})
+        ]);
+      }
+      function matchArchiveRow(r){
+        var tags=r.tags||[];
+        if(typeof tags==='string'){
+          try{tags=JSON.parse(tags)}catch(e){tags=String(tags).split(/[\s,]+/)}
+        }
+        if(!Array.isArray(tags))tags=[];
+        tags=tags.map(function(t){return String(t||'').toLowerCase().trim()});
+        var title=String(r.title||'').toLowerCase();
+        var desc=String(r.description||r.desc||'').toLowerCase();
+        if(idRenderMode==='pea'){
+          return tags.indexOf('generated_pea')>=0||tags.indexOf('pea')>=0
+            ||title.indexOf('pea')>=0||title.indexOf('published pea')>=0
+            ||desc.indexOf('pea')>=0;
+        }
+        // id / idcard / generated_id — older posts often used just "id"
+        return tags.indexOf('generated_id')>=0||tags.indexOf('idcard')>=0||tags.indexOf('id')>=0
+          ||title.indexOf('published id')>=0||title==='id'||title.indexOf('id card')>=0
+          ||title.indexOf('id generator')>=0;
+      }
+      function renderArchiveRows(rows){
+        if(!rows||!rows.length){
+          box.innerHTML='<div style="color:var(--muted);font-size:13px">'+(idRenderMode==='pea'?'No published PEAs yet — generate one above and Share here.':'No published IDs yet — generate one above and Share here.')+'</div>';
+          return;
+        }
+        var html='';
+        var seen={};
+        rows.forEach(function(r){
+          if(seen[String(r.id)])return;
+          seen[String(r.id)]=1;
+          var imgs=[];try{imgs=parseImages(r.image_url||r.image)}catch(e){imgs=(r.image_url||r.image)?[r.image_url||r.image]:[]}
+          var src=imgs[0]||'';
+          var when='';
+          try{when=ago(new Date(r.created_at||r.created||Date.now()).getTime())}catch(e){}
+          var uname=r.username||r.user||'Anon';
+          var likesN=Number(r.likes_count||r.likes||0);
+          var viewsN=Number(r.views||0);
+          html+='<article class="id-archive-card post" data-pid="'+String(r.id).replace(/"/g,'')+'" role="button" tabindex="0" onclick="openDetail('+jsId(r.id)+')">';
+          if(src) html+='<div class="id-arch-media"><img src="'+esc(src)+'" alt="'+esc((idRenderMode==='pea'?'PEA':'ID')+' by @'+uname)+'" loading="lazy" decoding="async"/></div>';
+          else html+='<div class="id-arch-media" style="display:flex;align-items:center;justify-content:center;color:#666;font-size:12px">No image</div>';
+          html+='<div class="id-arch-meta"><div class="id-arch-user">@'+esc(uname)+'</div>';
+          html+='<div class="id-arch-sub">'+esc(r.description||r.desc||r.title||(idRenderMode==='pea'?'Published PEA':'Published ID'))+' · '+when+' · 👀 '+viewsN+' · ❤️ '+likesN+'</div></div>';
+          var hotN=0;
+          try{
+            var hotPost=(typeof findPostAnywhere==='function'?findPostAnywhere(r.id):null)||null;
+            hotN=typeof postHotCount==='function'?postHotCount(hotPost||r):Number((hotPost&&hotPost.hotCount)||r.hotCount||0);
+          }catch(e){hotN=Number(r.hotCount||0)}
+          var alreadyHot=false;
+          try{alreadyHot=typeof iAlreadyHotted==='function'&&iAlreadyHotted(r.id)}catch(e){}
+          html+='<div class="id-archive-actions" onclick="event.stopPropagation()">';
+          html+='<button class="btn btn-like" type="button" onclick="openReact('+jsId(r.id)+',event)">❤️ '+likesN+'</button>';
+          html+='<button class="btn btn-hot'+(alreadyHot?' on':'')+'" type="button" '+(alreadyHot?'disabled':'')+' onclick="hotBumpWall('+jsId(r.id)+')"><span class="nf-action-icon">🔥</span> HOT'+(hotN?' · '+hotN:'')+'</button>';
+          html+='<button class="btn btn-secondary" type="button" onclick="openDetail('+jsId(r.id)+',true)">💬</button>';
+          try{
+            var archPost=(typeof findPostAnywhere==='function'?findPostAnywhere(r.id):null)||{id:r.id,user:uname,tags:r.tags||[]};
+            html+=typeof universalDeleteButtonHtml==='function'?universalDeleteButtonHtml(archPost):('<button class="btn btn-secondary" type="button" onclick="openRemove('+jsId(r.id)+')">🗑 Delete</button>');
+          }catch(eDel){html+='<button class="btn btn-secondary" type="button" onclick="openRemove('+jsId(r.id)+')">🗑 Delete</button>'}
+          html+='</div>';
+          html+='</article>';
+          if(typeof posts!=='undefined' && Array.isArray(posts) && !posts.some(function(p){return String(p.id)===String(r.id)})){
+            posts.push({id:r.id,user:uname,title:r.title||(idRenderMode==='pea'?'Published PEA':'Published ID'),desc:r.description||r.desc||'',tags:r.tags||(idRenderMode==='pea'?['generated_pea','pea']:['generated_id','idcard','id']),created:new Date(r.created_at||r.created||Date.now()).getTime(),expires:0,views:r.views||0,likes:r.likes_count||r.likes||0,extensions:0,extendAmount:0,extenders:[],likedBy:[],image:src||r.image_url,images:imgs,featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},hotCount:hotN,_needImg:false});
+          } else if(typeof posts!=='undefined' && Array.isArray(posts)){
+            // ensure existing entry has latest likes
+            var existing=posts.find(function(p){return String(p.id)===String(r.id)});
+            if(existing){existing.likes=Math.max(Number(existing.likes)||0, Number(r.likes_count||r.likes)||0, typeof localLikesFloor==='function'?localLikesFloor(existing.id):0); if(hotN) existing.hotCount=Math.max(Number(existing.hotCount||0),hotN);}
+          }
+        });
+        box.innerHTML=html||('<div style="color:var(--muted);font-size:13px">'+(idRenderMode==='pea'?'No published PEAs yet.':'No published IDs yet.')+'</div>');
+      }
+      try{
+        var isPea=(idRenderMode==='pea');
+        // pea → pea | id → id, idcard, generated_id (older used just "id")
+        var tagList=isPea?['generated_pea','pea']:['generated_id','idcard','id'];
+        var rows=[];
+        var seenIds={};
+        function pushRows(list){
+          (list||[]).forEach(function(r){
+            if(!r||r.id==null)return;
+            var k=String(r.id);
+            if(seenIds[k])return;
+            if(!matchArchiveRow(r))return;
+            seenIds[k]=1;
+            rows.push(r);
+          });
+        }
+        try{
+          var cfRows=await fetchCfFeed();
+          pushRows(cfRows||[]);
+        }catch(e0){console.warn('cf archive',e0)}
+        // Supabase by tag — CF /feed is often empty; do not leave the archive blank.
+        try{
+          if(typeof sb!=='undefined' && sb){
+            var ARCH_COLS='id,username,title,description,tags,image_url,created_at,views,likes_count';
+            var archQs=tagList.map(function(tag){
+              return sb.from('posts').select(ARCH_COLS).contains('tags',[tag]).order('created_at',{ascending:false}).limit(40);
+            });
+            var archRes=await withTimeout(Promise.all(archQs),8000).catch(function(){return []});
+            (archRes||[]).forEach(function(res){
+              if(res&&res.error) return;
+              pushRows((res&&res.data)||[]);
+            });
+          }
+        }catch(eSbArch){console.warn('sb archive',eSbArch)}
+        // Memory posts already in the app
+        if(typeof posts!=='undefined' && Array.isArray(posts) && posts.length){
+          pushRows(posts.map(function(p){
+            return {id:p.id,username:p.user,title:p.title,description:p.desc,image_url:p.image||(p.images&&p.images[0]),created_at:p.created,tags:p.tags,views:p.views,likes_count:p.likes};
+          }));
+        }
+        try{
+          var localArch=JSON.parse(localStorage.getItem('rs_id_archive')||'[]')||[];
+          pushRows(localArch);
+        }catch(e){}
+        rows.sort(function(a,b){
+          var ta=new Date(a.created_at||a.created||0).getTime();
+          var tb=new Date(b.created_at||b.created||0).getTime();
+          return tb-ta;
+        });
+        renderArchiveRows(rows);
+      }catch(e){
+        console.warn(e);
+        try{
+          if(typeof posts!=='undefined' && Array.isArray(posts) && posts.length){
+            var mem=posts.filter(function(p){return matchArchiveRow({tags:p.tags,title:p.title,description:p.desc})}).map(function(p){
+              return {id:p.id,username:p.user,title:p.title,description:p.desc,image_url:p.image||(p.images&&p.images[0]),created_at:p.created,tags:p.tags,views:p.views,likes_count:p.likes};
+            });
+            if(mem.length){renderArchiveRows(mem);return}
+          }
+        }catch(e3){}
+        box.innerHTML='<div style="color:var(--muted);font-size:13px">Could not load archive — pull to refresh</div>';
+      }
+    }
+
+    function openIdCard(mode){
+      if(mode==='pea'||mode==='id')idRenderMode=mode;
+      showPanel('idcard');
+      try{
+        setPanelRoute('idcard',{
+          path:idRenderMode==='pea'?'/pea':'/idcard',
+          replace:true
+        });
+      }catch(e){}
+      var act=document.getElementById('id-actions');if(act)act.style.display='none';
+      var h2=document.querySelector('#panel-idcard .panel-h h2');
+      if(h2)h2.textContent=(idRenderMode==='pea'?'PEA Generator':'ID Generator');
+      var archTitle=document.querySelector('#id-public-archive > div');
+      if(archTitle)archTitle.textContent=(idRenderMode==='pea'?'Published PEAs':'Published IDs');
+      var archSub=document.querySelector('#id-public-archive > p');
+      if(archSub)archSub.textContent=(idRenderMode==='pea'
+        ?'Every PEA below was shared here by its creator.'
+        :'Every ID below was shared here by its creator.');
+      try{loadIdArchive()}catch(e){}
+    }
+    function wireIdCard(){
+      var bId=document.getElementById('btn-open-idcard');if(bId)bId.onclick=function(){openIdCard()};
+      // Keep scroll-safe taps from setupTaskUI — do not replace with raw onclick
+      var bId2=document.getElementById('btn-explore-idcard');if(bId2&&!bId2.__rsTapSafe)bId2.onclick=function(){openIdCard('id')};
+      var bPea=document.getElementById('btn-explore-pea');if(bPea&&!bPea.__rsTapSafe)bPea.onclick=function(){openIdCard('pea')};
+      var bIdBack=document.getElementById('btn-idcard-back');if(bIdBack)bIdBack.onclick=function(){showPanel('wall')};
+      var bIdFace=document.getElementById('id-face');if(bIdFace)bIdFace.onchange=onIdFace;
+      var bIdBody=document.getElementById('id-body');if(bIdBody)bIdBody.onchange=onIdBody;
+      var bIdRen=document.getElementById('btn-id-render');if(bIdRen)bIdRen.onclick=renderIdCard;
+      var bIdDl=document.getElementById('btn-id-download');if(bIdDl)bIdDl.onclick=downloadIdCard;
+      var bIdShare=document.getElementById('btn-id-share-here');if(bIdShare)bIdShare.onclick=idCardShareHere;
+      var bIdProf=document.getElementById('btn-id-profile');if(bIdProf)bIdProf.onclick=idCardToProfile;
+      var bIdLink=document.getElementById('btn-id-share-link');if(bIdLink)bIdLink.onclick=copyIdPageLink;
+    }
+
+    
+    function isIdCardPost(p){
+      if(!p)return false;
+      var tags=p.tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      if(!Array.isArray(tags))tags=[];
+      tags=tags.map(function(t){return String(t||'').toLowerCase().replace(/^#/,'')});
+      if(tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0||tags.indexOf('id')>=0)return true;
+      var t=String(p.title||'').toLowerCase();
+      if(t==='published id'||t==='published pea'||t==='id'||t.indexOf('id card')>=0||t.indexOf('pea')>=0)return true;
+      return false;
+    }
+    function isVideoPost(p){
+      if(!p)return false;
+      if(p.media_type==='video'||p._kind==='video')return true;
+      var tags=p.tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      if(!Array.isArray(tags)) tags=[];
+      var tagged=tags.map(function(t){return String(t||'').toLowerCase().replace(/^#/,'')}).indexOf('video')>=0;
+      var urls=(p.images||[]).concat([p.image,p.media_url,p.video]);
+      if(typeof isVideoUrl==='function' && urls.some(isVideoUrl))return true;
+      if(tagged && urls.some(function(u){return u && !(typeof isImageUrl==='function' && isImageUrl(u))}))return true;
+      return false;
+    }
+    function isProfileOnly(p){
+      if(!p)return false;
+      var tags=p.tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      if(!Array.isArray(tags)) tags=[];
+      // These are permanent by design: profile gallery photos and generated IDs.
+      if(tags.indexOf('profile_only')>=0 || tags.indexOf('profile_gallery')>=0 || tags.indexOf('normal_feed')>=0 || tags.indexOf('generated_id')>=0 || tags.indexOf('generated_pea')>=0 || tags.indexOf('pea')>=0 || tags.indexOf('idcard')>=0 || tags.indexOf('id')>=0) return true;
+      return false;
+    }
+    
+    
+    async function addProfilePhotos(files){
+      if(!sb||!isRegistered()){toast('Register first');return}
+      if(!files||!files.length)return;
+      toast('Uploading profile photos…');
+      try{
+        var list=[];
+        for(var i=0;i<files.length&&i<4;i++){
+          var dataUrl=await new Promise(function(res,rej){
+            var r=new FileReader();
+            r.onload=function(){res(r.result)};
+            r.onerror=rej;
+            r.readAsDataURL(files[i]);
+          });
+          if(typeof compressDataUrl==='function'){
+            try{dataUrl=await compressDataUrl(dataUrl,900,180000,0.55)}catch(e){}
+          }
+          list.push(dataUrl);
+        }
+        var uploaded=await uploadPostPhotos(list);
+        var imageField=uploaded.length===1?uploaded[0]:JSON.stringify(uploaded);
+        var far=null;
+        var galTags=['profile_only','profile_gallery','normal_feed'];
+        try{
+          var aidG=getStableAnonId();
+          if(aidG) galTags.push('anon_id:'+aidG);
+          var permG=getPermanentAccountId();
+          if(permG) galTags.push('uid:'+String(permG).slice(0,64));
+        }catch(e){}
+        var payload={
+          username:currentUser.name,
+          title:'Profile Gallery',
+          description:'',
+          tags:galTags,
+          image_url:imageField,
+          expires_at:far,
+          extend_amount:0,
+          views:0,likes_count:0,extensions_count:0
+        };
+        try{var uidG=getPermanentAccountId(); if(uidG) payload.user_id=uidG}catch(e){}
+        var res=await sb.from('posts').insert(payload).select('*').limit(1);
+        if(res.error && /user_id/i.test(String(res.error.message||''))){
+          delete payload.user_id;
+          res=await sb.from('posts').insert(payload).select('*').limit(1);
+        }
+        if(res.error){
+          res=await sb.from('posts').insert({
+            username:payload.username,title:payload.title,description:'',
+            tags:payload.tags,image_url:payload.image_url,expires_at:far
+          }).select('*').limit(1);
+        }
+        if(res.error)throw res.error;
+        toast('Profile photo added');
+        try{loadMyGallery()}catch(e){}
+      }catch(e){
+        console.error(e);
+        toast((e&&e.message)||'Upload failed');
+      }
+    }
     async function loadMyGallery(){
       var box=document.getElementById('my-gallery');
       if(!box||!isRegistered())return;
@@ -4818,482 +5260,3 @@
       }
     }
     
-    async function doForgot(){
-      if(window.__rs_forgot_busy) return;
-      var email=((document.getElementById('forgot-email')||{}).value||'').trim();
-      if(!email){
-        var le=document.getElementById('login-email');
-        email=(le&&le.value||'').trim();
-      }
-      if(!email||email.indexOf('@')<0){setAuthStatus('Enter your email','err');toast('Enter email');return}
-      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
-      var btn=document.getElementById('btn-reset');
-      window.__rs_forgot_busy=true;
-      if(btn){btn.disabled=true;btn.textContent='Sending…'}
-      setAuthStatus('Step 1/2 — Sending recovery email…');
-      try{
-        var hn=String(location.hostname||'');
-        var redirect=(/ruinexpose\.com|ruiningsubs\.com/i.test(hn))?(location.origin+'/'):(SITE_CANONICAL+'/');
-        var res=await sbAuthTimeout(sb.auth.resetPasswordForEmail(email,{redirectTo:redirect}),20000);
-        if(res.error)throw res.error;
-        setAuthStatus('Step 2/2 — Email sent. Open the link on this phone, then set a new password.','ok');
-        toast('Check your email for the reset link');
-        setTimeout(function(){showAuth('login');setAuthStatus('Open the email link, then set your new password')},1800);
-      }catch(e){
-        var msg=(e&&e.message)||'Error';
-        if(/rate limit|email rate/i.test(msg))msg='Too many emails. Wait a few minutes.';
-        if(/timed out/i.test(msg))msg='Request timed out. Try again on a stable connection.';
-        setAuthStatus(msg,'err');
-        toast(msg);
-      }finally{
-        window.__rs_forgot_busy=false;
-        if(btn){btn.disabled=false;btn.textContent='Send reset link'}
-      }
-    }
-    function clearRecoveryModeFlags(){
-      window.__rs_recovery=false;
-      window.__rs_recovery_session_ok=false;
-      window.__rs_recovery_ui_ready=false;
-      window.__rs_recovery_verify_busy=false;
-      window.__rs_recovery_toast_shown=false;
-      window.__rs_recovery_focused=false;
-      try{document.body.classList.remove('rs-recovery-mode')}catch(e){}
-      // Leaving recovery must never leave an invisible TG / menu layer over the nav.
-      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({all:false})}catch(eRel){}
-    }
-    function ensureRecoveryFormInteractive(){
-      try{
-        ['new-password','new-password2'].forEach(function(id){
-          var el=document.getElementById(id);
-          if(!el) return;
-          el.disabled=false;
-          el.readOnly=false;
-          try{el.removeAttribute('readonly');el.removeAttribute('disabled')}catch(e){}
-          el.style.pointerEvents='auto';
-          el.style.webkitUserSelect='text';
-          el.style.userSelect='text';
-        });
-        var btn=document.getElementById('btn-save-pass');
-        if(btn && window.__rs_recovery_session_ok && !window.__rs_saving_pass){
-          btn.disabled=false;
-          btn.textContent='Save new password';
-        }
-      }catch(e){}
-    }
-    function markRecoveryVerified(){
-      window.__rs_recovery=true;
-      window.__rs_recovery_session_ok=true;
-      window.__rs_recovery_ui_ready=true;
-      try{window.__rsBootPainted=1}catch(e){}
-      try{document.body.classList.add('rs-recovery-mode')}catch(e){}
-      setAuthStatus('');
-      setRecoverySessionStatus('Link verified. Choose a new password and tap Save.','ok');
-      ensureRecoveryFormInteractive();
-      if(!window.__rs_recovery_toast_shown){
-        window.__rs_recovery_toast_shown=true;
-        toast('Set your new password now');
-      }
-      if(!window.__rs_recovery_focused){
-        window.__rs_recovery_focused=true;
-        setTimeout(function(){
-          try{
-            var inp=document.getElementById('new-password');
-            if(!inp) return;
-            // Focus without scrolling the page (iOS keyboard stays usable).
-            if(typeof inp.focus==='function'){
-              try{inp.focus({preventScroll:true})}catch(e1){inp.focus()}
-            }
-          }catch(e2){}
-        },60);
-      }
-    }
-    function bindPasswordToggles(){
-      function wire(btnId, inputId){
-        var btn=document.getElementById(btnId);
-        var inp=document.getElementById(inputId);
-        if(!btn||!inp||btn.__rsPwBound) return;
-        btn.__rsPwBound=true;
-        btn.onclick=function(ev){
-          try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
-          var show=inp.type==='password';
-          inp.type=show?'text':'password';
-          btn.textContent=show?'Hide':'Show';
-          btn.setAttribute('aria-label', show?'Hide password':'Show password');
-          try{inp.focus({preventScroll:true})}catch(e2){try{inp.focus()}catch(e3){}}
-        };
-      }
-      wire('btn-toggle-new-pass','new-password');
-      wire('btn-toggle-new-pass2','new-password2');
-    }
-    async function doSaveNewPassword(){
-      if(window.__rs_saving_pass) return;
-      var p1=((document.getElementById('new-password')||{}).value||'');
-      var p2=((document.getElementById('new-password2')||{}).value||'');
-      if(!p1||p1.length<6){setAuthStatus('');setRecoverySessionStatus('Password must be at least 6 characters.','err');toast('Password min 6');return}
-      if(p1!==p2){setAuthStatus('');setRecoverySessionStatus('Passwords do not match.','err');toast('Passwords do not match');return}
-      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
-      var btn=document.getElementById('btn-save-pass');
-      window.__rs_saving_pass=true;
-      if(btn){btn.disabled=true;btn.textContent='Saving…'}
-      setAuthStatus('Step 1/2 — Updating password…');
-      setRecoverySessionStatus('Saving new password…','warn');
-      try{
-        // Prefer the already-verified recovery session — avoid a long re-poll that
-        // blocks the Save button while the user waits on mobile networks.
-        var gate=null;
-        if(window.__rs_recovery_session_ok){
-          var quick=await sbAuthTimeout(sb.auth.getSession(),6000);
-          var qs=quick&&quick.data&&quick.data.session;
-          if(qs&&qs.user) gate={ok:true,session:qs};
-        }
-        if(!(gate&&gate.ok)){
-          setRecoverySessionStatus('Verifying recovery session…','warn');
-          gate=await ensureRecoverySession({maxWait:8000});
-        }
-        if(!(gate&&gate.ok&&gate.session)){
-          var em=(gate&&gate.error)||'Recovery link expired or already used. Request a new one.';
-          setAuthStatus(em,'err');
-          setRecoverySessionStatus(em,'err');
-          toast(em);
-          return;
-        }
-        setRecoverySessionStatus('Updating password…','ok');
-        var res=await sbAuthTimeout(sb.auth.updateUser({password:p1}),20000);
-        if(res.error)throw res.error;
-        if(!(res.data&&res.data.user)){
-          throw {message:'Server did not confirm the password change. Try again.'};
-        }
-        clearRecoveryModeFlags();
-        try{document.getElementById('new-password').value='';document.getElementById('new-password2').value=''}catch(e){}
-        setAuthStatus('Password updated. Sign in with your new password.','ok');
-        setRecoverySessionStatus('Password updated. Sign in with the new password.','ok');
-        toast('Password updated. Login with the new one.');
-        try{await sbAuthTimeout(sb.auth.signOut(),8000)}catch(e){}
-        try{clearRecoveryUrlArtifacts()}catch(e){}
-        // Only leave the form after a confirmed updateUser success.
-        applySignedOutLocal({quiet:true,force:true});
-        showAuth('login',{noScroll:true});
-        showPanel('profile',{keepScroll:true});
-        syncAuthShell();
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
-      }catch(e){
-        var msg=(e&&e.message)||'Could not update password';
-        if(/timed out/i.test(msg)) msg='Update timed out. Do not retry endlessly — request a new link if this keeps failing.';
-        if(/session|jwt|expired|invalid|Auth session/i.test(msg)) msg='Recovery session expired. Request a new reset link.';
-        setAuthStatus(msg,'err');
-        setRecoverySessionStatus(msg,'err');
-        toast(msg);
-      }finally{
-        window.__rs_saving_pass=false;
-        if(btn){btn.disabled=false;btn.textContent='Save new password'}
-        try{ensureRecoveryFormInteractive()}catch(eFin){}
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel2){}
-      }
-    }
-    function openRecoveryUI(opts){
-      try{
-        opts=opts||{};
-        // Idempotent: once the verified form is up, ignore repeat PASSWORD_RECOVERY /
-        // checkRecoveryHash / updateProfilePanel calls that would forceTop + steal focus.
-        if(window.__rs_recovery_ui_ready && opts.sessionOk!==false && !opts.force){
-          ensureRecoveryFormInteractive();
-          return;
-        }
-        window.__rs_recovery=true;
-        try{window.__rsBootPainted=1}catch(ePaint){}
-        try{document.body.classList.add('rs-recovery-mode')}catch(eBody){}
-        try{
-          var tg=document.getElementById('modal-tg');
-          if(tg) tg.classList.remove('show');
-          var tgg=document.getElementById('modal-tg-group');
-          if(tgg){tgg.classList.remove('show');tgg.classList.remove('hiding');tgg.setAttribute('aria-hidden','true')}
-        }catch(eTg){}
-        showPanel('profile',{keepScroll:true,fromRecovery:true});
-        showAuth('newpass',{noScroll:true});
-        var aw=document.getElementById('auth-wrap');
-        if(aw)aw.style.display='block';
-        var lw=document.getElementById('logged-wrap');
-        if(lw)lw.style.display='none';
-        var box=document.getElementById('auth-newpass');
-        if(box)box.style.display='block';
-        try{bindPasswordToggles()}catch(eBind){}
-        var btn=document.getElementById('btn-save-pass');
-        if(opts.sessionOk===false){
-          window.__rs_recovery_session_ok=false;
-          window.__rs_recovery_ui_ready=false;
-          setAuthStatus('');
-          setRecoverySessionStatus(opts.error||'This reset link is expired, invalid, or already used. Request a new one.','err');
-          if(btn){btn.disabled=true}
-          try{
-            setTimeout(function(){
-              var target=document.getElementById('btn-recovery-resend')||btn||box;
-              if(target&&target.scrollIntoView) target.scrollIntoView({block:'nearest',behavior:'smooth'});
-            },80);
-          }catch(eScroll){}
-        } else if(opts.sessionOk===true || window.__rs_recovery_session_ok){
-          markRecoveryVerified();
-          try{clearRecoveryUrlArtifacts()}catch(eClr){}
-        } else {
-          if(window.__rs_recovery_verify_busy){
-            setRecoverySessionStatus('Checking recovery link…','warn');
-            return;
-          }
-          window.__rs_recovery_verify_busy=true;
-          setAuthStatus('');
-          setRecoverySessionStatus('Checking recovery link…','warn');
-          if(btn){btn.disabled=true}
-          ensureRecoverySession({maxWait:10000}).then(function(out){
-            window.__rs_recovery_verify_busy=false;
-            if(out&&out.ok){
-              markRecoveryVerified();
-              try{clearRecoveryUrlArtifacts()}catch(e){}
-            } else {
-              window.__rs_recovery_session_ok=false;
-              window.__rs_recovery_ui_ready=false;
-              setRecoverySessionStatus((out&&out.error)||'Recovery link expired or already used. Request a new one.','err');
-              if(btn){btn.disabled=true}
-            }
-          }).catch(function(){
-            window.__rs_recovery_verify_busy=false;
-            window.__rs_recovery_ui_ready=false;
-            setRecoverySessionStatus('Could not verify recovery link. Request a new one.','err');
-            if(btn){btn.disabled=true}
-          });
-        }
-      }catch(e){console.error(e);toast('Open Profile to set new password')}
-    }
-    var adminUsersCache=[];
-    var adminUsersTotal=0;
-    var adminUsersFiltered=0;
-    var ADMIN_USERS_PAGE_SIZE=50;
-    window.__adminUsersPage=1;
-    function adminIsUnlocked(){try{return typeof isSiteAdmin==='function'?isSiteAdmin():(sessionStorage.getItem('rs_admin')==='1'&&!!sessionStorage.getItem('rs_cf_admin_token'))}catch(e){return false}}
-    function toggleAdminUsers(){
-      var panel=document.getElementById('admin-users-panel');
-      var chev=document.getElementById('admin-users-chevron');
-      if(!panel)return;
-      var open=panel.style.display!=='none';
-      if(open){
-        panel.style.display='none';
-        if(chev)chev.textContent='▼';
-      } else {
-        panel.style.display='block';
-        if(chev)chev.textContent='▲';
-        try{loadAdminUsers(1)}catch(e){}
-      }
-    }
-    function adminEsc(v){return esc(v==null?'':String(v))}
-    function adminStatus(u){
-      if(u.banned===true || String(u.status||'').toLowerCase()==='banned')return 'banned';
-      if(u.suspended===true || String(u.status||'').toLowerCase()==='suspended')return 'suspended';
-      return 'active';
-    }
-    function adminStatusLabel(st){return st==='banned'?'BANNED':(st==='suspended'?'SUSPENDED':'ACTIVE')}
-    function adminStatusStyle(st){
-      if(st==='banned')return 'color:#ff453a;background:rgba(255,59,48,.12);border-color:rgba(255,59,48,.35)';
-      if(st==='suspended')return 'color:#7c6ab5;background:rgba(217,70,239,.12);border-color:rgba(124,58,237,.35)';
-      return 'color:#34c759;background:rgba(52,199,89,.10);border-color:rgba(52,199,89,.3)';
-    }
-    function adminUsersSearchQ(){
-      return ((document.getElementById('admin-user-search')||{}).value||'').trim();
-    }
-    /** Lean profiles fetch via anon key (avoids 14MB select(*) + user-JWT RLS empty lists). */
-    async function adminFetchProfilesPage(page, q){
-      page=Math.max(1, Number(page)||1);
-      var limit=ADMIN_USERS_PAGE_SIZE;
-      var from=(page-1)*limit;
-      var to=from+limit-1;
-      var token='';
-      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
-      // Prefer server API (exact DB totals + auth) when admin token exists.
-      if(token){
-        try{
-          var url='/api/admin-users?page='+page+'&limit='+limit+(q?('&q='+encodeURIComponent(q)):'');
-          var r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-          if(r.status===401){
-            try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
-            token=await cfAdminLogin();
-            r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-          }
-          if(r.ok){
-            var j=await r.json().catch(function(){return{}});
-            if(j&&j.ok){
-              return {
-                users:j.users||[],
-                total:Number(j.total||0)||0,
-                filtered:Number(j.filtered!=null?j.filtered:j.total)||0,
-                page:Number(j.page||page)||page,
-                pages:Number(j.pages||1)||1
-              };
-            }
-          }
-        }catch(e){console.warn('admin-users api',e)}
-      }
-      if(!SUPABASE_URL||!SUPABASE_KEY) throw new Error('Database offline');
-      var headers={
-        apikey:SUPABASE_KEY,
-        Authorization:'Bearer '+SUPABASE_KEY,
-        Accept:'application/json',
-        Prefer:'count=exact'
-      };
-      // Total registered accounts (unfiltered).
-      var total=0;
-      try{
-        var tr=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=username',{
-          method:'HEAD',
-          headers:Object.assign({},headers,{'Range-Unit':'items','Range':'0-0'}),
-          cache:'no-store'
-        });
-        var cr=tr.headers.get('content-range')||'';
-        var m=cr.match(/\/(\d+|\*)/);
-        if(m&&m[1]!=='*') total=parseInt(m[1],10)||0;
-      }catch(e){}
-      if(!total){
-        try{
-          var tc=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=username',{
-            headers:Object.assign({},headers,{'Range-Unit':'items','Range':'0-0',Prefer:'count=exact'}),
-            cache:'no-store'
-          });
-          var cr2=tc.headers.get('content-range')||'';
-          var m2=cr2.match(/\/(\d+|\*)/);
-          if(m2&&m2[1]!=='*') total=parseInt(m2[1],10)||0;
-        }catch(e){}
-      }
-      var cols='username,avatar_url,status,banned,suspended,ip_banned,ip_address,xp,updated_at';
-      var path='/rest/v1/profiles?select='+encodeURIComponent(cols)+'&order=username.asc';
-      if(q){
-        var like='*'+String(q).replace(/[*,]/g,'')+'*';
-        path+='&or='+encodeURIComponent('(username.ilike.'+like+',ip_address.ilike.'+like+')');
-      }
-      var lr=await fetch(SUPABASE_URL+path,{
-        headers:Object.assign({},headers,{'Range-Unit':'items','Range':from+'-'+to}),
-        cache:'no-store'
-      });
-      if(!lr.ok){
-        var errTxt=await lr.text().catch(function(){return''});
-        throw new Error(errTxt.slice(0,120)||('profiles HTTP '+lr.status));
-      }
-      var rows=await lr.json().catch(function(){return[]});
-      var filtered=total;
-      var cr3=lr.headers.get('content-range')||'';
-      var m3=cr3.match(/\/(\d+|\*)/);
-      if(m3&&m3[1]!=='*') filtered=parseInt(m3[1],10)||filtered;
-      if(!q) filtered=total||filtered;
-      return {
-        users:Array.isArray(rows)?rows:[],
-        total:total||filtered,
-        filtered:filtered,
-        page:page,
-        pages:Math.max(1, Math.ceil((filtered||1)/limit)||1)
-      };
-    }
-    async function runEmergencySessionReset(dryRun){
-      var st=document.getElementById('admin-session-reset-status');
-      if(!adminIsUnlocked()){
-        if(st) st.textContent='Unlock admin first.';
-        toast('Unlock admin first');
-        return;
-      }
-      dryRun=!!dryRun;
-      if(!dryRun){
-        var okConfirm=confirm('EMERGENCY: revoke ALL Supabase auth sessions?\n\nAccounts, profiles, posts, coins and XP are NOT deleted.\nEveryone must sign in again.');
-        if(!okConfirm) return;
-      }
-      if(st) st.textContent=dryRun?'Dry run…':'Revoking sessions…';
-      try{
-        var token='';
-        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
-        if(!token){ throw new Error('admin token missing'); }
-        var r=await fetchWithTimeout('/api/session-reset',{
-          method:'POST',
-          headers:{
-            'Content-Type':'application/json',
-            Authorization:'Bearer '+token
-          },
-          body:JSON.stringify({confirm:'RESET_ALL_SESSIONS', dry_run:dryRun}),
-          cache:'no-store'
-        },55000);
-        var j=await r.json().catch(function(){return {}});
-        if(!r.ok || j.ok===false){
-          var err=(j&&(j.error||j.detail))||('HTTP '+r.status);
-          if(st) st.textContent='Failed: '+err;
-          toast('Session reset failed: '+err);
-          return;
-        }
-        var msg=dryRun
-          ?('Dry run OK — would process '+(j.users_seen||0)+' users')
-          :('Reset OK — users '+(j.users_seen||0)+', succeeded '+(j.succeeded!=null?j.succeeded:(j.rpc?'rpc':0))+', failed '+(j.failed||0));
-        if(st) st.textContent=msg+(j.strategy?' · '+j.strategy:'');
-        toast(msg);
-        console.log('[session-reset]', j);
-      }catch(e){
-        var m=(e&&e.message)||'error';
-        if(st) st.textContent='Failed: '+m;
-        toast('Session reset failed');
-        console.warn('session-reset', e);
-      }
-    }
-    window.runEmergencySessionReset=runEmergencySessionReset;
-    async function loadAdminUsers(page){
-      var box=document.getElementById('admin-users-list');
-      if(!box)return;
-      if(!adminIsUnlocked()){box.innerHTML='<div style="color:var(--muted);font-size:13px">Unlock admin first.</div>';return}
-      page=Math.max(1, Number(page)||window.__adminUsersPage||1);
-      window.__adminUsersPage=page;
-      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading users…</div>';
-      try{
-        var q=adminUsersSearchQ();
-        var data=await adminFetchProfilesPage(page, q);
-        adminUsersCache=data.users||[];
-        adminUsersTotal=Number(data.total||0)||0;
-        adminUsersFiltered=Number(data.filtered||0)||0;
-        window.__adminUsersPage=Number(data.page||page)||page;
-        window.__adminUsersPages=Number(data.pages||1)||1;
-        renderAdminUsers();
-      }catch(e){
-        console.error('admin users',e);
-        box.innerHTML='<div style="color:#ff6b6b;font-size:13px;line-height:1.45">Could not load profiles. '+(esc((e&&e.message)||'error'))+'</div>';
-        var c=document.getElementById('admin-users-count');if(c)c.textContent='Load failed';
-      }
-    }
-    function renderAdminUsers(){
-      var box=document.getElementById('admin-users-list');if(!box)return;
-      var list=adminUsersCache||[];
-      var visible=list.length;
-      var total=adminUsersTotal||0;
-      var filtered=adminUsersFiltered||total;
-      var q=adminUsersSearchQ();
-      var c=document.getElementById('admin-users-count');
-      if(c){
-        if(q) c.textContent=visible+' visible · '+filtered+' filtered · '+total+' total registered';
-        else c.textContent=visible+' visible · '+total+' total registered';
-      }
-      var page=window.__adminUsersPage||1;
-      var pages=window.__adminUsersPages||1;
-      var lab=document.getElementById('admin-users-page-label');
-      if(lab) lab.textContent='Page '+page+' / '+pages;
-      var prev=document.getElementById('admin-users-prev');
-      var next=document.getElementById('admin-users-next');
-      if(prev) prev.disabled=page<=1;
-      if(next) next.disabled=page>=pages;
-      if(!list.length){box.innerHTML='<div style="color:var(--muted);font-size:13px;padding:10px 2px">'+(total===0?'No registered accounts found.':'No users match this search.')+'</div>';return}
-      box.innerHTML=list.map(function(u){
-        var st=adminStatus(u), ip=u.ip_address||u.ip||'Not recorded';
-        var ipBanned=u.ip_banned===true;
-        var created=u.created_at?ago(new Date(u.created_at).getTime()):(u.updated_at?ago(new Date(u.updated_at).getTime()):'');
-        var avatar=u.avatar_url?'<img src="'+adminEsc(u.avatar_url)+'" style="width:34px;height:34px;border-radius:50%;object-fit:cover"/>':'<div class="av" style="width:34px;height:34px;font-size:13px">'+adminEsc(String(u.username||'?').charAt(0).toUpperCase())+'</div>';
-        var actions='';
-        if(st==='active') actions+='<button class="btn btn-secondary btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'suspended\')">Suspend</button><button class="btn btn-danger btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'banned\')">Ban</button>';
-        else actions+='<button class="btn btn-primary btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'active\')">Unblock</button>';
-        if(ip!=='Not recorded') actions+='<button class="btn '+(ipBanned?'btn-primary':'btn-ghost')+' btn-sm" type="button" onclick="adminSetIpBan(\''+adminEsc(ip).replace(/'/g,"\\'")+'\','+(!ipBanned)+')">'+(ipBanned?'Unban IP':'Ban IP')+'</button>';
-        return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">'
-          +'<div style="display:flex;gap:9px;align-items:flex-start">'+avatar+'<div style="flex:1;min-width:0">'
-          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><strong style="font-size:14px">@'+adminEsc(u.username||'unknown')+'</strong><span style="font-size:10px;font-weight:800;padding:3px 7px;border-radius:999px;border:1px solid;'+adminStatusStyle(st)+'">'+adminStatusLabel(st)+'</span></div>'
-          +'<div style="font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all">'+adminEsc(u.email||'No email on profile')+'</div>'
-          +'<div style="font-size:11px;color:var(--muted);margin-top:2px">IP: '+adminEsc(ip)+(ipBanned?' · IP BANNED':'')+(created?' · '+adminEsc(created):'')+'</div>'
-          +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px">'+actions+'</div>'
-          +'</div></div></div>';
-      }).join('');
-    }
-    window.loadAdminUsers=loadAdminUsers;
-    window.renderAdminUsers=renderAdminUsers;
