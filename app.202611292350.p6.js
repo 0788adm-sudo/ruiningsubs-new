@@ -1,4 +1,390 @@
-/* Ruinexpose app chunk 7/7 build 202611300200 */
+/* Ruinexpose app chunk 7/7 build 202611292350 */
+    function openPinPublish(){
+      var ov=document.getElementById('pin-publish-modal');
+      if(!ov){
+        ov=document.createElement('div');
+        ov.id='pin-publish-modal';
+        ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:90;padding:16px;overflow:auto';
+        document.body.appendChild(ov);
+      }
+      ov.innerHTML='<div style="max-width:440px;margin:24px auto;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px">'
+        +'<div style="font-size:18px;font-weight:800;margin-bottom:6px">Pay to pin a photo</div>'
+        +'<p style="font-size:13px;color:var(--muted);line-height:1.45;margin:0 0 12px">Send photo + text. Admin reviews it. If accepted it is pinned at the top of the site for 48h — it does not go out as a normal post first.</p>'
+        +'<label style="font-size:12px;color:var(--muted)">Name / @</label>'
+        +'<input id="pinp-name" type="text" placeholder="@username" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"/>'
+        +'<label style="font-size:12px;color:var(--muted)">Title</label>'
+        +'<input id="pinp-title" type="text" placeholder="Short title" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"/>'
+        +'<label style="font-size:12px;color:var(--muted)">Description</label>'
+        +'<textarea id="pinp-desc" rows="3" placeholder="What should people see" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"></textarea>'
+        +'<label style="font-size:12px;color:var(--muted)">Photos (1–4)</label>'
+        +'<input id="pinp-files" type="file" accept="image/*" multiple style="width:100%;margin:4px 0 8px"/>'
+        +'<div id="pinp-preview" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px"></div>'
+        +'<div style="font-size:13px;margin-bottom:10px">Price: <strong style="color:#f5c518">10 Coins · 48 hours</strong> <span style="color:var(--muted)">(coins only)</span></div>'
+        +'<button class="btn btn-primary" type="button" style="width:100%;margin-bottom:8px;background:#f5c518;color:#000;font-weight:800" onclick="payPinPublishCoins()">Pay 10 Coins + send request</button>'
+        +'<button class="btn btn-secondary" type="button" style="width:100%;margin-bottom:8px" onclick="closePinPublish();openCoinShop()">Buy Coins</button>'
+        +'<button class="btn btn-ghost" type="button" style="width:100%" onclick="closePinPublish()">Cancel</button></div>';
+      ov.style.display='block';
+      ov.onclick=function(e){if(e.target===ov)closePinPublish()};
+      var inp=document.getElementById('pinp-files');
+      if(inp) inp.onchange=function(e){
+        var files=[].slice.call(e.target.files||[]).slice(0,4);
+        window.__pinPublishPhotos=[];
+        var box=document.getElementById('pinp-preview');
+        if(box) box.innerHTML='';
+        files.forEach(function(f){
+          var r=new FileReader();
+          r.onload=function(){
+            window.__pinPublishPhotos.push(r.result);
+            if(box) box.innerHTML=window.__pinPublishPhotos.map(function(src){return '<img src="'+src+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"/>'}).join('');
+          };
+          r.readAsDataURL(f);
+        });
+      };
+      try{
+        var n=document.getElementById('pinp-name');
+        if(n && currentUser && currentUser.name) n.value='@'+currentUser.name;
+      }catch(e){}
+    }
+    function closePinPublish(){
+      var ov=document.getElementById('pin-publish-modal');
+      if(ov) ov.style.display='none';
+    }
+    window.openPinPublish=openPinPublish;
+    window.closePinPublish=closePinPublish;
+    async function payPinPublishCoins(){
+      var ok=await spendFagCoins('pin','pin-publish');
+      if(!ok){toast('Buy Coins first');try{openCoinShop()}catch(e){}return}
+      submitPinPublish(false);
+    }
+    window.payPinPublishCoins=payPinPublishCoins;
+    async function submitPinPublish(paidOutside){
+      var name=(document.getElementById('pinp-name')&&document.getElementById('pinp-name').value||'').trim();
+      var title=(document.getElementById('pinp-title')&&document.getElementById('pinp-title').value||'').trim();
+      var desc=(document.getElementById('pinp-desc')&&document.getElementById('pinp-desc').value||'').trim();
+      var photos=window.__pinPublishPhotos||[];
+      if(!photos.length){toast('Add at least one photo');return}
+      if(!desc && !title){toast('Add a title or description');return}
+      if(!name) name=(currentUser&&currentUser.name)||'anon';
+      toast('Uploading…');
+      var urls=[];
+      for(var i=0;i<photos.length;i++){
+        var dataUrl=photos[i];
+        try{if(typeof compressDataUrl==='function') dataUrl=await compressDataUrl(dataUrl,1100,180000,0.7)}catch(e){}
+        var url=null;
+        try{url=await uploadPePublicUrl(dataUrl,i)}catch(e){}
+        if(!url && typeof uploadPostPhotos==='function'){
+          try{var up=await uploadPostPhotos([dataUrl]);url=up&&up[0]}catch(e){}
+        }
+        if(url) urls.push(url);
+      }
+      if(!urls.length){toast('Upload failed');return}
+      var author=(currentUser&&currentUser.name)||name.replace(/^@/,'');
+      var req={id:'pinp_'+Date.now(),name:name,title:title||'Pin request',desc:desc,photos:urls,author:author,paid:!!paidOutside,at:Date.now(),status:'pending'};
+      try{
+        var arr=JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[];
+        arr.unshift(req);
+        localStorage.setItem('rs_pin_publish_req',JSON.stringify(arr.slice(0,40)));
+      }catch(e){}
+      var payload=JSON.stringify({name:name,title:req.title,desc:desc,photos:urls,author:author,paid:req.paid});
+      if(sb){
+        try{
+          var targets=['admin','MasterSan','mastersan','mastersan01'];
+          for(var ti=0;ti<targets.length;ti++){
+            try{
+              await sb.from('notifications').insert({
+                to_username:targets[ti],
+                from_username:author,
+                type:'pin_publish_request',
+                post_id:null,
+                message:payload,
+                created_at:new Date().toISOString(),
+                read:false
+              });
+            }catch(e){}
+          }
+        }catch(e){}
+        try{
+          await sb.from('posts').insert({
+            username:author,
+            title:'PIN REQUEST',
+            description:(name+' · '+req.title+' · '+desc).slice(0,500),
+            tags:['pin_request'],
+            image_url:urls.length===1?urls[0]:JSON.stringify(urls),
+            expires_at:null,
+            views:0,likes_count:0
+          });
+        }catch(e){}
+      }
+      try{notifyAdminPayment({kind:'pin_publish',user:author,amount:paidOutside?'$10 / 10 Coins':'10 Coins',label:'PIN PUBLISH',message:'📌 PIN PUBLISH REQUEST · @'+author+' · '+req.title+' · '+desc+' · photos '+urls.length+' · Approve to pin at top'})}catch(e){}
+      try{pingAdminMail('RS PIN PUBLISH @'+author, name+' · '+req.title+' · '+desc+' · '+urls.join(' '))}catch(e){}
+      closePinPublish();
+      toast('Request sent. Admin will pin it at the top if approved.');
+    }
+    window.submitPinPublish=submitPinPublish;
+    async function approvePinPublish(id){
+      if(typeof isSiteAdmin==='function' && !isSiteAdmin()){
+        toast('Admin login required');
+        return;
+      }
+      id=String(id);
+      var found=null;
+      try{
+        var arr=JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[];
+        found=arr.find(function(x){return String(x.id)===id})||null;
+      }catch(e){}
+      if(!found && window.__pinPublishAdminCache){
+        found=window.__pinPublishAdminCache.find(function(x){return String(x.id)===id})||null;
+      }
+      if(!found){toast('Request not found');return}
+      var photos=(found.photos||[]).filter(Boolean);
+      if(!photos.length){toast('No photos');return}
+      var until=Date.now()+48*60*60*1000;
+      var author=found.author||found.name||'anon';
+      var title=found.title||'Pinned';
+      var desc=found.desc||'';
+      var newId=null;
+      if(sb){
+        try{
+          var ins=await sb.from('posts').insert({
+            username:author,
+            title:title,
+            description:desc,
+            tags:['pinned','featured','normal_feed'],
+            image_url:photos.length===1?photos[0]:JSON.stringify(photos),
+            expires_at:null,
+            featured_until:new Date(until).toISOString(),
+            views:0,likes_count:0,
+            created_at:new Date().toISOString()
+          }).select('id').maybeSingle();
+          if(ins&&ins.data&&ins.data.id) newId=ins.data.id;
+        }catch(e){console.warn(e)}
+      }
+      if(!newId) newId='pin_'+Date.now();
+      var post={id:newId,user:author,title:title,desc:desc,tags:['pinned','featured','normal_feed'],image:photos[0],images:photos,created:Date.now(),expires:0,views:0,likes:0,featuredUntil:until,_kind:'wall'};
+      posts=posts||[];
+      posts.unshift(post);
+      try{setLocalFeatured(newId,until)}catch(e){}
+      try{saveFeaturedSnap(post,until)}catch(e){}
+      try{authorizePinGrant(newId, 120000)}catch(e){}
+      try{await adminPin(newId,true)}catch(e){}
+      try{
+        var left=(JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[]).filter(function(x){return String(x.id)!==id});
+        localStorage.setItem('rs_pin_publish_req',JSON.stringify(left));
+      }catch(e){}
+      try{
+        var d=JSON.parse(localStorage.getItem('rs_pin_publish_dismissed')||'[]')||[];
+        d.push(id); localStorage.setItem('rs_pin_publish_dismissed',JSON.stringify(d.slice(-150)));
+      }catch(e){}
+      try{if(found.fromPost && sb) await sb.from('posts').delete().eq('id',found.fromPost)}catch(e){}
+      try{showPanel('feed');renderPosts()}catch(e){}
+      toast('Pinned at the top');
+      try{renderAdminPins()}catch(e){}
+    }
+    window.approvePinPublish=approvePinPublish;
+    function dismissPinPublish(id){
+      try{
+        var d=JSON.parse(localStorage.getItem('rs_pin_publish_dismissed')||'[]')||[];
+        d.push(String(id)); localStorage.setItem('rs_pin_publish_dismissed',JSON.stringify(d.slice(-150)));
+      }catch(e){}
+      try{renderAdminPins()}catch(e){}
+    }
+    window.dismissPinPublish=dismissPinPublish;
+
+
+
+    function openFeature(id){
+      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
+      if(!post) try{post=(normalFeedPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      if(!post) try{post=(window.myGalleryPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      if(!post) try{post=getFeaturedSnaps()[String(id)]}catch(e){}
+      if(!post) try{post=(window.__videoCache||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      if(!post) try{
+        var mem=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
+        post=mem.find(function(p){return String(p.id)===String(id)});
+        if(post){posts=posts||[];posts.unshift(post)}
+      }catch(e){}
+      if(!post){toast('Post not loaded');return}
+      // Same dual-pay modal as Delete: 10 Coins immediate OR $5 external + I paid.
+      try{openPinModal(id)}catch(e){try{requestPinAction(id)}catch(err){}}
+    }
+    window.openFeature=openFeature;
+
+    function postShareUrl(id){
+      return typeof postPermalink==='function'?postPermalink(id):(siteOrigin()+'/post/'+encodeURIComponent(String(id)));
+    }
+    function shareHookFor(post){
+      var who=(post&&post.user)?('@'+String(post.user).replace(/^@/,'')):'this sub';
+      var tags=(post&&post.tags)||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      var title=String((post&&post.title)||'').replace(/\s+/g,' ').trim();
+      var vid=!!(post&&(post._kind==='video'||post.video||(tags||[]).indexOf('video')>=0||(typeof isVideoUrl==='function'&&isVideoUrl(post.image||post.media_url||''))));
+      var idCard=!!((tags||[]).some(function(t){return /id|pea|card/i.test(String(t))}) || /id|pea/i.test(title));
+      var timed=!!(post&&post.expires&&Number(post.expires)>Date.now());
+      var pinned=!!(post&&post.featuredUntil&&Number(post.featuredUntil)>Date.now());
+      var lines;
+      if(vid){
+        lines=[
+          'Press play. '+who+' is on camera and it is already public.',
+          who+' filmed this. Screenshot it before they pay to hide.',
+          'New clip. '+who+' cannot take this back for free.',
+          'Watch '+who+' get ruined on camera. Link below.'
+        ];
+      }else if(idCard){
+        lines=[
+          'Name + face. '+who+' filed an ID on RuiningSubs.',
+          'ID unlocked. Screenshot '+who+' before they pay to delete.',
+          who+' put real info on the board. Open it.',
+          'This ID is public. '+who+' wanted it seen.'
+        ];
+      }else if(pinned){
+        lines=[
+          'Pinned at the top. The whole site sees '+who+' first.',
+          who+' paid to stay on Spotlight. Look while it lasts.',
+          'Featured pig: '+who+'. Don’t scroll past this.',
+          who+' bought the top of the feed. Open it.'
+        ];
+      }else if(timed){
+        lines=[
+          'Timer running. '+who+' disappears if nobody extends.',
+          'Open it before zero. '+who+' is live right now.',
+          who+' is on a countdown. Watch or it’s gone.',
+          'Clock is eating '+who+'. Share it before they hide.'
+        ];
+      }else{
+        lines=[
+          who+' is public. They can pay to delete — or you share this.',
+          'Caught. '+who+' is on the board. Open the link.',
+          'Don’t scroll past '+who+'. Exposed and live.',
+          'New drop: '+who+' on RuiningSubs. Send it around.'
+        ];
+      }
+      var n=0;
+      try{String(post&&post.id||'x').split('').forEach(function(ch){n+=ch.charCodeAt(0)})}catch(e){}
+      var hook=lines[n%lines.length];
+      if(title && title.length>3 && title.length<70 && !/exposed pig|ruining/i.test(title)){
+        hook=title+' — '+hook;
+      }
+      return hook;
+    }
+    async function sharePost(id){
+      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
+      if(!post && typeof findPostAnywhere==='function')post=findPostAnywhere(id);
+      var url=postShareUrl(id);
+      var hook=shareHookFor(post);
+      var img='';
+      try{img=(post&&post.images&&post.images[0])||(post&&post.image)||''; if(Array.isArray(img))img=img[0]||''; img=String(img||''); if(img.indexOf('http')!==0)img=''}catch(e){img=''}
+      var pack=hook+'\n'+url+'\n@ruiningsubscom';
+      var shareData={title:'Ruining Subs',text:pack};
+      if(navigator.share){
+        try{await navigator.share(shareData);return;}
+        catch(e){if(e&&e.name==='AbortError')return;}
+      }
+      try{
+        if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
+      }catch(e){}
+      try{
+        var ta=document.createElement('textarea');
+        ta.value=pack;ta.style.position='fixed';ta.style.left='-9999px';ta.style.top='0';
+        document.body.appendChild(ta);ta.focus();ta.select();document.execCommand('copy');ta.remove();toast('Hook + link copied');
+      }catch(e){prompt('Copy this:',pack)}
+    }
+
+    function setAuthStatus(msg, kind){
+      var el=document.getElementById('auth-status');
+      if(!el){if(msg)toast(msg);return}
+      if(!msg){el.style.display='none';el.textContent='';return}
+      el.style.display='block';
+      el.textContent=msg;
+      if(kind==='ok'){el.style.background='rgba(52,199,89,.12)';el.style.borderColor='rgba(52,199,89,.4)';el.style.color='#34c759'}
+      else if(kind==='err'){el.style.background='rgba(255,59,48,.12)';el.style.borderColor='rgba(255,59,48,.4)';el.style.color='#ff6b6b'}
+      else {el.style.background='rgba(217,70,239,.12)';el.style.borderColor='rgba(124,58,237,.35)';el.style.color='#7c6ab5'}
+    }
+
+    async function doLogin(){
+      if(window.__rs_login_busy) return;
+      var emailEl=document.getElementById('login-email');
+      var passEl=document.getElementById('login-password');
+      var btn=document.getElementById('btn-login');
+      var email=(emailEl&&emailEl.value||'').trim();
+      var pass=(passEl&&passEl.value||'');
+      if(!email||!pass){setAuthStatus('Enter email and password','err');return}
+      if(!sb){setAuthStatus('Database offline','err');return}
+      window.__rs_login_busy=true;
+      if(btn){btn.disabled=true;btn.textContent='Signing in…'}
+      setAuthStatus('Signing in…');
+      try{
+        var res=await sbAuthTimeout(sb.auth.signInWithPassword({email:email,password:pass}),20000);
+        if(res.error){
+          var lm=res.error.message||'Login failed';
+          if(/timed out/i.test(lm)) lm='Login timed out. Check connection and try again.';
+          else if(/invalid|credentials|password/i.test(lm)) lm='Wrong email or password.';
+          setAuthStatus(lm,'err');
+          return;
+        }
+        var session=(res.data&&res.data.session)||null;
+        if(!(session&&session.user)){
+          // Confirm real session — never trust signIn alone.
+          var confirm=await sbAuthTimeout(sb.auth.getSession(),8000);
+          session=confirm&&confirm.data&&confirm.data.session;
+        }
+        if(!(session&&session.user)){
+          setAuthStatus('Could not confirm session. Try again.','err');
+          return;
+        }
+        // Auth state first — never await DB inside onAuthStateChange; profile loads below.
+        window.__rsAuthSessionOk=true;
+        applyAuthFromSession(session,{quiet:true,skipHeavy:true});
+        try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
+        try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+        if(await enforceCurrentAccount()===false)return;
+        // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
+        refreshProfileUI();
+        syncAuthShell();
+        try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(ePaint){}
+        var name=(currentUser&&currentUser.name)||'user';
+        setAuthStatus('');
+        toast('Signed in @'+name);
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
+        // Isolated authenticated hydrate — must not freeze nav after "Signed in @…".
+        setTimeout(function(){
+          try{
+            if(typeof scheduleAuthenticatedHydrate==='function'){
+              scheduleAuthenticatedHydrate({reason:'login',force:true,delay:0});
+            }
+          }catch(eH){}
+          // Optional one-shot user_id link — never await on the login path.
+          Promise.resolve().then(async function(){
+            try{
+              if(!window.__rsProfilesUserIdDead){
+                var aid=getPermanentAccountId();
+                if(aid&&sb){
+                  var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
+                  if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
+                    window.__rsProfilesUserIdDead=1;
+                  }
+                }
+              }
+            }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
+            try{if(typeof loadUserSaves==='function') await loadUserSaves()}catch(e){}
+          }).catch(function(){});
+          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
+          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
+        },0);
+        setTimeout(function(){ try{window.__rsAuthJustSignedIn=0}catch(e){} }, 15000);
+        setTimeout(function(){
+          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
+          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG2){}
+        },450);
+      }catch(e){
+        setAuthStatus((e&&e.message)||'Login failed','err');
+      }finally{
+        window.__rs_login_busy=false;
+        if(btn){btn.disabled=false;btn.textContent='Login'}
+        // Failed or cancelled login must never leave a busy / overlay lock behind.
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eFin){}
+      }
+    }
     async function doRegister(){
       var username=((document.getElementById('reg-username')||{}).value||'').trim().replace(/[^a-zA-Z0-9_]/g,'').slice(0,20);
       var email=((document.getElementById('reg-email')||{}).value||'').trim();
@@ -3140,7 +3526,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

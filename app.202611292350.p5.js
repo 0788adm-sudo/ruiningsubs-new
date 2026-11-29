@@ -1,4 +1,492 @@
-/* Ruinexpose app chunk 6/7 build 202611300200 */
+/* Ruinexpose app chunk 6/7 build 202611292350 */
+    async function uploadPostPhotos(list){
+      var out=[];
+      list=list||[];
+      window.__lastUploadPosters=window.__lastUploadPosters||{};
+      for(var i=0;i<list.length;i++){
+        var src=list[i];
+        if(!src)continue;
+        try{setPublishProgress(10+Math.round((i/Math.max(1,list.length))*45), 'Compressing '+(i+1)+'/'+list.length)}catch(e){}
+        if(src.indexOf('http://')===0||src.indexOf('https://')===0){out.push(src);continue}
+        var isVid=/^data:video\//i.test(String(src));
+        if(!isVid && typeof compressDataUrl==='function' && String(src).indexOf('data:')===0){
+          try{src=await compressDataUrl(src,1000,180000,0.62)}catch(e){}
+        }
+        try{setPublishProgress(20+Math.round((i/Math.max(1,list.length))*40), 'Uploading '+(i+1)+'/'+list.length)}catch(e){}
+        try{
+          var blob=dataUrlToBlob(src);
+          if(!blob && String(src).indexOf('data:')===0) blob=await(await fetch(src)).blob();
+          if(blob){
+            var vExt='mp4';
+            var vType=blob.type||(isVid?'video/mp4':'image/jpeg');
+            if(/webm/i.test(vType)) vExt='webm';
+            else if(/quicktime|video\/mov/i.test(vType)) vExt='mov';
+            var file=new File([blob],'p'+i+'.'+(isVid?vExt:'jpg'),{type:vType});
+            // Wall / roulette / game proofs historically skipped Fast Start → moov-at-end
+            // MP4s that force Safari to pull nearly the whole file before first frame.
+            if(isVid && typeof ensureMp4FastStart==='function'){
+              try{
+                file=await ensureMp4FastStart(file);
+              }catch(eFs){console.warn('wall faststart',eFs)}
+            }
+            // Local poster from the same bytes — never download the just-uploaded MP4.
+            if(isVid && typeof grabVideoPoster==='function'){
+              try{
+                var posterBlob=await grabVideoPoster(file);
+                if(posterBlob&&posterBlob.size>400){
+                  var thumbFile=new File([posterBlob],'vthumb_wall_'+Date.now()+'.jpg',{type:'image/jpeg'});
+                  var thumbUrl=await uploadCfFile(thumbFile);
+                  if(thumbUrl) window.__lastUploadPosters[i]=thumbUrl;
+                }
+              }catch(eTh){console.warn('wall vthumb',eTh)}
+            }
+            var cfUrl=await uploadCfFile(file);
+            if(cfUrl && String(cfUrl).indexOf('http')===0){out.push(cfUrl);continue}
+          }
+        }catch(e){console.warn('cf photo',e)}
+      }
+      return out;
+    }
+    
+    var idFaceImg=null,idBodyImg=null,idCardDataUrl='',idShareBusy=false;
+    function loadIdImage(file){
+      return new Promise(function(resolve){
+        if(!file){resolve(null);return}
+        var reader=new FileReader();
+        reader.onload=function(){
+          var img=new Image();
+          img.onload=function(){resolve(img)};
+          img.onerror=function(){resolve(null)};
+          img.src=reader.result;
+        };
+        reader.onerror=function(){resolve(null)};
+        reader.readAsDataURL(file);
+      });
+    }
+    function idRoundRect(ctx,x,y,w,h,r){
+      r=Math.min(r||12,w/2,h/2);
+      ctx.beginPath();
+      ctx.moveTo(x+r,y);
+      ctx.arcTo(x+w,y,x+w,y+h,r);
+      ctx.arcTo(x+w,y+h,x,y+h,r);
+      ctx.arcTo(x,y+h,x,y,r);
+      ctx.arcTo(x,y,x+w,y,r);
+      ctx.closePath();
+    }
+    function drawIdPhoto(ctx,img,x,y,w,h){
+      if(!img){
+        ctx.fillStyle='#141414';
+        idRoundRect(ctx,x,y,w,h,12);ctx.fill();
+        ctx.strokeStyle='#333';ctx.lineWidth=2;
+        idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
+        ctx.fillStyle='#555';ctx.font='14px sans-serif';ctx.textAlign='center';
+        ctx.fillText('PHOTO',x+w/2,y+h/2);
+        return;
+      }
+      ctx.save();
+      idRoundRect(ctx,x,y,w,h,12);ctx.clip();
+      var ir=img.width/img.height,br=w/h,dw,dh,dx,dy;
+      if(ir>br){dh=h;dw=h*ir;dx=x-(dw-w)/2;dy=y;}
+      else{dw=w;dh=w/ir;dx=x;dy=y-(dh-h)/2;}
+      ctx.drawImage(img,dx,dy,dw,dh);
+      ctx.restore();
+      ctx.strokeStyle='rgba(124,58,237,0.5)';ctx.lineWidth=2;
+      idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
+    }
+    var idRenderMode = 'id';
+
+    function renderIdCard(){
+      if(idRenderMode === 'pea'){ renderPeaCard(); return; }
+      renderIdCardLayout();
+    }
+
+    function renderIdCardLayout(){
+      var c=document.getElementById('id-canvas');
+      if(!c)return;
+      c.width=1080;c.height=680;
+      var ctx=c.getContext('2d');
+      var W=c.width,H=c.height;
+      var name=(document.getElementById('id-name')||{}).value||'';
+      var weight=(document.getElementById('id-weight')||{}).value||'';
+      var height=(document.getElementById('id-height')||{}).value||'';
+      var dob=(document.getElementById('id-dob')||{}).value||'';
+      var loc=(document.getElementById('id-loc')||{}).value||'';
+      var social=(document.getElementById('id-social')||{}).value||'';
+      var fileNo='RS-'+String(name||'FILE').replace(/[^A-Za-z0-9]/g,'').slice(0,8).toUpperCase()+'-'+String(Date.now()).slice(-4);
+
+      var bg=ctx.createLinearGradient(0,0,W,H);
+      bg.addColorStop(0,'#12081c');bg.addColorStop(0.45,'#1a0b28');bg.addColorStop(1,'#0b0612');
+      ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+      var glow=ctx.createRadialGradient(W*0.78,80,20,W*0.7,120,420);
+      glow.addColorStop(0,'rgba(255,122,24,0.22)');glow.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='#ff7a18';ctx.lineWidth=6;
+      idRoundRect(ctx,18,18,W-36,H-36,28);ctx.stroke();
+      ctx.strokeStyle='rgba(168,85,247,0.55)';ctx.lineWidth=2;
+      idRoundRect(ctx,28,28,W-56,H-56,22);ctx.stroke();
+
+      ctx.textAlign='center';
+      ctx.font='700 18px system-ui,-apple-system,Arial';
+      ctx.fillStyle='#ffb067';
+      ctx.fillText('✦  IDENTIFICATION CARD  ✦',W/2,62);
+      ctx.font='900 42px system-ui,-apple-system,Arial';
+      var s1='Ruining',s2='Subs';
+      var w1=ctx.measureText(s1).width,w2=ctx.measureText(s2).width,bx=(W-w1-w2-6)/2;
+      ctx.textAlign='left';
+      ctx.fillStyle='#fff';ctx.fillText(s1,bx,108);
+      ctx.fillStyle='#ff7a18';ctx.fillText(s2,bx+w1+6,108);
+      ctx.font='700 13px system-ui';ctx.fillStyle='#c4b5fd';
+      ctx.fillText('FILED PUBLIC · CANNOT BE ERASED FOR FREE',bx,132);
+
+      function chip(x,y,w,h,label,val){
+        ctx.fillStyle='rgba(255,255,255,0.04)';
+        idRoundRect(ctx,x,y,w,h,14);ctx.fill();
+        ctx.strokeStyle='rgba(255,122,24,0.28)';ctx.lineWidth=1.5;
+        idRoundRect(ctx,x,y,w,h,14);ctx.stroke();
+        ctx.textAlign='left';
+        ctx.fillStyle='#ff9a4a';ctx.font='700 11px system-ui';
+        ctx.fillText(label,x+14,y+22);
+        ctx.fillStyle='#fff';ctx.font='800 20px system-ui';
+        var t=String(val||'—');
+        while(ctx.measureText(t).width>w-28){var fs=parseInt((ctx.font.match(/(\d+)px/)||[0,'20'])[1],10)-1;if(fs<13)break;ctx.font='800 '+fs+'px system-ui';}
+        ctx.fillText(t,x+14,y+48);
+      }
+      var left=48,top=158,cw=430;
+      chip(left,top,cw,64,'FULL LEGAL NAME',name);
+      chip(left,top+76,206,64,'WEIGHT',weight);
+      chip(left+224,top+76,206,64,'HEIGHT',height);
+      chip(left,top+152,cw,64,'DATE OF BIRTH',dob);
+      chip(left,top+228,cw,64,'LOCATION / ADDRESS',loc);
+      chip(left,top+304,cw,64,'SOCIAL / HANDLE',social);
+
+      function photo(img,x,y,w,h,tag){
+        ctx.save();
+        idRoundRect(ctx,x,y,w,h,18);ctx.clip();
+        ctx.fillStyle='#140c1c';ctx.fillRect(x,y,w,h);
+        if(img){
+          try{
+            var iw=img.width||1,ih=img.height||1,scale=Math.max(w/iw,h/ih);
+            ctx.drawImage(img,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);
+          }catch(e){}
+        }else{
+          ctx.fillStyle='#6b5b7a';ctx.font='700 14px system-ui';ctx.textAlign='center';
+          ctx.fillText(tag,x+w/2,y+h/2);
+        }
+        ctx.restore();
+        ctx.strokeStyle='#ff7a18';ctx.lineWidth=3;
+        idRoundRect(ctx,x,y,w,h,18);ctx.stroke();
+        ctx.fillStyle='rgba(0,0,0,0.55)';
+        idRoundRect(ctx,x+10,y+h-34,72,22,8);ctx.fill();
+        ctx.fillStyle='#ffb067';ctx.font='800 11px system-ui';ctx.textAlign='left';
+        ctx.fillText(tag,x+22,y+h-19);
+      }
+      photo(typeof idFaceImg!=='undefined'?idFaceImg:null,510,158,250,370,'FACE');
+      photo(typeof idBodyImg!=='undefined'?idBodyImg:null,776,158,250,370,'BODY');
+
+      ctx.fillStyle='rgba(255,122,24,0.12)';
+      idRoundRect(ctx,48,H-92,W-96,52,16);ctx.fill();
+      ctx.strokeStyle='rgba(255,122,24,0.45)';ctx.lineWidth=1.5;
+      idRoundRect(ctx,48,H-92,W-96,52,16);ctx.stroke();
+      ctx.font='800 18px system-ui';ctx.textAlign='left';
+      ctx.fillStyle='#fff';ctx.fillText('EXPOSED ON',70,H-58);
+      var mid=ctx.measureText('EXPOSED ON ').width;
+      ctx.fillStyle='#fff';ctx.fillText('Ruining',70+mid,H-58);
+      ctx.fillStyle='#ff7a18';ctx.fillText('Subs',70+mid+ctx.measureText('Ruining').width,H-58);
+      ctx.fillStyle='#c4b5fd';ctx.font='700 13px system-ui';ctx.textAlign='right';
+      ctx.fillText(fileNo+'  ·  ruiningsubs.com',W-70,H-58);
+
+      try{idCardDataUrl=c.toDataURL('image/jpeg',0.93);}catch(e){idCardDataUrl=null;}
+      var act=document.getElementById('id-actions');if(act)act.style.display='block';
+      try{var b=document.getElementById('btn-id-share-here');if(b)b.onclick=idCardShareHere;}catch(e){}
+    }
+
+    function renderPeaCard(){
+      var c=document.getElementById('id-canvas');
+      if(!c)return;
+      // Clean full-width PEA, large side-by-side photos, minimal empty space
+      c.width=900;c.height=1280;
+      var ctx=c.getContext('2d');
+      var W=c.width,H=c.height;
+
+      ctx.fillStyle='#0a0202';ctx.fillRect(0,0,W,H);
+      var g1=ctx.createRadialGradient(W*0.5,H*0.18,30,W*0.5,H*0.45,850);
+      g1.addColorStop(0,'#5c1010');g1.addColorStop(0.45,'#2a0808');g1.addColorStop(0.8,'#140404');g1.addColorStop(1,'#050101');
+      ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='rgba(90,25,25,0.4)';ctx.lineWidth=4;
+      for(var side=0;side<2;side++){
+        var cx=side?W-16:16;
+        for(var k=0;k<40;k++){ctx.beginPath();ctx.ellipse(cx,28+k*31,8,12,0,0,Math.PI*2);ctx.stroke();}
+      }
+
+      ctx.textAlign='left';
+      ctx.font='bold 28px system-ui,Arial,sans-serif';
+      var brandY=40;
+      var rW=ctx.measureText('RUINING').width;
+      ctx.fillStyle='#fff';ctx.fillText('RUINING',38,brandY);
+      var boxX=38+rW+7,boxY=brandY-19,boxH=25,boxPad=8;
+      ctx.font='bold 19px system-ui,Arial,sans-serif';
+      var subW=ctx.measureText('SUB$').width;
+      ctx.fillStyle='#5b21b6';ctx.fillRect(boxX,boxY,subW+boxPad*2,boxH);
+      ctx.fillStyle='#0a0a0a';ctx.fillText('SUB$',boxX+boxPad,brandY-1);
+      ctx.strokeStyle='#5b21b6';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(38,brandY+8);ctx.lineTo(38+rW+subW+boxPad*2+10,brandY+8);ctx.stroke();
+      ctx.font='700 10px system-ui,Arial,sans-serif';
+      ctx.fillStyle='#ccc';ctx.fillText('E X P O S U R E',38,brandY+22);
+      ctx.fillStyle='#5b21b6';ctx.fillText('H A R D',38+ctx.measureText('E X P O S U R E ').width,brandY+22);
+
+      ctx.font='bold 30px system-ui,Arial,sans-serif';
+      var ty=86;
+      var a='PUBLIC ',b='EXPOSURE ',d='AGREEMENT';
+      var total=ctx.measureText(a).width+ctx.measureText(b).width+ctx.measureText(d).width;
+      var sx=(W-total)/2;
+      ctx.fillStyle='#7c6ab5';ctx.fillText(a,sx,ty);
+      ctx.fillStyle='#ff2d2d';ctx.fillText(b,sx+ctx.measureText(a).width,ty);
+      ctx.fillStyle='#7c6ab5';ctx.fillText(d,sx+ctx.measureText(a).width+ctx.measureText(b).width,ty);
+
+      var name=(document.getElementById('id-name')||{}).value||'';
+      var weight=(document.getElementById('id-weight')||{}).value||'';
+      var height=(document.getElementById('id-height')||{}).value||'';
+      var dob=(document.getElementById('id-dob')||{}).value||'';
+      var loc=(document.getElementById('id-loc')||{}).value||'';
+      var social=(document.getElementById('id-social')||{}).value||'';
+
+      var clauses=[
+        'By completing this form I agree without conditions that any photo, personal info or identification of me can and will be made public on ruiningsubs.com and anywhere else.',
+        'I agree that pictures, videos and personal details about me can be copied, shared and spread on any website or social media without further consent.',
+        'It is my wish to be exposed, shared, humiliated and outed with no limitations online, in public and in person. Strangers may recognize me.',
+        'I understand my reputation may be permanently destroyed. I accept permanent digital permanence.',
+        'I accept my inferiority. I exist to be used, mocked and displayed. My body, face and identity are tools for public entertainment.',
+        'I consent to being labeled, captioned and degraded. I will not demand privacy or removal after publication.',
+        'My decision is final. All my media belongs in the public domain and I withhold all private ownership claims.'
+      ];
+
+      var y=108;
+      ctx.textAlign='left';
+      clauses.forEach(function(cl){
+        ctx.fillStyle='#7c6ab5';ctx.font='15px system-ui,Arial,sans-serif';
+        ctx.fillText('\u2713',38,y+13);
+        var words=cl.split(' '),line='',lx=58,maxW=W-100;
+        ctx.fillStyle='#b7a8d4';ctx.font='15px system-ui,Arial,sans-serif';
+        words.forEach(function(w){
+          var test=line?line+' '+w:w;
+          if(ctx.measureText(test).width>maxW){ctx.fillText(line,lx,y+13);y+=18;line=w;}
+          else line=test;
+        });
+        if(line){ctx.fillText(line,lx,y+13);y+=18;}
+        y+=6;
+      });
+
+      y+=4;
+      ctx.strokeStyle='rgba(124,58,237,0.5)';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(38,y);ctx.lineTo(W-38,y);ctx.stroke();
+      y+=16;
+
+      var pairs=[['NAME:',name||'\u2014'],['DOB:',dob||'\u2014'],['LOCATION:',loc||'\u2014'],['HEIGHT:',height||'\u2014'],['WEIGHT:',weight||'\u2014'],['SOCIALS:',social||'\u2014']];
+      var colW=(W-90)/2;
+      pairs.forEach(function(pair,i){
+        var col=i%2,row=Math.floor(i/2);
+        var fx=38+col*(colW+20),fy=y+row*36;
+        ctx.fillStyle='#5b21b6';ctx.font='700 12px system-ui,Arial,sans-serif';
+        ctx.fillText(pair[0],fx,fy);
+        ctx.fillStyle='#fff';ctx.font='bold 17px system-ui,Arial,sans-serif';
+        var v=String(pair[1]);
+        if(ctx.measureText(v).width>colW-10)ctx.font='bold 14px system-ui,Arial,sans-serif';
+        ctx.fillText(v,fx,fy+20);
+      });
+      y+=3*36+12;
+
+      // Large side-by-side photos
+      var gap=14,phW=(W-76-gap)/2,phH=340;
+      function photoBox(img,xx){
+        ctx.fillStyle='#111';ctx.fillRect(xx,y,phW,phH);
+        ctx.strokeStyle='rgba(124,58,237,0.75)';ctx.lineWidth=2.5;ctx.strokeRect(xx,y,phW,phH);
+        if(img){
+          try{
+            var iw=img.width||1,ih=img.height||1;
+            var scale=Math.min(phW/iw,phH/ih);
+            var dw=iw*scale,dh=ih*scale;
+            ctx.drawImage(img,xx+(phW-dw)/2,y+(phH-dh)/2,dw,dh);
+          }catch(e){}
+        } else {
+          ctx.fillStyle='#666';ctx.font='16px system-ui';ctx.textAlign='center';
+          ctx.fillText('PHOTO',xx+phW/2,y+phH/2);ctx.textAlign='left';
+        }
+      }
+      photoBox(typeof idFaceImg!=='undefined'?idFaceImg:null,38);
+      photoBox(typeof idBodyImg!=='undefined'?idBodyImg:null,38+phW+gap);
+      y+=phH+22;
+
+      ctx.textAlign='center';
+      ctx.font='bold 28px system-ui,Arial,sans-serif';
+      var f1='SHAME ',f2='AND ',f3='DEGRADE';
+      var fw=ctx.measureText(f1).width+ctx.measureText(f2).width+ctx.measureText(f3).width;
+      var fxs=(W-fw)/2;
+      ctx.textAlign='left';
+      ctx.fillStyle='#ff2d2d';ctx.fillText(f1,fxs,y);
+      ctx.fillStyle='#fff';ctx.fillText(f2,fxs+ctx.measureText(f1).width,y);
+      ctx.fillStyle='#ff2d2d';ctx.fillText(f3,fxs+ctx.measureText(f1).width+ctx.measureText(f2).width,y);
+      ctx.textAlign='center';
+      ctx.fillStyle='#7c6ab5';ctx.font='bold 17px system-ui,Arial,sans-serif';
+      ctx.fillText('RUININGSUBS.COM',W/2,y+26);
+      ctx.fillStyle='rgba(255,180,70,0.75)';ctx.font='12px system-ui,Arial,sans-serif';
+      ctx.fillText('Signed voluntarily \u00b7 public domain \u00b7 no reversal',W/2,y+46);
+
+      // Trim empty bottom so it doesn't look sparse
+      var finalH=Math.min(H, y+58);
+      if(finalH<H-20){
+        var imgData=ctx.getImageData(0,0,W,finalH);
+        c.height=finalH;
+        ctx.putImageData(imgData,0,0);
+      }
+
+      try{idCardDataUrl=c.toDataURL('image/jpeg',0.92);}catch(e){idCardDataUrl=null;}
+      var act=document.getElementById('id-actions');if(act)act.style.display='block';
+      try{var b=document.getElementById('btn-id-share-here');if(b)b.onclick=idCardShareHere;}catch(e){}
+    }
+
+async function onIdFace(e){
+      idFaceImg=await loadIdImage(e.target.files&&e.target.files[0]);
+      toast(idFaceImg?'Face loaded':'Face failed');
+    }
+    async function onIdBody(e){
+      idBodyImg=await loadIdImage(e.target.files&&e.target.files[0]);
+      toast(idBodyImg?'Body loaded':'Body failed');
+    }
+    function downloadIdCard(){
+      if(!idCardDataUrl)renderIdCard();
+      if(!idCardDataUrl){toast('Render first');return}
+      try{
+        // always show save sheet: works on iPhone Safari
+        var old=document.getElementById('id-save-sheet');
+        if(old)old.remove();
+        var sheet=document.createElement('div');
+        sheet.id='id-save-sheet';
+        sheet.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
+        sheet.innerHTML='<p style="color:#5b21b6;font-family:system-ui;font-weight:700;margin:0 0 10px;text-align:center">Hold the image → Save to Photos</p>'
+          +'<img src="'+idCardDataUrl+'" alt="ID" style="max-width:100%;max-height:70vh;border-radius:12px;border:2px solid #5b21b6"/>'
+          +'<button type="button" style="margin-top:14px;padding:12px 20px;border-radius:12px;border:0;background:#5b21b6;color:#000;font-weight:800;width:100%;max-width:320px">Close</button>';
+        sheet.querySelector('button').onclick=function(){sheet.remove()};
+        sheet.addEventListener('click',function(ev){if(ev.target===sheet)sheet.remove()});
+        document.body.appendChild(sheet);
+        // also try native download where supported
+        try{
+          var byteChars=atob(idCardDataUrl.split(',')[1]);
+          var byteNums=new Array(byteChars.length);
+          for(var i=0;i<byteChars.length;i++)byteNums[i]=byteChars.charCodeAt(i);
+          var blob=new Blob([new Uint8Array(byteNums)],{type:'image/jpeg'});
+          var url=URL.createObjectURL(blob);
+          var a=document.createElement('a');
+          a.href=url;a.download='ruiningsubs-id-card.jpg';
+          document.body.appendChild(a);a.click();a.remove();
+          setTimeout(function(){URL.revokeObjectURL(url)},2500);
+        }catch(e2){}
+        toast('Hold image to save');
+      }catch(e){
+        console.error(e);
+        toast('Could not open save — try screenshot');
+      }
+    }
+    function idCardToPost(){
+      idCardToFeed();
+    }
+    function idCardToFeed(){
+      if(!idCardDataUrl){toast('Render the card first');return}
+      // same flow as + publish: title, desc, tags, timer, up to 3 more photos
+      photos=[idCardDataUrl];
+      try{if(typeof renderPhotoPreview==='function')renderPhotoPreview()}catch(e){}
+      try{
+        var title=document.getElementById('new-title');
+        if(title)title.value=title.value||'My ID Card';
+        var desc=document.getElementById('new-desc');
+        if(desc&&!desc.value)desc.value='';
+        var tags=document.getElementById('new-tags');
+        if(tags)tags.value=tags.value||'idcard,exposed';
+      }catch(e){}
+      showPanel('post');
+      toast('Set title, timer & you can add up to 3 more photos');
+      try{
+        setTimeout(function(){
+          var el=document.getElementById('new-title');
+          if(el)el.focus();
+        },300);
+      }catch(e){}
+    }
+    async function idCardToProfile(){
+      if(!idCardDataUrl)renderIdCard();
+      if(!idCardDataUrl){toast('Render first');return}
+      if(!sb){toast('DB offline');return}
+      if(!currentUser||!currentUser.name){toast('Wait — user not ready');return}
+      if(!isRegistered()){toast('Register to save on your profile (Share here works without account)');return}
+      if(!requireConsent('consent-idcard')) return;
+      if(idShareBusy){toast('Wait…');return}
+      idShareBusy=true;
+      toast('Uploading to profile gallery…');
+      try{
+        var uploaded=[];
+        try{uploaded=await uploadPostPhotos([idCardDataUrl])}catch(e){uploaded=[idCardDataUrl]}
+        if(!uploaded.length)uploaded=[idCardDataUrl];
+        var imageField=uploaded[0];
+        // 10 years — permanent profile gallery (not in feed)
+        var exp=null;
+        var idTags=['profile_only','generated_id','profile_gallery','normal_feed'];
+        try{
+          var aidId=getStableAnonId();
+          if(aidId) idTags.push('anon_id:'+aidId);
+          var permId=getPermanentAccountId();
+          if(permId) idTags.push('uid:'+String(permId).slice(0,64));
+        }catch(e){}
+        var payload={
+          username:currentUser.name,
+          title:(idRenderMode==='pea'?'Published PEA':'Published ID'),
+          description:'Published PEA card',
+          tags:idTags,
+          image_url:imageField,
+          expires_at:exp,
+          extend_amount:0,
+          views:0,likes_count:0,extensions_count:0
+        };
+        try{var uidP=getPermanentAccountId(); if(uidP) payload.user_id=uidP}catch(e){}
+        var res=await sb.from('posts').insert(payload).select('*').limit(1);
+        if(res.error && /user_id/i.test(String(res.error.message||''))){
+          delete payload.user_id;
+          res=await sb.from('posts').insert(payload).select('*').limit(1);
+        }
+        if(res.error){
+          res=await sb.from('posts').insert({
+            username:payload.username,title:payload.title,description:payload.description,
+            tags:payload.tags,image_url:payload.image_url,expires_at:payload.expires_at,extend_amount:0
+          }).select('*').limit(1);
+        }
+        if(res.error)throw res.error;
+        toast('Saved on your profile gallery');
+        try{openUser(currentUser.name)}catch(e){showPanel('profile')}
+      }catch(e){
+        console.error(e);
+        toast((e&&e.message)||'Could not save to profile');
+      }finally{idShareBusy=false}
+    }
+
+    
+
+    function isGuestUser(){
+      try{if(typeof isAnonymousAccount==='function') return isAnonymousAccount()}catch(e){}
+      return !currentUser || currentUser.role!=='user' || /^anon/i.test(String(currentUser.name||'')) || String(currentUser.name||'').indexOf('Anon_')===0;
+    }
+    function getGuestPublishKey(){
+      var d=new Date();
+      var m=d.getUTCMonth()+1, dayN=d.getUTCDate();
+      var day=d.getUTCFullYear()+'-'+(m<10?'0':'')+m+'-'+(dayN<10?'0':'')+dayN;
+      var uid=(currentUser&&currentUser.name)||'guest';
+      return 'rs_guest_pub_'+day+'_'+uid;
+    }
+    function getGuestPublishCount(){
+      try{return parseInt(localStorage.getItem(getGuestPublishKey())||'0',10)||0;}catch(e){return 0}
+    }
+    function bumpGuestPublishCount(){
+      try{localStorage.setItem(getGuestPublishKey(),String(getGuestPublishCount()+1));}catch(e){}
+    }
+    var GUEST_DAILY_PUBLISH_LIMIT=1;
+
     async function idCardShareHere(){
       try{
         if(!idCardDataUrl){
@@ -4803,389 +5291,3 @@
     window.confirmPinPaid=confirmPinPaid;
 
     window.__pinPublishPhotos=[];
-    function openPinPublish(){
-      var ov=document.getElementById('pin-publish-modal');
-      if(!ov){
-        ov=document.createElement('div');
-        ov.id='pin-publish-modal';
-        ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:90;padding:16px;overflow:auto';
-        document.body.appendChild(ov);
-      }
-      ov.innerHTML='<div style="max-width:440px;margin:24px auto;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px">'
-        +'<div style="font-size:18px;font-weight:800;margin-bottom:6px">Pay to pin a photo</div>'
-        +'<p style="font-size:13px;color:var(--muted);line-height:1.45;margin:0 0 12px">Send photo + text. Admin reviews it. If accepted it is pinned at the top of the site for 48h — it does not go out as a normal post first.</p>'
-        +'<label style="font-size:12px;color:var(--muted)">Name / @</label>'
-        +'<input id="pinp-name" type="text" placeholder="@username" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"/>'
-        +'<label style="font-size:12px;color:var(--muted)">Title</label>'
-        +'<input id="pinp-title" type="text" placeholder="Short title" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"/>'
-        +'<label style="font-size:12px;color:var(--muted)">Description</label>'
-        +'<textarea id="pinp-desc" rows="3" placeholder="What should people see" style="width:100%;margin:4px 0 10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:#111;color:#fff"></textarea>'
-        +'<label style="font-size:12px;color:var(--muted)">Photos (1–4)</label>'
-        +'<input id="pinp-files" type="file" accept="image/*" multiple style="width:100%;margin:4px 0 8px"/>'
-        +'<div id="pinp-preview" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px"></div>'
-        +'<div style="font-size:13px;margin-bottom:10px">Price: <strong style="color:#f5c518">10 Coins · 48 hours</strong> <span style="color:var(--muted)">(coins only)</span></div>'
-        +'<button class="btn btn-primary" type="button" style="width:100%;margin-bottom:8px;background:#f5c518;color:#000;font-weight:800" onclick="payPinPublishCoins()">Pay 10 Coins + send request</button>'
-        +'<button class="btn btn-secondary" type="button" style="width:100%;margin-bottom:8px" onclick="closePinPublish();openCoinShop()">Buy Coins</button>'
-        +'<button class="btn btn-ghost" type="button" style="width:100%" onclick="closePinPublish()">Cancel</button></div>';
-      ov.style.display='block';
-      ov.onclick=function(e){if(e.target===ov)closePinPublish()};
-      var inp=document.getElementById('pinp-files');
-      if(inp) inp.onchange=function(e){
-        var files=[].slice.call(e.target.files||[]).slice(0,4);
-        window.__pinPublishPhotos=[];
-        var box=document.getElementById('pinp-preview');
-        if(box) box.innerHTML='';
-        files.forEach(function(f){
-          var r=new FileReader();
-          r.onload=function(){
-            window.__pinPublishPhotos.push(r.result);
-            if(box) box.innerHTML=window.__pinPublishPhotos.map(function(src){return '<img src="'+src+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"/>'}).join('');
-          };
-          r.readAsDataURL(f);
-        });
-      };
-      try{
-        var n=document.getElementById('pinp-name');
-        if(n && currentUser && currentUser.name) n.value='@'+currentUser.name;
-      }catch(e){}
-    }
-    function closePinPublish(){
-      var ov=document.getElementById('pin-publish-modal');
-      if(ov) ov.style.display='none';
-    }
-    window.openPinPublish=openPinPublish;
-    window.closePinPublish=closePinPublish;
-    async function payPinPublishCoins(){
-      var ok=await spendFagCoins('pin','pin-publish');
-      if(!ok){toast('Buy Coins first');try{openCoinShop()}catch(e){}return}
-      submitPinPublish(false);
-    }
-    window.payPinPublishCoins=payPinPublishCoins;
-    async function submitPinPublish(paidOutside){
-      var name=(document.getElementById('pinp-name')&&document.getElementById('pinp-name').value||'').trim();
-      var title=(document.getElementById('pinp-title')&&document.getElementById('pinp-title').value||'').trim();
-      var desc=(document.getElementById('pinp-desc')&&document.getElementById('pinp-desc').value||'').trim();
-      var photos=window.__pinPublishPhotos||[];
-      if(!photos.length){toast('Add at least one photo');return}
-      if(!desc && !title){toast('Add a title or description');return}
-      if(!name) name=(currentUser&&currentUser.name)||'anon';
-      toast('Uploading…');
-      var urls=[];
-      for(var i=0;i<photos.length;i++){
-        var dataUrl=photos[i];
-        try{if(typeof compressDataUrl==='function') dataUrl=await compressDataUrl(dataUrl,1100,180000,0.7)}catch(e){}
-        var url=null;
-        try{url=await uploadPePublicUrl(dataUrl,i)}catch(e){}
-        if(!url && typeof uploadPostPhotos==='function'){
-          try{var up=await uploadPostPhotos([dataUrl]);url=up&&up[0]}catch(e){}
-        }
-        if(url) urls.push(url);
-      }
-      if(!urls.length){toast('Upload failed');return}
-      var author=(currentUser&&currentUser.name)||name.replace(/^@/,'');
-      var req={id:'pinp_'+Date.now(),name:name,title:title||'Pin request',desc:desc,photos:urls,author:author,paid:!!paidOutside,at:Date.now(),status:'pending'};
-      try{
-        var arr=JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[];
-        arr.unshift(req);
-        localStorage.setItem('rs_pin_publish_req',JSON.stringify(arr.slice(0,40)));
-      }catch(e){}
-      var payload=JSON.stringify({name:name,title:req.title,desc:desc,photos:urls,author:author,paid:req.paid});
-      if(sb){
-        try{
-          var targets=['admin','MasterSan','mastersan','mastersan01'];
-          for(var ti=0;ti<targets.length;ti++){
-            try{
-              await sb.from('notifications').insert({
-                to_username:targets[ti],
-                from_username:author,
-                type:'pin_publish_request',
-                post_id:null,
-                message:payload,
-                created_at:new Date().toISOString(),
-                read:false
-              });
-            }catch(e){}
-          }
-        }catch(e){}
-        try{
-          await sb.from('posts').insert({
-            username:author,
-            title:'PIN REQUEST',
-            description:(name+' · '+req.title+' · '+desc).slice(0,500),
-            tags:['pin_request'],
-            image_url:urls.length===1?urls[0]:JSON.stringify(urls),
-            expires_at:null,
-            views:0,likes_count:0
-          });
-        }catch(e){}
-      }
-      try{notifyAdminPayment({kind:'pin_publish',user:author,amount:paidOutside?'$10 / 10 Coins':'10 Coins',label:'PIN PUBLISH',message:'📌 PIN PUBLISH REQUEST · @'+author+' · '+req.title+' · '+desc+' · photos '+urls.length+' · Approve to pin at top'})}catch(e){}
-      try{pingAdminMail('RS PIN PUBLISH @'+author, name+' · '+req.title+' · '+desc+' · '+urls.join(' '))}catch(e){}
-      closePinPublish();
-      toast('Request sent. Admin will pin it at the top if approved.');
-    }
-    window.submitPinPublish=submitPinPublish;
-    async function approvePinPublish(id){
-      if(typeof isSiteAdmin==='function' && !isSiteAdmin()){
-        toast('Admin login required');
-        return;
-      }
-      id=String(id);
-      var found=null;
-      try{
-        var arr=JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[];
-        found=arr.find(function(x){return String(x.id)===id})||null;
-      }catch(e){}
-      if(!found && window.__pinPublishAdminCache){
-        found=window.__pinPublishAdminCache.find(function(x){return String(x.id)===id})||null;
-      }
-      if(!found){toast('Request not found');return}
-      var photos=(found.photos||[]).filter(Boolean);
-      if(!photos.length){toast('No photos');return}
-      var until=Date.now()+48*60*60*1000;
-      var author=found.author||found.name||'anon';
-      var title=found.title||'Pinned';
-      var desc=found.desc||'';
-      var newId=null;
-      if(sb){
-        try{
-          var ins=await sb.from('posts').insert({
-            username:author,
-            title:title,
-            description:desc,
-            tags:['pinned','featured','normal_feed'],
-            image_url:photos.length===1?photos[0]:JSON.stringify(photos),
-            expires_at:null,
-            featured_until:new Date(until).toISOString(),
-            views:0,likes_count:0,
-            created_at:new Date().toISOString()
-          }).select('id').maybeSingle();
-          if(ins&&ins.data&&ins.data.id) newId=ins.data.id;
-        }catch(e){console.warn(e)}
-      }
-      if(!newId) newId='pin_'+Date.now();
-      var post={id:newId,user:author,title:title,desc:desc,tags:['pinned','featured','normal_feed'],image:photos[0],images:photos,created:Date.now(),expires:0,views:0,likes:0,featuredUntil:until,_kind:'wall'};
-      posts=posts||[];
-      posts.unshift(post);
-      try{setLocalFeatured(newId,until)}catch(e){}
-      try{saveFeaturedSnap(post,until)}catch(e){}
-      try{authorizePinGrant(newId, 120000)}catch(e){}
-      try{await adminPin(newId,true)}catch(e){}
-      try{
-        var left=(JSON.parse(localStorage.getItem('rs_pin_publish_req')||'[]')||[]).filter(function(x){return String(x.id)!==id});
-        localStorage.setItem('rs_pin_publish_req',JSON.stringify(left));
-      }catch(e){}
-      try{
-        var d=JSON.parse(localStorage.getItem('rs_pin_publish_dismissed')||'[]')||[];
-        d.push(id); localStorage.setItem('rs_pin_publish_dismissed',JSON.stringify(d.slice(-150)));
-      }catch(e){}
-      try{if(found.fromPost && sb) await sb.from('posts').delete().eq('id',found.fromPost)}catch(e){}
-      try{showPanel('feed');renderPosts()}catch(e){}
-      toast('Pinned at the top');
-      try{renderAdminPins()}catch(e){}
-    }
-    window.approvePinPublish=approvePinPublish;
-    function dismissPinPublish(id){
-      try{
-        var d=JSON.parse(localStorage.getItem('rs_pin_publish_dismissed')||'[]')||[];
-        d.push(String(id)); localStorage.setItem('rs_pin_publish_dismissed',JSON.stringify(d.slice(-150)));
-      }catch(e){}
-      try{renderAdminPins()}catch(e){}
-    }
-    window.dismissPinPublish=dismissPinPublish;
-
-
-
-    function openFeature(id){
-      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
-      if(!post) try{post=(normalFeedPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
-      if(!post) try{post=(window.myGalleryPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
-      if(!post) try{post=getFeaturedSnaps()[String(id)]}catch(e){}
-      if(!post) try{post=(window.__videoCache||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
-      if(!post) try{
-        var mem=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
-        post=mem.find(function(p){return String(p.id)===String(id)});
-        if(post){posts=posts||[];posts.unshift(post)}
-      }catch(e){}
-      if(!post){toast('Post not loaded');return}
-      // Same dual-pay modal as Delete: 10 Coins immediate OR $5 external + I paid.
-      try{openPinModal(id)}catch(e){try{requestPinAction(id)}catch(err){}}
-    }
-    window.openFeature=openFeature;
-
-    function postShareUrl(id){
-      return typeof postPermalink==='function'?postPermalink(id):(siteOrigin()+'/post/'+encodeURIComponent(String(id)));
-    }
-    function shareHookFor(post){
-      var who=(post&&post.user)?('@'+String(post.user).replace(/^@/,'')):'this sub';
-      var tags=(post&&post.tags)||[];
-      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      var title=String((post&&post.title)||'').replace(/\s+/g,' ').trim();
-      var vid=!!(post&&(post._kind==='video'||post.video||(tags||[]).indexOf('video')>=0||(typeof isVideoUrl==='function'&&isVideoUrl(post.image||post.media_url||''))));
-      var idCard=!!((tags||[]).some(function(t){return /id|pea|card/i.test(String(t))}) || /id|pea/i.test(title));
-      var timed=!!(post&&post.expires&&Number(post.expires)>Date.now());
-      var pinned=!!(post&&post.featuredUntil&&Number(post.featuredUntil)>Date.now());
-      var lines;
-      if(vid){
-        lines=[
-          'Press play. '+who+' is on camera and it is already public.',
-          who+' filmed this. Screenshot it before they pay to hide.',
-          'New clip. '+who+' cannot take this back for free.',
-          'Watch '+who+' get ruined on camera. Link below.'
-        ];
-      }else if(idCard){
-        lines=[
-          'Name + face. '+who+' filed an ID on RuiningSubs.',
-          'ID unlocked. Screenshot '+who+' before they pay to delete.',
-          who+' put real info on the board. Open it.',
-          'This ID is public. '+who+' wanted it seen.'
-        ];
-      }else if(pinned){
-        lines=[
-          'Pinned at the top. The whole site sees '+who+' first.',
-          who+' paid to stay on Spotlight. Look while it lasts.',
-          'Featured pig: '+who+'. Don’t scroll past this.',
-          who+' bought the top of the feed. Open it.'
-        ];
-      }else if(timed){
-        lines=[
-          'Timer running. '+who+' disappears if nobody extends.',
-          'Open it before zero. '+who+' is live right now.',
-          who+' is on a countdown. Watch or it’s gone.',
-          'Clock is eating '+who+'. Share it before they hide.'
-        ];
-      }else{
-        lines=[
-          who+' is public. They can pay to delete — or you share this.',
-          'Caught. '+who+' is on the board. Open the link.',
-          'Don’t scroll past '+who+'. Exposed and live.',
-          'New drop: '+who+' on RuiningSubs. Send it around.'
-        ];
-      }
-      var n=0;
-      try{String(post&&post.id||'x').split('').forEach(function(ch){n+=ch.charCodeAt(0)})}catch(e){}
-      var hook=lines[n%lines.length];
-      if(title && title.length>3 && title.length<70 && !/exposed pig|ruining/i.test(title)){
-        hook=title+' — '+hook;
-      }
-      return hook;
-    }
-    async function sharePost(id){
-      var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
-      if(!post && typeof findPostAnywhere==='function')post=findPostAnywhere(id);
-      var url=postShareUrl(id);
-      var hook=shareHookFor(post);
-      var img='';
-      try{img=(post&&post.images&&post.images[0])||(post&&post.image)||''; if(Array.isArray(img))img=img[0]||''; img=String(img||''); if(img.indexOf('http')!==0)img=''}catch(e){img=''}
-      var pack=hook+'\n'+url+'\n@ruiningsubscom';
-      var shareData={title:'Ruining Subs',text:pack};
-      if(navigator.share){
-        try{await navigator.share(shareData);return;}
-        catch(e){if(e&&e.name==='AbortError')return;}
-      }
-      try{
-        if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
-      }catch(e){}
-      try{
-        var ta=document.createElement('textarea');
-        ta.value=pack;ta.style.position='fixed';ta.style.left='-9999px';ta.style.top='0';
-        document.body.appendChild(ta);ta.focus();ta.select();document.execCommand('copy');ta.remove();toast('Hook + link copied');
-      }catch(e){prompt('Copy this:',pack)}
-    }
-
-    function setAuthStatus(msg, kind){
-      var el=document.getElementById('auth-status');
-      if(!el){if(msg)toast(msg);return}
-      if(!msg){el.style.display='none';el.textContent='';return}
-      el.style.display='block';
-      el.textContent=msg;
-      if(kind==='ok'){el.style.background='rgba(52,199,89,.12)';el.style.borderColor='rgba(52,199,89,.4)';el.style.color='#34c759'}
-      else if(kind==='err'){el.style.background='rgba(255,59,48,.12)';el.style.borderColor='rgba(255,59,48,.4)';el.style.color='#ff6b6b'}
-      else {el.style.background='rgba(217,70,239,.12)';el.style.borderColor='rgba(124,58,237,.35)';el.style.color='#7c6ab5'}
-    }
-
-    async function doLogin(){
-      if(window.__rs_login_busy) return;
-      var emailEl=document.getElementById('login-email');
-      var passEl=document.getElementById('login-password');
-      var btn=document.getElementById('btn-login');
-      var email=(emailEl&&emailEl.value||'').trim();
-      var pass=(passEl&&passEl.value||'');
-      if(!email||!pass){setAuthStatus('Enter email and password','err');return}
-      if(!sb){setAuthStatus('Database offline','err');return}
-      window.__rs_login_busy=true;
-      if(btn){btn.disabled=true;btn.textContent='Signing in…'}
-      setAuthStatus('Signing in…');
-      try{
-        var res=await sbAuthTimeout(sb.auth.signInWithPassword({email:email,password:pass}),20000);
-        if(res.error){
-          var lm=res.error.message||'Login failed';
-          if(/timed out/i.test(lm)) lm='Login timed out. Check connection and try again.';
-          else if(/invalid|credentials|password/i.test(lm)) lm='Wrong email or password.';
-          setAuthStatus(lm,'err');
-          return;
-        }
-        var session=(res.data&&res.data.session)||null;
-        if(!(session&&session.user)){
-          // Confirm real session — never trust signIn alone.
-          var confirm=await sbAuthTimeout(sb.auth.getSession(),8000);
-          session=confirm&&confirm.data&&confirm.data.session;
-        }
-        if(!(session&&session.user)){
-          setAuthStatus('Could not confirm session. Try again.','err');
-          return;
-        }
-        // Auth state first — never await DB inside onAuthStateChange; profile loads below.
-        window.__rsAuthSessionOk=true;
-        applyAuthFromSession(session,{quiet:true,skipHeavy:true});
-        try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
-        try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
-        if(await enforceCurrentAccount()===false)return;
-        // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
-        refreshProfileUI();
-        syncAuthShell();
-        try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(ePaint){}
-        var name=(currentUser&&currentUser.name)||'user';
-        setAuthStatus('');
-        toast('Signed in @'+name);
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel2){}
-        // Isolated authenticated hydrate — must not freeze nav after "Signed in @…".
-        setTimeout(function(){
-          try{
-            if(typeof scheduleAuthenticatedHydrate==='function'){
-              scheduleAuthenticatedHydrate({reason:'login',force:true,delay:0});
-            }
-          }catch(eH){}
-          // Optional one-shot user_id link — never await on the login path.
-          Promise.resolve().then(async function(){
-            try{
-              if(!window.__rsProfilesUserIdDead){
-                var aid=getPermanentAccountId();
-                if(aid&&sb){
-                  var up=await sb.from('profiles').update({user_id:aid}).eq('username',currentUser.name);
-                  if(up&&up.error&&/user_id|42703|column/i.test(String(up.error.message||up.error.code||''))){
-                    window.__rsProfilesUserIdDead=1;
-                  }
-                }
-              }
-            }catch(e){try{window.__rsProfilesUserIdDead=1}catch(e2){}}
-            try{if(typeof loadUserSaves==='function') await loadUserSaves()}catch(e){}
-          }).catch(function(){});
-          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel3){}
-          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG){}
-        },0);
-        setTimeout(function(){ try{window.__rsAuthJustSignedIn=0}catch(e){} }, 15000);
-        setTimeout(function(){
-          try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel4){}
-          try{if(typeof rsGestureClear==='function') rsGestureClear()}catch(eG2){}
-        },450);
-      }catch(e){
-        setAuthStatus((e&&e.message)||'Login failed','err');
-      }finally{
-        window.__rs_login_busy=false;
-        if(btn){btn.disabled=false;btn.textContent='Login'}
-        // Failed or cancelled login must never leave a busy / overlay lock behind.
-        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eFin){}
-      }
-    }

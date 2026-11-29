@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/7 build 202611300200 */
-/* Ruinexpose app bundle build 202611300200 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
+/* Ruinexpose app chunk 1/7 build 202611292350 */
+/* Ruinexpose app bundle build 202611292350 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1098,16 +1098,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
         var intendedExt=isVideo?0:(intendedExtendAmountForWrite(row, tags)||0);
         // Timed posts must persist the publisher's choice. Only use legacy 360 when
         // neither column nor ext_N tag carried an amount (old clients).
-        // Permanent ID/PEA cards stay at 0 — they are not timed exposures.
+        // Permanent ID/PEA + confession/text statuses stay at 0 — no auto-expiration.
         var isIdPeaWrite=tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0;
-        if(!isVideo && !(intendedExt>0)) intendedExt=isIdPeaWrite?0:360;
+        var isConfessionWrite=tags.indexOf('confession')>=0||tags.indexOf('confessions')>=0||tags.indexOf('wall_text')>=0||tags.indexOf('confession_post')>=0;
+        if(!isVideo && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:360;
+        var expiresWrite=isVideo||isConfessionWrite?null:normalizeExpiresAtForDb(row.expires_at);
+        if(isConfessionWrite) intendedExt=0;
         var ins={
           username:row.username||'anon',
           title:row.title||'',
           description:row.description||'',
           tags:tags,
           image_url:imageField,
-          expires_at:isVideo?null:normalizeExpiresAtForDb(row.expires_at),
+          expires_at:expiresWrite,
           extend_amount:intendedExt
         };
         try{
@@ -2489,9 +2492,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
         if(/^game_badge_/i.test(t)||/^game_origin:/i.test(t)||/^game_task:/i.test(t))return false;
         if(/^challenge_id:/i.test(t)||/^play:/i.test(t))return false;
         if(/^account:/i.test(t)||/^anon_id:/i.test(t))return false;
+        // Never show internal UUIDs / account ids / confession plumbing as hashtags
+        if(/^uid:/i.test(t)||/^uuid:/i.test(t)||/^user_id:/i.test(t))return false;
+        if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t))return false;
+        if(t==='confession'||t==='confessions'||t==='wall_text'||t==='confession_post'||t==='challenge_proof'||t==='exposed'||t==='status')return false;
+        if(t==='roulette'||t==='roulette_task'||t==='dice'||t==='exposure_dice'||t==='tic_tac_toe'||t==='ttt_challenge'||t==='challenge'||t==='public_task')return false;
+        if(t==='video'||t==='goontok'||t==='man'||t==='woman'||t==='trans'||t==='other')return false;
         return true;
       });
     }
+    /** Strip technical ids / #uuid / #uid from user-facing title/description copy. */
+    function sanitizePublicPostText(text){
+      text=String(text||'');
+      if(!text)return '';
+      text=text.replace(/#?\s*uuid\s*:\s*[0-9a-f-]{8,}/ig,'');
+      text=text.replace(/#?\s*uid\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
+      text=text.replace(/#?\s*user[_-]?id\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
+      text=text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/ig,'');
+      text=text.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+      return text;
+    }
+    window.sanitizePublicPostText=sanitizePublicPostText;
     var DELETION_TIERS=['deletable','locked','permanent'];
     function normalizeDeletionTier(v){
       v=String(v||'').trim().toLowerCase();
@@ -2794,7 +2815,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
       var orig=opts.orig!=null?opts.orig:src;
       orig=typeof publicMediaUrl==='function'?publicMediaUrl(orig):String(orig||'');
       if(!playable){
-        return '<span class="nf-media-frame is-error"><span class="nf-media-err">No photo<button type="button" class="btn btn-secondary btn-sm" style="pointer-events:auto" onclick="event.stopPropagation();this.closest(\'.nf-media-frame\')&&location.reload()">Reload</button></span></span>';
+        // Empty src → no media frame (text-only cards must not show "No photo").
+        return '';
       }
       var lazy=opts.lazy!==false;
       var alt=esc(String(opts.alt||''));
@@ -3407,7 +3429,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
         if(looksVid) images=collapseFeedVideoGallery(images, postRef);
       }catch(e){}
       images=limitMediaVideos(images||[], 2);
-      if(!images.length)return '<div class="photo-grid g1" style="min-height:160px;background:#141414;display:flex;align-items:center;justify-content:center;color:#555;font-size:13px">No photo</div>';
+      // Text-only / confession posts: never reserve empty media space or show "No photo".
+      if(!images.length)return '';
       var list=images.slice(0,5);
       var g=list.length===1?'g1':('g'+Math.min(list.length,4));
       var pid=postId!=null?String(postId):'';
@@ -5878,11 +5901,3 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300200';
     }
     window.loadPrintJobs=loadPrintJobs;
 
-    var pePhotosData=[]; // flyer photos (1–5)
-    var peProofData=''; // payment screenshot data URL
-    function updatePePhotosCount(){
-      var el=document.getElementById('pe-photos-count');
-      var n=pePhotosData.length||0;
-      if(el) el.textContent=n+' / 5 selected · '+(n<1?'need at least 1':(n>5?'too many':'ok'));
-      try{refreshPrintPayStatus()}catch(e){}
-    }
