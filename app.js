@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611301419 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301419';
+/* Ruinexpose app bundle build 202611301610 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -28172,7 +28172,7 @@ function postCardHtml(p, compact){
         +'<aside class="dx-contact" aria-label="Contact about this post">'
         +'<span class="dx-contact-title">Problems with this post? Contact us:</span>'
         +'<div class="dx-contact-links">'
-        +'<a href="mailto:0788adm@gmail.com"><span class="dx-contact-ico" aria-hidden="true">✉</span>0788adm@gmail.com</a>'
+        +'<a href="mailto:ruiningsubs@gmail.com"><span class="dx-contact-ico" aria-hidden="true">✉</span>ruiningsubs@gmail.com</a>'
         +'<a href="https://t.me/mastersan01" target="_blank" rel="noopener noreferrer"><span class="dx-contact-ico" aria-hidden="true">✈</span>Telegram: @mastersan01</a>'
         +'</div>'
         +(pid && typeof freeRemovalCtaHtml==='function'
