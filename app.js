@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611301845 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301845';
+/* Ruinexpose app bundle build 202611301920 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -223,6 +223,72 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301845';
     window.isSupabaseUnavailableError=isSupabaseUnavailableError;
     window.noteSupabaseOutage=noteSupabaseOutage;
     window.supabaseLikelyDown=supabaseLikelyDown;
+
+    /* —— Cloudflare Worker circuit breaker ——
+       Live Worker (/health, /wallet, unknown routes) intermittently hangs 8–30s.
+       Parallel hung fetches exhaust browser per-host sockets and feel like
+       “site won’t load” for returning users even when Vercel HTML + Supabase
+       are healthy. After the first stall we skip non-essential CF for ~60s
+       and rely on Supabase / Vercel fallbacks (no security disable). */
+    var __cfOutageUntil=0;
+    var __cfProbeArmed=false;
+    function noteCfOutage(reason){
+      __cfOutageUntil=Date.now()+60000;
+      try{ window.__cfDegraded=1; window.__cfDegradedReason=String(reason||'stall'); }catch(e){}
+      try{ window.__rsTrace && window.__rsTrace('cf-degraded', String(reason||'stall')); }catch(e2){}
+      return true;
+    }
+    function clearCfOutage(){
+      __cfOutageUntil=0;
+      try{ window.__cfDegraded=0; }catch(e){}
+    }
+    function cfLikelyDown(){
+      return Date.now()<Number(__cfOutageUntil||0);
+    }
+    function cfUrl(path){
+      if(!path) return CF_API;
+      if(/^https?:\/\//i.test(String(path))) return String(path);
+      return CF_API + (String(path).charAt(0)==='/' ? path : '/'+path);
+    }
+    /** Timed CF fetch with circuit breaker. Never hang the boot path. */
+    function cfFetch(path, opts, ms){
+      opts=opts||{};
+      ms=Number(ms)||4000;
+      if(cfLikelyDown()){
+        return Promise.reject(new Error('cf_degraded'));
+      }
+      var url=cfUrl(path);
+      return fetchWithTimeout(url, opts, ms).then(function(r){
+        if(r && (r.status===502 || r.status===503 || r.status===504)){
+          noteCfOutage('http_'+r.status);
+        }
+        return r;
+      }).catch(function(err){
+        var msg=String((err&&err.name)||'')+' '+String((err&&err.message)||err||'');
+        if(/abort|timeout|cf_degraded|Failed to fetch|NetworkError|502|503|504/i.test(msg)){
+          noteCfOutage(msg.slice(0,80));
+        }
+        throw err;
+      });
+    }
+    function probeCfHealth(){
+      if(__cfProbeArmed) return;
+      __cfProbeArmed=true;
+      try{
+        cfFetch('/health', {cache:'no-store'}, 1500).then(function(r){
+          if(r && r.ok){
+            // Soft clear only if we were not recently degraded by a deeper stall.
+            if(!cfLikelyDown()) clearCfOutage();
+          } else {
+            noteCfOutage('health_'+(r&&r.status));
+          }
+        }).catch(function(){ /* noteCfOutage already */ });
+      }catch(e){ noteCfOutage('probe'); }
+    }
+    window.noteCfOutage=noteCfOutage;
+    window.cfLikelyDown=cfLikelyDown;
+    window.cfFetch=cfFetch;
+    window.probeCfHealth=probeCfHealth;
     function readLocalReactionsMap(){
       try{return JSON.parse(localStorage.getItem('rs_reactions')||'{}')||{}}catch(e){return {}}
     }
@@ -798,10 +864,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301845';
         else if(type==='video') lim=40;
         else lim=100;
       }
-      var u=CF_API+'/feed?limit='+lim+(type&&type!=='wall'?('&type='+encodeURIComponent(type)):'');
       // CF can stall 10s+ on some routes — never block Telegram/Safari paint on it.
+      // Circuit breaker skips CF entirely while Worker is degraded (feed is SB-backed).
+      if(typeof cfLikelyDown==='function' && cfLikelyDown()) return [];
+      var path='/feed?limit='+lim+(type&&type!=='wall'?('&type='+encodeURIComponent(type)):'');
       try{
-        var r=await fetchWithTimeout(u,{cache:'default'},4500);
+        var r=await (typeof cfFetch==='function'
+          ? cfFetch(path,{cache:'default'},4500)
+          : fetchWithTimeout(CF_API+path,{cache:'default'},4500));
         var j=await r.json().catch(function(){return {}});
         return (j&&j.posts||[]).map(mapCfPost).filter(Boolean);
       }catch(e){
@@ -3880,6 +3950,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301845';
     }
     function boot(){
       try{window.__rsTrace && window.__rsTrace('boot-start')}catch(eTr0){}
+      // Probe CF Worker early (1.5s). If it stalls, trip circuit so feed paint
+      // never queues behind hung /avatars /wallet /notifs sockets.
+      try{ if(typeof probeCfHealth==='function') probeCfHealth(); }catch(eProbe){}
       try{initUser()}catch(eIU){console.warn('initUser',eIU)}
       try{window.__rsTrace && window.__rsTrace('boot-init-user')}catch(eTr1){}
       // Yield before setupUI (large listener wiring) and before first feed fetch.
@@ -5451,13 +5524,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301845';
       if(!names.length)return Promise.resolve();
       // CF /avatars currently 404s after ~8–9s (Worker catch-all). Never await that hang —
       // it froze feed paint / navigation for returning Chrome/Safari users. Hard timeout +
-      // sticky dead flag so only Supabase fills avatars after the first miss.
+      // sticky dead flag + circuit breaker so only Supabase fills avatars after the first miss.
       var cfP=Promise.resolve();
-      if(!window.__cfAvatarsDead){
-        cfP=fetchWithTimeout(
-          CF_API+'/avatars?users='+encodeURIComponent(names.slice(0,40).join(',')),
-          {cache:'no-store'},
-          2500
+      if(!window.__cfAvatarsDead && !(typeof cfLikelyDown==='function' && cfLikelyDown())){
+        cfP=(typeof cfFetch==='function'
+          ? cfFetch('/avatars?users='+encodeURIComponent(names.slice(0,40).join(',')),{cache:'no-store'},2000)
+          : fetchWithTimeout(CF_API+'/avatars?users='+encodeURIComponent(names.slice(0,40).join(',')),{cache:'no-store'},2000)
         ).then(function(r){
           if(r && (r.status===404||r.status===501||r.status===502||r.status===503)){ window.__cfAvatarsDead=1; return null; }
           return r&&r.ok?r.json():null;
@@ -8948,7 +9020,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301845';
       // Never await bare fetch — post-login loadFagBalance probed MasterSan + mastersan
       // sequentially and froze navigation until both returned.
       try{
-        var r=await fetchWithTimeout(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500);
+        if(typeof cfLikelyDown==='function' && cfLikelyDown()) return null;
+        var r=await (typeof cfFetch==='function'
+          ? cfFetch('/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500)
+          : fetchWithTimeout(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500));
         if(!r || !r.ok) return 0;
         var j=await r.json().catch(function(){return{}});
         return Number(j.balance)||0;

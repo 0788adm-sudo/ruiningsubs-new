@@ -54,8 +54,8 @@ assert(html.indexOf('earlyFeedFromCache') >= 0, 'earlyFeedFromCache present');
 assert(html.indexOf('__rsAppChunksReady') >= 0, 'gates start on __rsAppChunksReady');
 assert(/function boot\(\)\s*\{[\s\S]{0,500}setTimeout/.test(fs.readFileSync(path.join(root, 'app.js'), 'utf8')),
   'boot yields via setTimeout');
-assert(/RS_SW_VERSION\s*=\s*[67]/.test(sw), 'SW is v6+');
-assert(html.indexOf('rs_sw_recovered_v7') >= 0 || html.indexOf('rs_sw_recovered_v6') >= 0, 'page recovery key is v6+');
+assert(/RS_SW_VERSION\s*=\s*[6789]/.test(sw), 'SW is v6+');
+assert(html.indexOf('rs_sw_recovered_v8') >= 0 || html.indexOf('rs_sw_recovered_v7') >= 0 || html.indexOf('rs_sw_recovered_v6') >= 0, 'page recovery key is v6+');
 
 var vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 assert((vercel.headers || []).some(function (h) { return h.source === '/app.:build.p:part.js'; }),

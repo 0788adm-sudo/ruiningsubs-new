@@ -4,7 +4,7 @@
    fetch handlers left Safari/Chrome on white/black screens while Incognito
    worked. This worker replaces that script URL in-place and claims clients.
 
-   CRITICAL lifecycle (v7):
+   CRITICAL lifecycle (v8):
    1) Alive pages with recovery JS ACK RS_SW_NOOP_READY → never force-navigate
       (Safari mid-session client.navigate froze taps after login).
    2) Blank documents served by the old intercepting SW have NO recovery JS,
@@ -13,7 +13,7 @@
    3) NEVER await client.navigate inside activate's waitUntil — that deadlocks.
    4) Intentionally no fetch handler — after claim, navigations hit the network.
    5) Version bump forces browsers still on older no-op SW to re-activate + recover. */
-var RS_SW_VERSION = 7;
+var RS_SW_VERSION = 8;
 var __rsAcked = Object.create(null);
 var __rsBlankRecoveryArmed = false;
 
