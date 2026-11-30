@@ -30,6 +30,13 @@ assert(app.indexOf('adminPinRes') >= 0, 'client adminPin for Spotlight after pub
 assert(app.indexOf('rs_pin_claim_') >= 0, 'idempotent local pin claim lock');
 assert(/pinOk\s*=\s*!!\(adminPinOk\|\|claimOk\)/.test(app), 'pin succeeds if SB Spotlight OR server claim works');
 assert(app.indexOf('reward stays pending') >= 0, 'failed pin keeps reward');
+assert(app.indexOf('function unlockPinPublicationReward') >= 0, 'shared unlock for Roulette/Dice/Triki');
+assert(app.indexOf("unlockPinPublicationReward('roulette'") >= 0, 'roulette unlock shared');
+assert(app.indexOf("unlockPinPublicationReward('dice'") >= 0, 'dice unlock shared');
+assert(app.indexOf("unlockPinPublicationReward('tic_tac_toe'") >= 0 || app.indexOf("unlockPinPublicationReward('triki'") >= 0, 'triki unlock shared');
+assert(game.indexOf('DICE_PIN_PRIZE_RATE') >= 0, 'server dice pin prize');
+assert(game.indexOf('PIN_PUBLICATION_HOURS') >= 0, 'unified 48h pin hours');
+assert(game.indexOf('pin_publication_task') >= 0 || game.indexOf('pin_new_publication_pending') >= 0, 'triki grants pending pin task');
 
 // —— Hide Match / tele from task UI ——
 assert(app.indexOf('function sanitizeTaskPublicText') >= 0, 'sanitizeTaskPublicText');

@@ -30,10 +30,19 @@ assert(src.includes('pin_new_publication'), 'rewardKind pin_new_publication');
 assert(src.includes('function isPinPublicationTask'), 'isPinPublicationTask helper');
 assert(src.includes('is-pin-reward'), 'pin reward visual class');
 
+// —— Shared unlock across Roulette / Dice / Triki ——
+assert(src.includes('function unlockPinPublicationReward'), 'shared unlockPinPublicationReward helper');
+assert(src.includes("unlockPinPublicationReward('roulette'"), 'roulette uses shared unlock');
+assert(src.includes("unlockPinPublicationReward('dice'"), 'dice uses shared unlock');
+assert(src.includes("unlockPinPublicationReward('tic_tac_toe'") || src.includes("unlockPinPublicationReward('triki'"), 'triki uses shared unlock');
+
 // —— Roulette: pending task instead of immediate existing-post pin ——
-assert(src.includes("title:isPinPrize?'PIN A NEW PUBLICATION'"), 'roulette pin prize creates pin task title');
 assert(!/if\(opt && \(opt\.pin \|\| opt\.pin_prize\)\)\{\s*try\{grantRoulettePinReward/.test(src), 'roulette no longer auto-claims existing post on spin');
 assert(src.includes("action:'grant_pin_publication_task'"), 'client grants pin publication task via API');
+
+// —— Dice: server can award pin_prize on a roll ——
+assert(game.includes('DICE_PIN_PRIZE_RATE') || game.includes('dice_pin_prize'), 'server dice pin prize rate');
+assert(src.includes('dicePinPrize') || src.includes('charged.pin_prize'), 'client handles dice pin_prize');
 
 // —— Triki: pending task, not pick latest post ——
 assert(src.includes('async function grantTrikiPinReward'), 'grantTrikiPinReward present');
@@ -41,6 +50,7 @@ assert(src.includes("title:'PIN A NEW PUBLICATION'"), 'triki assigns PIN task ti
 assert(src.includes("rewardKind:'pin_new_publication'"), 'triki rewardKind set');
 assert(!/prompt\('Congratulations! Paste the post ID you want to pin:/.test(src), 'triki no longer prompts for existing post id');
 assert(src.includes('ttt-open-pin-task') || src.includes('Open PIN reward'), 'triki victory opens pin reward CTA');
+assert(game.includes('pin_new_publication_pending') || game.includes('pin_publication_task'), 'triki server grants pending pin task not existing-post pin');
 
 // —— Publish then pin ——
 assert(src.includes("action:'claim_pin_new'"), 'publish claims pin_new');
