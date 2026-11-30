@@ -50,10 +50,23 @@ assert(app.includes('function pickHumiliatingQuestion'), 'pickHumiliatingQuestio
 // —— Routing / verification ——
 assert(app.includes('openConfessSomethingLossTask(task)'), 'openGameTaskPublish routes confess');
 assert(app.includes('openHumiliatingAnswerLossTask(task)'), 'openGameTaskPublish routes humiliating');
-assert(app.includes("expandWallConfessionComposer()"), 'confess navigates to Wall Confessions composer');
-assert(app.includes('Opening the section alone does not complete') || app.includes('opening alone does not count'), 'opening alone does not complete confess');
+assert(
+  app.includes('publishTextAsConfession') &&
+    (app.includes('Publish confession') || app.includes('confess-task-submit')),
+  'confess publishes inline via Confessions pipeline'
+);
+assert(
+  app.includes('Opening the section alone does not complete') ||
+    app.includes('opening alone does not count') ||
+    app.includes('Opening alone does not complete') ||
+    app.includes('Empty answers are not published'),
+  'opening alone / empty answers do not complete confess'
+);
 assert(app.includes('onConfessionPublishedForLossTasks(row.id)'), 'Wall confession publish verifies confess task');
-assert(app.includes('completeGameTask(task.id, null)') && app.includes('completeHumiliatingAnswerChallenge'), 'humiliating answer completes only after save');
+assert(
+  app.includes('publishTextAsConfession') && app.includes('completeHumiliatingAnswerChallenge'),
+  'humiliating answer publishes then completes'
+);
 assert(app.includes('answerSaved:true') || app.includes('answerSaved=true'), 'persists answerSaved');
 assert(app.includes('questionText'), 'stores assigned question text');
 
@@ -65,8 +78,16 @@ assert(app.includes('enrichLossTaskOptsFromSpawn(lossOpts,'), 'triki uses shared
 // —— Consistent UI ——
 assert(app.includes("return 'CONFESS'"), 'progressive status CONFESS');
 assert(app.includes("'ANSWER QUESTION'") || app.includes('ANSWER QUESTION'), 'progressive status answer');
-assert(app.includes('Open Confessions') || app.includes('OPEN CONFESSIONS'), 'navigate button to Confessions');
-assert(app.includes('Submit answer'), 'submit answer button');
+assert(
+  app.includes('Publish confession') ||
+    app.includes('Open Confessions') ||
+    app.includes('OPEN CONFESSIONS'),
+  'confess action button present'
+);
+assert(
+  app.includes('Publish answer to Confessions') || app.includes('Submit answer'),
+  'submit/publish answer button'
+);
 
 // —— API persistence ——
 assert(apiPlay.includes("taskKind = 'confess'") || apiPlay.includes("taskKind = 'confess'"), 'game-play normalizes confess');

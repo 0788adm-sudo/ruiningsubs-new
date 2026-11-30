@@ -47,34 +47,34 @@ const BOARD_PENDING_TASKS = '__GAME_PENDING_TASKS__';
 const MAX_PENDING_CHALLENGES = Math.max(1, Number(process.env.MAX_PENDING_CHALLENGES || 15) || 15);
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
 
-/** Server-side Exposure Dice catalogs — coherent Wear / Pose / Proof pairs. */
+/** Server-side Exposure Dice catalogs — diversified Wear / Pose / Proof (shared with client). */
 var DICE_WEAR = [
-  'T-shirt pulled up to the chest',
-  'Hoodie only — nothing underneath',
-  'Underwear only',
-  'Socks and underwear',
-  'Shirt open, chest bare',
-  'Towel wrapped loosely',
-  'Collar or belt around the neck + underwear',
-  'Just a tank top, bottoms off',
-  'Pants down to the knees',
-  'Blindfold + underwear',
-  'Mirror selfie, clothes halfway off',
-  'Hands covering only — otherwise bare'
+  'Change into a different shirt',
+  'Wear a hoodie or jacket over your current top',
+  'Put on a short-sleeved shirt',
+  'Wear a long-sleeved shirt',
+  'Change your outfit combination',
+  'Wear something you normally would not choose',
+  'Remove an optional accessory (hat / watch)',
+  'Choose a different look for this roll',
+  'Wear neat indoor clothes for inspection pose',
+  'Layer up — add one extra clothing item',
+  'Switch to a cleaner / smarter outfit',
+  'Wear the opposite of your current vibe (casual↔dressy)'
 ];
 var DICE_POSE = [
-  'Kneel. Hands on thighs. Look at the camera.',
-  'Stand for inspection. Hands behind your head.',
-  'On all fours on the bed or floor. Look back at the camera.',
-  'Sit on the edge of the bed. Hands on thighs.',
-  'Bent over a chair or bed edge. Steady pose.',
-  'Face the wall. Hands at your sides. Ass toward camera.',
-  'Lie on your back. Knees bent. Still.',
-  'Nadu: kneel, chest out, palms on thighs.',
-  'Humble: forehead down, hips up — hold still.',
-  'Wait in a doorway. Hands at your sides.',
+  'Go to the living room and stand facing the camera.',
+  'Go to your bedroom and hold a calm standing pose.',
+  'Move to another room — somewhere different from where you started.',
+  'Stand in a doorway. Hands at your sides.',
+  'Sit on a chair in a different room. Hands on thighs.',
+  'Step somewhere safe nearby, then hold a still pose.',
+  'Kneel briefly (optional) or stand for inspection. Hands behind your head.',
+  'Wait by a window or mirror. Steady pose.',
+  'Stand for a 20-second hold, then take one clear photo.',
+  'Move to the bathroom (private) and take one clear proof photo.',
   'Present: hold the pose for inspection.',
-  'Table: flat on your back on the bed, still.'
+  'Sit on the edge of the bed. Hands on thighs.'
 ];
 var DICE_PROOF = [
   'Hold the pose 20 seconds, then take one clear photo and publish it.',
@@ -83,27 +83,27 @@ var DICE_PROOF = [
   'Front and side photos of the same pose. Publish both.',
   'Write RUINED on paper, hold it in frame with the pose, photo, publish.',
   'Count out loud to 15 while holding the pose on video. Publish.',
-  '15s kneeling/standing apology video in this outfit and pose. Publish.',
+  '15s standing/kneeling optional apology video in this outfit and pose. Publish.',
   'Three angles of the same pose. Publish all three.',
   'Screenshot this roll and include it with your proof photo. Publish both.',
   'Hold 30s, then freeze for a still photo. Publish photo (video optional).',
   'Caption the post: exposed on RuiningSubs — include wear + pose. Publish.',
   'Mirror proof: same pose in a mirror selfie. Publish.'
 ];
-/** Compatible pose indices (0-based) for each wear face — avoids absurd combos. */
+/** Compatible pose indices (0-based) for each wear face — all clothing options are broadly compatible. */
 var DICE_COMPAT = [
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 3, 7, 9],
-  [0, 1, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 2, 4, 5, 9],
-  [0, 1, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 2, 3, 7, 9, 10]
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 ];
 
 function pickCoherentDiceRoll() {
@@ -1721,7 +1721,13 @@ function normalizePendingTask(raw, user) {
   var id = String(raw.id || '').trim().slice(0, 80);
   if (!id) return null;
   var status = String(raw.status || 'assigned').toLowerCase();
-  if (status !== 'completed' && status !== 'accepted' && status !== 'pending_review' && status !== 'assigned') {
+  if (
+    status !== 'completed' &&
+    status !== 'accepted' &&
+    status !== 'pending_review' &&
+    status !== 'assigned' &&
+    status !== 'skipped'
+  ) {
     status = 'assigned';
   }
   var rewardKind = String(raw.rewardKind || raw.reward_kind || '').trim();
@@ -1811,7 +1817,9 @@ async function listPendingTasksForUser(user) {
 
 function countActivePendingTasks(tasks) {
   return (tasks || []).filter(function (t) {
-    return t && String(t.status || '') !== 'completed';
+    if (!t) return false;
+    var st = String(t.status || '');
+    return st !== 'completed' && st !== 'skipped';
   }).length;
 }
 
@@ -1826,7 +1834,8 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     if (
       String(existing[i].sessionId || '') === String(normalized.sessionId || '') &&
       String(existing[i].gameId || '') === String(normalized.gameId || '') &&
-      String(existing[i].status || '') !== 'completed'
+      String(existing[i].status || '') !== 'completed' &&
+      String(existing[i].status || '') !== 'skipped'
     ) {
       prior = existing[i];
       break;
@@ -2245,6 +2254,7 @@ module.exports = async function handler(req, res) {
       action === 'upsert_pending_task' ||
       action === 'save_pending_task' ||
       action === 'complete_pending_task' ||
+      action === 'skip_pending_task' ||
       action === 'grant_pin_publication_task' ||
       action === 'claim_pin_new'
     ) {
@@ -2282,12 +2292,43 @@ module.exports = async function handler(req, res) {
         if (String(foundPend.status) === 'completed') {
           return json(res, 200, { ok: true, reused: true, task: foundPend });
         }
+        if (String(foundPend.status) === 'skipped') {
+          return json(res, 409, { ok: false, error: 'already_skipped', message: 'Skipped tasks cannot be completed for a reward' });
+        }
         foundPend.status = 'completed';
         foundPend.postId = postId || foundPend.postId || null;
         foundPend.completedAt = Date.now();
         foundPend.updatedAt = Date.now();
         await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_complete', foundPend.id, foundPend);
         return json(res, 200, { ok: true, task: foundPend, pending_count: countActivePendingTasks(allPend) - 1 });
+      }
+
+      if (action === 'skip_pending_task') {
+        var skipId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
+        if (!skipId) return json(res, 400, { ok: false, error: 'need_task_id' });
+        var allSkip = await listPendingTasksForUser(user);
+        var foundSkip = null;
+        for (var si = 0; si < allSkip.length; si++) {
+          if (String(allSkip[si].id) === skipId) { foundSkip = allSkip[si]; break; }
+        }
+        if (!foundSkip) return json(res, 404, { ok: false, error: 'task_not_found' });
+        if (String(foundSkip.status) === 'completed') {
+          return json(res, 409, { ok: false, error: 'already_completed', message: 'Completed tasks cannot be skipped' });
+        }
+        if (String(foundSkip.status) === 'skipped') {
+          return json(res, 200, { ok: true, reused: true, task: foundSkip, message: 'Already skipped — no reward' });
+        }
+        foundSkip.status = 'skipped';
+        foundSkip.skippedAt = Date.now();
+        foundSkip.skipReason = String(body.reason || 'user_decline').slice(0, 80);
+        foundSkip.updatedAt = Date.now();
+        await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_skip', foundSkip.id, foundSkip);
+        return json(res, 200, {
+          ok: true,
+          task: foundSkip,
+          pending_count: countActivePendingTasks(allSkip) - 1,
+          message: 'Challenge skipped — no reward'
+        });
       }
 
       if (action === 'grant_pin_publication_task') {
