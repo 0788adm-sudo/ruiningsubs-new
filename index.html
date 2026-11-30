@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611300445"/>
+  <meta name="rs-app-build" content="202611300615"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611300445';
+  window.__RS_APP_BUILD='202611300615';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -689,7 +689,7 @@
     .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
     .tag{background:rgba(124,58,237,.1);color:var(--orange);padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600}
     .post-media,.normal-feed-post-media,.post-h,.post-b{cursor:pointer;-webkit-tap-highlight-color:rgba(255,106,0,.28)}
-    .post-media{width:100%;aspect-ratio:4/5;background:#111;display:block;color:var(--muted);overflow:hidden;position:relative}
+    .post-media{width:100%;aspect-ratio:4/5;background:#16161c;display:block;color:var(--muted);overflow:hidden;position:relative}
     .post-media img{width:100%;height:100%;object-fit:cover}
     .post,.normal-feed-post{contain:none}
 
@@ -977,30 +977,40 @@
       #btn-banner-print{animation:none}
     }
     .banner,#panel-feed .banner{overflow:visible}
-    .photo-grid{display:grid;gap:4px;width:100%;min-height:180px;position:relative}
+    .photo-grid{display:grid;gap:4px;width:100%;position:relative}
     .photo-grid.g1{grid-template-columns:1fr}
     .photo-grid.g2{grid-template-columns:1fr 1fr}
     .photo-grid.g3{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
     .photo-grid.g3 img:first-child{grid-row:1/3}
     .photo-grid.g4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
     .photo-grid img{width:100%;height:100%;object-fit:cover}
-    /* Wall / feed media: never leave a permanent black void while assets load */
-    .nf-media-frame{position:relative;display:block;width:100%;min-height:180px;background:#121218;overflow:hidden;border-radius:12px}
+    /* Stable media shells: aspect-ratio + shimmer — never giant solid black voids */
+    .nf-media-frame{position:relative;display:block;width:100%;aspect-ratio:4/5;max-height:70vh;background:#16161c;overflow:hidden;border-radius:12px}
     .nf-media-frame .nf-media-ph{
       position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;
       color:#8b8b96;font-size:12px;font-weight:700;letter-spacing:.3px;pointer-events:none;
-      background:linear-gradient(145deg,#16161c 0%,#0c0c10 55%,#14141a 100%);
+      background:#16161c;overflow:hidden;
+    }
+    .nf-media-shimmer{
+      position:absolute;inset:0;
+      background:linear-gradient(110deg,#16161c 20%,#24242e 40%,#16161c 60%);
+      background-size:200% 100%;animation:wallShimmer 1.15s ease infinite;
     }
     .nf-media-frame.is-loaded .nf-media-ph,
     .nf-media-frame.is-error .nf-media-ph{display:none}
-    .nf-media-frame .nf-media-img{position:relative;z-index:2;width:100%;min-height:180px;max-height:70vh;object-fit:contain;display:block;background:transparent}
-    .nf-media-frame.is-error{min-height:180px}
+    .nf-media-frame .nf-media-img{position:relative;z-index:2;width:100%;height:100%;max-height:70vh;object-fit:contain;display:block;background:transparent}
+    .nf-media-frame.is-loaded{aspect-ratio:auto;min-height:0}
+    .nf-media-frame.is-error{aspect-ratio:4/5;max-height:240px}
     .nf-media-frame .nf-media-err{
       position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
-      background:rgba(0,0,0,.78);color:#eee;padding:16px;text-align:center;font-size:13px;font-weight:800;
+      background:rgba(12,12,16,.88);color:#eee;padding:16px;text-align:center;font-size:13px;font-weight:800;
     }
-    .lazy-video{background:#121218!important}
+    .nf-media-pending-lab{position:relative;z-index:2;font-size:11px;font-weight:800;color:#9a9aa3;letter-spacing:.3px}
+    .nf-media-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;margin:8px;border-radius:12px;border:1px dashed #2a2a32;background:#121218;color:#8b8b96;font-size:12px;font-weight:700;min-height:0}
+    .lazy-video{background:#16161c!important}
+    .lazy-video .lv-ph{z-index:0}
     .lazy-video .lv-play{z-index:3}
+    article.post,article.normal-feed-post{content-visibility:auto;contain-intrinsic-size:auto 380px}
     .preview-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
     .preview-item{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:1}
     .preview-item img{width:100%;height:100%;object-fit:cover}
@@ -2211,7 +2221,7 @@ body.feed-float-on #btn-scroll-top{
     .normal-feed-post-time{font-size:11px;color:var(--muted);margin-top:2px}
     .normal-feed-post-body{padding:4px 14px 12px}
     .normal-feed-post-text{font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-    .normal-feed-post-media{background:#000}
+    .normal-feed-post-media{background:#16161c}
     .normal-feed-post-media img{display:block;width:100%;max-height:380px;object-fit:cover}
     .normal-feed-post-stats{display:none}
     .normal-feed-post-actions{display:flex;gap:6px;padding:6px 12px 12px;flex-wrap:wrap;justify-content:center}
@@ -2228,7 +2238,7 @@ body.feed-float-on #btn-scroll-top{
     .normal-feed-empty{padding:30px 12px;text-align:center;color:var(--muted)}
     .wall-skel{display:grid;gap:12px;padding:4px 0 20px}
     .wall-skel-card{background:#121218;border:1px solid #1c1c22;border-radius:16px;overflow:hidden}
-    .wall-skel-media{height:220px;background:linear-gradient(90deg,#14141a 25%,#1c1c24 37%,#14141a 63%);background-size:400% 100%;animation:wallShimmer 1.1s ease infinite}
+    .wall-skel-media{position:relative;aspect-ratio:4/5;max-height:280px;background:#16161c;overflow:hidden}
     .wall-skel-line{height:12px;margin:12px;border-radius:8px;background:#1a1a22}
     .wall-skel-line.short{width:42%}
     @keyframes wallShimmer{0%{background-position:100% 0}100%{background-position:0 0}}
@@ -2316,7 +2326,7 @@ body.feed-float-on #btn-scroll-top{
 .normal-feed-post-time{font-size:12px;color:#71767b}
 .normal-feed-post-media{
   position:relative;
-  background:#000;
+  background:#16161c;
   border:1px solid rgba(255,106,0,.22);
   border-radius:16px;
   overflow:hidden;
@@ -3210,7 +3220,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #explore-normal-posts > article.normal-feed-post,
 #normal-feed-posts > article.normal-feed-post{
   content-visibility:auto;
-  contain-intrinsic-size:auto 520px;
+  /* Tighter estimate reduces phantom gaps while offscreen cards size themselves */
+  contain-intrinsic-size:auto 380px;
 }
 
 /* Admin panel — mobile-first compact ops */
@@ -3390,7 +3401,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   aspect-ratio:4/5;
   max-height:none!important;
   overflow:hidden;
-  background:#000;
+  background:#16161c;
   border-radius:10px!important;
   border:1px solid rgba(255,255,255,.06)!important;
   box-shadow:none!important;
@@ -3522,7 +3533,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #explore-normal-posts.wall-ids-mode .normal-feed-post-media,
 #explore-normal-posts article.nf-id-card .normal-feed-post-media,
 #explore-normal-posts article.nf-pea-card .normal-feed-post-media{
-  aspect-ratio:3/4!important;max-height:none!important;overflow:hidden;background:#000;
+  aspect-ratio:3/4!important;max-height:none!important;overflow:hidden;background:#16161c;
   display:flex;align-items:center;justify-content:center;min-height:0;
 }
 #explore-normal-posts.wall-ids-mode .normal-feed-post-media img,
@@ -5263,7 +5274,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611300445';
+    window.__RS_APP_BUILD='202611300615';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5318,8 +5329,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611300445';
-    var CHUNKS=["/app.202611300445.p0.js", "/app.202611300445.p1.js", "/app.202611300445.p2.js", "/app.202611300445.p3.js", "/app.202611300445.p4.js", "/app.202611300445.p5.js", "/app.202611300445.p6.js"];
+    var BUILD='202611300615';
+    var CHUNKS=["/app.202611300615.p0.js", "/app.202611300615.p1.js", "/app.202611300615.p2.js", "/app.202611300615.p3.js", "/app.202611300615.p4.js", "/app.202611300615.p5.js", "/app.202611300615.p6.js"];
 
     function paintEntered(){
       try{
@@ -5329,7 +5340,11 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         if(a){ a.classList.add('show'); a.style.display='block'; }
         var feed=document.getElementById('posts-container');
         if(feed && !feed.querySelector('article.post') && !String(feed.textContent||'').trim()){
-          feed.innerHTML='<div class="empty" style="padding:28px;text-align:center;color:#9a9aa3">Loading…</div>';
+          var sk='';
+          for(var si=0;si<3;si++){
+            sk+='<div class="wall-skel-card"><div class="wall-skel-media"><span class="nf-media-shimmer"></span></div><div class="wall-skel-line"></div><div class="wall-skel-line short"></div></div>';
+          }
+          feed.innerHTML='<div class="wall-skel" aria-hidden="true">'+sk+'</div>';
         }
         try{ window.__rsBootPainted=1; }catch(e0){}
       }catch(e){}
@@ -5357,6 +5372,46 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           window.__rsEarlyFeed=1;
           try{window.__rsTrace && window.__rsTrace('early-feed', n)}catch(e){}
         }
+      }catch(e){}
+    }
+    function earlyWallFromCache(){
+      try{
+        var boxes=['explore-normal-posts','normal-feed-posts'];
+        var raw=localStorage.getItem('rs_wall_cache')||localStorage.getItem('rs_wall_cache_v2')||'[]';
+        var cached=JSON.parse(raw);
+        if(!Array.isArray(cached) || !cached.length){
+          // Cold All Posts: lightweight shimmer skeleton instead of empty black voids.
+          boxes.forEach(function(id){
+            var box=document.getElementById(id);
+            if(!box || box.querySelector('article.normal-feed-post') || /wall-skel/.test(box.innerHTML||'')) return;
+            var cards='';
+            for(var i=0;i<3;i++){
+              cards+='<div class="wall-skel-card"><div class="wall-skel-media"><span class="nf-media-shimmer"></span></div><div class="wall-skel-line"></div><div class="wall-skel-line short"></div></div>';
+            }
+            box.innerHTML='<div class="wall-skel" aria-hidden="true">'+cards+'</div>';
+          });
+          return;
+        }
+        var esc=function(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});};
+        var out='';
+        var n=Math.min(cached.length, 8);
+        for(var i=0;i<n;i++){
+          var p=cached[i]; if(!p) continue;
+          out+='<article class="normal-feed-post" data-early="1" data-pid="'+esc(p.id)+'">'
+            +'<div class="normal-feed-post-head"><div class="normal-feed-post-meta">'
+            +'<span class="normal-feed-post-user">@'+esc(p.user||p.username||'')+'</span>'
+            +'<div class="normal-feed-post-time">Cached</div></div></div>'
+            +'<div class="normal-feed-post-body"><div class="normal-feed-post-title">'+esc(p.title||'Post')+'</div></div>'
+            +'</article>';
+        }
+        if(!out) return;
+        boxes.forEach(function(id){
+          var box=document.getElementById(id);
+          if(!box || box.querySelector('article.normal-feed-post:not([data-early])')) return;
+          box.innerHTML=out+'<div style="padding:14px;text-align:center;color:#7a7a86;font-size:12px">Updating All Posts…</div>';
+        });
+        window.__rsEarlyWall=1;
+        try{window.__rsTrace && window.__rsTrace('early-wall', n)}catch(e){}
       }catch(e){}
     }
 
@@ -5414,12 +5469,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     }
 
     function lightEnter(reason){
-      if(window.__rsLightEntered){ paintEntered(); earlyFeedFromCache(); scheduleHeavy(); return; }
+      if(window.__rsLightEntered){ paintEntered(); earlyFeedFromCache(); earlyWallFromCache(); scheduleHeavy(); return; }
       window.__rsLightEntered=1;
       try{ localStorage.setItem('rs_age_ok','1'); }catch(e){}
       try{ window.__rsTrace && window.__rsTrace('light-enter', reason||''); }catch(e2){}
       paintEntered();
       earlyFeedFromCache();
+      earlyWallFromCache();
       scheduleHeavy();
     }
     window.__rsLightEnter=lightEnter;
