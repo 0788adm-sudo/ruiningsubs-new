@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300615 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300615';
+/* Ruinexpose app bundle build 202611300730 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300730';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8969,6 +8969,10 @@ async function claimPayPalPack(p){
       var uid=payload.user||coinUserId();
       payload.user=uid;
       payload.anon_id=payload.anon_id||getAnonSessionId();
+      // Preserve funded CF wallet casing — never let lowercasing erase the balance key.
+      if(!payload.wallet_user){
+        try{payload.wallet_user=String(window.__fcWalletUser||localStorage.getItem('rs_fc_wallet_user')||uid||'')}catch(eW){payload.wallet_user=uid}
+      }
       if(isAnonPlayer() || String(uid).indexOf('anon_')===0){
         payload.user='anon_'+getAnonSessionId();
       }
@@ -9698,97 +9702,41 @@ async function claimPayPalPack(p){
         var provider=String(__gamePackPayProvider||window.__roulettePackPayProvider||'external');
         var reqId='gp_'+game.slice(0,4)+'_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
         var acct=rouletteAccountType();
-        var kind=gamePackRequestKind(game);
-        var atMs=Date.now();
-        markGamePackUnderReview(game, reqId);
-        toast('PAYMENT UNDER REVIEW');
-        var msgLine=String(meta.name).toUpperCase()+' PACK · @'+user+' · '+acct+' · '+provider+' $5 · '+meta.unit+' ×10 · request '+reqId+' · '+new Date(atMs).toISOString();
+        // Durable server intake — success ONLY after backend confirms persist.
+        var apiJ=null;
         try{
-          await notifyAdminPayment({
-            kind:kind,
-            postId:reqId,
-            user:user,
-            amount:'$5 / 10 '+meta.unit,
-            label:String(meta.name).toUpperCase()+' 10 '+meta.unit.toUpperCase(),
-            message:msgLine+' · YA PAGUÉ — grant 10 '+meta.unit+' after verified payment'
-          });
-        }catch(e){}
-        try{
-          await cfCreateRequest({
-            kind:kind,
-            user:user,
-            amount:'$5',
-            coins:0,
-            provider:provider,
-            label:meta.name+' 10 '+meta.unit,
-            payload:{
-              product:game+'_pack',
-              game:game,
-              spins:GAME_PACK_USES||10,
-              uses:GAME_PACK_USES||10,
-              usd:5,
-              request_id:reqId,
-              account_type:acct,
-              anonymous_user_id:getAnonSessionId(),
-              requested_at:atMs,
-              message:msgLine
-            }
-          });
-        }catch(e){}
-        try{
-          if(sb){
-            await sb.from('notifications').insert({
-              to_username:'admin',
-              from_username:user,
-              type:kind,
-              post_id:null,
-              message:JSON.stringify({
-                user:user,
-                game:game,
-                game_name:meta.name,
-                account_type:acct,
-                anonymous_user_id:getAnonSessionId(),
-                provider:provider,
-                amount:'$5',
-                package:'10 '+meta.unit,
-                request_id:reqId,
-                status:'pending',
-                at:atMs,
-                requested_at:atMs
-              }),
-              created_at:new Date(atMs).toISOString(),
-              read:false
-            });
-          }
-        }catch(e){}
-        // Also mirror onto CF admin board so panel still sees the claim without Supabase.
-        try{
-          await fetch(CF_API+'/notifs',{
+          var apiR=await fetchWithTimeout('/api/game-pack-request',{
             method:'POST',
             headers:{'Content-Type':'application/json'},
-            cache:'no-store',
             body:JSON.stringify({
-              to_username:'admin',
-              from_username:user,
-              type:kind,
-              post_id:reqId,
-              message:JSON.stringify({
-                user:user,
-                game:game,
-                game_name:meta.name,
-                provider:provider,
-                amount:'$5',
-                package:'10 '+meta.unit,
-                request_id:reqId,
-                status:'pending',
-                at:atMs,
-                requested_at:atMs,
-                message:msgLine
-              })
-            })
-          });
-        }catch(e){}
-        toast('Request sent — admin will unlock 10 '+meta.unit+' for '+meta.name);
+              action:'submit',
+              user:user,
+              game:game,
+              provider:provider,
+              amount:'$5',
+              uses:GAME_PACK_USES||10,
+              spins:GAME_PACK_USES||10,
+              account_type:acct,
+              anonymous_user_id:getAnonSessionId(),
+              idempotency_key:reqId,
+              request_id:reqId
+            }),
+            cache:'no-store'
+          },20000);
+          apiJ=await apiR.json().catch(function(){return{}});
+          if(!apiR.ok||!apiJ||!apiJ.ok){
+            var errMsg=(apiJ&&(apiJ.message||apiJ.error))||'Could not save payment request. Try again.';
+            toast(errMsg);
+            return;
+          }
+          reqId=String(apiJ.request_id||reqId);
+        }catch(eApi){
+          toast('Network error — payment request not saved. Try again.');
+          return;
+        }
+        markGamePackUnderReview(game, reqId);
+        toast('PAYMENT UNDER REVIEW');
+        toast('Request sent — admin will unlock 10 '+meta.unit+' for '+meta.name+' after verified payment');
       } finally {
         __gamePackBusy=false;
         if(claimBtn){claimBtn.disabled=false;claimBtn.textContent='YA PAGUÉ — RECLAMAR'}
@@ -9818,17 +9766,20 @@ async function claimPayPalPack(p){
       var playId='roulette_pack_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
       var charged=null;
       try{
+        var walletUser=String(window.__fcWalletUser||user||'');
         charged=await apiGamePlay({
           game:'roulette',
           action:'buy_pack',
           play_id:playId,
           user:user,
+          wallet_user:walletUser,
           anon_id:getAnonSessionId()
         });
       }catch(e){charged={ok:false}}
       if(!charged||!charged.ok){
         if(charged&&charged.error==='insufficient'){
-          toast('Not enough Coins. Recharge your wallet to unlock 10 spins.');
+          var have=Number(charged.balance);
+          toast('Not enough Coins'+(isFinite(have)?' (have '+have+')':'')+'. Recharge your wallet to unlock 10 spins.');
           try{openNeedCoins({cost:ROULETTE_PACK_FC,why:'roulette_pack',action:'roulette_pack'})}catch(e){}
           return;
         }
@@ -10352,7 +10303,7 @@ async function claimPayPalPack(p){
       var playId='dice_pack_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
       var j=null;
       try{
-        j=await apiGamePlay({game:'dice',action:'buy_pack',play_id:playId,user:coinUserId()});
+        j=await apiGamePlay({game:'dice',action:'buy_pack',play_id:playId,user:coinUserId(),wallet_user:String(window.__fcWalletUser||coinUserId()||'')});
       }catch(e){j={ok:false}}
       if(!j||!j.ok){
         if(j&&j.error==='insufficient'){
@@ -11930,7 +11881,7 @@ function pendingRouletteTasks(){
       window.__adminSec=sec;
       var tabs=document.querySelectorAll('#admin-tabs .tab');
       tabs.forEach(function(t){t.classList.toggle('active', t.getAttribute('data-asec')===sec)});
-      ['pinned','pinreq','removereq','freeremoval','stories','print','coins','users','more'].forEach(function(id){
+      ['pinned','pinreq','removereq','freeremoval','gamesreq','stories','print','coins','users','more'].forEach(function(id){
         var el=document.getElementById('asec-'+id);
         if(el) el.style.display = (id===sec) ? 'block' : 'none';
       });
@@ -11939,6 +11890,7 @@ function pendingRouletteTasks(){
         else if(sec==='pinreq'){ window.__adminReqTab='pin'; await renderAdminReqTab('pin'); }
         else if(sec==='removereq'){ window.__adminReqTab='remove'; await renderAdminReqTab('remove'); }
         else if(sec==='freeremoval'){ await renderAdminFreeRemovals(); }
+        else if(sec==='gamesreq'){ await renderAdminGamesRequests(); }
         else if(sec==='stories'){ await renderAdminStories(); }
         else if(sec==='print'){ window.__adminReqTab='print'; await renderAdminReqTab('print'); }
         else if(sec==='coins'){
@@ -12080,8 +12032,33 @@ function pendingRouletteTasks(){
           var frJ=await frRes.json().catch(function(){return{}});
           if(frJ&&frJ.ok&&Array.isArray(frJ.requests)) frN=frJ.requests.length;
         }
+        if(!frN && window.sb){
+          try{
+            var frSb=await sb.from('reports').select('id').eq('from_user','content_removal').limit(80);
+            frN=(frSb.data||[]).length;
+          }catch(eSb){}
+        }
         setAdminBadge('ab-freeremoval', frN);
       }catch(e){setAdminBadge('ab-freeremoval', 0)}
+      try{
+        var gpN=0;
+        var tokG='';
+        try{tokG=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(tokG){
+          var gpRes=await fetchWithTimeout('/api/game-pack-request?status=pending&limit=80',{
+            headers:{Authorization:'Bearer '+tokG},cache:'no-store'
+          },8000);
+          var gpJ=await gpRes.json().catch(function(){return{}});
+          if(gpJ&&gpJ.ok&&Array.isArray(gpJ.requests)) gpN=gpJ.requests.length;
+        }
+        if(!gpN && window.sb){
+          try{
+            var gpSb=await sb.from('reports').select('id').eq('from_user','game_pack_request').limit(80);
+            gpN=(gpSb.data||[]).length;
+          }catch(eSb2){}
+        }
+        setAdminBadge('ab-gamesreq', gpN);
+      }catch(e){setAdminBadge('ab-gamesreq', 0)}
     }
     window.refreshAdminBadges=refreshAdminBadges;
 
@@ -25104,7 +25081,7 @@ function profileStatsHtml(userPosts, extra){
       }
       var playId='ttt_pack_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
       var j=null;
-      try{j=await apiGamePlay({game:'tic_tac_toe',action:'buy_pack',play_id:playId,user:coinUserId()})}catch(e){j={ok:false}}
+      try{j=await apiGamePlay({game:'tic_tac_toe',action:'buy_pack',play_id:playId,user:coinUserId(),wallet_user:String(window.__fcWalletUser||coinUserId()||'')})}catch(e){j={ok:false}}
       if(!j||!j.ok){
         if(j&&j.error==='insufficient'){toast('Insufficient Coins — need '+packCost+' Coins');try{openNeedCoins({cost:packCost,why:'tic_tac_toe_pack'})}catch(e){}return}
         toast('Could not buy Triki pack — try again');
@@ -32646,6 +32623,11 @@ async function onIdFace(e){
       try{
         var reporter='';
         try{reporter=String((currentUser&&currentUser.name)||coinUserId()||getAnonSessionId()||'')}catch(eR){}
+        var idemKey='';
+        try{
+          if(window.crypto&&crypto.randomUUID) idemKey=crypto.randomUUID();
+          else idemKey='fr_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+        }catch(eId){idemKey='fr_'+Date.now().toString(36)}
         var r=await fetchWithTimeout('/api/removal-request',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
@@ -32659,7 +32641,8 @@ async function onIdFace(e){
             author_id:window.__freeRemovalAuthorId||'',
             content_type:window.__freeRemovalContentType||'',
             reporter_id:reporter||'',
-            website:website
+            website:website,
+            idempotency_key:idemKey
           }),
           cache:'no-store'
         },25000);
@@ -32737,6 +32720,32 @@ async function onIdFace(e){
       if(!r.ok||(j&&j.ok===false&&!j.status)) throw new Error((j&&j.error)||('HTTP '+r.status));
       return j;
     }
+    function mapSbContentRemovalReport(rep){
+      if(!rep) return null;
+      var payload={};
+      try{payload=JSON.parse(String(rep.reason||'{}'))}catch(e){return null}
+      if(!payload||payload.type!=='content_removal') return null;
+      return {
+        id:payload.cf_request_id||payload.public_id||('RPT-'+rep.id),
+        public_id:payload.public_id||String(rep.id),
+        content_url:payload.content_url||'',
+        contact_email:payload.contact_email||null,
+        reason:payload.reason||'other_privacy',
+        additional_info:payload.additional_info||'',
+        post_id:String(payload.post_id||rep.post_id||''),
+        status:payload.status||'pending',
+        priority:Number(payload.priority||0)||0,
+        created_at:payload.created_at||rep.created_at,
+        storage:'reports'
+      };
+    }
+    async function loadFreeRemovalsFromReports(){
+      if(!window.sb) return [];
+      try{
+        var rn=await sb.from('reports').select('*').eq('from_user','content_removal').order('created_at',{ascending:false}).limit(80);
+        return (rn.data||[]).map(mapSbContentRemovalReport).filter(Boolean);
+      }catch(e){return []}
+    }
     async function renderAdminFreeRemovals(){
       var box=document.getElementById('admin-free-removal-list');
       var detail=document.getElementById('admin-free-removal-detail');
@@ -32744,14 +32753,32 @@ async function onIdFace(e){
       if(!box) return;
       box.innerHTML='<div class="empty">Loading Removal Requests…</div>';
       try{
-        var headers=await adminFreeRemovalAuthHeaders();
-        var r=await fetchWithTimeout('/api/removal-request?status=open&limit=80',{headers:headers,cache:'no-store'},12000);
-        var j=await r.json().catch(function(){return{}});
-        if(!r.ok||!j||!j.ok){
-          box.innerHTML='<div class="empty">Could not load requests<br><span style="font-size:12px">'+(esc((j&&j.error)||('HTTP '+r.status)))+'</span></div>';
+        var rows=[];
+        var apiOk=false;
+        try{
+          var headers=await adminFreeRemovalAuthHeaders();
+          var r=await fetchWithTimeout('/api/removal-request?status=open&limit=80',{headers:headers,cache:'no-store'},12000);
+          var j=await r.json().catch(function(){return{}});
+          if(r.ok&&j&&j.ok&&Array.isArray(j.requests)){
+            rows=j.requests;
+            apiOk=true;
+          }
+        }catch(eApi){}
+        // Durable fallback: public.reports always holds content_removal rows.
+        if(!apiOk||!rows.length){
+          var mirrored=await loadFreeRemovalsFromReports();
+          if(mirrored.length){
+            var open=mirrored.filter(function(x){
+              return ['pending','under_review','approved','cleanup_pending'].indexOf(String(x.status||'pending'))>=0;
+            });
+            if(!apiOk) rows=open;
+            else if(!rows.length) rows=open;
+          }
+        }
+        if(!apiOk&&!rows.length){
+          box.innerHTML='<div class="empty">Could not load requests<br><span style="font-size:12px">Admin auth or network error</span></div>';
           return;
         }
-        var rows=j.requests||[];
         setAdminBadge('ab-freeremoval', rows.length);
         if(!rows.length){
           box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Report / Request removal” submissions appear here.</span></div>';
@@ -32760,7 +32787,9 @@ async function onIdFace(e){
         box.innerHTML=rows.map(function(row){
           var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
           var pri=Number(row.priority||0)>=70?'<span class="admin-fr-priority">PRIORITY</span>':'';
-          var when=row.created_at?new Date(row.created_at).toLocaleString():'';
+          var when=(typeof formatAdminBogotaDateTime==='function')
+            ? formatAdminBogotaDateTime(row.created_at)
+            : (row.created_at?new Date(row.created_at).toLocaleString():'');
           var st=freeRemovalStatusLabel(row.status||row.status_label||'pending');
           var idAttr=JSON.stringify(String(row.id));
           var stClass=(row.status==='rejected'?'bad':(row.status==='completed'||row.status==='resolved'?'ok':'pending'));
@@ -32769,7 +32798,7 @@ async function onIdFace(e){
           return '<div class="admin-card admin-fr-card" data-fr-id="'+esc(String(row.id))+'">'
             +'<div style="font-weight:900">Request #'+esc(String(row.id))+pri
             +' <span class="admin-status '+stClass+'">'+esc(st)+'</span></div>'
-            +'<div class="admin-fr-meta">Arrived: <b style="color:#ddd">'+esc(when||'—')+'</b></div>'
+            +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#ddd">'+esc(when||'—')+'</b></div>'
             +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
             +'<div class="admin-fr-meta">Publication: <a href="'+esc(pubHref)+'" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;font-weight:700;word-break:break-all">'+(esc(pubUrl?String(pubUrl).slice(0,110):'(no URL)'))+'</a></div>'
             +(row.additional_info?'<div class="admin-fr-meta">Additional: '+esc(String(row.additional_info).slice(0,160))+'</div>':'')
@@ -32781,6 +32810,17 @@ async function onIdFace(e){
             +(row.post_id?'<button class="btn btn-ghost btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View in app</button>':'')
             +'</div></div>';
         }).join('');
+        try{
+          if(!window.__frPollTimer){
+            window.__frPollTimer=setInterval(function(){
+              try{
+                if(window.__adminSec==='freeremoval' && typeof isSiteAdmin==='function' && isSiteAdmin()){
+                  renderAdminFreeRemovals();
+                }
+              }catch(eP){}
+            },20000);
+          }
+        }catch(ePoll){}
       }catch(e){
         box.innerHTML='<div class="empty">Could not load Removal Requests<br><span style="font-size:12px">'+esc((e&&e.message)||'error')+'</span></div>';
       }
@@ -32811,7 +32851,7 @@ async function onIdFace(e){
         detail.innerHTML='<div class="admin-card">'
           +'<strong>Request #'+esc(String(row.id))+'</strong>'
           +'<div class="admin-fr-meta">Status: <b>'+esc(stLabel)+'</b></div>'
-          +'<div class="admin-fr-meta">Arrived: <b style="color:#ddd">'+esc(row.created_at?new Date(row.created_at).toLocaleString():'—')+'</b></div>'
+          +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#ddd">'+esc((typeof formatAdminBogotaDateTime==='function'?formatAdminBogotaDateTime(row.created_at):'')||(row.created_at?new Date(row.created_at).toLocaleString():'—'))+'</b></div>'
           +'<div class="admin-fr-meta">Public ID: '+esc(String(row.public_id||''))+'</div>'
           +'<div class="admin-fr-meta">Publication URL: '+(pubUrl
             ?('<a href="'+esc(pubUrl)+'" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;font-weight:700;word-break:break-all">'+esc(pubUrl)+'</a>')
@@ -32871,6 +32911,165 @@ async function onIdFace(e){
       }catch(e){toast((e&&e.message)||'Queue failed')}
     }
     window.adminFreeRemovalProcessQueue=adminFreeRemovalProcessQueue;
+
+    async function adminGamesRequestAuthHeaders(){
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      if(!token){
+        try{token=await cfAdminLogin()}catch(e){token=''}
+      }
+      if(!token) throw new Error('Admin login required');
+      return {Authorization:'Bearer '+token,'Content-Type':'application/json'};
+    }
+    async function renderAdminGamesRequests(){
+      var box=document.getElementById('admin-games-request-list');
+      if(!box) return;
+      box.innerHTML='<div class="empty">Loading Games Requests…</div>';
+      try{
+        var filterEl=document.getElementById('admin-gamesreq-filter');
+        var status=filterEl?String(filterEl.value||'pending'):'pending';
+        var headers=await adminGamesRequestAuthHeaders();
+        var r=await fetchWithTimeout('/api/game-pack-request?status='+encodeURIComponent(status)+'&limit=80',{
+          headers:headers,cache:'no-store'
+        },12000);
+        var j=await r.json().catch(function(){return{}});
+        var rows=(j&&j.ok&&Array.isArray(j.requests))?j.requests:[];
+        if(!r.ok||!j||!j.ok){
+          // Fallback: durable reports + legacy notifications
+          rows=[];
+          if(window.sb){
+            try{
+              var rr=await sb.from('reports').select('*').eq('from_user','game_pack_request').order('created_at',{ascending:false}).limit(80);
+              (rr.data||[]).forEach(function(rep){
+                try{
+                  var p=JSON.parse(String(rep.reason||'{}'));
+                  if(!p||p.type!=='game_pack_request') return;
+                  rows.push({
+                    id:p.request_id||('GPR-'+rep.id),
+                    request_id:p.request_id||('GPR-'+rep.id),
+                    username:p.username||p.user||p.user_id||'',
+                    user_id:p.user_id||p.user||'',
+                    game:p.game||'roulette',
+                    game_name:p.game_name||'',
+                    package:p.package||'10 plays',
+                    uses:p.uses||10,
+                    provider:p.provider||'external',
+                    amount:p.amount||'$5',
+                    status:p.status||'pending',
+                    created_at:p.created_at||rep.created_at
+                  });
+                }catch(eR){}
+              });
+            }catch(eSb){}
+          }
+          if(status!=='all'){
+            rows=rows.filter(function(x){return String(x.status||'pending')===status||(status==='pending'&&!x.status)});
+          }
+        }
+        var pendingN=rows.filter(function(x){return String(x.status||'pending')==='pending'}).length;
+        if(status==='pending') setAdminBadge('ab-gamesreq', rows.length);
+        else setAdminBadge('ab-gamesreq', pendingN);
+        if(!rows.length){
+          box.innerHTML='<div class="empty">No Games Requests'+(status&&status!=='all'?' ('+esc(status)+')':'')+'<br><span style="font-size:12px">PayPal / Throne “YA PAGUÉ” claims appear here. Coins purchases do not.</span></div>';
+          return;
+        }
+        box.innerHTML=rows.map(function(row){
+          var game=String(row.game||'roulette');
+          var gMeta=gamePackLabel(game);
+          var when=(typeof formatAdminBogotaDateTime==='function')
+            ? formatAdminBogotaDateTime(row.created_at)
+            : (row.created_at?new Date(row.created_at).toLocaleString():'');
+          var st=String(row.status||'pending');
+          var stClass=st==='approved'?'ok':(st==='rejected'?'bad':'pending');
+          var u=row.username||row.user_id||'?';
+          var rid=String(row.request_id||row.id||'');
+          var safeReq=JSON.stringify(rid);
+          var safeUser=JSON.stringify(String(u));
+          var safeGame=JSON.stringify(game);
+          return '<div class="admin-card" data-gpr-id="'+esc(rid)+'">'
+            +'<div style="font-weight:900">#'+esc(rid)
+            +' <span class="admin-status '+stClass+'">'+esc(st.toUpperCase())+'</span></div>'
+            +'<div class="admin-fr-meta">User: <b>@'+esc(u)+'</b>'+(row.user_id&&row.user_id!==u?' · ID '+esc(String(row.user_id)):'')+'</div>'
+            +'<div class="admin-fr-meta">Game: '+esc(row.game_name||gMeta.name)+' · Package: '+esc(row.package||('10 '+gMeta.unit))+' · Attempts: '+esc(String(row.uses||10))+'</div>'
+            +'<div class="admin-fr-meta">Payment: '+esc(row.provider||'external')+' · '+esc(row.amount||'$5')+'</div>'
+            +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#f5c518">'+esc(when||'—')+'</b></div>'
+            +(st==='approved'&&row.approved_by?'<div class="admin-fr-meta">Approved by '+esc(row.approved_by)+(row.approved_at?' · '+esc(formatAdminBogotaDateTime(row.approved_at)):'')+'</div>':'')
+            +(st==='rejected'&&row.rejected_by?'<div class="admin-fr-meta">Rejected by '+esc(row.rejected_by)+'</div>':'')
+            +(st==='pending'
+              ?('<div class="admin-actions" style="margin-top:8px">'
+                +'<button class="btn btn-primary btn-sm" type="button" onclick=\'approveAdminGamesRequest('+safeReq+','+safeUser+','+safeGame+')\'>APPROVE</button>'
+                +'<button class="btn btn-danger btn-sm" type="button" onclick=\'rejectAdminGamesRequest('+safeReq+','+safeUser+','+safeGame+')\'>REJECT</button>'
+                +'</div>')
+              :'')
+            +'</div>';
+        }).join('');
+        try{
+          if(!window.__gpPollTimer){
+            window.__gpPollTimer=setInterval(function(){
+              try{
+                if(window.__adminSec==='gamesreq' && typeof isSiteAdmin==='function' && isSiteAdmin()){
+                  renderAdminGamesRequests();
+                }
+              }catch(eP){}
+            },20000);
+          }
+        }catch(ePoll){}
+      }catch(e){
+        box.innerHTML='<div class="empty">Could not load Games Requests<br><span style="font-size:12px">'+esc((e&&e.message)||'error')+'</span></div>';
+      }
+    }
+    window.renderAdminGamesRequests=renderAdminGamesRequests;
+    async function approveAdminGamesRequest(requestId, username, game){
+      try{
+        var headers=await adminGamesRequestAuthHeaders();
+        var r=await fetchWithTimeout('/api/game-pack-request',{
+          method:'POST',headers:headers,
+          body:JSON.stringify({
+            action:'approve',
+            request_id:requestId,
+            user:username,
+            game:game||'roulette',
+            admin_user:(currentUser&&currentUser.name)||'admin'
+          }),
+          cache:'no-store'
+        },20000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok){
+          toast((j&&(j.message||j.error))||'Approve failed');
+          return;
+        }
+        if(j.reused) toast('Already approved — no extra attempts granted');
+        else toast('APPROVED · +'+(j.spins_granted||10)+' attempts → @'+username);
+        await renderAdminGamesRequests();
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Approve failed')}
+    }
+    async function rejectAdminGamesRequest(requestId, username, game){
+      try{
+        var headers=await adminGamesRequestAuthHeaders();
+        var r=await fetchWithTimeout('/api/game-pack-request',{
+          method:'POST',headers:headers,
+          body:JSON.stringify({
+            action:'reject',
+            request_id:requestId,
+            user:username,
+            game:game||'roulette',
+            admin_user:(currentUser&&currentUser.name)||'admin'
+          }),
+          cache:'no-store'
+        },15000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok){
+          toast((j&&(j.message||j.error))||'Reject failed');
+          return;
+        }
+        toast('REJECTED · no attempts granted');
+        await renderAdminGamesRequests();
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Reject failed')}
+    }
+    window.approveAdminGamesRequest=approveAdminGamesRequest;
+    window.rejectAdminGamesRequest=rejectAdminGamesRequest;
 
     async function remindRemovePayment(id, username){
       if(!username){toast('No user');return}

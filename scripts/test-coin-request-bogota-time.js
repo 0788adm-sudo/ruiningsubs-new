@@ -7,6 +7,10 @@ var fs = require('fs');
 var path = require('path');
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appPath = path.join(root, 'app.' + build.build + '.js');
+var app = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(root, 'app.js'), 'utf8');
+var code = html + '\n' + app;
 
 function assert(cond, msg) {
   if (!cond) {
@@ -16,16 +20,16 @@ function assert(cond, msg) {
   console.log('PASS · ' + msg);
 }
 
-assert(html.indexOf('function formatAdminBogotaDateTime') >= 0, 'Bogota datetime helper present');
-assert(html.indexOf("timeZone:'America/Bogota'") >= 0, 'America/Bogota timezone');
-assert(html.indexOf('hour12:false') >= 0, 'exact 24h clock with seconds');
-assert(/async function renderAdminPays[\s\S]*?formatAdminBogotaDateTime\(r\.created_at/.test(html), 'Coin cards use stored created_at');
-assert(/async function renderAdminPays[\s\S]*?Solicitud:/.test(html), 'Coin cards show Solicitud label');
-assert(html.indexOf("data-admin=\"coin-approve\"") >= 0, 'approve button unchanged');
-assert(html.indexOf("data-admin=\"coin-reject\"") >= 0, 'reject button unchanged');
-assert(html.indexOf('async function approveCoinRequestCustom') >= 0, 'approve logic preserved');
-assert(html.indexOf('async function rejectCoinRequestAdmin') >= 0, 'reject logic preserved');
-assert(html.indexOf('cfAdminApproveRequest') >= 0 && html.indexOf('cfAdminRejectRequest') >= 0, 'CF approve/reject endpoints preserved');
+assert(code.indexOf('function formatAdminBogotaDateTime') >= 0, 'Bogota datetime helper present');
+assert(code.indexOf("timeZone:'America/Bogota'") >= 0, 'America/Bogota timezone');
+assert(code.indexOf('hour12:false') >= 0, 'exact 24h clock with seconds');
+assert(/async function renderAdminPays[\s\S]*?formatAdminBogotaDateTime\(r\.created_at/.test(code), 'Coin cards use stored created_at');
+assert(/async function renderAdminPays[\s\S]*?Solicitud:/.test(code), 'Coin cards show Solicitud label');
+assert(code.indexOf("data-admin=\"coin-approve\"") >= 0, 'approve button unchanged');
+assert(code.indexOf("data-admin=\"coin-reject\"") >= 0, 'reject button unchanged');
+assert(code.indexOf('async function approveCoinRequestCustom') >= 0, 'approve logic preserved');
+assert(code.indexOf('async function rejectCoinRequestAdmin') >= 0, 'reject logic preserved');
+assert(code.indexOf('cfAdminApproveRequest') >= 0 && code.indexOf('cfAdminRejectRequest') >= 0, 'CF approve/reject endpoints preserved');
 
 // Pure formatter unit check (mirrors adminRequestTimestamp + Bogota format).
 function adminRequestTimestamp(v){
