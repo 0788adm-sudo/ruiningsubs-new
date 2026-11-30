@@ -1,6 +1,6 @@
 {
-  "build": "202611301920",
+  "build": "202611301945",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Access infra audit: CF Worker circuit breaker, SW v8, access-health, PWA assets"
+  "note": "Shared loss tasks (confess/humiliate/comment-3) + access infra from main"
 }

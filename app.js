@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611301920 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
+/* Ruinexpose app bundle build 202611301945 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301945';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7474,6 +7474,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
         if(opts.commentNeed!=null) existing.commentNeed=Number(opts.commentNeed)||existing.commentNeed||3;
         if(opts.commentedPostIds && typeof opts.commentedPostIds==='object') existing.commentedPostIds=opts.commentedPostIds;
         if(opts.commentProgress!=null) existing.commentProgress=Number(opts.commentProgress)||0;
+        // Keep first assigned humiliating question for this session — do not reshuffle.
+        if(opts.questionId && !existing.questionId) existing.questionId=String(opts.questionId);
+        if(opts.questionText && !existing.questionText) existing.questionText=String(opts.questionText);
+        if(opts.answerText!=null && String(opts.answerText)) existing.answerText=String(opts.answerText);
+        if(opts.answerSaved) existing.answerSaved=true;
+        if(opts.proof_type) existing.proof_type=String(opts.proof_type);
         existing.updatedAt=Date.now();
         var arr0=listGameTasksForUser().map(function(t){return (t&&t.id===existing.id)?existing:t});
         persistGameTasksForUser(arr0);
@@ -7509,6 +7515,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
         commentNeed:opts.commentNeed!=null?Number(opts.commentNeed)||3:null,
         commentedPostIds:(opts.commentedPostIds&&typeof opts.commentedPostIds==='object')?opts.commentedPostIds:{},
         commentProgress:opts.commentProgress!=null?Number(opts.commentProgress)||0:0,
+        questionId:opts.questionId?String(opts.questionId):'',
+        questionText:opts.questionText?String(opts.questionText):'',
+        answerText:opts.answerText?String(opts.answerText):'',
+        answerSaved:!!opts.answerSaved,
+        proof_type:opts.proof_type?String(opts.proof_type):'',
         postId:null,
         createdAt:Date.now(),
         updatedAt:Date.now(),
@@ -7869,6 +7880,420 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
     window.pickRandomEligibleFeedPostIds=pickRandomEligibleFeedPostIds;
     window.onCommentSavedForLossTasks=onCommentSavedForLossTasks;
 
+    // —— Shared loss tasks: Confess something + Answer a humiliating question ——
+    var CONFESS_SOMETHING_CHALLENGE_ID='confess_something';
+    var HUMILIATING_ANSWER_CHALLENGE_ID='answer_humiliating_question';
+    var HUMILIATING_ANSWER_MIN_CHARS=40;
+    var RS_HUMILIATING_QUESTIONS=[
+      {id:'hum_admit_pathetic', text:'What is the most pathetic thing about you that strangers on this site should know?'},
+      {id:'hum_beg_public', text:'Describe how you would beg publicly if someone ordered you to — in detail.'},
+      {id:'hum_worst_secret', text:'What humiliating secret would ruin your reputation if it were pinned on the Wall?'},
+      {id:'hum_inferior', text:'Why do you feel inferior — and what would you let people do because of it?'},
+      {id:'hum_lost_deserve', text:'What does this loss prove you deserve, and how should others treat you for it?'},
+      {id:'hum_expose_wish', text:'What part of your life do you secretly want exposed, even though it would humiliate you?'},
+      {id:'hum_obey_stranger', text:'What would you obey from a stranger on RuiningSubs that you would never admit offline?'},
+      {id:'hum_look_down', text:'Write how you want to be looked down on. Be specific and honest.'}
+    ];
+    function isConfessSomethingLossTask(taskOrCh){
+      if(!taskOrCh) return false;
+      if(typeof taskOrCh==='string'){
+        return taskOrCh===CONFESS_SOMETHING_CHALLENGE_ID||taskOrCh==='defeat_text';
+      }
+      if(String(taskOrCh.taskKind||'')==='confess') return true;
+      var cid=String(taskOrCh.challengeId||taskOrCh.id||'');
+      if(cid===CONFESS_SOMETHING_CHALLENGE_ID) return true;
+      try{
+        var def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null;
+        if(def&&(def.validate==='confess'||def.proof_type==='confession')&&(cid===CONFESS_SOMETHING_CHALLENGE_ID||def.wall_confessions===true)) return true;
+      }catch(e){}
+      return false;
+    }
+    function isHumiliatingAnswerLossTask(taskOrCh){
+      if(!taskOrCh) return false;
+      if(typeof taskOrCh==='string') return taskOrCh===HUMILIATING_ANSWER_CHALLENGE_ID;
+      if(String(taskOrCh.taskKind||'')==='humiliating_answer') return true;
+      var cid=String(taskOrCh.challengeId||taskOrCh.id||'');
+      if(cid===HUMILIATING_ANSWER_CHALLENGE_ID) return true;
+      try{
+        var def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null;
+        if(def&&(def.validate==='humiliating_answer'||def.proof_type==='humiliating_answer')) return true;
+      }catch(e){}
+      return false;
+    }
+    function pickHumiliatingQuestion(sessionId){
+      var list=RS_HUMILIATING_QUESTIONS.filter(function(q){return q&&q.text});
+      if(!list.length) return {id:'default', text:'What is the most humiliating thing you will admit right now?'};
+      var seed=String((currentUser&&currentUser.name)||'guest')+'|'+(sessionId||'')+'|humiliating';
+      var h=0; for(var i=0;i<seed.length;i++) h=(h*31+seed.charCodeAt(i))>>>0;
+      return list[h%list.length]||list[0];
+    }
+    function buildConfessSomethingLossTaskOpts(base, spawnId){
+      base=base||{};
+      var cid=String(spawnId||CONFESS_SOMETHING_CHALLENGE_ID);
+      var def=null;
+      try{def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null}catch(e){}
+      var title=(def&&def.title)||'Confess something.';
+      var desc=(def&&def.desc)||'Publish a confession using Wall → Confessions. Opening the section is not enough — it must be published.';
+      return Object.assign({}, base, {
+        challengeId:cid,
+        title:title,
+        desc:desc,
+        instructions:desc+'\n\nStatus: waiting for a published confession',
+        requireMedia:false,
+        taskKind:'confess',
+        proof_type:'confession'
+      });
+    }
+    function buildHumiliatingAnswerLossTaskOpts(base, spawnId){
+      base=base||{};
+      var cid=String(spawnId||HUMILIATING_ANSWER_CHALLENGE_ID);
+      var def=null;
+      try{def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null}catch(e){}
+      var title=(def&&def.title)||'Answer a humiliating question';
+      var sessionId=String(base.sessionId||base.playId||'');
+      var q=pickHumiliatingQuestion(sessionId||cid);
+      var desc=(def&&def.desc)||'Answer the assigned humiliating question in writing. Your answer must be saved before this task completes.';
+      return Object.assign({}, base, {
+        challengeId:cid,
+        title:title,
+        desc:desc,
+        instructions:desc+'\n\nQuestion: '+q.text,
+        requireMedia:false,
+        taskKind:'humiliating_answer',
+        proof_type:'humiliating_answer',
+        questionId:q.id,
+        questionText:q.text,
+        answerText:'',
+        answerSaved:false
+      });
+    }
+    function enrichLossTaskOptsFromSpawn(baseOpts, spawnId){
+      baseOpts=baseOpts||{};
+      var sid=String(spawnId||baseOpts.challengeId||'');
+      if(!sid) return baseOpts;
+      try{
+        if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask({challengeId:sid})){
+          return buildCommentPostsLossTaskOpts(baseOpts, sid);
+        }
+      }catch(e1){}
+      try{
+        if(isConfessSomethingLossTask({challengeId:sid}) || sid===CONFESS_SOMETHING_CHALLENGE_ID){
+          return buildConfessSomethingLossTaskOpts(baseOpts, sid);
+        }
+      }catch(e2){}
+      try{
+        if(isHumiliatingAnswerLossTask({challengeId:sid}) || sid===HUMILIATING_ANSWER_CHALLENGE_ID){
+          return buildHumiliatingAnswerLossTaskOpts(baseOpts, sid);
+        }
+      }catch(e3){}
+      // Confession-style defeat_text still needs no media composer.
+      try{
+        var def=(typeof getChallengeDef==='function')?getChallengeDef(sid):null;
+        if(def&&(def.proof_type==='confession'||def.confession===true||def.validate==='text')){
+          baseOpts.requireMedia=false;
+          if(def.proof_type) baseOpts.proof_type=def.proof_type;
+        }
+      }catch(e4){}
+      return baseOpts;
+    }
+    function ensureHumiliatingAnswerAssignment(task){
+      if(!task||!isHumiliatingAnswerLossTask(task)) return task;
+      task.taskKind='humiliating_answer';
+      task.requireMedia=false;
+      task.proof_type='humiliating_answer';
+      if(!task.questionText){
+        var q=pickHumiliatingQuestion(task.sessionId||task.id||'');
+        task.questionId=task.questionId||q.id;
+        task.questionText=q.text;
+      }
+      task.answerText=task.answerText?String(task.answerText):'';
+      task.answerSaved=!!task.answerSaved;
+      var baseDesc='Answer the assigned humiliating question in writing. Your answer must be saved before this task completes.';
+      task.desc=baseDesc;
+      task.instructions=baseDesc+'\n\nQuestion: '+task.questionText+(task.answerSaved?'\n\nStatus: answer saved':'');
+      var arr=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+      persistGameTasksForUser(arr);
+      try{syncPendingTaskToServer(task)}catch(e){}
+      return task;
+    }
+    function renderConfessSomethingLossTaskPanel(task){
+      if(!task||!isConfessSomethingLossTask(task)) return;
+      var done=String(task.status)==='completed';
+      var html='<div class="rs-games-hero"><div class="rs-games-kicker">LOSS TASK</div>'
+        +'<div class="rs-games-title">'+esc(task.title||'Confess something.')+'</div>'
+        +'<div class="rs-games-meta">'+(done?'Completed · confession published':'Publish via Wall → Confessions')+'</div></div>'
+        +'<div class="rs-game-card" style="margin-bottom:10px">'
+        +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">'+esc('Confess something. Use the existing Confessions section on the Wall. Opening it alone does not complete the task — your confession must be successfully published.')+'</div>'
+        +'<div style="font-size:14px;font-weight:900;color:'+(done?'#4ade80':'#ffb35c')+'">'+(done?'✓ COMPLETED':'INCOMPLETE')+'</div></div>'
+        +'<div class="rs-game-card">'
+        +(done?'':'<button type="button" class="btn btn-primary" id="confess-task-open" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">Open Confessions</button>')
+        +'<button type="button" class="btn btn-ghost" id="confess-task-back" style="width:100%">← Back</button></div>';
+      try{showPanel('challenges')}catch(e){}
+      try{showGamePlay(html)}catch(e2){
+        var play=document.getElementById('games-play')||document.getElementById('challenges-play');
+        if(play){ play.style.display='block'; play.innerHTML=html; }
+      }
+      var openBtn=document.getElementById('confess-task-open');
+      if(openBtn) openBtn.onclick=function(){
+        window.__activeConfessTaskId=task.id;
+        window.__pendingConfessTaskId=task.id;
+        try{localStorage.setItem('rs_active_confess_task', JSON.stringify({id:task.id,at:Date.now()}))}catch(e){}
+        try{showPanel('wall');setWallFilter('text');expandWallConfessionComposer()}catch(e2){}
+        toast('Write and publish your confession — opening alone does not count');
+      };
+      var back=document.getElementById('confess-task-back');
+      if(back) back.onclick=function(){
+        try{
+          if(task.gameId==='roulette'){ openRoulette(); return; }
+          if(task.gameId==='dice'){ openDiceGame(); return; }
+          if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
+        }catch(e){}
+        try{renderChallengesHub()}catch(e2){}
+      };
+    }
+    function openConfessSomethingLossTask(taskOrId){
+      var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
+      if(!task){toast('Task not found');return false}
+      try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}
+      acceptGameTask(task.id);
+      window.__activeGameTaskId=task.id;
+      window.__activeConfessTaskId=task.id;
+      renderConfessSomethingLossTaskPanel(task);
+      return true;
+    }
+    function renderHumiliatingAnswerLossTaskPanel(task){
+      if(!task||!isHumiliatingAnswerLossTask(task)) return;
+      task=ensureHumiliatingAnswerAssignment(task);
+      var done=String(task.status)==='completed'||!!task.answerSaved;
+      var html='<div class="rs-games-hero"><div class="rs-games-kicker">LOSS TASK</div>'
+        +'<div class="rs-games-title">'+esc(task.title||'Answer a humiliating question')+'</div>'
+        +'<div class="rs-games-meta">'+(done?'Answer saved · task complete':'Write your answer and submit')+'</div></div>'
+        +'<div class="rs-game-card" style="margin-bottom:10px">'
+        +'<div style="font-size:11px;font-weight:900;letter-spacing:.08em;color:#ffb35c;margin-bottom:6px">YOUR QUESTION</div>'
+        +'<div style="font-weight:800;line-height:1.4;margin-bottom:8px">'+esc(task.questionText||'')+'</div>'
+        +'<div style="font-size:12px;color:var(--muted)">Min '+HUMILIATING_ANSWER_MIN_CHARS+' characters · answer must be saved to complete</div></div>';
+      if(done){
+        html+='<div class="rs-game-card" style="margin-bottom:10px"><div class="rs-game-ok">✓ ANSWER SAVED</div>'
+          +'<div style="font-size:13px;color:var(--muted);margin-top:8px;white-space:pre-wrap">'+esc(String(task.answerText||'').slice(0,800))+'</div></div>';
+      }else{
+        html+='<div class="rs-game-card" style="margin-bottom:10px">'
+          +'<textarea id="hum-answer-text" maxlength="4000" placeholder="Write your answer…" style="width:100%;min-height:140px;border-radius:14px;border:1px solid #2a2a32;background:#0c0c10;color:#fff;padding:12px;font-size:15px">'
+          +esc(task.answerText||'')+'</textarea>'
+          +'<div class="rs-confession-meta" style="margin-top:8px"><span>Min '+HUMILIATING_ANSWER_MIN_CHARS+' characters</span><span id="hum-answer-count">0</span></div>'
+          +'<button type="button" class="btn btn-primary" id="hum-answer-submit" style="width:100%;margin-top:12px;min-height:48px;font-weight:900">Submit answer</button></div>';
+      }
+      html+='<div class="rs-game-card"><button type="button" class="btn btn-ghost" id="hum-answer-back" style="width:100%">← Back</button></div>'
+        +'<div id="hum-answer-msg" class="rs-game-result"></div>';
+      try{showPanel('challenges')}catch(e){}
+      try{showGamePlay(html)}catch(e2){
+        var play=document.getElementById('games-play')||document.getElementById('challenges-play');
+        if(play){ play.style.display='block'; play.innerHTML=html; }
+      }
+      var ta=document.getElementById('hum-answer-text');
+      var count=document.getElementById('hum-answer-count');
+      if(ta&&count){
+        var sync=function(){count.textContent=String((ta.value||'').length)};
+        ta.addEventListener('input',sync); sync();
+      }
+      var sub=document.getElementById('hum-answer-submit');
+      if(sub) sub.onclick=function(){submitHumiliatingAnswer(task)};
+      var back=document.getElementById('hum-answer-back');
+      if(back) back.onclick=function(){
+        try{
+          if(task.gameId==='roulette'){ openRoulette(); return; }
+          if(task.gameId==='dice'){ openDiceGame(); return; }
+          if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
+        }catch(e){}
+        try{renderChallengesHub()}catch(e2){}
+      };
+    }
+    function openHumiliatingAnswerLossTask(taskOrId){
+      var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
+      if(!task){toast('Task not found');return false}
+      try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}
+      acceptGameTask(task.id);
+      task=ensureHumiliatingAnswerAssignment(task);
+      window.__activeGameTaskId=task.id;
+      window.__activeHumiliatingTaskId=task.id;
+      renderHumiliatingAnswerLossTaskPanel(task);
+      return true;
+    }
+    async function submitHumiliatingAnswer(task){
+      if(!task||!isHumiliatingAnswerLossTask(task)) return false;
+      if(String(task.status)==='completed'&&task.answerSaved){toast('Already completed');return true}
+      var ta=document.getElementById('hum-answer-text');
+      var text=String((ta&&ta.value)||task.answerText||'').trim();
+      var msg=document.getElementById('hum-answer-msg');
+      var btn=document.getElementById('hum-answer-submit');
+      if(text.length<HUMILIATING_ANSWER_MIN_CHARS){
+        toast('Write at least '+HUMILIATING_ANSWER_MIN_CHARS+' characters');
+        if(msg) msg.innerHTML='<div class="rs-game-fail">Write at least '+HUMILIATING_ANSWER_MIN_CHARS+' characters.</div>';
+        return false;
+      }
+      if(window.__savingHumiliatingAnswer){toast('Saving…');return false}
+      window.__savingHumiliatingAnswer=true;
+      if(btn){btn.disabled=true;btn.textContent='SAVING…'}
+      try{
+        task=ensureHumiliatingAnswerAssignment(task);
+        task.answerText=text.slice(0,4000);
+        task.answerSaved=true;
+        task.updatedAt=Date.now();
+        var arr=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+        persistGameTasksForUser(arr);
+        // Persist to server pending-task board before marking complete.
+        var syncOk=false;
+        try{
+          await syncPendingTaskToServer(task);
+          syncOk=true;
+        }catch(eSync){syncOk=false}
+        try{
+          var j=await apiGamePlay({
+            action:'upsert_pending_task',
+            user:coinUserId(),
+            game:task.gameId||'',
+            task:Object.assign({}, task, {answerSaved:true, answerText:task.answerText})
+          });
+          if(j&&j.ok) syncOk=true;
+        }catch(eApi){}
+        if(!syncOk){
+          // Local save still counts as saved for UX resilience, but keep retry via sync.
+          try{syncPendingTaskToServer(task)}catch(e2){}
+        }
+        completeGameTask(task.id, null);
+        try{completeHumiliatingAnswerChallenge(task)}catch(eC){}
+        toast('Answer saved · task complete');
+        if(msg) msg.innerHTML='<div class="rs-game-ok">✓ Answer saved — task complete</div>';
+        try{
+          if(task.gameId==='roulette'||task.gameId==='dice') renderProgressiveTasks(task.gameId);
+        }catch(eR){}
+        try{
+          if(task.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
+        }catch(eT){}
+        renderHumiliatingAnswerLossTaskPanel(findGameTask(task.id)||task);
+        return true;
+      }catch(err){
+        console.warn(err);
+        toast((err&&err.message)||'Could not save answer');
+        if(msg) msg.innerHTML='<div class="rs-game-fail">'+esc((err&&err.message)||'Save failed')+'</div>';
+        if(btn){btn.disabled=false;btn.textContent='Submit answer'}
+        return false;
+      }finally{
+        window.__savingHumiliatingAnswer=false;
+      }
+    }
+    function completeHumiliatingAnswerChallenge(task){
+      if(!task||!isHumiliatingAnswerLossTask(task)) return false;
+      if(!currentUser||!currentUser.name) return false;
+      if(task._challengeXpDone) return true;
+      var chId=task.challengeId||HUMILIATING_ANSWER_CHALLENGE_ID;
+      var ch=getChallengeDef(chId)||{id:chId,title:task.title||'Answer a humiliating question',xp:20};
+      var st=challengeUserState();
+      var day=rsDayKey();
+      var spawnMeta=(st.spawned&&st.spawned[chId])||null;
+      var key=challengeCompletedId(chId, day);
+      if(spawnMeta&&spawnMeta.sessionId) key=key+'|'+spawnMeta.sessionId;
+      else if(task.sessionId) key=key+'|'+task.sessionId;
+      if(st.completions[key]&&st.completions[key].status==='completed'){
+        task._challengeXpDone=true;
+        return true;
+      }
+      var awarded=0;
+      try{awarded=awardChallengeXp(ch)}catch(e){awarded=0}
+      st.completions[key]={
+        status:'completed',day:day,xp:awarded,at:Date.now(),challengeId:chId,
+        evidenceStatus:'HUMILIATING_ANSWER',postId:'',sessionId:task.sessionId||(spawnMeta&&spawnMeta.sessionId)||'',
+        questionId:task.questionId||'',answerSaved:true
+      };
+      st.completions[chId]={status:'completed',day:day,xp:awarded,at:Date.now(),postId:''};
+      st.stats.completed=(Number(st.stats.completed)||0)+1;
+      if(spawnMeta){ try{delete st.spawned[chId]}catch(e){} if(spawnMeta.key) try{delete st.spawned[spawnMeta.key]}catch(e2){} }
+      persistChallengeUser(st);
+      task._challengeXpDone=true;
+      try{pushNotif(currentUser.name,'system','badge',null,'✓ Challenge complete · '+ch.title+(awarded?(' · +'+awarded+' XP'):''))}catch(e){}
+      return true;
+    }
+    function completeConfessSomethingChallenge(task, postId){
+      if(!task||!isConfessSomethingLossTask(task)) return false;
+      if(!currentUser||!currentUser.name) return false;
+      if(task._challengeXpDone && String(task.status)==='completed') return true;
+      var chId=task.challengeId||CONFESS_SOMETHING_CHALLENGE_ID;
+      var ch=getChallengeDef(chId)||{id:chId,title:task.title||'Confess something.',xp:15};
+      var st=challengeUserState();
+      var day=rsDayKey();
+      var spawnMeta=(st.spawned&&st.spawned[chId])||null;
+      var key=challengeCompletedId(chId, day);
+      if(spawnMeta&&spawnMeta.sessionId) key=key+'|'+spawnMeta.sessionId;
+      else if(task.sessionId) key=key+'|'+task.sessionId;
+      if(!(st.completions[key]&&st.completions[key].status==='completed')){
+        var awarded=0;
+        try{awarded=awardChallengeXp(ch)}catch(e){awarded=0}
+        st.completions[key]={
+          status:'completed',day:day,xp:awarded,at:Date.now(),challengeId:chId,
+          evidenceStatus:'CONFESSION_PUBLISHED',postId:String(postId||''),sessionId:task.sessionId||(spawnMeta&&spawnMeta.sessionId)||''
+        };
+        st.completions[chId]={status:'completed',day:day,xp:awarded,at:Date.now(),postId:String(postId||'')};
+        st.stats.completed=(Number(st.stats.completed)||0)+1;
+        if(spawnMeta){ try{delete st.spawned[chId]}catch(e){} if(spawnMeta.key) try{delete st.spawned[spawnMeta.key]}catch(e2){} }
+        persistChallengeUser(st);
+        try{pushNotif(currentUser.name,'system','badge',null,'✓ Challenge complete · '+ch.title+(awarded?(' · +'+awarded+' XP'):''))}catch(e){}
+      }
+      task._challengeXpDone=true;
+      return true;
+    }
+    function onConfessionPublishedForLossTasks(postId){
+      postId=String(postId||'');
+      if(!postId) return;
+      // Only confess_something (taskKind confess) — never mark complete just for browsing Wall.
+      var pending=pendingGameTasks().filter(function(t){
+        if(!t||String(t.status)==='completed') return false;
+        if(String(t.taskKind||'')==='confess') return true;
+        return String(t.challengeId||'')===CONFESS_SOMETHING_CHALLENGE_ID;
+      });
+      // Also honor explicitly marked active confess task (user opened from task UI).
+      var activeId=window.__activeConfessTaskId||window.__pendingConfessTaskId||'';
+      try{
+        if(!activeId){
+          var raw=JSON.parse(localStorage.getItem('rs_active_confess_task')||'null');
+          if(raw&&raw.id) activeId=raw.id;
+        }
+      }catch(e){}
+      if(activeId){
+        var active=findGameTask(activeId);
+        if(active && pending.indexOf(active)<0) pending.push(active);
+      }
+      if(!pending.length) return;
+      pending.forEach(function(t){
+        if(!t||String(t.status)==='completed') return;
+        try{completeGameTask(t.id, postId)}catch(eC){}
+        try{completeConfessSomethingChallenge(t, postId)}catch(eX){}
+        try{
+          if(t.gameId==='roulette'||t.gameId==='dice') renderProgressiveTasks(t.gameId);
+        }catch(eR){}
+        try{
+          if(t.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
+        }catch(eT){}
+      });
+      window.__activeConfessTaskId=null;
+      window.__pendingConfessTaskId=null;
+      try{localStorage.removeItem('rs_active_confess_task')}catch(e2){}
+      toast('Confession published · task complete');
+    }
+    window.isConfessSomethingLossTask=isConfessSomethingLossTask;
+    window.isHumiliatingAnswerLossTask=isHumiliatingAnswerLossTask;
+    window.buildConfessSomethingLossTaskOpts=buildConfessSomethingLossTaskOpts;
+    window.buildHumiliatingAnswerLossTaskOpts=buildHumiliatingAnswerLossTaskOpts;
+    window.enrichLossTaskOptsFromSpawn=enrichLossTaskOptsFromSpawn;
+    window.openConfessSomethingLossTask=openConfessSomethingLossTask;
+    window.openHumiliatingAnswerLossTask=openHumiliatingAnswerLossTask;
+    window.submitHumiliatingAnswer=submitHumiliatingAnswer;
+    window.onConfessionPublishedForLossTasks=onConfessionPublishedForLossTasks;
+    window.pickHumiliatingQuestion=pickHumiliatingQuestion;
+    window.RS_HUMILIATING_QUESTIONS=RS_HUMILIATING_QUESTIONS;
+    window.CONFESS_SOMETHING_CHALLENGE_ID=CONFESS_SOMETHING_CHALLENGE_ID;
+    window.HUMILIATING_ANSWER_CHALLENGE_ID=HUMILIATING_ANSWER_CHALLENGE_ID;
+
     // —— Expandable catalog tasks + points (Coins stay separate) ——
     var RS_TASK_CATALOG_SEED=[
       {id:'pub_wall_photo',name:'Upload to the Wall',description:'Publish one clear photo on the Wall with a short caption.',requirements:'Photo post on Wall',game:'all',category:'publication',difficulty:'easy',points:15,proof_type:'wall_post'},
@@ -7897,7 +8322,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
       {id:'prog_multi_game',name:'Cross-game proof',description:'Complete one proof from Roulette and one from Dice (any order).',requirements:'Two proofs · admin verify',game:'all',category:'progressive',difficulty:'hard',points:70,proof_type:'admin_verify'},
       {id:'soc_comment_support',name:'Comment on a Wall post',description:'Leave a comment on another user\'s Wall post.',requirements:'Link or screenshot of comment',game:'all',category:'social',difficulty:'easy',points:10,proof_type:'link'},
       {id:'soc_feature_request',name:'Nominate for spotlight',description:'Nominate another post for spotlight (admin reviews).',requirements:'Post ID + reason',game:'all',category:'social',difficulty:'easy',points:15,proof_type:'admin_verify'},
-      {id:'comment_on_3_random_posts',name:'Comment on 3 Random Posts',description:'Enter the feed and comment on 3 random posts. Share what you think about each one.',requirements:'One valid comment on each of 3 assigned posts (DB verified)',game:'all',category:'social',difficulty:'easy',points:20,proof_type:'comment_posts'}
+      {id:'comment_on_3_random_posts',name:'Comment on 3 Random Posts',description:'Enter the feed and comment on 3 random posts. Share what you think about each one.',requirements:'One valid comment on each of 3 assigned posts (DB verified)',game:'all',category:'social',difficulty:'easy',points:20,proof_type:'comment_posts'},
+      {id:'confess_something',name:'Confess something.',description:'Publish a confession using Wall → Confessions. Opening the section alone does not complete the task.',requirements:'Successfully published confession post',game:'all',category:'confession',difficulty:'easy',points:15,proof_type:'confession'},
+      {id:'answer_humiliating_question',name:'Answer a humiliating question',description:'Answer the randomly assigned humiliating question in writing. The answer must be saved.',requirements:'Written answer saved for the assigned question',game:'all',category:'obedience',difficulty:'medium',points:20,proof_type:'humiliating_answer'}
     ];
     var __taskCatalogCache=null;
     var __taskPointsCache=0;
@@ -8156,6 +8583,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
         commentNeed:opts.commentNeed!=null?opts.commentNeed:((gt&&gt.commentNeed)||null),
         commentedPostIds:(opts.commentedPostIds||(gt&&gt.commentedPostIds)||{}),
         commentProgress:opts.commentProgress!=null?opts.commentProgress:((gt&&gt.commentProgress)||0),
+        questionId:opts.questionId||(gt&&gt.questionId)||'',
+        questionText:opts.questionText||(gt&&gt.questionText)||'',
+        answerText:opts.answerText||(gt&&gt.answerText)||'',
+        answerSaved:!!(opts.answerSaved||(gt&&gt.answerSaved)),
         status:(gt&&gt.status)||'assigned',
         slot:pendingCount+1,
         at:Date.now()
@@ -8168,6 +8599,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
       if(task&&isPinPublicationTask(task)&&String(st||'')!=='completed') return 'PIN A NEW PUBLICATION';
       if(task&&typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task)&&String(st||'')!=='completed'){
         return 'COMMENTS '+commentPostsProgressLabel(task);
+      }
+      if(task&&typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(task)&&String(st||'')!=='completed'){
+        return 'CONFESS';
+      }
+      if(task&&typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(task)&&String(st||'')!=='completed'){
+        return task.answerSaved?'ANSWER SAVED':'ANSWER QUESTION';
       }
       st=String(st||'assigned').toLowerCase();
       if(st==='completed') return 'COMPLETED';
@@ -8288,13 +8725,20 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
               rewardKind:e.rewardKind||'',autoPin:!!e.autoPin,
               badge:game,requireMedia:true
             };
-            if(e.taskKind==='comment_posts'||(typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask({challengeId:e.challengeId,taskKind:e.taskKind}))){
+            if(e.challengeId && typeof enrichLossTaskOptsFromSpawn==='function'){
+              rebuildOpts=enrichLossTaskOptsFromSpawn(rebuildOpts, e.challengeId);
+            }else if(e.taskKind==='comment_posts'||(typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask({challengeId:e.challengeId,taskKind:e.taskKind}))){
               rebuildOpts=buildCommentPostsLossTaskOpts(rebuildOpts, e.challengeId||COMMENT_POSTS_CHALLENGE_ID);
-              if(Array.isArray(e.assignedPostIds)&&e.assignedPostIds.length) rebuildOpts.assignedPostIds=e.assignedPostIds.map(String);
-              if(e.commentNeed!=null) rebuildOpts.commentNeed=e.commentNeed;
-              if(e.commentedPostIds) rebuildOpts.commentedPostIds=e.commentedPostIds;
-              if(e.commentProgress!=null) rebuildOpts.commentProgress=e.commentProgress;
             }
+            if(Array.isArray(e.assignedPostIds)&&e.assignedPostIds.length) rebuildOpts.assignedPostIds=e.assignedPostIds.map(String);
+            if(e.commentNeed!=null) rebuildOpts.commentNeed=e.commentNeed;
+            if(e.commentedPostIds) rebuildOpts.commentedPostIds=e.commentedPostIds;
+            if(e.commentProgress!=null) rebuildOpts.commentProgress=e.commentProgress;
+            if(e.questionId) rebuildOpts.questionId=e.questionId;
+            if(e.questionText) rebuildOpts.questionText=e.questionText;
+            if(e.answerText) rebuildOpts.answerText=e.answerText;
+            if(e.answerSaved) rebuildOpts.answerSaved=!!e.answerSaved;
+            if(e.taskKind) rebuildOpts.taskKind=e.taskKind;
             task=assignGameTask(rebuildOpts);
             break;
           }
@@ -8356,8 +8800,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
           var st=String(t.status||'assigned');
           var isPin=isPinPublicationTask(t);
           var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(t);
+          var isConfess=typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(t);
+          var isHum=typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(t);
           try{if(isCmt) t=ensureCommentPostsAssignment(t)||t}catch(eEnsT){}
-          var label=isPin?'PIN A NEW PUBLICATION':(isCmt?('COMMENTS '+commentPostsProgressLabel(t)):(st==='accepted'?'IN PROGRESS':(st==='assigned'?'AVAILABLE':'PENDING')));
+          try{if(isHum) t=ensureHumiliatingAnswerAssignment(t)||t}catch(eEnsH){}
+          var label=isPin?'PIN A NEW PUBLICATION':(isCmt?('COMMENTS '+commentPostsProgressLabel(t)):(isConfess?'CONFESS':(isHum?(t.answerSaved?'ANSWER SAVED':'ANSWER QUESTION'):(st==='accepted'?'IN PROGRESS':(st==='assigned'?'AVAILABLE':'PENDING')))));
           var xpHint=isPin?'PIN':'';
           try{
             if(!isPin){
@@ -8368,12 +8815,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
             }
           }catch(eX){}
           var cls='game-task-card '+(isPin?'is-pin-reward':'is-progress');
+          var reqTxt=isPin?'Create a new post — it pins automatically after publish':(isCmt?'Comment on 3 assigned feed posts':(isConfess?'Publish via Wall → Confessions':(isHum?'Submit your written answer':'Complete the assigned match task')));
+          var ctaTxt=isPin?'Publish &amp; pin':(isCmt?('Open · '+commentPostsProgressLabel(t)):(isConfess?'Open Confessions':(isHum?'Answer question':'View task')));
           return '<div class="'+cls+'" data-assigned-task="'+esc(t.id)+'">'
             +'<div class="gt-top"><span class="gt-status">'+esc(label)+'</span><span class="gt-pts">'+esc(xpHint)+'</span></div>'
             +'<div class="gt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(t.title||'Match task'))+'</div>'
             +'<div class="gt-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(t.desc||t.instructions||'').slice(0,200))+'</div>'
-            +'<div class="gt-reqs">'+(isPin?'Create a new post — it pins automatically after publish':(isCmt?'Comment on 3 assigned feed posts':'Complete the assigned match task'))+'</div>'
-            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+(isPin?'Publish &amp; pin':(isCmt?('Open · '+commentPostsProgressLabel(t)):'View task'))+'</button>'
+            +'<div class="gt-reqs">'+esc(reqTxt)+'</div>'
+            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+ctaTxt+'</button>'
             +'</div>';
         }).join('');
         Array.prototype.forEach.call(listEl.querySelectorAll('[data-view-task]'),function(btn){
@@ -8709,6 +9158,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301920';
           return openCommentPostsLossTask(task);
         }
       }catch(eCmt){}
+      // Confess something → Wall Confessions section (opening alone does not complete).
+      try{
+        if(typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(task) && String(task.challengeId||'')!=='defeat_text'){
+          return openConfessSomethingLossTask(task);
+        }
+      }catch(eConfess){}
+      // Humiliating question → dedicated answer UI (never media composer).
+      try{
+        if(typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(task)){
+          return openHumiliatingAnswerLossTask(task);
+        }
+      }catch(eHum){}
       // Confession tasks → paper writing UI (never the media proof composer).
       try{
         var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
@@ -11712,18 +12173,10 @@ async function claimPayPalPack(p){
               badge:'dice',
               requireMedia:true
             };
-            // Possible global loss consequence: comment on 3 random posts.
+            // Shared loss-task pool: comment / confess / humiliating question (and existing defs).
             try{
-              if(spawnId && typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask({challengeId:spawnId})){
-                diceTaskOpts=buildCommentPostsLossTaskOpts({
-                  gameId:'dice',
-                  sessionId:playId,
-                  badge:'dice',
-                  wear:wearTxt,
-                  pose:poseTxt,
-                  proof:proofTxt,
-                  where:whereTxt
-                }, spawnId);
+              if(spawnId && typeof enrichLossTaskOptsFromSpawn==='function'){
+                diceTaskOpts=enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId);
               }
             }catch(eCmtDice){}
             // Progressive: one challenge per completed roll, max 15 pending, pick any order.
@@ -12180,17 +12633,10 @@ function pendingRouletteTasks(){
                 rewardKind:'',
                 autoPin:false
               };
-              // Possible global loss consequence on non-prize spins: comment on 3 random posts.
+              // Shared loss-task pool: comment / confess / humiliating question (and existing defs).
               try{
-                if(spawnId && typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask({challengeId:spawnId})){
-                  rouTaskOpts=buildCommentPostsLossTaskOpts({
-                    gameId:'roulette',
-                    sessionId:playId,
-                    badge:'roulette',
-                    permanent:!!opt.permanent,
-                    free_delete:!!opt.free_delete,
-                    deletion_tier:opt.deletion_tier||''
-                  }, spawnId);
+                if(spawnId && typeof enrichLossTaskOptsFromSpawn==='function'){
+                  rouTaskOpts=enrichLossTaskOptsFromSpawn(rouTaskOpts, spawnId);
                 }
               }catch(eCmtRou){}
               registerProgressivePlayTask('roulette', playId, rouTaskOpts);
@@ -24604,6 +25050,8 @@ function profileStatsHtml(userPosts, extra){
       {id:'defeat_video',cat:'GAMES',icon:'🎥',title:'DEFEAT HOLD',desc:'Hold a kneeling pose for 20 seconds on video, then publish the clip as proof.',difficulty:'HARD',evidence:'WALL_POST',validate:'video',hours:48,prompt:'Upload the video proof.',spawn:'defeat',xp:25,proof_type:'video'},
       // Global loss task — possible consequence on Roulette / Triki / Dice losses.
       {id:'comment_on_3_random_posts',cat:'COMMUNITY',icon:'💬',title:'Comment on 3 Random Posts',desc:'Enter the feed and comment on 3 random posts. Share what you think about each one.',difficulty:'EASY',evidence:'COMMUNITY_ACTION',validate:'comment_posts',hours:48,prompt:'Comment on each assigned post.',spawn:'defeat',xp:20,proof_type:'comment_posts',comment_need:3},
+      {id:'confess_something',cat:'CONFESSION',icon:'✍️',title:'Confess something.',desc:'Publish a confession using Wall → Confessions. Opening the section alone does not complete the task.',difficulty:'EASY',evidence:'WALL_POST',validate:'confess',hours:48,prompt:'Confess something.',spawn:'defeat',xp:15,proof_type:'confession',confession:true,wall_confessions:true,min_chars:1},
+      {id:'answer_humiliating_question',cat:'OBEDIENCE',icon:'😳',title:'Answer a humiliating question',desc:'Answer the randomly assigned humiliating question in writing. The answer must be saved before completion.',difficulty:'MEDIUM',evidence:'TEXT',validate:'humiliating_answer',hours:48,prompt:'Write your answer…',spawn:'defeat',xp:20,proof_type:'humiliating_answer',min_chars:40},
       // CONFESSIONS — normal question tasks (not a 4th game). Expand RS_CONFESSION_QUESTIONS to add more.
       {id:'confession_write',cat:'CONFESSION',icon:'✍️',title:'CONFESSION',desc:'Answer the assigned question and publish your confession on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:15,proof_type:'confession',confession:true,min_chars:40},
       {id:'confession_deep',cat:'CONFESSION',icon:'🖤',title:'DEEP CONFESSION',desc:'Answer a harder confession question and publish it publicly on Wall → Confessions.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:25,proof_type:'confession',confession:true,min_chars:80},
@@ -24631,7 +25079,7 @@ function profileStatsHtml(userPosts, extra){
       if(ch.confession===true||ch.proof_type==='confession') return true;
       var cat=String(ch.cat||'').toUpperCase();
       if(cat==='CONFESSION'||cat==='CONFESIÓN'||cat==='CONFESION') return true;
-      return ch.id==='defeat_text'||String(ch.id||'').indexOf('confession_')===0;
+      return ch.id==='defeat_text'||ch.id==='confess_something'||String(ch.id||'').indexOf('confession_')===0;
     }
     function pickConfessionQuestion(ch, opts){
       opts=opts||{};
@@ -25193,14 +25641,19 @@ function profileStatsHtml(userPosts, extra){
             var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
             var isPin=isPinPublicationTask(task);
             var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task);
+            var isConfess=typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(task);
+            var isHum=typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(task);
             try{if(isCmt) task=ensureCommentPostsAssignment(task)||task}catch(eEnsP){}
+            try{if(isHum) task=ensureHumiliatingAnswerAssignment(task)||task}catch(eEnsH){}
             var stLabel=isPin?'PIN A NEW PUBLICATION':progressiveStatusLabel(task.status||'assigned', task);
-            var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL'));
-            html+='<div class="rs-game-card'+(isPin?' is-pin-reward':'')+'" style="border-color:'+(isPin?'rgba(245,197,24,.65)':(isCmt?'rgba(255,106,0,.45)':'rgba(245,197,24,.4)'))+'">';
+            var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(isConfess?'OPEN CONFESSIONS':(isHum?'ANSWER QUESTION':(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL'))));
+            var border=isPin?'rgba(245,197,24,.65)':((isCmt||isConfess||isHum)?'rgba(255,106,0,.45)':'rgba(245,197,24,.4)');
+            var xpLbl=isPin?'Auto-pin after publish':(isCmt?'DB-verified comments':(isConfess?'Publish confession':(isHum?'Saved written answer':'Assigned task')));
+            html+='<div class="rs-game-card'+(isPin?' is-pin-reward':'')+'" style="border-color:'+border+'">';
             html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
             html+='<div class="rs-game-name">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Game task'))+'</div>';
             html+='<div class="rs-game-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(task.desc||task.instructions||'').slice(0,200))+'</div>';
-            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(isPin?'Auto-pin after publish':(isCmt?'DB-verified comments':'Assigned task'))+'</span>';
+            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+esc(xpLbl)+'</span>';
             html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
           });
         }
@@ -25288,6 +25741,50 @@ function profileStatsHtml(userPosts, extra){
           return;
         }
       }catch(eOpenCmt){}
+      // Confess something → Wall Confessions loss-task UI.
+      try{
+        if(typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(id) && String(id)!=='defeat_text'){
+          var confTask=null;
+          pendingGameTasks().forEach(function(t){
+            if(!confTask && isConfessSomethingLossTask(t) && String(t.challengeId||'')===String(id)) confTask=t;
+          });
+          if(confTask){ openConfessSomethingLossTask(confTask); return; }
+          var spawnedMetaC=null;
+          try{
+            var stConf=challengeUserState();
+            spawnedMetaC=(stConf.spawned&&(stConf.spawned[id]||null))||null;
+          }catch(eSpC){}
+          confTask=assignGameTask(buildConfessSomethingLossTaskOpts({
+            gameId:(spawnedMetaC&&spawnedMetaC.gameId)||'challenges',
+            sessionId:(spawnedMetaC&&spawnedMetaC.sessionId)||('confess_'+Date.now()),
+            badge:(spawnedMetaC&&spawnedMetaC.gameId)||'challenges'
+          }, id));
+          openConfessSomethingLossTask(confTask);
+          return;
+        }
+      }catch(eOpenConf){}
+      // Humiliating question → dedicated answer UI.
+      try{
+        if(typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(id)){
+          var humTask=null;
+          pendingGameTasks().forEach(function(t){
+            if(!humTask && isHumiliatingAnswerLossTask(t) && String(t.challengeId||'')===String(id)) humTask=t;
+          });
+          if(humTask){ openHumiliatingAnswerLossTask(humTask); return; }
+          var spawnedMetaH=null;
+          try{
+            var stH=challengeUserState();
+            spawnedMetaH=(stH.spawned&&(stH.spawned[id]||null))||null;
+          }catch(eSpH){}
+          humTask=assignGameTask(buildHumiliatingAnswerLossTaskOpts({
+            gameId:(spawnedMetaH&&spawnedMetaH.gameId)||'challenges',
+            sessionId:(spawnedMetaH&&spawnedMetaH.sessionId)||('hum_'+Date.now()),
+            badge:(spawnedMetaH&&spawnedMetaH.gameId)||'challenges'
+          }, id));
+          openHumiliatingAnswerLossTask(humTask);
+          return;
+        }
+      }catch(eOpenHum){}
       // Ensure sticky daily set exists first
       var daily=pickDailyChallenges(4);
       var ch=null;
@@ -25607,6 +26104,20 @@ function profileStatsHtml(userPosts, extra){
             sessionId:(window.__pendingChallengePublish&&window.__pendingChallengePublish.sessionId)||''
           });
         }catch(eC){}
+        // Also complete any pending loss-task confess assignments (shared engine).
+        try{
+          var linkedTask=null;
+          pendingGameTasks().forEach(function(t){
+            if(linkedTask) return;
+            if(String(t.challengeId||'')===String(ch.id)) linkedTask=t;
+            else if(typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(t)) linkedTask=t;
+          });
+          if(linkedTask){
+            try{completeGameTask(linkedTask.id, row.id)}catch(eGt){}
+            try{completeConfessSomethingChallenge(linkedTask, row.id)}catch(eCs){}
+          }
+          if(typeof onConfessionPublishedForLossTasks==='function') onConfessionPublishedForLossTasks(row.id);
+        }catch(eLoss){}
         window.__pendingChallengePublish=null;
         window.__activeConfession=null;
         toast('Published to Wall → Confessions');
@@ -25718,6 +26229,8 @@ function profileStatsHtml(userPosts, extra){
           try{writePostCache('rs_wall_cache', normalFeedPosts)}catch(eW){}
           try{writePostCache('rs_home_cache', posts)}catch(eH){}
         }catch(eN){}
+        // Auto-verify Confess something loss tasks only after a successful publish.
+        try{if(typeof onConfessionPublishedForLossTasks==='function') onConfessionPublishedForLossTasks(row.id)}catch(eLossC){}
         toast('Published to Confessions');
         try{collapseWallConfessionComposer()}catch(eC){}
         try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(eNav){}
@@ -26076,7 +26589,8 @@ function profileStatsHtml(userPosts, extra){
       return grantXp(action, String(sessionId||''), true);
     }
     function pickDefeatChallengeId(session){
-      var pool=['defeat_text','defeat_photo','defeat_video','defeat_response','comment_on_3_random_posts'];
+      // Shared loss-task pool for Roulette / Dice / Triki. Keep existing tasks; add new ones.
+      var pool=['defeat_text','defeat_photo','defeat_video','defeat_response','comment_on_3_random_posts','confess_something','answer_humiliating_question'];
       var seed=String((session&&session.id)||Date.now());
       var h=0; for(var i=0;i<seed.length;i++) h=(h*31+seed.charCodeAt(i))>>>0;
       return pool[h%pool.length];
@@ -26790,16 +27304,17 @@ function profileStatsHtml(userPosts, extra){
             desc:(spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.',
             instructions:((spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):'')+'\n\nReward: +'+xpReward+' XP',
             badge:'tic_tac_toe',
-            requireMedia:!(spawnDef0&&(spawnDef0.validate==='text'||spawnDef0.validate==='comment_posts'||isCommentPostsLossTask(spawnDef0)))
+            requireMedia:!(spawnDef0&&(spawnDef0.validate==='text'||spawnDef0.validate==='comment_posts'||spawnDef0.validate==='confess'||spawnDef0.validate==='humiliating_answer'||isCommentPostsLossTask(spawnDef0)||(typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(spawnDef0))||(typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(spawnDef0))))
           };
           try{
-            if(isCommentPostsLossTask(spawnDef0)||isCommentPostsLossTask({challengeId:spawnedId})){
-              lossOpts=buildCommentPostsLossTaskOpts(lossOpts, spawnedId||COMMENT_POSTS_CHALLENGE_ID);
+            if(typeof enrichLossTaskOptsFromSpawn==='function'){
+              lossOpts=enrichLossTaskOptsFromSpawn(lossOpts, spawnedId||(spawnDef0&&spawnDef0.id)||'');
               lossOpts.instructions=(lossOpts.instructions||lossOpts.desc||'')+'\n\nReward: +'+xpReward+' XP';
             }
           }catch(eCmtTtt){}
           lossTask=assignGameTask(lossOpts);
           try{if(lossTask&&isCommentPostsLossTask(lossTask)) ensureCommentPostsAssignment(lossTask)}catch(eEns){}
+          try{if(lossTask&&typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(lossTask)) ensureHumiliatingAnswerAssignment(lossTask)}catch(eEnsH){}
         }catch(e){}
       } else if(result==='win'){
         if(ch.wins>=3){

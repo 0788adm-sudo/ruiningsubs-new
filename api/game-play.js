@@ -1741,9 +1741,17 @@ function normalizePendingTask(raw, user) {
     });
   }
   var taskKind = String(raw.taskKind || raw.task_kind || '').slice(0, 40);
-  if (!taskKind && (String(raw.challengeId || raw.challenge_id || '') === 'comment_on_3_random_posts' || assignedPostIds.length)) {
+  var challengeId = raw.challengeId || raw.challenge_id || null;
+  if (!taskKind && (String(challengeId || '') === 'comment_on_3_random_posts' || assignedPostIds.length)) {
     taskKind = 'comment_posts';
   }
+  if (!taskKind && String(challengeId || '') === 'confess_something') {
+    taskKind = 'confess';
+  }
+  if (!taskKind && String(challengeId || '') === 'answer_humiliating_question') {
+    taskKind = 'humiliating_answer';
+  }
+  var noMediaKinds = { comment_posts: 1, confess: 1, humiliating_answer: 1 };
   return {
     kind: 'pending_task',
     id: id,
@@ -1751,7 +1759,7 @@ function normalizePendingTask(raw, user) {
     username: user,
     gameId: normalizeGame(raw.gameId || raw.game || 'challenges') || 'challenges',
     sessionId: String(raw.sessionId || raw.session_id || raw.play_id || id).slice(0, 80),
-    challengeId: raw.challengeId || raw.challenge_id || null,
+    challengeId: challengeId,
     title: String(raw.title || 'Game task').slice(0, 200),
     desc: String(raw.desc || '').slice(0, 4000),
     instructions: String(raw.instructions || raw.desc || '').slice(0, 4000),
@@ -1761,7 +1769,7 @@ function normalizePendingTask(raw, user) {
     where: raw.where ? String(raw.where).slice(0, 500) : '',
     status: status,
     badge: String(raw.badge || raw.gameId || raw.game || 'challenges').slice(0, 40),
-    requireMedia: taskKind === 'comment_posts' ? false : raw.requireMedia !== false,
+    requireMedia: noMediaKinds[taskKind] ? false : raw.requireMedia !== false,
     permanent: !!raw.permanent,
     free_delete: !!raw.free_delete,
     deletion_tier: String(raw.deletion_tier || '').slice(0, 40),
@@ -1772,6 +1780,11 @@ function normalizePendingTask(raw, user) {
     commentNeed: Math.max(1, Math.min(12, Number(raw.commentNeed || raw.comment_need || (assignedPostIds.length ? assignedPostIds.length : 3)) || 3)),
     commentedPostIds: commentedPostIds,
     commentProgress: Math.max(0, Number(raw.commentProgress || raw.comment_progress || 0) || 0),
+    questionId: (raw.questionId || raw.question_id) ? String(raw.questionId || raw.question_id).slice(0, 80) : '',
+    questionText: (raw.questionText || raw.question_text) ? String(raw.questionText || raw.question_text).slice(0, 1000) : '',
+    answerText: (raw.answerText || raw.answer_text) ? String(raw.answerText || raw.answer_text).slice(0, 4000) : '',
+    answerSaved: !!(raw.answerSaved || raw.answer_saved),
+    proof_type: (raw.proof_type || raw.proofType) ? String(raw.proof_type || raw.proofType).slice(0, 40) : '',
     postId: raw.postId || raw.post_id || null,
     createdAt: Number(raw.createdAt || raw.created_at || Date.now()) || Date.now(),
     updatedAt: Number(raw.updatedAt || raw.updated_at || Date.now()) || Date.now(),
