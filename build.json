@@ -1,6 +1,6 @@
 {
-  "build": "202611301845",
+  "build": "202611301920",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Instagram circular Stories (purple rings); Spotlight pin layout; Explore topics/chips cleanup; Games internal nav"
+  "note": "Access infra audit: CF Worker circuit breaker, SW v8, access-health, PWA assets"
 }
