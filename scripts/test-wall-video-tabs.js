@@ -65,8 +65,8 @@ assert(app.includes('function isRouletteWallPost'), 'legacy roulette detector ke
 assert(app.includes('function wallCategoryBadgeHtml'), 'category badges for mixed feed');
 assert(app.includes('rs_wall_unified_v1'), 'one-time migration to All Posts');
 
-// Topics discovery on Explore
-assert(html.includes('id="explore-topics-panel"') && src.includes('function openTopicInAllPosts'), 'Topics on Explore open All Posts');
+// Topics discovery removed from Explore; All Posts topic open retained
+assert(!html.includes('id="explore-topics-panel"') && src.includes('function openTopicInAllPosts'), 'Topics panel removed; openTopicInAllPosts retained');
 assert(html.includes('data-feed-tab="extended"') && html.includes('data-feed-tab="all"'), 'FEED tabs');
 
 // Videos catalog
