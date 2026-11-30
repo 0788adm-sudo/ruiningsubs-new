@@ -1,4 +1,12 @@
-/* Ruinexpose app chunk 2/7 build 202611300200 */
+/* Ruinexpose app chunk 2/7 build 202611300445 */
+    var pePhotosData=[]; // flyer photos (1–5)
+    var peProofData=''; // payment screenshot data URL
+    function updatePePhotosCount(){
+      var el=document.getElementById('pe-photos-count');
+      var n=pePhotosData.length||0;
+      if(el) el.textContent=n+' / 5 selected · '+(n<1?'need at least 1':(n>5?'too many':'ok'));
+      try{refreshPrintPayStatus()}catch(e){}
+    }
     function setupPublicExposureForm(){
       try{syncPrintOrderCodeUI()}catch(e){}
       var input=document.getElementById('pe-photos');
@@ -2164,6 +2172,15 @@
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Confession tasks → paper writing UI (never the media proof composer).
+      try{
+        var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
+        if((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession'){
+          if(task.challengeId){
+            try{openChallenge(task.challengeId);return true}catch(eOpen){}
+          }
+        }
+      }catch(eConf){}
       // Anonymous visitors may publish proofs — ensure a stable identity first.
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}

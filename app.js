@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300330 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
+/* Ruinexpose app bundle build 202611300445 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1097,16 +1097,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
         var intendedExt=isVideo?0:(intendedExtendAmountForWrite(row, tags)||0);
         // Timed posts must persist the publisher's choice. Only use legacy 360 when
         // neither column nor ext_N tag carried an amount (old clients).
-        // Permanent ID/PEA cards stay at 0 — they are not timed exposures.
+        // Permanent ID/PEA + confession/text statuses stay at 0 — no auto-expiration.
         var isIdPeaWrite=tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0;
-        if(!isVideo && !(intendedExt>0)) intendedExt=isIdPeaWrite?0:360;
+        var isConfessionWrite=tags.indexOf('confession')>=0||tags.indexOf('confessions')>=0||tags.indexOf('wall_text')>=0||tags.indexOf('confession_post')>=0;
+        if(!isVideo && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:360;
+        var expiresWrite=isVideo||isConfessionWrite?null:normalizeExpiresAtForDb(row.expires_at);
+        if(isConfessionWrite) intendedExt=0;
         var ins={
           username:row.username||'anon',
           title:row.title||'',
           description:row.description||'',
           tags:tags,
           image_url:imageField,
-          expires_at:isVideo?null:normalizeExpiresAtForDb(row.expires_at),
+          expires_at:expiresWrite,
           extend_amount:intendedExt
         };
         try{
@@ -2488,9 +2491,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
         if(/^game_badge_/i.test(t)||/^game_origin:/i.test(t)||/^game_task:/i.test(t))return false;
         if(/^challenge_id:/i.test(t)||/^play:/i.test(t))return false;
         if(/^account:/i.test(t)||/^anon_id:/i.test(t))return false;
+        // Never show internal UUIDs / account ids / confession plumbing as hashtags
+        if(/^uid:/i.test(t)||/^uuid:/i.test(t)||/^user_id:/i.test(t))return false;
+        if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t))return false;
+        if(t==='confession'||t==='confessions'||t==='wall_text'||t==='confession_post'||t==='challenge_proof'||t==='exposed'||t==='status')return false;
+        if(t==='roulette'||t==='roulette_task'||t==='dice'||t==='exposure_dice'||t==='tic_tac_toe'||t==='ttt_challenge'||t==='challenge'||t==='public_task')return false;
+        if(t==='video'||t==='goontok'||t==='man'||t==='woman'||t==='trans'||t==='other')return false;
         return true;
       });
     }
+    /** Strip technical ids / #uuid / #uid from user-facing title/description copy. */
+    function sanitizePublicPostText(text){
+      text=String(text||'');
+      if(!text)return '';
+      text=text.replace(/#?\s*uuid\s*:\s*[0-9a-f-]{8,}/ig,'');
+      text=text.replace(/#?\s*uid\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
+      text=text.replace(/#?\s*user[_-]?id\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
+      text=text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/ig,'');
+      text=text.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+      return text;
+    }
+    window.sanitizePublicPostText=sanitizePublicPostText;
     var DELETION_TIERS=['deletable','locked','permanent'];
     function normalizeDeletionTier(v){
       v=String(v||'').trim().toLowerCase();
@@ -2793,7 +2814,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
       var orig=opts.orig!=null?opts.orig:src;
       orig=typeof publicMediaUrl==='function'?publicMediaUrl(orig):String(orig||'');
       if(!playable){
-        return '<span class="nf-media-frame is-error"><span class="nf-media-err">No photo<button type="button" class="btn btn-secondary btn-sm" style="pointer-events:auto" onclick="event.stopPropagation();this.closest(\'.nf-media-frame\')&&location.reload()">Reload</button></span></span>';
+        // Empty src → no media frame (text-only cards must not show "No photo").
+        return '';
       }
       var lazy=opts.lazy!==false;
       var alt=esc(String(opts.alt||''));
@@ -3406,7 +3428,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
         if(looksVid) images=collapseFeedVideoGallery(images, postRef);
       }catch(e){}
       images=limitMediaVideos(images||[], 2);
-      if(!images.length)return '<div class="photo-grid g1" style="min-height:160px;background:#141414;display:flex;align-items:center;justify-content:center;color:#555;font-size:13px">No photo</div>';
+      // Text-only / confession posts: never reserve empty media space or show "No photo".
+      if(!images.length)return '';
       var list=images.slice(0,5);
       var g=list.length===1?'g1':('g'+Math.min(list.length,4));
       var pid=postId!=null?String(postId):'';
@@ -8050,6 +8073,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Confession tasks → paper writing UI (never the media proof composer).
+      try{
+        var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
+        if((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession'){
+          if(task.challengeId){
+            try{openChallenge(task.challengeId);return true}catch(eOpen){}
+          }
+        }
+      }catch(eConf){}
       // Anonymous visitors may publish proofs — ensure a stable identity first.
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}
@@ -17935,6 +17967,15 @@ function pendingRouletteTasks(){
     // Wall · Tasks: every proof published from Roulette / Dice / Tic-Tac-Toe / Challenges (reuse existing posts).
     function isGameTaskWallPost(p){
       if(!p)return false;
+      // Confessions publish into WALL → CONFESSIONS, never the GAMES filter.
+      try{
+        var tg0=p.tags||[];
+        if(typeof tg0==='string'){try{tg0=JSON.parse(tg0)}catch(e){tg0=[]}}
+        if(Array.isArray(tg0)){
+          tg0=tg0.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+          if(tg0.indexOf('confession')>=0||tg0.indexOf('confessions')>=0||tg0.indexOf('wall_text')>=0||tg0.indexOf('confession_post')>=0) return false;
+        }
+      }catch(e){}
       try{
         var origin=typeof detectGameOrigin==='function'?detectGameOrigin(p):'';
         if(origin==='roulette'||origin==='dice'||origin==='tic_tac_toe'||origin==='challenges') return true;
@@ -17960,9 +18001,9 @@ function pendingRouletteTasks(){
       return false;
     }
     window.isGameTaskWallPost=isGameTaskWallPost;
-    // Unified community feed: every Wall publication type from existing posts records (no copies).
-    // Includes Post / Extend / Tasks / IDs·PEA / Text / print cases. Excludes GoonTok catalog-only clips
-    // (those stay in GoonTok) and admin pin/print requests (stripped earlier in buildWallFilteredList).
+    // Unified community feed: discover publications from existing posts records (no copies).
+    // Includes Post / Tasks / IDs·PEA / Text / print cases. Timed/Extended exposures stay on the
+    // EXTENDED feed only. Excludes GoonTok catalog-only clips and admin pin/print requests.
     function isStoryPost(p){
       if(!p)return false;
       var tg=p.tags||[];
@@ -17974,16 +18015,19 @@ function pendingRouletteTasks(){
     function isWallUnifiedPost(p){
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
+      // Discover types first — games / ID·PEA stay in All Posts even with a timer.
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)) return true;
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return true;
       if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)) return true;
-      if(typeof isWallTimedPost==='function'&&isWallTimedPost(p)) return true;
+      // Pure Extended / timed exposures live in Feed → EXTENDED only.
+      if(typeof isWallTimedPost==='function'&&isWallTimedPost(p)) return false;
       var tg=p.tags||[];
       if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
       if(!Array.isArray(tg))tg=[];
       tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
       if(tg.indexOf('__story__')>=0||tg.indexOf('story_deleted')>=0) return false;
       if(tg.indexOf('print_case')>=0) return true;
+      if(tg.indexOf('confession')>=0||tg.indexOf('confessions')>=0||tg.indexOf('wall_text')>=0||tg.indexOf('confession_post')>=0) return true;
       if(tg.indexOf('public_task')>=0||tg.indexOf('challenge')>=0||tg.indexOf('challenge_proof')>=0) return true;
       if(tg.indexOf('dominant')>=0||tg.indexOf('dominants')>=0) return true;
       // Wall-composed / native only — never flood All Posts with GoonTok catalog rows.
@@ -18041,7 +18085,7 @@ function pendingRouletteTasks(){
         if((typeof isVideoPost==='function'&&isVideoPost(p))||p._kind==='video') return '<span class="nf-cat-badge cat-video">VIDEO</span>';
       }catch(e){}
       try{
-        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return '<span class="nf-cat-badge cat-text">TEXT</span>';
+        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return '<span class="nf-cat-badge cat-text">CONFESSION</span>';
       }catch(e){}
       return '<span class="nf-cat-badge cat-post">POST</span>';
     }
@@ -18291,6 +18335,10 @@ function pendingRouletteTasks(){
     window.hotBumpGoonTok=hotBumpGoonTok;
     function normalFeedPostHtml(p){
       var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
+      imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
+      var isTextOnly=false;
+      try{isTextOnly=typeof isWallTextPost==='function'?isWallTextPost(p):(!imgs.length)}catch(e){isTextOnly=!imgs.length}
+      if(isTextOnly) imgs=[];
       var media='';
       var viewSrc=p;
       try{var hit=(posts||[]).find(function(x){return String(x.id)===String(p.id)});if(hit)viewSrc=hit}catch(e){}
@@ -18328,17 +18376,19 @@ function pendingRouletteTasks(){
       }
       var isRouletteCard=false;
       try{isRouletteCard=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e){}
+      var safeTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
+      var safeDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||'');
       var challengeLine='';
-      if(isRouletteCard && p.title){
-        challengeLine='<div class="normal-feed-post-title" style="font-weight:800;color:#ffb35c;cursor:pointer;margin-bottom:4px" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.title)+'</div>';
+      if(isRouletteCard && safeTitle){
+        challengeLine='<div class="normal-feed-post-title" style="font-weight:800;color:#ffb35c;cursor:pointer;margin-bottom:4px" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeTitle)+'</div>';
       }
       var titleLine='';
-      if(!isRouletteCard && p.title){
-        titleLine='<div class="normal-feed-post-title" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.title)+'</div>';
+      if(!isRouletteCard && safeTitle){
+        titleLine='<div class="normal-feed-post-title'+(isTextOnly?' nf-confession-title':'')+'" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeTitle)+'</div>';
       }
-      var body=p.desc?'<div class="normal-feed-post-text" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.desc)+'</div>':'';
+      var body=safeDesc?'<div class="normal-feed-post-text'+(isTextOnly?' nf-confession-text':'')+'" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeDesc)+'</div>':'';
       if(!body && !media && !challengeLine && !titleLine){
-        body='<div class="normal-feed-post-text" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(p.title||'Post')+'</div>';
+        body='<div class="normal-feed-post-text" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'+esc(safeTitle||'Post')+'</div>';
       }
       if(challengeLine) body=challengeLine+(body||'');
       else if(titleLine) body=titleLine+(body||'');
@@ -18418,10 +18468,11 @@ function pendingRouletteTasks(){
           idPeaClass=(String(p.title||'').toLowerCase().indexOf('pea')>=0)?' nf-pea-card':' nf-id-card';
         }
       }catch(e){}
+      if(isTextOnly) idPeaClass=(idPeaClass||'')+' nf-confession-card';
       return '<article class="normal-feed-post'+idPeaClass+'" data-pid="'+pid+'" data-normal-post-id="'+pid+'">'
         +'<div class="normal-feed-post-head"><div class="av" style="cursor:pointer" '+(clickable?'onclick="openUser(\''+String(p.user).replace(/'/g,'')+'\')"':'')+'>'+avatarHtml(p.user)+'</div>'
         +'<div class="normal-feed-post-meta" style="flex:1">'+userName+kindBadge+tierBadge+timerChip+'<div class="normal-feed-post-time">'+ago(p.created)+'</div></div></div>'
-        +media
+        +(media||'')
         +'<div class="normal-feed-post-body">'+body+'</div>'
         +statsRow
         +'<span class="nf-action-hint">Tap a reaction to leave your mark</span>'
@@ -18632,7 +18683,7 @@ function pendingRouletteTasks(){
           localStorage.setItem('rs_wall_filters_v2','1');
           localStorage.setItem('rs_wall_filter','all');
         }
-        // v3: ALL · GAMES · ID · PEA · REGULAR POSTS · TIMED POSTS
+        // v3: ALL · GAMES · ID · PEA · REGULAR POSTS (+ timed chip later removed in v6)
         if(!localStorage.getItem('rs_wall_filters_v3')){
           localStorage.setItem('rs_wall_filters_v3','1');
           localStorage.setItem('rs_wall_filter','all');
@@ -18645,16 +18696,33 @@ function pendingRouletteTasks(){
             if(prevF==='id'||prevF==='pea') localStorage.setItem('rs_wall_filter','id_pea');
           }catch(eV4){}
         }
+        // v5: restore Text subsection as CONFESSIONS (same filter key `text`).
+        if(!localStorage.getItem('rs_wall_filters_v5')){
+          localStorage.setItem('rs_wall_filters_v5','1');
+        }
+        // v6: drop TIMED POSTS chip — Extended exposures only live on Feed → EXTENDED.
+        if(!localStorage.getItem('rs_wall_filters_v6')){
+          localStorage.setItem('rs_wall_filters_v6','1');
+          try{
+            var prevTimed=localStorage.getItem('rs_wall_filter')||'';
+            if(prevTimed==='timed'||prevTimed==='extend'||prevTimed==='extended'||prevTimed==='timed_posts'||prevTimed==='extend_post'){
+              localStorage.setItem('rs_wall_filter','all');
+            }
+          }catch(eV6){}
+        }
         var f=localStorage.getItem('rs_wall_filter')||'all';
         if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
-        if(f==='extend'||f==='extend_post'||f==='extended'||f==='timed_posts') f='timed';
+        // Timed / Extended chip removed — remap legacy keys to All (discover).
+        if(f==='extend'||f==='extend_post'||f==='extended'||f==='timed_posts'||f==='timed') f='all';
         // Games = former Tasks / Roulette proofs.
         if(f==='roulette'||f==='games') f='tasks';
         // Legacy separate ID / PEA chips → unified filter (no content migration).
         if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
+        // CONFESSIONS = former TEXTS subsection (keep key `text` for storage compatibility).
+        if(f==='confessions'||f==='confession'||f==='texts') f='text';
         // Secondary destinations moved to Explore — collapse to All.
-        if(['trending','following','new','foryou','moment','dominants','text'].indexOf(f)>=0) f='all';
-        if(['all','tasks','id_pea','normal','timed'].indexOf(f)<0) f='all';
+        if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
+        if(['all','tasks','id_pea','normal','text'].indexOf(f)<0) f='all';
         localStorage.setItem('rs_wall_filter',f);
         return f;
       }catch(e){return'all'}
@@ -18688,14 +18756,18 @@ function pendingRouletteTasks(){
     }
     function setWallFilter(f){
       f=String(f||'all');
-      // Primary All Posts chips: ALL / GAMES / ID / PEA / REGULAR POSTS / TIMED POSTS
-      var allowed=['all','tasks','id_pea','normal','timed'];
+      // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS
+      // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
+      // POSTS = former REGULAR POSTS (filter key remains `normal`).
+      var allowed=['all','tasks','id_pea','normal','text'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
-      if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts') f='timed';
+      if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
       if(f==='roulette'||f==='games') f='tasks';
       // Legacy separate ID / PEA (and old combined "generated") → unified chip.
       if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
-      if(['trending','following','new','foryou','moment','dominants','text'].indexOf(f)>=0) f='all';
+      // CONFESSIONS = former TEXTS (filter key remains `text`).
+      if(f==='confessions'||f==='confession'||f==='texts') f='text';
+      if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
       if(allowed.indexOf(f)<0) f='all';
       wallFilter=f;
       // Category chips (ID/PEA/…) must not keep a stuck Explore topic filter.
@@ -18714,7 +18786,7 @@ function pendingRouletteTasks(){
         var box=document.getElementById('explore-normal-posts');
         if(box){
           box.classList.toggle('wall-ids-mode', f==='id_pea');
-          box.classList.toggle('wall-text-mode', false);
+          box.classList.toggle('wall-text-mode', f==='text');
           box.classList.toggle('wall-roulette-mode', f==='tasks');
           box.classList.toggle('wall-tasks-mode', f==='tasks');
         }
@@ -18732,6 +18804,8 @@ function pendingRouletteTasks(){
           if(f==='id_pea'){idPeaCta.style.display='block';idPeaCta.classList.add('is-on')}
           else{idPeaCta.style.display='none';idPeaCta.classList.remove('is-on')}
         }
+        syncWallPostsIntro(f==='normal');
+        syncWallConfessionsComposer(f==='text');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
       window.__wallVisible=12;
@@ -18783,9 +18857,107 @@ function pendingRouletteTasks(){
           if(wallFilter==='id_pea'){idPeaCta.style.display='block';idPeaCta.classList.add('is-on')}
           else{idPeaCta.style.display='none';idPeaCta.classList.remove('is-on')}
         }
+        syncWallPostsIntro(wallFilter==='normal');
+        syncWallConfessionsComposer(wallFilter==='text');
         syncWallDominantsMode();
       }catch(e){}
     }
+    function syncWallPostsIntro(on){
+      var el=document.getElementById('wall-posts-intro');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+      }
+    }
+    function syncWallConfessionsComposer(on){
+      var el=document.getElementById('wall-confessions-composer');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+        try{collapseWallConfessionComposer()}catch(e){}
+      }
+    }
+    function collapseWallConfessionComposer(){
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      var ta=document.getElementById('wall-confession-status');
+      if(expanded) expanded.hidden=true;
+      if(collapsed) collapsed.hidden=false;
+      if(ta){
+        ta.value='';
+        ta.style.height='';
+      }
+      var count=document.getElementById('wall-confession-count');
+      if(count) count.textContent='0 / 4000';
+      try{setWallConfessionTier('deletable')}catch(e){}
+    }
+    function expandWallConfessionComposer(){
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      if(collapsed) collapsed.hidden=true;
+      if(expanded) expanded.hidden=false;
+      var ta=document.getElementById('wall-confession-status');
+      if(ta){
+        try{ta.focus()}catch(e){}
+        autoGrowWallConfessionTextarea();
+      }
+    }
+    function setWallConfessionTier(tier){
+      tier=normalizeDeletionTier(tier)||'deletable';
+      try{selectedDeletionTier=tier}catch(e){}
+      try{if(typeof setSelectedDeletionTier==='function') setSelectedDeletionTier(tier)}catch(e2){}
+      document.querySelectorAll('#wall-confessions-composer .wall-conf-tier').forEach(function(b){
+        var on=b.getAttribute('data-tier')===tier;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on?'true':'false');
+      });
+    }
+    function autoGrowWallConfessionTextarea(){
+      var ta=document.getElementById('wall-confession-status');
+      if(!ta) return;
+      ta.style.height='auto';
+      var h=Math.max(88, Math.min(320, ta.scrollHeight||88));
+      ta.style.height=h+'px';
+      var count=document.getElementById('wall-confession-count');
+      if(count) count.textContent=String((ta.value||'').length)+' / 4000';
+    }
+    function setupWallConfessionsComposer(){
+      var root=document.getElementById('wall-confessions-composer');
+      if(!root||root.__wired) return;
+      root.__wired=1;
+      var start=document.getElementById('btn-wall-confession-start');
+      var cancel=document.getElementById('btn-wall-confession-cancel');
+      var pub=document.getElementById('btn-wall-confession-publish');
+      var ta=document.getElementById('wall-confession-status');
+      if(start) start.addEventListener('click', function(ev){ev.preventDefault();expandWallConfessionComposer()});
+      if(cancel) cancel.addEventListener('click', function(ev){ev.preventDefault();collapseWallConfessionComposer()});
+      if(pub) pub.addEventListener('click', function(ev){ev.preventDefault();publishConfessionStatus()});
+      if(ta){
+        ta.addEventListener('input', autoGrowWallConfessionTextarea);
+        ta.addEventListener('focus', autoGrowWallConfessionTextarea);
+      }
+      root.querySelectorAll('.wall-conf-tier').forEach(function(b){
+        b.addEventListener('click', function(ev){
+          ev.preventDefault();
+          setWallConfessionTier(b.getAttribute('data-tier'));
+        });
+      });
+      setWallConfessionTier('deletable');
+      syncWallConfessionsComposer(wallFilter==='text');
+    }
+    window.setupWallConfessionsComposer=setupWallConfessionsComposer;
     function setupWallFilters(){
       var bar=document.getElementById('wall-filter-bar');
       if(bar&&!bar.__wired){
@@ -18809,6 +18981,7 @@ function pendingRouletteTasks(){
       }
       syncWallFilterChips();
       syncWallSortChips();
+      try{setupWallConfessionsComposer()}catch(e){}
     }
     function wallPostHasMedia(p){
       if(!p)return false;
@@ -18836,24 +19009,48 @@ function pendingRouletteTasks(){
       var now=Date.now();
       return exp>now && exp<=now+60*24*3600*1000;
     }
-    function isWallTextPost(p){
+    function wallPostTagList(p){
+      var tg=p&&p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      return tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+    }
+    function isConfessionTaggedPost(p){
       if(!p)return false;
+      var tg=wallPostTagList(p);
+      return tg.indexOf('confession')>=0||tg.indexOf('confessions')>=0||tg.indexOf('wall_text')>=0||tg.indexOf('confession_post')>=0;
+    }
+    function isWallTextPost(p){
+      // WALL → CONFESSIONS (former TEXTS). Text-only / confession-tagged timeless posts.
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
-      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
+      if(isConfessionTaggedPost(p)){
+        // Explicit confession publications always belong here (even if tagged from a task).
+        return true;
+      }
       if(isWallTimedPost(p))return false;
+      // Legacy text posts: timeless, no media, and not a game/media proof.
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
       if(!isTimelessWallPost(p))return false;
       return !wallPostHasMedia(p);
     }
     function isWallNormalPost(p){
-      // Timeless posts without timer — Hot🔥 eligible (photos/video/status, not generated cards)
+      // POSTS (permanent): timeless photo/video community posts — not games / ID·PEA / confessions / timed.
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
       if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p))return false;
       if(isWallTimedPost(p))return false;
-      return isTimelessWallPost(p);
+      if(isConfessionTaggedPost(p))return false;
+      if(!isTimelessWallPost(p))return false;
+      // Text-only / confession posts live under CONFESSIONS, not POSTS.
+      if(!wallPostHasMedia(p))return false;
+      return true;
     }
+    window.isWallTextPost=isWallTextPost;
+    window.isConfessionTaggedPost=isConfessionTaggedPost;
     function isWallMomentPost(p){
       if(!p)return false;
       // Moment is permanent Wall only — timed exposures live under Timed / Extend.
@@ -18929,10 +19126,11 @@ function pendingRouletteTasks(){
       filter=filter||wallFilter||'all';
       if(filter==='roulette'||filter==='games') filter='tasks';
       if(filter==='posts'||filter==='post'||filter==='regular'||filter==='regular_posts') filter='normal';
-      if(filter==='extended'||filter==='extend'||filter==='extend_post'||filter==='timed_posts') filter='timed';
+      // Legacy TIMED / Extended chip → All Posts discover (still excludes timed rows via isWallUnifiedPost).
+      if(filter==='extended'||filter==='extend'||filter==='extend_post'||filter==='timed_posts'||filter==='timed') filter='all';
       // Dominants coming-soon — not a live filter.
       if(filter==='dominants') return false;
-      // All Posts = one continuous community feed of every publication type (no record copies).
+      // All Posts = discover feed (no Extended/timed exposures — those stay on EXTENDED).
       if(filter==='all') return !!(typeof isWallUnifiedPost==='function'?isWallUnifiedPost(p):true);
       // Games = Roulette / Dice / Tic-Tac-Toe / Challenges proofs.
       if(filter==='tasks') return !!(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p));
@@ -18940,9 +19138,9 @@ function pendingRouletteTasks(){
       if(filter==='id_pea'||filter==='id'||filter==='pea'||filter==='generated'){
         return !!(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p));
       }
-      // Timed posts = active duration window (distinct from the EXTENDED destination).
-      if(filter==='timed') return isWallTimedPost(p);
-      // Regular posts = community posts that are not timed / games / ID / PEA.
+      // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
+      if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
+      // Regular posts = community posts that are not timed / games / ID / PEA / confessions.
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return false;
       if(isWallTimedPost(p)) return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
@@ -18950,14 +19148,14 @@ function pendingRouletteTasks(){
         return false;
       }
       if(filter==='generated') return false;
+      if(isWallTextPost(p)) return false;
       if(!isWallNativePost(p) && filter!=='generated') return false;
-      if(filter==='text') return isWallTextPost(p);
-      if(filter==='normal') return isWallNormalPost(p) || isWallTextPost(p);
+      if(filter==='normal') return isWallNormalPost(p);
       if(filter==='following') return isWallFollowingPost(p);
       if(filter==='new') return isWallNewPost(p);
       if(filter==='foryou') return isWallForYouPost(p);
       if(filter==='trending') return isWallTrendingPost(p);
-      return isWallNormalPost(p) || isWallTextPost(p);
+      return isWallNormalPost(p);
     }
     function wallInteractionScore(p){
       // Recent engagement window (~7d) for Most Interaction sort.
@@ -19173,15 +19371,14 @@ function pendingRouletteTasks(){
         following:'Follow creators to fill this feed.',
         new:'No new posts in the last 72h.',
         moment:'Nothing on the wall yet. Post something.',
-        all:'Nothing in All Posts yet. Publish a post, extend, or game proof.',
-        normal:'No regular posts yet.',
-        timed:'No timed posts live right now.',
+        all:'Nothing in All Posts yet. Publish a post, confession, or game proof.',
+        normal:'No permanent posts yet.',
         id:'No ID publications yet.',
         pea:'No PEA publications yet.',
         generated:'No generated IDs / PEAs yet.',
         tasks:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
         roulette:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
-        text:'No text posts yet.'
+        text:'No confessions yet. Complete a Confessions task to publish here.'
       };
       var empty='<div class="normal-feed-empty">'+(emptyLabels[wallFilter]||'Nothing in All Posts yet.')+'</div>';
       var box=wallActiveBox();
@@ -20734,7 +20931,7 @@ function pendingRouletteTasks(){
         if(el.closest('.lazy-video,.lv-player,.lv-play')) return false;
         // Never treat GoonTok swipe / nav chrome as an accidental open.
         // Note: .gt-keep / .gt-ext / .dx-ext already handled above — not excluded here.
-        if(el.closest('.modal-bg,.bottom-nav,.nav-row,.feed-float-switch,#feed-float-switch,.gt-rail,.gt-top,.gt-scroller,.gt-slide,.feat-dots,.feat-nav,.feat-prev,.feat-next,.dx-actions,.dx-thumbs,.dx-nav,input,textarea,a,#react-picker,#need-coins-modal,#soft-pay-modal,#boost-modal,#lightbox,.tasks-entry,.wall-filter-bar,.wall-sort-bar,.wall-quick-actions,.wall-filter-chip,.wall-sort-chip,#wall-roulette-cta,#wall-tasks-cta,#wall-id-pea-cta,.wall-head,#btn-create-normal-post-explore,.entry-ico,.gender-filter,#feed-gender-filter,#feed-gender-row,.gender-btn,.feed-sort-row,.feed-search-wrap'))return false;
+        if(el.closest('.modal-bg,.bottom-nav,.nav-row,.feed-float-switch,#feed-float-switch,.gt-rail,.gt-top,.gt-scroller,.gt-slide,.feat-dots,.feat-nav,.feat-prev,.feat-next,.dx-actions,.dx-thumbs,.dx-nav,input,textarea,a,#react-picker,#need-coins-modal,#soft-pay-modal,#boost-modal,#lightbox,.tasks-entry,.wall-filter-bar,.wall-sort-bar,.wall-quick-actions,.wall-filter-chip,.wall-sort-chip,#wall-roulette-cta,#wall-tasks-cta,#wall-id-pea-cta,#wall-confessions-composer,.wall-confessions-composer,.wall-head,#btn-create-normal-post-explore,.entry-ico,.gender-filter,#feed-gender-filter,#feed-gender-row,.gender-btn,.feed-sort-row,.feed-search-wrap'))return false;
         // Spotlight: open on tap, but ignore right after a horizontal swipe.
         if(el.closest('.feat-carousel,#feat-carousel,.feat-slide') && window.__featSwipeUntil && Date.now()<window.__featSwipeUntil) return false;
         // Wall / Explore explicit open targets must react on first pointerup (not wait for delayed click).
@@ -21036,8 +21233,8 @@ function pendingRouletteTasks(){
       try{
         (posts||[]).concat(window.__videoCache||[]).forEach(function(p){
           if(!p||isDeletedId(p.id))return;
-          // Timed exposures stay available for the Timed chip only; permanent Wall posts always merge.
-          // Do not skip timed entirely — matchesWallFilter decides which tab shows them.
+          // Timed/Extended exposures stay on Feed → EXTENDED; matchesWallFilter excludes them from All Posts.
+          // Still merge so other destinations (detail, profile) can resolve the row.
           if(!list.some(function(x){return String(x.id)===String(p.id)})) list.push(p);
         });
       }catch(e){}
@@ -23203,14 +23400,55 @@ function profileStatsHtml(userPosts, extra){
       {id:'game_word',cat:'GAMES',icon:'🔤',title:'WORD SCRAMBLE',desc:'Disabled.',difficulty:'EASY',evidence:'GAME_RESULT',validate:'game',hours:24,gameId:'word_challenge',hidden:true},
       {id:'game_ttt',cat:'GAMES',icon:'🎯',title:'TIC-TAC-TOE',desc:'Play Tic-Tac-Toe. Auto-verified result.',difficulty:'MEDIUM',evidence:'GAME_RESULT',validate:'game',hours:24,gameId:'tic_tac_toe'},
       {id:'defeat_response',cat:'GAMES',icon:'⚔️',title:'DEFEAT RESPONSE',desc:'You lost. Post your response on Wall and upload a screenshot.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'What was your response?',spawn:'defeat',xp:20,proof_type:'photo'},
-      {id:'defeat_text',cat:'GAMES',icon:'✍️',title:'DEFEAT CONFESSION',desc:'Write a short confession or reflection about your loss and publish it on Wall or Feed.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession (min 40 characters).',spawn:'defeat',xp:15,proof_type:'text'},
+      // Text-based defeat challenge → normal confession task (publishes to WALL → CONFESSIONS).
+      {id:'defeat_text',cat:'CONFESSION',icon:'✍️',title:'DEFEAT CONFESSION',desc:'Write a short confession about your loss and publish it on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',spawn:'defeat',xp:15,proof_type:'confession',confession:true,min_chars:40},
       {id:'defeat_photo',cat:'GAMES',icon:'📷',title:'DEFEAT POSE',desc:'Kneel, hands on thighs, hold a paper that says I LOST. Photograph it and publish proof.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'Upload the photo proof.',spawn:'defeat',xp:20,proof_type:'photo'},
       {id:'defeat_video',cat:'GAMES',icon:'🎥',title:'DEFEAT HOLD',desc:'Hold a kneeling pose for 20 seconds on video, then publish the clip as proof.',difficulty:'HARD',evidence:'WALL_POST',validate:'video',hours:48,prompt:'Upload the video proof.',spawn:'defeat',xp:25,proof_type:'video'},
+      // CONFESSIONS — normal question tasks (not a 4th game). Expand RS_CONFESSION_QUESTIONS to add more.
+      {id:'confession_write',cat:'CONFESSION',icon:'✍️',title:'CONFESSION',desc:'Answer the assigned question and publish your confession on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:15,proof_type:'confession',confession:true,min_chars:40},
+      {id:'confession_deep',cat:'CONFESSION',icon:'🖤',title:'DEEP CONFESSION',desc:'Answer a harder confession question and publish it publicly on Wall → Confessions.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:25,proof_type:'confession',confession:true,min_chars:80},
       // ELITE
       {id:'eli_profile_overhaul',cat:'PROFILE',icon:'🎯',title:'PERFIL COMPLETO',desc:'Rehaz bio y avatar para que ambos encajen. Luego presenta evidencia.',difficulty:'ELITE',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
       {id:'eli_wall_series',cat:'EXPOSURE',icon:'📸',title:'SERIE PRESENCIA',desc:'Publica en Wall, sube captura y una nota corta de qué mostraste.',difficulty:'ELITE',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'¿Qué mostraste y por qué?'},
       {id:'eli_discipline_day',cat:'DISCIPLINE',icon:'🔥',title:'DÍA COMPLETO',desc:'Completa el resto de retos de hoy y resume cómo te mantuviste.',difficulty:'ELITE',evidence:'TEXT',validate:'text',hours:24,prompt:'Cómo lo lograste:'}
     ];
+
+    // Configurable confession questions — easy to expand. Assigned per confession task.
+    var RS_CONFESSION_QUESTIONS=[
+      {id:'years_started', text:'How many years ago did you get started?'},
+      {id:'pathetic', text:'How pathetic do you consider yourself?'},
+      {id:'ruined', text:'How ruined do you want to become?'},
+      {id:'began', text:'How did it all begin?'},
+      {id:'biggest', text:'What is your biggest confession?'},
+      {id:'inferior', text:'How inferior do you feel?'},
+      {id:'humiliating', text:'What is the most humiliating thing you’ve ever admitted?'},
+      {id:'never_public', text:'What have you never dared to confess publicly?'},
+      {id:'defeat_reflect', text:'What does this defeat say about you?', defeat:true},
+      {id:'why_lost', text:'Why did you lose — and what will you confess because of it?', defeat:true}
+    ];
+    function isConfessionChallenge(ch){
+      if(!ch) return false;
+      if(ch.confession===true||ch.proof_type==='confession') return true;
+      var cat=String(ch.cat||'').toUpperCase();
+      if(cat==='CONFESSION'||cat==='CONFESIÓN'||cat==='CONFESION') return true;
+      return ch.id==='defeat_text'||String(ch.id||'').indexOf('confession_')===0;
+    }
+    function pickConfessionQuestion(ch, opts){
+      opts=opts||{};
+      var list=RS_CONFESSION_QUESTIONS.filter(function(q){return q&&q.text});
+      if(!list.length) return {id:'default', text:(ch&&ch.prompt)||'What is your biggest confession?'};
+      var wantDefeat=!!(ch&&(ch.spawn==='defeat'||ch.id==='defeat_text'||opts.defeat));
+      var pool=list.filter(function(q){return wantDefeat?!!q.defeat:!q.defeat});
+      if(!pool.length) pool=list;
+      // Sticky per user/day/challenge so refresh keeps the same assigned question.
+      var seed='';
+      try{seed=String((currentUser&&currentUser.name)||'guest')+'|'+rsDayKey()+'|'+(ch&&ch.id||'confession')+'|'+(opts.sessionId||'')}catch(e){seed=String(Date.now())}
+      var idx=hashStr(seed)%pool.length;
+      return pool[idx]||pool[0];
+    }
+    window.RS_CONFESSION_QUESTIONS=RS_CONFESSION_QUESTIONS;
+    window.isConfessionChallenge=isConfessionChallenge;
+    window.pickConfessionQuestion=pickConfessionQuestion;
 
     function numericLevelForXp(xp){
       xp=Math.max(0,Number(xp)||0);
@@ -23356,7 +23594,7 @@ function profileStatsHtml(userPosts, extra){
       }
       return out.slice(0,n);
     }
-    var RS_CHALLENGE_SET_VER='2026-11-06-drop4';
+    var RS_CHALLENGE_SET_VER='2026-11-30-confessions';
     var RS_REMOVED_DAILY_IDS={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1,ob_evening:1,game_word:1};
     function pickDailyChallenges(n){
       n=n||4;
@@ -23663,6 +23901,17 @@ function profileStatsHtml(userPosts, extra){
         sub:'TRIKI · DADOS · RUIN ROULETTE'
       });
 
+      // CONFESSIONS — task activity inside Games/Challenges (not a 4th game).
+      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:14px 0 10px">CONFESSIONS</div>';
+      html+='<div class="rs-game-card" style="border-color:rgba(167,139,250,.45)">';
+      html+='<div class="rs-game-cat">✍️ CONFESSION TASK</div>';
+      html+='<div class="rs-game-name">Write &amp; publish a confession</div>';
+      html+='<div class="rs-game-desc">Answer a question on paper, then publish to Wall → Confessions. Not a separate game.</div>';
+      html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(registered?'+15 XP':'Login to publish')+'</span>';
+      if(!registered) html+='<button type="button" class="btn rs-game-btn" onclick="showAuth(\'login\')">LOGIN</button>';
+      else html+='<button type="button" class="btn rs-game-btn" data-open-ch="confession_write">WRITE</button>';
+      html+='</div></div>';
+
       html+='<div class="rs-game-card rs-daily-card">';
       html+='<div class="rs-game-cat">DAILY</div>';
       html+='<div class="rs-game-name">🔥 Daily Devotion · Day '+dayN+'/7</div>';
@@ -23783,8 +24032,8 @@ function profileStatsHtml(userPosts, extra){
       for(var i=0;i<daily.length;i++) if(daily[i].id===id) ch=daily[i];
       if(!ch){
         var def0=getChallengeDef(id);
-        // Defeat / spawned challenges + today's set only (blocks farming arbitrary pool IDs)
-        if(!isTodaysChallenge(id) && !(def0&&def0.spawn==='defeat')){toast('Not in today’s challenges');return}
+        // Defeat / confession tasks + today's set only (blocks farming arbitrary pool IDs)
+        if(!isTodaysChallenge(id) && !(def0&&def0.spawn==='defeat') && !(def0&&isConfessionChallenge(def0))){toast('Not in today’s challenges');return}
         var def=def0;
         if(!def){toast('Challenge not available today');return}
         // GAME_RESULT daily cards open the registered game instead of a form
@@ -23824,7 +24073,69 @@ function profileStatsHtml(userPosts, extra){
       renderChallengeDetail(play, ch, status);
     }
 
+    function renderConfessionPaper(el, ch, status){
+      var xpAmt=challengeXpFor(ch);
+      var q=pickConfessionQuestion(ch);
+      window.__activeConfession={
+        challengeId:ch&&ch.id||null,
+        questionId:q.id,
+        question:q.text,
+        minChars:Math.max(20, Number(ch&&ch.min_chars)||40),
+        at:Date.now()
+      };
+      var html='<button type="button" class="btn btn-ghost btn-sm" id="ch-back">← Back</button>';
+      html+='<div class="rs-game-play-title">'+esc((ch.icon||'✍️')+' '+(ch.title||'CONFESSION'))+'</div>';
+      html+='<div class="rs-game-play-sub">CONFESSION TASK · '+esc(ch.difficulty||'EASY')+' · +'+xpAmt+' XP</div>';
+      if(status==='completed'){
+        html+='<div class="rs-game-ok">✓ CONFESSION PUBLISHED · +'+xpAmt+' XP</div>';
+        html+='<button type="button" class="btn rs-game-btn" id="ch-back2" style="width:100%;margin-top:12px">BACK</button>';
+        html+='<button type="button" class="btn btn-secondary" id="ch-view-confessions" style="width:100%;margin-top:8px;min-height:44px;font-weight:800">View Wall → Confessions</button>';
+        el.innerHTML=html;
+        document.getElementById('ch-back').onclick=function(){renderChallengesHub()};
+        document.getElementById('ch-back2').onclick=function(){renderChallengesHub()};
+        var viewBtn=document.getElementById('ch-view-confessions');
+        if(viewBtn) viewBtn.onclick=function(){
+          try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(e){}
+        };
+        return;
+      }
+      if(status==='pending'){
+        html+='<div style="color:#fbbf24;font-weight:800;margin-bottom:10px">Pending verification — XP not awarded yet.</div>';
+        html+='<button type="button" class="btn rs-game-btn" id="ch-back2" style="width:100%">BACK</button>';
+        el.innerHTML=html;
+        document.getElementById('ch-back').onclick=function(){renderChallengesHub()};
+        document.getElementById('ch-back2').onclick=function(){renderChallengesHub()};
+        return;
+      }
+      html+='<div class="rs-confession-paper">';
+      html+='<div class="rs-confession-kicker">CONFESSION</div>';
+      html+='<div class="rs-confession-q">'+esc(q.text)+'</div>';
+      html+='<textarea id="confession-text" maxlength="4000" placeholder="Write your confession here…"></textarea>';
+      html+='<div class="rs-confession-meta"><span>Min '+esc(String(window.__activeConfession.minChars))+' characters</span><span id="confession-count">0</span></div>';
+      html+='<div class="rs-confession-actions">';
+      html+='<button type="button" class="rs-confession-publish" id="btn-publish-confession">PUBLISH CONFESSION</button>';
+      html+='<button type="button" class="rs-confession-cancel" id="btn-cancel-confession">Cancel</button>';
+      html+='</div></div>';
+      html+='<div id="ch-msg" class="rs-game-result"></div>';
+      el.innerHTML=html;
+      document.getElementById('ch-back').onclick=function(){renderChallengesHub()};
+      var cancel=document.getElementById('btn-cancel-confession');
+      if(cancel) cancel.onclick=function(){renderChallengesHub()};
+      var ta=document.getElementById('confession-text');
+      var count=document.getElementById('confession-count');
+      if(ta&&count){
+        var syncCount=function(){count.textContent=String((ta.value||'').length)};
+        ta.addEventListener('input',syncCount);
+        syncCount();
+      }
+      var pub=document.getElementById('btn-publish-confession');
+      if(pub) pub.onclick=function(){publishConfessionTask(ch)};
+    }
     function renderChallengeDetail(el, ch, status){
+      if(isConfessionChallenge(ch)){
+        renderConfessionPaper(el, ch, status);
+        return;
+      }
       var xpAmt=challengeXpFor(ch);
       var left=Math.max(0,(ch.expiresAt||Date.now())-Date.now());
       var hrs=Math.ceil(left/3600000);
@@ -23892,6 +24203,11 @@ function profileStatsHtml(userPosts, extra){
     }
     function openChallengeWallPublish(ch){
       if(!ch){toast('Challenge missing');return}
+      // Confession tasks use the paper writing UI — never the media proof composer.
+      if(isConfessionChallenge(ch)){
+        try{openChallenge(ch.id)}catch(e){toast('Could not open confession')}
+        return;
+      }
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return}
       var st=challengeUserState();
@@ -23918,6 +24234,241 @@ function profileStatsHtml(userPosts, extra){
       openGameTaskPublish(task);
     }
     window.openChallengeWallPublish=openChallengeWallPublish;
+    async function publishConfessionTask(ch){
+      var btn=document.getElementById('btn-publish-confession');
+      var msg=document.getElementById('ch-msg');
+      var ta=document.getElementById('confession-text');
+      var text=String((ta&&ta.value)||'').trim();
+      var active=window.__activeConfession||{};
+      var minChars=Math.max(20, Number((ch&&ch.min_chars)||active.minChars||40));
+      var question=String(active.question||(ch&&ch.prompt)||'What is your biggest confession?');
+      if(!ch){toast('Confession task missing');return}
+      try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Identity not ready — reload');return}
+      if(text.length<minChars){
+        toast('Write at least '+minChars+' characters');
+        if(msg) msg.innerHTML='<div class="rs-game-fail">Write at least '+minChars+' characters before publishing.</div>';
+        return;
+      }
+      if(text.length>4000){toast('Confession too long');return}
+      if(window.__publishingConfession){toast('Already publishing…');return}
+      window.__publishingConfession=true;
+      if(btn){btn.disabled=true;btn.textContent='PUBLISHING…'}
+      try{
+        var st=challengeUserState();
+        var day=rsDayKey();
+        st.accepted[day]=st.accepted[day]||{};
+        st.accepted[day][ch.id]=Object.assign({}, st.accepted[day][ch.id]||{}, {at:Date.now(),status:'accepted',from:'confession'});
+        persistChallengeUser(st);
+        var title=('Confession · '+question).slice(0,90);
+        var desc=text;
+        var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
+        var tags=['normal_feed','confession','confessions','wall_text','confession_post','exposed'];
+        try{
+          var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
+          tags.push(acct);
+        }catch(eAc){}
+        try{
+          var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(perm) tags.push('uid:'+String(perm).slice(0,64));
+        }catch(eUid){}
+        tags=withDeletionTierTag(tags, delTier);
+        tags=tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
+        var payload={
+          username:currentUser.name,
+          title:title,
+          description:desc,
+          tags:tags,
+          media_url:'',
+          thumb_url:'',
+          media_type:'image',
+          expires_at:null,
+          extend_amount:0,
+          deletion_tier:delTier,
+          free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          var pubUid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(pubUid) payload.user_id=String(pubUid).slice(0,64);
+        }catch(ePubUid){}
+        var cfRes=null;
+        try{cfRes=await createCfPost(payload)}catch(e){console.warn('confession cf',e);cfRes=null}
+        var row=(cfRes&&(cfRes.post||cfRes.data))||null;
+        if(!row||!row.id){
+          if(typeof sb!=='undefined'&&sb){
+            var sbPayload={
+              username:payload.username,
+              title:payload.title,
+              description:payload.description,
+              tags:payload.tags,
+              image_url:null,
+              expires_at:null,
+              extend_amount:0,
+              deletion_tier:delTier,
+              free_deletion_enabled:delTier==='deletable'
+            };
+            if(payload.user_id) sbPayload.user_id=payload.user_id;
+            var sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            if(sbRes&&sbRes.error&&/user_id|deletion_tier|free_deletion/i.test(String(sbRes.error.message||''))){
+              delete sbPayload.user_id;
+              delete sbPayload.deletion_tier;
+              delete sbPayload.free_deletion_enabled;
+              sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            }
+            if(sbRes&&!sbRes.error&&sbRes.data&&sbRes.data[0]) row=sbRes.data[0];
+          }
+        }
+        if(!row||!row.id) throw new Error('Confession did not save. Try again.');
+        var local={
+          id:row.id,
+          user:row.username||currentUser.name,
+          title:row.title||title,
+          desc:row.description||desc,
+          tags:row.tags||tags,
+          created:new Date(row.created_at||Date.now()).getTime(),
+          expires:0,
+          views:0,likes:0,extensions:0,extendAmount:0,extenders:[],likedBy:[],
+          image:'',images:[],featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},
+          deletionTier:delTier,freeDeletionEnabled:delTier==='deletable',free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          posts=(posts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          posts.unshift(local);
+          normalFeedPosts=(normalFeedPosts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          normalFeedPosts.unshift(local);
+          try{writePostCache('rs_wall_cache', normalFeedPosts)}catch(eW){}
+          try{writePostCache('rs_home_cache', posts)}catch(eH){}
+        }catch(eN){}
+        try{
+          completeChallengeFromPublish(row.id,{
+            challengeId:ch.id,
+            sessionId:(window.__pendingChallengePublish&&window.__pendingChallengePublish.sessionId)||''
+          });
+        }catch(eC){}
+        window.__pendingChallengePublish=null;
+        window.__activeConfession=null;
+        toast('Published to Wall → Confessions');
+        try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(eNav){}
+        try{renderNormalFeed({force:true})}catch(eR){}
+      }catch(err){
+        console.warn(err);
+        toast((err&&err.message)||'Could not publish confession');
+        if(msg) msg.innerHTML='<div class="rs-game-fail">'+esc((err&&err.message)||'Publish failed')+'</div>';
+        if(btn){btn.disabled=false;btn.textContent='PUBLISH CONFESSION'}
+      }finally{
+        window.__publishingConfession=false;
+      }
+    }
+    window.publishConfessionTask=publishConfessionTask;
+    window.renderConfessionPaper=renderConfessionPaper;
+    async function publishConfessionStatus(){
+      var btn=document.getElementById('btn-wall-confession-publish');
+      var ta=document.getElementById('wall-confession-status');
+      var text=String((ta&&ta.value)||'').trim();
+      try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Sign in or continue as guest to publish');return}
+      if(text.length<1){toast('Write something first');return}
+      if(text.length>4000){toast('Status too long (4000 max)');return}
+      if(window.__publishingConfessionStatus){toast('Already publishing…');return}
+      var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
+      try{
+        var onTier=document.querySelector('#wall-confessions-composer .wall-conf-tier.on');
+        if(onTier) delTier=normalizeDeletionTier(onTier.getAttribute('data-tier'))||delTier;
+      }catch(eT){}
+      window.__publishingConfessionStatus=true;
+      if(btn){btn.disabled=true;btn.textContent='PUBLISHING…'}
+      try{
+        // Title left empty so the card shows the status body once (no title+desc duplicate).
+        var title='';
+        var tags=['normal_feed','confession','confessions','wall_text','confession_post','status'];
+        try{
+          var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';
+          tags.push(acct);
+        }catch(eAc){}
+        try{
+          var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(perm) tags.push('uid:'+String(perm).slice(0,64));
+        }catch(eUid){}
+        tags=withDeletionTierTag(tags, delTier);
+        tags=tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
+        var payload={
+          username:currentUser.name,
+          title:title,
+          description:text,
+          tags:tags,
+          media_url:'',
+          thumb_url:'',
+          media_type:'image',
+          expires_at:null,
+          extend_amount:0,
+          deletion_tier:delTier,
+          free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          var pubUid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';
+          if(pubUid) payload.user_id=String(pubUid).slice(0,64);
+        }catch(ePubUid){}
+        var cfRes=null;
+        try{cfRes=await createCfPost(payload)}catch(e){console.warn('status cf',e);cfRes=null}
+        var row=(cfRes&&(cfRes.post||cfRes.data))||null;
+        if(!row||!row.id){
+          if(typeof sb!=='undefined'&&sb){
+            var sbPayload={
+              username:payload.username,
+              title:payload.title,
+              description:payload.description,
+              tags:payload.tags,
+              image_url:null,
+              expires_at:null,
+              extend_amount:0,
+              deletion_tier:delTier,
+              free_deletion_enabled:delTier==='deletable'
+            };
+            if(payload.user_id) sbPayload.user_id=payload.user_id;
+            var sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            if(sbRes&&sbRes.error&&/user_id|deletion_tier|free_deletion/i.test(String(sbRes.error.message||''))){
+              delete sbPayload.user_id;
+              delete sbPayload.deletion_tier;
+              delete sbPayload.free_deletion_enabled;
+              sbRes=await sb.from('posts').insert(sbPayload).select('*').limit(1);
+            }
+            if(sbRes&&!sbRes.error&&sbRes.data&&sbRes.data[0]) row=sbRes.data[0];
+          }
+        }
+        if(!row||!row.id) throw new Error('Could not publish. Try again.');
+        var local={
+          id:row.id,
+          user:row.username||currentUser.name,
+          title:row.title||title,
+          desc:row.description||text,
+          tags:row.tags||tags,
+          created:new Date(row.created_at||Date.now()).getTime(),
+          expires:0,
+          views:0,likes:0,extensions:0,extendAmount:0,extenders:[],likedBy:[],
+          image:'',images:[],featuredUntil:0,savesCount:0,downloadsCount:0,reactions:{},
+          deletionTier:delTier,freeDeletionEnabled:delTier==='deletable',free_deletion_enabled:delTier==='deletable'
+        };
+        try{
+          posts=(posts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          posts.unshift(local);
+          normalFeedPosts=(normalFeedPosts||[]).filter(function(p){return String(p.id)!==String(local.id)});
+          normalFeedPosts.unshift(local);
+          try{writePostCache('rs_wall_cache', normalFeedPosts)}catch(eW){}
+          try{writePostCache('rs_home_cache', posts)}catch(eH){}
+        }catch(eN){}
+        toast('Published to Confessions');
+        try{collapseWallConfessionComposer()}catch(eC){}
+        try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(eNav){}
+        try{renderNormalFeed({force:true})}catch(eR){}
+      }catch(err){
+        console.warn(err);
+        toast((err&&err.message)||'Could not publish');
+      }finally{
+        window.__publishingConfessionStatus=false;
+        if(btn){btn.disabled=false;btn.textContent='PUBLISH'}
+      }
+    }
+    window.publishConfessionStatus=publishConfessionStatus;
     function completeChallengeFromPublish(postId, meta){
       meta=meta||{};
       // Allow anonymous + registered — only after a successful publish (caller passes postId).
@@ -26827,7 +27378,14 @@ function postCardHtml(p, compact){
       }
       var detailPoster='';
       try{detailPoster=typeof videoPosterOf==='function'?videoPosterOf(post, imgs[0]||post.media_url||post.video):(post.poster||post.thumb_url||'')}catch(e){detailPoster=post.poster||post.thumb_url||''}
-      var media='<div class="dx-media-wrap" style="margin-bottom:10px;border-radius:12px;overflow:hidden;position:relative">'+(featDetail?(typeof pinBadgeHtml==='function'?pinBadgeHtml(post,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':''))+mediaHtml(imgs, post.id, true, detailPoster, post.title||('Post '+post.id))+'</div>';
+      imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
+      var detailTextOnly=false;
+      try{detailTextOnly=typeof isWallTextPost==='function'?isWallTextPost(post):!imgs.length}catch(e){detailTextOnly=!imgs.length}
+      if(detailTextOnly) imgs=[];
+      var mediaHtmlInner=imgs.length?mediaHtml(imgs, post.id, true, detailPoster, post.title||'Post'):'';
+      var media=mediaHtmlInner
+        ? ('<div class="dx-media-wrap" style="margin-bottom:10px;border-radius:12px;overflow:hidden;position:relative">'+(featDetail?(typeof pinBadgeHtml==='function'?pinBadgeHtml(post,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':''))+mediaHtmlInner+'</div>')
+        : '';
       var extL=fmtMin(typeof postExtendMinutes==='function'?postExtendMinutes(post):(post.extendAmount||360));
       var uCls=userClickable(post.user)?'post-user clickable':'post-user';
       var uClick=userClickable(post.user)?'data-user="'+String(post.user).replace(/"/g,'')+'" onclick="openUser(this.getAttribute(\'data-user\'))"':'';
@@ -26868,7 +27426,12 @@ function postCardHtml(p, compact){
         +'<div><div class="n">'+neonChip('extends','')+'<b>'+(post.extensions||0)+'</b></div><em>extends</em></div>'
         +'<div><div class="n">'+neonChip('saves','')+'<b>'+postSaveCount(post)+'</b></div><em>saves</em></div>'
         +'</div>';
-      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(post.title)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(post.desc?'<div class="dx-desc">'+esc(post.desc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div><p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+post.id+'</p></div></div>';
+      var detailTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.title||''):(post.title||'');
+      var detailDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.desc||''):(post.desc||'');
+      var showTechId=false;
+      try{showTechId=typeof isAdmin==='function'&&isAdmin()}catch(eAdm){showTechId=false}
+      var techIdHtml=showTechId?('<p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+esc(String(post.id))+'</p>'):'';
+      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
       showPanel('detail');
       window.__blockFeedTap=Date.now()+500;
       function pinDetailTop(){

@@ -7,7 +7,12 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+html = html + '\n' + fs.readFileSync(appFile, 'utf8');
 
 function assert(c, m) {
   if (!c) {
@@ -47,10 +52,13 @@ assert((html.match(/id="feed-float-switch"/g) || []).length === 1, 'exactly one 
   assert(b.indexOf('feed-mode-tabs') < 0 && b.indexOf('data-feed-tab') < 0, 'no inline feed tabs in panel-feed');
 })();
 
-// ALL POSTS filters
-['ALL', 'GAMES', 'ID / PEA', 'REGULAR POSTS', 'TIMED POSTS'].forEach(function (label) {
+// ALL POSTS filters (Timed/Extended live on Feed → EXTENDED only)
+['ALL', 'GAMES', 'POSTS', 'ID / PEA', 'CONFESSIONS'].forEach(function (label) {
   assert(html.includes('>' + label + '<'), 'All Posts filter label ' + label);
 });
+assert(!html.includes('>REGULAR POSTS<'), 'REGULAR POSTS renamed to POSTS');
+assert(!html.includes('>TIMED POSTS<') && !html.includes('data-wall-filter="timed"'), 'TIMED POSTS chip removed');
+assert(html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
 assert(html.includes('data-wall-filter="tasks"') || html.includes('data-wall-filter="games"'), 'games proofs filter key');
 assert(html.includes('data-wall-filter="id_pea"'), 'unified id_pea filter key');
 assert(!html.includes('data-wall-filter="id"') && !html.includes('data-wall-filter="pea"'), 'separate id/pea chips removed');
@@ -129,7 +137,10 @@ var sandbox = {
   isWallTextPost: function () { return false; },
   isWallNativePost: function () { return true; },
   isWallUnifiedPost: function (p) {
-    return !!(p && !sandbox.isVideoPost(p));
+    // Mirror production: All Posts discover excludes Extended/timed exposures.
+    if (!p || sandbox.isVideoPost(p)) return false;
+    if (sandbox.isWallTimedPost(p)) return false;
+    return true;
   },
   isWallFollowingPost: function () { return false; },
   isWallNewPost: function () { return false; },
@@ -167,7 +178,7 @@ assert(samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'tasks'
 var idPeaIds = samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'id_pea'); }).map(function (p) { return p.id; });
 assert(idPeaIds.indexOf(4) >= 0 && idPeaIds.indexOf(5) >= 0, 'unified ID / PEA filter hits both');
 assert(idPeaIds.length === new Set(idPeaIds).size, 'unified filter does not duplicate posts');
-assert(samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'timed'); }).map(function (p) { return p.id; }).indexOf(2) >= 0, 'TIMED filter hits timed posts');
+assert(samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'all'); }).map(function (p) { return p.id; }).indexOf(2) < 0, 'All Posts excludes Extended/timed posts');
 assert(samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'normal'); }).map(function (p) { return p.id; }).indexOf(1) >= 0, 'REGULAR filter hits normal posts');
 
 console.log('\nFeed + Explore unify checks passed');

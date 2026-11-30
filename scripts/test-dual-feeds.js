@@ -8,8 +8,13 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-var extendApi = fs.readFileSync(path.join(__dirname, '..', 'api/extend.js'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+html = html + '\n' + fs.readFileSync(appFile, 'utf8');
+var extendApi = fs.readFileSync(path.join(root, 'api/extend.js'), 'utf8');
 
 function assert(c, m) {
   if (!c) {
@@ -36,12 +41,13 @@ assert(html.includes('function openFeedAllPosts') && html.includes('function ope
 
 // —— Specialized destinations retained ——
 assert(html.includes('data-wall-filter="tasks"') && html.includes('>GAMES<'), 'Games filter kept');
-assert(html.includes('data-wall-filter="timed"') && html.includes('>TIMED POSTS<'), 'Timed filter kept');
-assert(html.includes('data-wall-filter="normal"') && html.includes('>REGULAR POSTS<'), 'Regular Posts filter kept');
+assert(!html.includes('>TIMED POSTS<') && html.indexOf('data-wall-filter="timed"') < 0, 'Timed filter removed from All Posts');
+assert(html.includes('data-wall-filter="normal"') && html.includes('>POSTS<') && !html.includes('>REGULAR POSTS<'), 'POSTS filter kept (renamed)');
+assert(html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
 assert(html.includes('data-wall-filter="id_pea"') && html.includes('>ID / PEA<'), 'unified ID / PEA filter');
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'IDs / PEA retained in Explore tools');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'All Posts sort filters');
-assert(html.includes("allowed=['all','tasks','id_pea','normal','timed']"), 'primary filter allowlist');
+assert(html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'primary filter allowlist (no timed)');
 
 // —— Profile complete history ——
 assert(html.includes('function profilePublicationsHtml'), 'profilePublicationsHtml helper');
@@ -119,11 +125,11 @@ var game = { id: 3, title: 'Roulette', tags: ['roulette', 'game_origin:roulette'
 var idp = { id: 4, title: 'Published ID', tags: ['generated_id', 'idcard'], created: now, expires: 0, images: ['d.jpg'], user: 'd' };
 var pea = { id: 5, title: 'Published PEA', tags: ['generated_pea', 'pea'], created: now, expires: 0, images: ['e.jpg'], user: 'e' };
 
-assert(sandbox.matchesWallFilter(timed, 'timed') && !sandbox.matchesWallFilter(regular, 'timed'), 'timed filter purity');
+assert(!sandbox.matchesWallFilter(timed, 'all') && !sandbox.matchesWallFilter(timed, 'timed'), 'timed/Extended excluded from All Posts');
 assert(sandbox.matchesWallFilter(regular, 'normal') && !sandbox.matchesWallFilter(timed, 'normal') && !sandbox.matchesWallFilter(idp, 'normal'), 'regular filter purity');
 assert(sandbox.matchesWallFilter(game, 'tasks') && !sandbox.matchesWallFilter(regular, 'tasks'), 'games filter');
 assert(sandbox.matchesWallFilter(idp, 'id_pea') && sandbox.matchesWallFilter(pea, 'id_pea'), 'unified ID / PEA filter');
 assert(sandbox.isIdPost(idp) && sandbox.isPeaPost(pea), 'ID vs PEA tags still distinguishable');
-assert(sandbox.isWallUnifiedPost(timed) && sandbox.isWallUnifiedPost(regular) && sandbox.isWallUnifiedPost(game), 'unified all includes types');
+assert(!sandbox.isWallUnifiedPost(timed) && sandbox.isWallUnifiedPost(regular) && sandbox.isWallUnifiedPost(game), 'All Posts discover excludes Extended, keeps post+game');
 
 console.log('\nDual feeds (FEED tabs) checks passed');
