@@ -59,13 +59,12 @@ assert(html.includes('rs_wall_filters_v6'), 'filters v6 drops TIMED');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'sort retained');
 assert(html.includes('id="wall-search"'), 'All Posts search');
 
-// —— Topics on Explore (not primary All Posts) ——
-assert(html.includes('id="explore-topics-panel"'), 'Topics panel on Explore');
-assert(html.includes('TRENDING TOPICS'), 'Trending Topics label');
+// —— Topics removed from Explore (cleaner Explore); helpers may remain for All Posts ——
+assert(!/explore-sec-label">TRENDING TOPICS</.test(html) && !/>TRENDING TOPICS</.test(html), 'Trending Topics section removed');
+assert(!html.includes('id="explore-topics-panel"'), 'Topics panel removed from Explore');
 assert(!html.includes('POPULAR TOPICS') && !html.includes('RECENT TOPICS') && !html.includes('VIEW ALL TOPICS'), 'legacy topic discovery modes removed');
 assert(!html.includes('id="explore-topics-search"'), 'Explore topic search removed');
-assert(html.includes('function trendingTopicStats') && html.includes('trendingTopicStats(6)'), 'top-6 live topic frequencies');
-assert(html.includes('function openTopicInAllPosts'), 'topic opens All Posts');
+assert(html.includes('function openTopicInAllPosts'), 'topic opens All Posts retained');
 assert(html.includes('__wallTopicFilter'), 'topic filter state');
 assert(html.includes('function openCommunity'), 'topic feed retained');
 var wallSlice = html.slice(html.indexOf('id="panel-wall"'), html.indexOf('id="panel-extended"'));
@@ -93,7 +92,8 @@ assert(!/EXPOSURE MAP[\s\S]{0,80}Discover users around the world/.test(feedChrom
 assert(feedChrome.indexOf('Generate ID') < 0 && feedChrome.indexOf('Get printed') < 0, 'Feed ID/Print chrome removed');
 assert(feedChrome.indexOf('exposure-videos-entry') < 0, 'Feed Exposure Videos chrome removed');
 assert(html.includes('explore-games-card') && html.includes('openChallengesHub'), 'Games card');
-assert(html.includes('btn-explore-roulette') && html.includes('btn-explore-dice') && html.includes('btn-explore-triki'), 'Explore PLAY quick chips');
+assert(!html.includes('btn-explore-roulette') && !html.includes('btn-explore-dice') && !html.includes('btn-explore-triki'), 'Explore PLAY quick chips removed');
+assert(html.includes('rs-games-nav') && html.includes('data-games-nav'), 'Games hub internal selector');
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'ID/PEA tools');
 assert(html.includes('btn-explore-print') && html.includes('btn-explore-randomcam'), 'Print + RandomCam');
 assert(html.includes('btn-explore-goontok') && html.includes('btn-explore-videos'), 'GoonTok + Videos tools');

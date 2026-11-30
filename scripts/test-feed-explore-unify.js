@@ -74,11 +74,12 @@ assert(html.includes('btn-explore-coins-promo') && /onclick="openCoinShop\(\)"/.
 assert(html.includes('function openFeedAllPosts'), 'ALL POSTS still available via Feed');
 assert(html.includes('TRENDING') && html.includes('explore-map-card'), 'Discover + Map present');
 assert(html.includes('explore-map-card') && html.includes('Open Map'), 'Exposure Map retained in TOOLS');
-assert(/TOPICS/i.test(html), 'Topics section in Explore');
+assert(!/explore-sec-label">TRENDING TOPICS</i.test(html) && !/>TRENDING TOPICS</i.test(html), 'Trending Topics removed from Explore');
 assert(html.includes('__wallTopicFilter') || html.includes('wallTopicFilter'), 'topic filter state');
 assert(html.includes('clearWallTopic') || html.includes("__wallTopicFilter=''"), 'clearable topic filter');
 assert(/PLAY/i.test(html) && (/GAMES/i.test(html) || html.includes('openChallengesHub')), 'Play / Games');
-assert(html.includes('btn-explore-roulette') && html.includes('btn-explore-dice'), 'Explore PLAY chips');
+assert(!html.includes('btn-explore-roulette') && !html.includes('btn-explore-dice'), 'Explore PLAY chips removed');
+assert(html.includes('rs-games-nav') && html.includes('data-games-nav'), 'Games hub internal selector');
 assert(html.includes('ID Generator') && html.includes('PEA Generator'), 'Tools generators');
 assert(html.includes('Random Video Chat'), 'More tools retained');
 assert(html.includes('btn-explore-videos'), 'Videos accessible from Explore TOOLS');

@@ -58,13 +58,17 @@ assert(app.indexOf('dx-privacy-compact') >= 0, 'compact privacy under publicatio
 assert(html.indexOf('Read our Privacy Policy') >= 0 || app.indexOf('Read our Privacy Policy') >= 0, 'compact privacy CTA copy');
 assert(html.indexOf('id="legal-end"') >= 0, 'full privacy policy retained');
 
-// —— 3. Story rings ——
-assert(/\.ws-ring\{[^}]*padding:1\.5px/.test(html), 'thinner story ring');
-assert(/\.ws-ring\{[^}]*#39ff14/.test(html) || html.indexOf('#39ff14 48%') >= 0, 'brand gradient on story rings');
-assert(/width:58px;height:58px/.test(html), 'proportional story ring size');
+// —— 3. Story rings (Instagram-style purple) ——
+assert(/\.ws-ring\{[\s\S]*?aspect-ratio:1\/1/.test(html) || html.indexOf('aspect-ratio:1/1') >= 0, '1:1 circular story ring');
+assert(html.indexOf('#dd2a7b') >= 0 && html.indexOf('#8134af') >= 0, 'purple Instagram-style story ring');
+assert(/width:64px;height:64px/.test(html) || /width:58px;height:58px/.test(html), 'proportional story ring size');
+assert(html.indexOf('ws-ring-inner') >= 0, 'inner circle crop for avatars');
+assert(html.indexOf('ws-glow-pulse') >= 0 || html.indexOf('rgba(129,52,175') >= 0, 'subtle purple glow on active stories');
 
-// —— 4. Story thumbnails ——
+// —— 4. Story avatars (profile pic or initial — not per-story thumbs) ——
 assert(app.indexOf('function storyThumbSrc') >= 0, 'storyThumbSrc');
+assert(app.indexOf('function storyProfileAvatarSrc') >= 0, 'storyProfileAvatarSrc prefers profile pics');
+assert(app.indexOf('function storyAvatarLetter') >= 0, 'storyAvatarLetter for username initials');
 assert(app.indexOf('function hydrateStoryVideoThumbs') >= 0, 'hydrateStoryVideoThumbs for legacy .mov thumbs');
 assert(app.indexOf('Making thumbnail') >= 0, 'video publish captures first frame');
 assert(stories.indexOf('function pickStoryThumb') >= 0, 'server pickStoryThumb');

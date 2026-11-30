@@ -5,8 +5,13 @@
  */
 const fs = require('fs');
 const path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const api = fs.readFileSync(path.join(__dirname, '..', 'api', 'extend.js'), 'utf8');
+const root = path.join(__dirname, '..');
+const htmlOnly = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+let appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+const html = htmlOnly + '\n' + fs.readFileSync(appFile, 'utf8');
+const api = fs.readFileSync(path.join(root, 'api', 'extend.js'), 'utf8');
 function assert(c, m) {
   if (!c) throw new Error(m);
   console.log('PASS · ' + m);
@@ -41,11 +46,12 @@ assert(html.includes("name:'TRIKI'") || html.includes('TIC-TAC-TOE') || html.inc
 assert(html.includes("name:'DADOS'") || html.includes('EXPOSURE DICE'), 'Dados / Exposure Dice label');
 assert(html.includes('backFromDiceGame'), 'dice back returns to games');
 assert(html.includes("__gamesToolReturn='challenges'"), 'roulette/dice remember games hub');
-assert(html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE'), 'promo lists three games');
+assert(html.includes('ROULETTE · DICE · TRIKI') || html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE'), 'promo lists three games');
 assert(html.includes("allowedGames={roulette:1,dice:1,tic_tac_toe:1}"), 'hub filters to three games');
-assert(html.includes('id="btn-open-games"'), 'legacy Feed Games hook retained');
-assert(html.includes('id="btn-explore-games"'), 'Explore Games entry card');
-assert(html.includes('id="btn-explore-roulette"') && html.includes('id="btn-explore-dice"'), 'Explore PLAY chips');
-assert(!/id="btn-open-roulette"/.test(html), 'Ruin Roulette no longer a standalone Feed card');
+assert(htmlOnly.includes('id="btn-open-games"'), 'legacy Feed Games hook retained');
+assert(htmlOnly.includes('id="btn-explore-games"'), 'Explore Games entry card');
+assert(!htmlOnly.includes('id="btn-explore-roulette"') && !htmlOnly.includes('id="btn-explore-dice"'), 'Explore PLAY chips moved into Games hub');
+assert(htmlOnly.includes('rs-games-nav') && html.includes('data-games-nav'), 'Games hub internal selector');
+assert(!/id="btn-open-roulette"/.test(htmlOnly), 'Ruin Roulette no longer a standalone Feed card');
 
 console.log('\nExtend + Games checks passed');

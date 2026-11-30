@@ -6,7 +6,12 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var htmlOnly = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var html = htmlOnly + '\n' + fs.readFileSync(appFile, 'utf8');
 
 function assert(c, m) {
   if (!c) {
@@ -17,35 +22,35 @@ function assert(c, m) {
 }
 
 // —— Phase 1: Map lives in Explore TOOLS (not Feed chrome) ——
-assert(html.includes('id="btn-feed-exposure-map"'), 'legacy Feed map hook id retained');
-var feedSlice = html.slice(html.indexOf('id="panel-feed"'), html.indexOf('id="posts-container"'));
+assert(htmlOnly.includes('id="btn-feed-exposure-map"'), 'legacy Feed map hook id retained');
+var feedSlice = htmlOnly.slice(htmlOnly.indexOf('id="panel-feed"'), htmlOnly.indexOf('id="posts-container"'));
 assert(/id="feed-tools-legacy"[\s\S]*?btn-feed-exposure-map/.test(feedSlice), 'Feed map hook is hidden legacy only');
 assert(!/EXPOSURE MAP[\s\S]{0,120}Discover users around the world/.test(feedSlice), 'visible Feed map card removed');
 assert(feedSlice.indexOf('home-random-strip') >= 0 && feedSlice.indexOf('btn-go-public') >= 0, 'EXTENDED Stories + GO PUBLIC retained');
 
 // —— Explore: world map kept under TOOLS ——
-assert(!html.includes('btn-explore-map-card'), 'Explore promo map card removed');
-assert(!/explore-card-map/.test(html), 'explore-card-map class removed');
-assert(html.includes('id="explore-map-preview"') && html.includes('btn-explore-open-map'), 'world map + Open Map kept');
-assert(html.includes('id="btn-explore-trending"') && html.includes('openExploreTrending'), 'Trending card kept');
-assert(html.includes('btn-explore-browse-all'), 'soft Browse All Posts in Explore DISCOVER');
+assert(!htmlOnly.includes('btn-explore-map-card'), 'Explore promo map card removed');
+assert(!/explore-card-map/.test(htmlOnly), 'explore-card-map class removed');
+assert(htmlOnly.includes('id="explore-map-preview"') && htmlOnly.includes('btn-explore-open-map'), 'world map + Open Map kept');
+assert(htmlOnly.includes('id="btn-explore-trending"') && htmlOnly.includes('openExploreTrending'), 'Trending card kept');
+assert(htmlOnly.includes('btn-explore-browse-all'), 'soft Browse All Posts in Explore DISCOVER');
 
-// —— Topics simplified ——
-assert(html.includes('TRENDING TOPICS'), 'TRENDING TOPICS section');
-assert(!html.includes('POPULAR TOPICS'), 'Popular Topics removed');
-assert(!html.includes('RECENT TOPICS'), 'Recent Topics removed');
-assert(!html.includes('VIEW ALL TOPICS'), 'View All removed');
-assert(!html.includes('id="explore-topics-search"'), 'Search topics removed from Explore');
-assert(!html.includes('id="trending-tags"'), 'duplicate trending-tags block removed');
-assert(html.includes('function trendingTopicStats'), 'live frequency helper');
-assert(html.includes('trendingTopicStats(6)'), 'caps at 6 terms');
-assert(html.includes('function openTopicInAllPosts'), 'hashtags open related posts');
+// —— Topics removed from Explore UI ——
+assert(!/explore-sec-label">TRENDING TOPICS</.test(htmlOnly) && !/>TRENDING TOPICS</.test(htmlOnly), 'TRENDING TOPICS section removed');
+assert(!htmlOnly.includes('id="explore-topics-panel"'), 'explore-topics-panel removed');
+assert(!htmlOnly.includes('POPULAR TOPICS'), 'Popular Topics removed');
+assert(!htmlOnly.includes('RECENT TOPICS'), 'Recent Topics removed');
+assert(!htmlOnly.includes('VIEW ALL TOPICS'), 'View All removed');
+assert(!htmlOnly.includes('id="explore-topics-search"'), 'Search topics removed from Explore');
+assert(!htmlOnly.includes('id="trending-tags"'), 'duplicate trending-tags block removed');
+assert(html.includes('function openTopicInAllPosts'), 'hashtags open related posts retained');
+assert(htmlOnly.includes('explore-games-card') && !htmlOnly.includes('btn-explore-roulette'), 'Games card without external chips');
 
 // —— Untouched surfaces ——
-assert(html.includes('id="home-random-strip"') && html.includes('function renderWallStories'), 'Stories intact on Extended');
-assert(!html.includes('id="wall-stories"'), 'Stories removed from All Posts');
-assert(html.includes('id="wall-filter-bar"') && html.includes('data-wall-filter="all"'), 'All Posts filters intact');
-assert(html.includes('class="nav-row"') || html.includes('nav-item'), 'bottom nav present');
+assert(htmlOnly.includes('id="home-random-strip"') && html.includes('function renderWallStories'), 'Stories intact on Extended');
+assert(!htmlOnly.includes('id="wall-stories"'), 'Stories removed from All Posts');
+assert(htmlOnly.includes('id="wall-filter-bar"') && htmlOnly.includes('data-wall-filter="all"'), 'All Posts filters intact');
+assert(htmlOnly.includes('class="nav-row"') || htmlOnly.includes('nav-item'), 'bottom nav present');
 assert(html.includes('openExposureMap') && /window\.openExposureMap\s*=/.test(html), 'openExposureMap helper retained (Explore + shared callers)');
 
 // —— Logic: trendingTopicStats from real posts ——
