@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611301610 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
+/* Ruinexpose app bundle build 202611301700 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301700';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8143,11 +8143,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
           if(isSel) cls+=' is-selected';
           if(st==='completed') cls+=' is-completed';
           if(st==='pending_review') cls+=' is-accepted';
-          var desc=String(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,180);
+          var desc=isPin
+            ? pinPublicationPublicCopy()
+            : sanitizeTaskPublicText(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,180);
           var cta=st==='completed'?'Done':(isPin?'Publish & pin':'Open');
           return '<button type="button" class="'+cls+'" data-prog-task="'+esc(task.id)+'" data-prog-game="roulette">'
             +'<div class="rt-top"><span class="rt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="rt-cta">'+esc(cta)+'</span></div>'
-            +'<div class="rt-title">'+esc(task.title||'Roulette task')+'</div>'
+            +'<div class="rt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Roulette task'))+'</div>'
             +(desc?'<div class="rt-desc">'+esc(desc)+'</div>':'')
             +'</button>';
         }).join('');
@@ -8177,7 +8179,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
         if(st==='in_progress'||st==='accepted') cls+=' is-progress';
         if(st==='pending_review') cls+=' is-pending';
         if(st==='completed') cls+=' is-done';
-        var desc=String(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,200);
+        var desc=isPin
+          ? pinPublicationPublicCopy()
+          : sanitizeTaskPublicText(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,200);
         return '<button type="button" class="'+cls+'" data-prog-task="'+esc(task.id)+'" data-prog-game="dice">'
           +'<div class="gt-top"><span class="gt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span></div>'
           +'<div class="gt-title">'+esc(task.title||'Dice task')+'</div>'
@@ -8294,9 +8298,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
           var cls='game-task-card '+(isPin?'is-pin-reward':'is-progress');
           return '<div class="'+cls+'" data-assigned-task="'+esc(t.id)+'">'
             +'<div class="gt-top"><span class="gt-status">'+esc(label)+'</span><span class="gt-pts">'+esc(xpHint)+'</span></div>'
-            +'<div class="gt-title">'+esc(t.title||'Match task')+'</div>'
-            +'<div class="gt-desc">'+esc(String(t.desc||t.instructions||'').slice(0,200))+'</div>'
-            +'<div class="gt-reqs">'+(isPin?'Publish a NEW photo/video — auto-pins after success':(isCmt?'Comment on 3 assigned feed posts':'Match: '+esc(String(t.sessionId||'—'))))+'</div>'
+            +'<div class="gt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(t.title||'Match task'))+'</div>'
+            +'<div class="gt-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(t.desc||t.instructions||'').slice(0,200))+'</div>'
+            +'<div class="gt-reqs">'+(isPin?'Create a new post — it pins automatically after publish':(isCmt?'Comment on 3 assigned feed posts':'Complete the assigned match task'))+'</div>'
             +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+(isPin?'Publish &amp; pin':(isCmt?('Open · '+commentPostsProgressLabel(t)):'View task'))+'</button>'
             +'</div>';
         }).join('');
@@ -8402,10 +8406,30 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
     window.RS_TASK_CATALOG_SEED=RS_TASK_CATALOG_SEED;
     window.apiGameTasks=apiGameTasks;
 
+    function sanitizeTaskPublicText(text){
+      // Strip internal matching / telegram / play identifiers from user-facing copy.
+      var s=String(text||'');
+      s=s.replace(/\bMatch:\s*\S+/gi,'');
+      s=s.replace(/\btele(?:gram)?:\s*@?[\w.-]+/gi,'');
+      s=s.replace(/\bChallenge ID:\s*\S+/gi,'');
+      s=s.replace(/\bplay:\s*\S+/gi,'');
+      s=s.replace(/\bsession(?:Id|_id)?:\s*\S+/gi,'');
+      s=s.replace(/\btask_id:\s*\S+/gi,'');
+      s=s.replace(/\broulett[e]?_[a-z0-9]+_[a-z0-9]+/gi,'');
+      s=s.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+      return s;
+    }
+    function pinPublicationPublicCopy(){
+      return 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.';
+    }
     function buildGameProofCaption(task){
       task=task||{};
+      // Pin rewards: clean user-facing instructions only — never Match/tele/IDs.
+      if(isPinPublicationTask(task)){
+        return 'PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy();
+      }
       var lines=[];
-      var body=String(task.instructions||task.desc||'').trim();
+      var body=sanitizeTaskPublicText(task.instructions||task.desc||'');
       if(body) lines.push(body);
       // Ensure WEAR/POSE/PROOF/WHERE blocks stay intact when present on the task.
       try{
@@ -8416,8 +8440,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
           lines.push(label+': '+String(task[k]));
         });
       }catch(e){}
-      if(task.challengeId) lines.push('Challenge ID: '+String(task.challengeId));
-      if(task.sessionId) lines.push('Match: '+String(task.sessionId));
+      // Keep Match / Challenge IDs out of the visible caption — they stay in tags for validation.
       return lines.join('\n').trim() || String(task.title||'Game proof');
     }
     function buildGameProofTags(task, badgeKey){
@@ -8580,10 +8603,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301610';
       var isPinReward=isPinPublicationTask(task);
       window.__pendingComposerPrefill={
         title:isPinReward?'PIN A NEW PUBLICATION':task.title,
-        desc:caption,
+        desc:isPinReward?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()):caption,
         tags:tags.join(', '),
         note:isPinReward
-          ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · upload a NEW photo or video, preview, then Publish. It will be pinned globally after a successful post. Selecting this does not use another spin.')
+          ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours. Selecting this does not use another spin.')
           :('Challenge proof · <strong>'+esc(badge.label)+'</strong> · add media, review, then Publish. Editable — stays pending until you publish.'),
         btn:isPinReward?'Publish & pin':'Publish',
         requireMedia:!!task.requireMedia
@@ -11998,10 +12021,10 @@ function pendingRouletteTasks(){
               challengeId:spawnId||null,
               title:isPinPrize?'PIN A NEW PUBLICATION':(opt.title||'Roulette task'),
               desc:isPinPrize
-                ?('Publish a NEW photo or video. After Publish succeeds, it is pinned globally for everyone.')
+                ? pinPublicationPublicCopy()
                 :(opt.desc||''),
               instructions:isPinPrize
-                ?('PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After a successful Publish, the system pins it automatically.')
+                ?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy())
                 :('Roulette task: '+(opt.title||'')+((opt.desc)?('\n'+opt.desc):'')+(isPrize?'\n\n(Prize outcome — still counts as your play challenge.)':'')),
               badge:'roulette',
               requireMedia:true,
@@ -15054,7 +15077,8 @@ function pendingRouletteTasks(){
       'community':'c',
       'lockmonth':'caged50',
       'user':'u',
-      'packages':'coins'
+      'packages':'coins',
+      'privacy':'privacy'
     };
     var ROUTE_PANEL={
       '':'feed','feed':'feed','home':'feed','extend':'feed','spotlight':'feed',
@@ -15081,7 +15105,8 @@ function pendingRouletteTasks(){
       'games':'challenges','challenges':'challenges',
       'c':'community','community':'community',
       'caged50':'lockmonth','lockmonth':'lockmonth','caged':'lockmonth',
-      'u':'user','user':'user'
+      'u':'user','user':'user',
+      'privacy':'privacy','security':'privacy','legal':'privacy'
     };
     var SECTION_LABELS={
       extend:'Extend',feed:'Extend',wall:'Wall',goontok:'GoonTok',explore:'Explore',
@@ -15089,7 +15114,8 @@ function pendingRouletteTasks(){
       profile:'Profile',messages:'Messages',coins:'Coins',map:'Map',roulette:'Ruin Roulette',
       dice:'Exposure Dice',randomcam:'RandomCam',alerts:'Alerts',notifs:'Alerts',
       new:'New post',idcard:'ID Card',pea:'PEA',tasks:'Tasks',doms:'Verified Doms',
-      caged50:'Caged 50',login:'Login','upload-video':'Publish video',admin:'Admin'
+      caged50:'Caged 50',login:'Login','upload-video':'Publish video',admin:'Admin',
+      privacy:'Privacy & Security'
     };
     function routePathParts(){
       try{
@@ -15275,6 +15301,7 @@ function pendingRouletteTasks(){
         }
         if(slug==='pea'){ try{openIdCard('pea')}catch(e){showPanel('idcard')} return true; }
         if(slug==='id'||slug==='idcard'){ try{openIdCard('id')}catch(e){showPanel('idcard')} return true; }
+        if(slug==='privacy'||slug==='security'||slug==='legal'){ try{openPrivacyPage({fromRoute:true})}catch(e){showPanel('privacy')} return true; }
         var panel=ROUTE_PANEL[slug];
         if(!panel) return false;
         showPanel(panel);
@@ -15287,6 +15314,32 @@ function pendingRouletteTasks(){
       showPanel('feed');
       try{window.scrollTo(0,0)}catch(e){}
     }
+    function openPrivacyPage(opts){
+      opts=opts||{};
+      try{
+        var act=document.querySelector('.panel.active');
+        var pid=act&&act.id||'';
+        if(pid && pid!=='panel-privacy'){
+          window.__privacyFrom=pid.replace('panel-','');
+        }
+      }catch(e){}
+      try{if(typeof closeSideMenu==='function') closeSideMenu()}catch(e){}
+      showPanel('privacy', {fromRoute:!!opts.fromRoute, keepScroll:!!opts.keepScroll});
+      try{window.scrollTo(0,0)}catch(e){}
+      try{if(typeof mountFreeRemovalSlots==='function') mountFreeRemovalSlots()}catch(e){}
+      return true;
+    }
+    function goBackFromPrivacy(){
+      var from='';
+      try{from=String(window.__privacyFrom||'')}catch(e){}
+      window.__privacyFrom=null;
+      if(from && from!=='privacy' && from!=='detail'){
+        try{showPanel(from);return}catch(e){}
+      }
+      try{goHome()}catch(e){showPanel('feed')}
+    }
+    window.openPrivacyPage=openPrivacyPage;
+    window.goBackFromPrivacy=goBackFromPrivacy;
     function isImageUrl(u){
       var s=String(u||'').split('?')[0].split('#')[0].toLowerCase();
       return /\.(jpe?g|png|gif|webp|avif|bmp|heic|heif)(\/)?$/.test(s);
@@ -16972,6 +17025,10 @@ function pendingRouletteTasks(){
       }
       if(name==='videos'){try{fetchVideoPosts().then(function(){try{renderVideos()}catch(e){}})}catch(e){}try{renderVideos()}catch(e){}startViewVisit('videos')}
       if(name==='idcard'){try{loadIdArchive()}catch(e){}startViewVisit('idcard')}
+      if(name==='privacy'){
+        try{if(typeof mountFreeRemovalSlots==='function') mountFreeRemovalSlots()}catch(e){}
+        try{window.scrollTo(0,0)}catch(e){}
+      }
       // Feed video catalog is deferred inside the feed/extended branch above — do not
       // fire a second fetchVideoPosts() here (was racing first-paint media).
       if(name==='doms'){try{if(!activeDomId)paintDomGrid()}catch(e){}}
@@ -20139,6 +20196,43 @@ function pendingRouletteTasks(){
       wrap.title=has?'View story':(isSelf?'Add story':'');
       wrap.setAttribute('role', has||isSelf?'button':'presentation');
     }
+    function storyThumbSrc(story, fallbackAvatar){
+      story=story||{};
+      var candidates=[
+        story.thumb, story.thumb_url, story.poster,
+        story.url, story.media_url, story.image_url
+      ];
+      var avatar=String(story.avatar_url||fallbackAvatar||'').trim();
+      var img='';
+      for(var i=0;i<candidates.length;i++){
+        var u=String(candidates[i]||'').trim();
+        if(!u) continue;
+        var pub=typeof publicMediaUrl==='function'?publicMediaUrl(u):u;
+        if(!pub) continue;
+        // Never use a video URL as <img src> — browsers show a black circle.
+        if(typeof isVideoUrl==='function' && isVideoUrl(pub)) continue;
+        if(/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(pub)) continue;
+        img=typeof feedThumb==='function'?feedThumb(pub,120):pub;
+        break;
+      }
+      if(!img && avatar){
+        img=typeof publicMediaUrl==='function'?publicMediaUrl(avatar):avatar;
+      }
+      return img||'';
+    }
+    function storyThumbImgHtml(src, fallbackAvatar, letter){
+      var primary=String(src||'').trim();
+      var fb=String(fallbackAvatar||'').trim();
+      if(fb && typeof publicMediaUrl==='function') fb=publicMediaUrl(fb)||fb;
+      if(!primary && !fb){
+        return '<div class="ws-av-ph">'+esc(String(letter||'?').charAt(0).toUpperCase())+'</div>';
+      }
+      var onerr="this.onerror=null;var fb=this.getAttribute('data-fallback')||'';if(fb&&this.src!==fb){this.src=fb;return}this.style.display='none';var ph=this.nextElementSibling;if(ph)ph.style.display='flex'";
+      return '<img class="ws-av" loading="lazy" decoding="async" src="'+esc(primary||fb)+'"'
+        +(fb?' data-fallback="'+esc(fb)+'"':'')
+        +' alt="" onerror="'+onerr+'"/>'
+        +'<div class="ws-av-ph" style="display:none">'+esc(String(letter||'?').charAt(0).toUpperCase())+'</div>';
+    }
     function storiesCarouselHtml(list){
       list=pruneStories(list||[]);
       var byUser={};
@@ -20172,13 +20266,10 @@ function pendingRouletteTasks(){
       var html='';
       if(myItems.length){
         var lastMe=myItems[myItems.length-1];
-        var thumbMe=lastMe.thumb||lastMe.thumb_url||lastMe.url||lastMe.media_url||meAvatar||'';
-        var isVidMe=typeof isVideoUrl==='function'&&isVideoUrl(thumbMe);
+        var thumbMe=storyThumbSrc(lastMe, meAvatar);
         html+='<button type="button" class="ws-item home-story-self" onclick="openStoryUser(\''+String(me).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
           +'<div class="ws-ring">'
-          +(isVidMe
-            ? '<img class="ws-av" loading="lazy" decoding="async" src="'+esc(meAvatar||(typeof feedThumb==='function'?feedThumb(thumbMe,120):thumbMe))+'" alt=""/>'
-            : '<img class="ws-av" loading="lazy" decoding="async" src="'+esc(typeof feedThumb==='function'?feedThumb(thumbMe,120):thumbMe)+'" alt=""/>')
+          +storyThumbImgHtml(thumbMe, meAvatar, me)
           +'<span class="ws-plus-badge" onclick="event.stopPropagation();openAddStory()" title="Add story">+</span>'
           +'</div><div class="ws-name">Your story</div></button>';
       }else{
@@ -20192,20 +20283,113 @@ function pendingRouletteTasks(){
         var items=byUser[u];
         var last=items[items.length-1];
         var isSeen=Number(seen[String(u).toLowerCase()]||0)>=Number(last.at||0);
-        var thumb=last.thumb||last.thumb_url||last.url||last.media_url||'';
         var avatar=last.avatar_url||'';
-        var isVid=typeof isVideoUrl==='function'&&isVideoUrl(thumb);
-        var imgSrc=isVid && avatar ? avatar : (typeof feedThumb==='function'?feedThumb(thumb,120):thumb);
+        var imgSrc=storyThumbSrc(last, avatar);
         var label=String(u||'anon');
         if(label.length>11) label=label.slice(0,10)+'…';
         return '<button type="button" class="ws-item" onclick="openStoryUser(\''+String(u).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
           +'<div class="ws-ring'+(isSeen?' seen':'')+'">'
-          +(imgSrc
-            ? '<img class="ws-av" loading="lazy" decoding="async" src="'+esc(imgSrc)+'" alt=""/>'
-            : '<div class="ws-av-ph">'+esc(String(u||'?').charAt(0).toUpperCase())+'</div>')
+          +storyThumbImgHtml(imgSrc, avatar, u)
           +'</div><div class="ws-name">'+esc(label)+'</div></button>';
       }).join('');
       return html;
+    }
+    function hydrateStoryVideoThumbs(box, list){
+      // Repair legacy video stories whose thumb_url is still an MP4/MOV (e.g. Nudefyou).
+      if(!box||!list||!list.length) return;
+      if(typeof grabVideoPosterFromUrl!=='function') return;
+      var byUser={};
+      list.forEach(function(s){
+        var u=String(s.user||'anon');
+        if(!byUser[u]) byUser[u]=[];
+        byUser[u].push(s);
+      });
+      Object.keys(byUser).forEach(function(u){
+        byUser[u].sort(function(a,b){return (a.at||0)-(b.at||0)});
+        var last=byUser[u][byUser[u].length-1];
+        if(!last) return;
+        var already=storyThumbSrc(last, last.avatar_url||'');
+        if(already) return;
+        var media=String(last.url||last.media_url||last.thumb||last.thumb_url||'');
+        if(!media) return;
+        if(!(typeof isVideoUrl==='function' && isVideoUrl(media))) return;
+        var cacheKey='rs_story_vthumb_'+String(last.id||media).slice(0,80);
+        try{
+          var cached=localStorage.getItem(cacheKey)||'';
+          if(cached && cached.indexOf('http')===0){
+            var imgs0=box.querySelectorAll('.ws-item');
+            Array.prototype.forEach.call(imgs0,function(btn){
+              var nameEl=btn.querySelector('.ws-name');
+              if(!nameEl) return;
+              var label=String(nameEl.textContent||'').replace(/…$/,'').toLowerCase();
+              var uname=String(u).toLowerCase();
+              if(uname.indexOf(label)!==0 && label.indexOf(uname.slice(0,10))!==0 && !(label==='your story')) return;
+              var img=btn.querySelector('img.ws-av');
+              var ph=btn.querySelector('.ws-av-ph');
+              if(img){img.src=cached;img.style.display='block'}
+              else if(ph){
+                var neu=document.createElement('img');
+                neu.className='ws-av';neu.loading='lazy';neu.decoding='async';neu.src=cached;neu.alt='';
+                ph.parentNode.insertBefore(neu, ph);
+                ph.style.display='none';
+              }
+            });
+            return;
+          }
+        }catch(eC){}
+        grabVideoPosterFromUrl(media).then(function(blob){
+          if(!blob||!blob.size) return null;
+          if(typeof uploadCfFile!=='function'){
+            return new Promise(function(resolve){
+              var fr=new FileReader();
+              fr.onload=function(){resolve(fr.result||null)};
+              fr.onerror=function(){resolve(null)};
+              fr.readAsDataURL(blob);
+            });
+          }
+          return uploadCfFile(new File([blob],'story-vthumb.jpg',{type:'image/jpeg'}));
+        }).then(function(thumbUrl){
+          if(!thumbUrl) return;
+          try{localStorage.setItem(cacheKey, String(thumbUrl))}catch(eS){}
+          try{
+            last.thumb=thumbUrl; last.thumb_url=thumbUrl;
+            // Persist into local story cache so refresh keeps the thumb.
+            if(typeof loadStoriesLocal==='function' && typeof saveStoriesLocal==='function'){
+              var local=loadStoriesLocal()||[];
+              var found=false;
+              local.forEach(function(s){
+                if(s && String(s.id)===String(last.id)){s.thumb=thumbUrl;s.thumb_url=thumbUrl;found=true}
+              });
+              if(!found) local.unshift(Object.assign({}, last, {thumb:thumbUrl,thumb_url:thumbUrl}));
+              saveStoriesLocal(local);
+            }
+          }catch(eM){}
+          if(!box.isConnected) return;
+          var btns=box.querySelectorAll('.ws-item');
+          Array.prototype.forEach.call(btns,function(btn){
+            var nameEl=btn.querySelector('.ws-name');
+            if(!nameEl) return;
+            var label=String(nameEl.textContent||'').replace(/…$/,'').toLowerCase();
+            var uname=String(u).toLowerCase();
+            var match=uname.indexOf(label)===0 || label.indexOf(uname.slice(0,Math.min(10,uname.length)))===0;
+            if(!match && label!=='your story') return;
+            if(label==='your story'){
+              var meN='';
+              try{meN=String(currentUser&&currentUser.name||'').toLowerCase()}catch(e){}
+              if(meN!==uname) return;
+            }
+            var img=btn.querySelector('img.ws-av');
+            var ph=btn.querySelector('.ws-av-ph');
+            if(img){img.src=thumbUrl;img.style.display='block';if(ph)ph.style.display='none'}
+            else if(ph){
+              var neu=document.createElement('img');
+              neu.className='ws-av';neu.loading='lazy';neu.decoding='async';neu.src=thumbUrl;neu.alt='';
+              ph.parentNode.insertBefore(neu, ph);
+              ph.style.display='none';
+            }
+          });
+        }).catch(function(){});
+      });
     }
     function paintStoriesInto(box, list){
       if(!box)return;
@@ -20221,6 +20405,7 @@ function pendingRouletteTasks(){
       }
       box.classList.add('wall-stories');
       box.innerHTML=storiesCarouselHtml(pruned);
+      try{hydrateStoryVideoThumbs(box, pruned)}catch(eHyd){}
       try{
         if(currentUser&&currentUser.name) paintProfileStoryRing('profile-av-wrap', currentUser.name, true);
         if(viewingUser) paintProfileStoryRing('user-av-wrap', viewingUser, false);
@@ -20926,11 +21111,28 @@ function pendingRouletteTasks(){
         var o=window.__storyOverlay||{};
         if(o.text&&String(o.text).trim()) overlay={text:String(o.text).trim().slice(0,180),x:Number(o.x)||0.5,y:Number(o.y)||0.55,scale:Number(o.scale)||1};
       }catch(e){}
+      // Video stories: capture first-frame thumbnail so the ring is never a black circle.
+      var thumbUrl=okImg?url:'';
+      if(okVid && !okImg){
+        try{
+          setStoryPublishProgress(78,'Making thumbnail…');
+          var posterBlob=null;
+          if(typeof grabVideoPoster==='function') posterBlob=await grabVideoPoster(uploadFile);
+          if((!posterBlob||!posterBlob.size) && typeof grabVideoPosterFromUrl==='function'){
+            posterBlob=await grabVideoPosterFromUrl(url);
+          }
+          if(posterBlob&&posterBlob.size>400 && typeof uploadCfFile==='function'){
+            var thumbFile=new File([posterBlob],'story-thumb.jpg',{type:'image/jpeg'});
+            thumbUrl=await uploadCfFile(thumbFile);
+          }
+        }catch(eThumb){console.warn('story thumb',eThumb)}
+        if(!thumbUrl) thumbUrl=avatar||'';
+      }
       try{
         var j=await storyApi('stories_publish',{
           media_url:url,
           url:url,
-          thumb_url: okImg?url: (avatar||undefined),
+          thumb_url: thumbUrl||undefined,
           avatar_url:avatar||undefined,
           overlay:overlay||undefined
         });
@@ -24841,9 +25043,9 @@ function profileStatsHtml(userPosts, extra){
             var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL'));
             html+='<div class="rs-game-card'+(isPin?' is-pin-reward':'')+'" style="border-color:'+(isPin?'rgba(245,197,24,.65)':(isCmt?'rgba(255,106,0,.45)':'rgba(245,197,24,.4)'))+'">';
             html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
-            html+='<div class="rs-game-name">'+esc(task.title||'Game task')+'</div>';
-            html+='<div class="rs-game-desc">'+esc(String(task.desc||task.instructions||'').slice(0,200))+'</div>';
-            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(isPin?'Auto-pin after publish':(isCmt?'DB-verified comments':'Linked to match'))+'</span>';
+            html+='<div class="rs-game-name">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Game task'))+'</div>';
+            html+='<div class="rs-game-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(task.desc||task.instructions||'').slice(0,200))+'</div>';
+            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(isPin?'Auto-pin after publish':(isCmt?'DB-verified comments':'Assigned task'))+'</span>';
             html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
           });
         }
@@ -26337,8 +26539,8 @@ function profileStatsHtml(userPosts, extra){
         gameId:'tic_tac_toe',
         sessionId:ch.sessionId||rewardKey,
         title:'PIN A NEW PUBLICATION',
-        desc:'Publish a NEW photo or video. After Publish succeeds, it is pinned globally for everyone.',
-        instructions:'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After a successful Publish, the system pins it automatically.\n\nSelecting this reward does not use another game.',
+        desc:pinPublicationPublicCopy(),
+        instructions:'PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()+'\n\nSelecting this reward does not use another game.',
         badge:'tic_tac_toe',
         requireMedia:true,
         rewardKind:'pin_new_publication',
@@ -28178,6 +28380,11 @@ function postCardHtml(p, compact){
         +(pid && typeof freeRemovalCtaHtml==='function'
           ?('<div class="report-post-wrap">'+freeRemovalCtaHtml({compact:true,context:'detail',postId:pid})+'</div>')
           :'')
+        +'<button type="button" class="dx-privacy-compact" onclick="openPrivacyPage()">'
+        +'<strong>Privacy, Moderation &amp; Responsibility</strong>'
+        +'<span>User-generated content. Respect consent and report unauthorized content.</span>'
+        +'<span class="dx-privacy-link">Read our Privacy Policy →</span>'
+        +'</button>'
         +'</aside>';
     }
     window.postDetailContactNoticeHtml=postDetailContactNoticeHtml;
@@ -30306,40 +30513,88 @@ async function onIdFace(e){
           try{
             var tid=(gpub&&gpub.taskId)||(window.__pendingChallengePublish&&window.__pendingChallengePublish.taskId)||window.__activeGameTaskId;
             var gtForPin=tid?findGameTask(tid):null;
+            // Fallback: pending PIN A NEW PUBLICATION reward without opening the task first.
+            if(!gtForPin || !isPinPublicationTask(gtForPin)){
+              try{
+                var pendPins=pendingGameTasks().filter(function(t){return isPinPublicationTask(t)});
+                if(pendPins.length){
+                  // Prefer task linked to this publish session, else oldest pending pin reward.
+                  var linked=null;
+                  if(gpub&&gpub.playId){
+                    pendPins.forEach(function(t){if(String(t.sessionId||'')===String(gpub.playId)) linked=t});
+                  }
+                  gtForPin=linked||pendPins[0]||gtForPin;
+                  if(gtForPin&&gtForPin.id) tid=gtForPin.id;
+                }
+              }catch(ePendPin){}
+            }
             var needsAutoPin=!!(gpub&&gpub.autoPin)||isPinPublicationTask(gtForPin)||isPinPublicationTask(gpub);
             var pinOk=true;
             if(needsAutoPin && row&&row.id){
               pinOk=false;
+              // Idempotency: block double-click / refresh retries for the same post+task.
+              var pinLockKey='rs_pin_claim_'+String(tid||'none')+'_'+String(row.id);
+              var alreadyClaimed=false;
               try{
-                var pinClaim=await apiGamePlay({
-                  action:'claim_pin_new',
-                  game:(gpub&&gpub.game)||(gtForPin&&gtForPin.gameId)||'roulette',
-                  play_id:(gpub&&gpub.playId)||(gtForPin&&gtForPin.sessionId)||('pinpub_'+row.id),
-                  session_id:(gpub&&gpub.playId)||(gtForPin&&gtForPin.sessionId)||'',
-                  task_id:tid||'',
-                  post_id:String(row.id),
-                  user:coinUserId()
-                });
-                pinOk=!!(pinClaim&&pinClaim.ok&&(pinClaim.pin_granted||pinClaim.reused||pinClaim.featured_until));
-                if(pinOk){
-                  try{authorizePinGrant(String(row.id), 120000)}catch(eAuth){}
-                  try{await adminPin(String(row.id), true)}catch(ePin){}
-                  try{
-                    var untilPin=Number(pinClaim.featured_until)|| (Date.now()+48*60*60*1000);
-                    if(String((gpub&&gpub.game)||'')==='roulette'||(gtForPin&&gtForPin.gameId==='roulette')){
-                      rememberRouletteWonPin(String(row.id), untilPin, pinClaim);
-                    }
-                  }catch(eRem){}
-                  try{
-                    (posts||[]).forEach(function(p){if(String(p.id)===String(row.id)){p.featuredUntil=Number(pinClaim.featured_until)|| (Date.now()+48*60*60*1000)}});
-                    (normalFeedPosts||[]).forEach(function(p){if(String(p.id)===String(row.id)){p.featuredUntil=Number(pinClaim.featured_until)|| (Date.now()+48*60*60*1000)}});
-                  }catch(eFeat){}
-                }else{
-                  toast((pinClaim&&(pinClaim.message||pinClaim.error))||'Published, but pin failed — reward stays pending');
+                var priorLock=JSON.parse(localStorage.getItem(pinLockKey)||'null');
+                if(priorLock&&priorLock.ok&&priorLock.at&&(Date.now()-Number(priorLock.at))<48*60*60*1000){
+                  alreadyClaimed=true;
+                  pinOk=true;
                 }
-              }catch(eClaim){
-                pinOk=false;
-                toast('Published, but pin failed — reward stays pending');
+              }catch(eLock){}
+              if(!alreadyClaimed){
+                try{
+                  // 1) Spotlight write path (Supabase + CF + pin board) — required for public pin.
+                  try{authorizePinGrant(String(row.id), 180000)}catch(eAuth){}
+                  var adminPinRes=null;
+                  try{adminPinRes=await adminPin(String(row.id), true)}catch(ePin){adminPinRes=null}
+                  var adminPinOk=!!(adminPinRes&&adminPinRes.ok);
+                  // 2) Server reward claim (consumes pending task once; dual-writes featured_until).
+                  var pinClaim=null;
+                  try{
+                    pinClaim=await apiGamePlay({
+                      action:'claim_pin_new',
+                      game:(gpub&&gpub.game)||(gtForPin&&gtForPin.gameId)||'roulette',
+                      play_id:(gpub&&gpub.playId)||(gtForPin&&gtForPin.sessionId)||('pinpub_'+row.id),
+                      session_id:(gpub&&gpub.playId)||(gtForPin&&gtForPin.sessionId)||'',
+                      task_id:tid||'',
+                      post_id:String(row.id),
+                      user:coinUserId()
+                    });
+                  }catch(eClaimApi){pinClaim=null}
+                  var claimOk=!!(pinClaim&&pinClaim.ok&&(pinClaim.pin_granted||pinClaim.reused||pinClaim.featured_until));
+                  pinOk=!!(adminPinOk||claimOk);
+                  var untilPin=Number(pinClaim&&pinClaim.featured_until)||(adminPinRes&&adminPinRes.until)||(Date.now()+48*60*60*1000);
+                  if(pinOk){
+                    try{
+                      if(String((gpub&&gpub.game)||'')==='roulette'||(gtForPin&&gtForPin.gameId==='roulette')){
+                        rememberRouletteWonPin(String(row.id), untilPin, pinClaim||{featured_until:untilPin});
+                      }
+                    }catch(eRem){}
+                    try{
+                      (posts||[]).forEach(function(p){if(String(p.id)===String(row.id)){p.featuredUntil=untilPin}});
+                      (normalFeedPosts||[]).forEach(function(p){if(String(p.id)===String(row.id)){p.featuredUntil=untilPin}});
+                    }catch(eFeat){}
+                    try{localStorage.setItem(pinLockKey, JSON.stringify({ok:true,at:Date.now(),post_id:String(row.id),task_id:tid||'',until:untilPin}))}catch(eSaveLock){}
+                    // If Spotlight succeeded but server claim failed, still complete the pending task.
+                    if(adminPinOk && !claimOk && tid){
+                      try{
+                        await apiGamePlay({
+                          action:'complete_pending_task',
+                          task_id:tid,
+                          post_id:String(row.id),
+                          game:(gpub&&gpub.game)||(gtForPin&&gtForPin.gameId)||'roulette',
+                          user:coinUserId()
+                        });
+                      }catch(eComp){}
+                    }
+                  }else{
+                    toast((pinClaim&&(pinClaim.message||pinClaim.error))||'Published, but pin failed — reward stays pending');
+                  }
+                }catch(eClaim){
+                  pinOk=false;
+                  toast('Published, but pin failed — reward stays pending');
+                }
               }
             }
             // Never mark pin reward completed unless publication + pin both succeeded.

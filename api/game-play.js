@@ -1543,6 +1543,47 @@ async function patchFeatured(postId, until, meta) {
   return res;
 }
 
+/** Spotlight source of truth is Supabase posts.featured_until — also pin there. */
+async function patchFeaturedSupabase(postId, untilMs) {
+  var raw = String(postId || '').trim();
+  if (!raw) return { ok: false, error: 'missing_post_id' };
+  var keys = [];
+  if (/^\d+$/.test(raw)) {
+    keys.push(raw);
+    keys.push(Number(raw));
+  } else {
+    keys.push(raw);
+  }
+  var iso = untilMs ? new Date(Number(untilMs)).toISOString() : null;
+  var patch = { featured_until: iso, featured: !!untilMs };
+  var lastError = null;
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    try {
+      var rest = await sbRestIdentity('/rest/v1/posts?id=eq.' + encodeURIComponent(String(key)), {
+        method: 'PATCH',
+        body: JSON.stringify(patch)
+      });
+      if (!rest.ok && /featured[^_]|column.*featured/i.test(String(rest.error || ''))) {
+        rest = await sbRestIdentity('/rest/v1/posts?id=eq.' + encodeURIComponent(String(key)), {
+          method: 'PATCH',
+          body: JSON.stringify({ featured_until: iso })
+        });
+      }
+      if (!rest.ok) {
+        lastError = rest.error || 'sb_patch_failed';
+        continue;
+      }
+      var rows = Array.isArray(rest.data) ? rest.data : [];
+      if (rows.length > 0) return { ok: true, rows: rows, error: null };
+      lastError = 'no_row_updated';
+    } catch (e) {
+      lastError = String((e && e.message) || e || 'sb_patch_error');
+    }
+  }
+  return { ok: false, error: lastError || 'no_row_updated', rows: [] };
+}
+
 async function loadFreeBoards() {
   var a = await fetchBoard(BOARD_FREE);
   var b = await fetchBoard(BOARD_FREE_LEGACY);
@@ -1599,8 +1640,41 @@ async function patchPostExpires(postId, expiresAtMs, meta) {
 async function grantPinReward(user, postId, source, hours, extra) {
   extra = extra || {};
   var featuredUntil = Date.now() + (Number(hours) || 48) * 60 * 60 * 1000;
-  var pinRes = await patchFeatured(postId, featuredUntil, { source: source });
-  var pinGranted = !!(pinRes.json && (pinRes.json.ok !== false) && pinRes.ok);
+  // Dual-write: Cloudflare (legacy) + Supabase (Spotlight source of truth).
+  // Wall / Games posts often exist only in Supabase — CF PATCH "not found" must not block the pin.
+  var pinRes = null;
+  var cfOk = false;
+  try {
+    pinRes = await patchFeatured(postId, featuredUntil, { source: source });
+    cfOk = !!(pinRes && pinRes.ok && pinRes.json && pinRes.json.ok !== false);
+  } catch (eCf) {
+    cfOk = false;
+  }
+  var sbPin = { ok: false };
+  try {
+    sbPin = await patchFeaturedSupabase(postId, featuredUntil);
+  } catch (eSb) {
+    sbPin = { ok: false, error: String((eSb && eSb.message) || eSb || 'sb_error') };
+  }
+  var boardOk = false;
+  try {
+    var boardRes = await postBoard('__PIN_BOARD__', user, 'pin', postId, {
+      id: String(postId),
+      until: featuredUntil,
+      user: user,
+      source: source,
+      rouletteWon: source === 'roulette',
+      badge: source === 'roulette' ? 'roulette_won' : '',
+      label: source === 'roulette' ? '🏆 Fijada ganada en la ruleta' : '',
+      at: Date.now(),
+      new_publication: !!(extra && extra.new_publication)
+    });
+    boardOk = !!(boardRes && boardRes.ok);
+  } catch (eBoard) {
+    boardOk = false;
+  }
+  // Success if Spotlight (SB) OR CF OR public pin board was written.
+  var pinGranted = !!(sbPin.ok || cfOk || boardOk);
   var reward = {
     user: user,
     post_id: postId,
@@ -1609,6 +1683,9 @@ async function grantPinReward(user, postId, source, hours, extra) {
     at: Date.now(),
     granted: pinGranted,
     hours: hours,
+    cf_ok: !!cfOk,
+    sb_ok: !!(sbPin && sbPin.ok),
+    board_ok: !!boardOk,
     label: source === 'roulette'
       ? '🏆 Fijada ganada en la ruleta'
       : (source === 'triki' ? '📌 PIN A NEW PUBLICATION' : 'Pinned publication'),
@@ -1616,20 +1693,18 @@ async function grantPinReward(user, postId, source, hours, extra) {
   };
   Object.keys(extra).forEach(function (k) { reward[k] = extra[k]; });
   await postBoard(BOARD_PIN_REWARDS, user, source + '_pin_reward', postId, reward);
-  await postBoard('__PIN_BOARD__', user, 'pin', postId, {
-    id: String(postId),
-    until: featuredUntil,
-    user: user,
-    source: source,
-    rouletteWon: source === 'roulette',
-    badge: source === 'roulette' ? 'roulette_won' : '',
-    label: source === 'roulette' ? '🏆 Fijada ganada en la ruleta' : '',
-    at: Date.now()
-  });
   await postBoard('admin', user, source + '_pin_reward', postId, {
     message: String(source).toUpperCase() + ' PIN REWARD · @' + user + ' · post #' + postId + ' · until ' + new Date(featuredUntil).toISOString()
+      + (sbPin.ok ? ' · sb_ok' : '') + (cfOk ? ' · cf_ok' : '') + (boardOk ? ' · board_ok' : '')
   });
-  return { pinGranted: pinGranted, featuredUntil: featuredUntil, reward: reward };
+  return {
+    pinGranted: pinGranted,
+    featuredUntil: featuredUntil,
+    reward: reward,
+    sbOk: !!(sbPin && sbPin.ok),
+    cfOk: !!cfOk,
+    boardOk: !!boardOk
+  };
 }
 
 function normalizePendingTask(raw, user) {
@@ -2215,8 +2290,8 @@ module.exports = async function handler(req, res) {
           gameId: pinGame,
           sessionId: pinSession,
           title: 'PIN A NEW PUBLICATION',
-          desc: 'Publish a new photo or video. After it posts successfully, it is pinned globally for everyone.',
-          instructions: 'Create a NEW publication (photo or video). Do not pick an existing post. After Publish succeeds, the system pins it automatically.',
+          desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+          instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
           status: 'assigned',
           badge: pinGame,
           requireMedia: true,
@@ -2322,7 +2397,11 @@ module.exports = async function handler(req, res) {
           source: claimGame === 'tic_tac_toe' ? 'triki' : claimGame,
           task_id: taskIdClaim || null,
           badge: claimGame === 'roulette' ? 'roulette_won' : 'pin_new_publication',
-          label: 'PIN A NEW PUBLICATION · pinned'
+          label: 'PIN A NEW PUBLICATION · pinned',
+          sb_ok: !!(pinNew && pinNew.sbOk),
+          cf_ok: !!(pinNew && pinNew.cfOk),
+          board_ok: !!(pinNew && pinNew.boardOk),
+          hours: hours
         };
         recent.set(lockKey, { at: Date.now(), body: outClaimNew });
         return json(res, 200, outClaimNew);

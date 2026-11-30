@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611301610"/>
+  <meta name="rs-app-build" content="202611301700"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611301610';
+  window.__RS_APP_BUILD='202611301700';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1960,6 +1960,16 @@
     }
     .free-removal-cta.frc-privacy .frc-ico,.free-removal-cta.frc-footer .frc-ico{display:none}
     .dx-contact .report-post-wrap{margin-top:8px}
+    .dx-privacy-compact{
+      display:block;width:100%;margin:14px 0 0;padding:12px 14px;text-align:left;cursor:pointer;
+      border:1px solid rgba(57,255,20,.22);border-radius:14px;
+      background:linear-gradient(180deg,rgba(57,255,20,.05),rgba(11,11,14,.9));
+      color:#b7b7c0;font:inherit;-webkit-tap-highlight-color:transparent
+    }
+    .dx-privacy-compact strong{display:block;color:#fff;font-size:13px;font-weight:800;margin:0 0 4px}
+    .dx-privacy-compact span{display:block;font-size:12px;line-height:1.45;color:#9a9aa3}
+    .dx-privacy-compact .dx-privacy-link{margin-top:8px;color:#39ff14;font-weight:700;font-size:12px}
+    .dx-privacy-compact:hover .dx-privacy-link,.dx-privacy-compact:focus .dx-privacy-link{text-decoration:underline}
     #free-removal-modal .modal{max-width:380px;width:100%;max-height:min(88vh,640px);overflow:auto;padding:18px 16px 16px}
     #free-removal-modal .form-group{margin-bottom:12px}
     #free-removal-modal label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:700}
@@ -2816,20 +2826,25 @@ body.rc-on #hdr-fc{display:none!important}
 .gt-timeleft{font-size:11px;font-weight:800;color:#ffd60a;margin-top:6px}
 body.gt-on .bottom-nav{z-index:5000;overflow:visible}
 body.gt-on .nav-row{overflow:visible;padding-top:14px}
-.wall-stories{display:flex;gap:14px;overflow-x:auto;padding:6px 4px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.wall-stories{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
 .wall-stories::-webkit-scrollbar{display:none}
-.ws-item{flex:0 0 auto;width:76px;text-align:center;background:none;border:0;color:#fff;padding:0;font-family:inherit;cursor:pointer;scroll-snap-align:start;-webkit-tap-highlight-color:transparent;transition:transform .15s ease}
-.ws-item:active{transform:scale(.92)}
-.ws-ring{width:68px;height:68px;aspect-ratio:1/1;border-radius:50%;padding:2.5px;background:linear-gradient(135deg,#f58529 0%,#feda77 35%,#dd2a7b 65%,#8134af 100%);margin:0 auto 6px;box-sizing:border-box;position:relative}
-.ws-ring.seen{background:#3a3a42}
-.ws-ring.add{background:linear-gradient(145deg,#2a2a32,#1a1a20)}
-.ws-av{width:100%;height:100%;aspect-ratio:1/1;border-radius:50%;object-fit:cover;border:2.5px solid #0a0a0c;background:#1a1a22;display:block}
-.ws-av-ph{width:100%;height:100%;border-radius:50%;border:2.5px solid #0a0a0c;background:#16161a;display:flex;align-items:center;justify-content:center;font-size:20px;color:#cfcfd6;font-weight:800}
-.ws-add-ico{width:100%;height:100%;border-radius:50%;border:2.5px solid #0a0a0c;background:#16161a;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:300;color:#fff;line-height:1}
-.ws-plus-badge{position:absolute;right:0;bottom:0;width:22px;height:22px;border-radius:50%;background:#0095f6;border:2px solid #0a0a0c;color:#fff;font-size:16px;font-weight:700;line-height:18px;display:flex;align-items:center;justify-content:center;z-index:2}
-.ws-name{font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:76px;margin:0 auto;color:#cfcfd6}
+.ws-item{flex:0 0 auto;width:68px;text-align:center;background:none;border:0;color:#fff;padding:0;font-family:inherit;cursor:pointer;scroll-snap-align:start;-webkit-tap-highlight-color:transparent;transition:transform .15s ease}
+.ws-item:active{transform:scale(.94)}
+.ws-ring{width:58px;height:58px;aspect-ratio:1/1;border-radius:50%;padding:1.5px;background:linear-gradient(145deg,#ff8a00 0%,#39ff14 48%,#00d4aa 100%);margin:0 auto 5px;box-sizing:border-box;position:relative}
+.ws-ring.seen{background:linear-gradient(145deg,#3a3a42,#2a2a30);padding:1.5px}
+.ws-ring.add{background:linear-gradient(145deg,#2e2e36,#1c1c22);padding:1.5px}
+.ws-av{width:100%;height:100%;aspect-ratio:1/1;border-radius:50%;object-fit:cover;border:1.5px solid #0c0c10;background:#14141a;display:block}
+.ws-av-ph{width:100%;height:100%;border-radius:50%;border:1.5px solid #0c0c10;background:#16161a;display:flex;align-items:center;justify-content:center;font-size:18px;color:#cfcfd6;font-weight:800}
+.ws-add-ico{width:100%;height:100%;border-radius:50%;border:1.5px solid #0c0c10;background:#16161a;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:300;color:#fff;line-height:1}
+.ws-plus-badge{position:absolute;right:-1px;bottom:-1px;width:18px;height:18px;border-radius:50%;background:#39ff14;border:1.5px solid #0c0c10;color:#0a0a0c;font-size:14px;font-weight:800;line-height:15px;display:flex;align-items:center;justify-content:center;z-index:2}
+.ws-name{font-size:10px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:68px;margin:0 auto;color:#cfcfd6}
+@media (max-width:420px){
+  .ws-item{width:62px}
+  .ws-ring{width:54px;height:54px}
+  .ws-name{max-width:62px;font-size:10px}
+}
 .ws-stats{display:none!important}
-#home-random-strip.wall-stories,#home-random-strip{display:flex;gap:14px;overflow-x:auto;padding:6px 4px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity}
+#home-random-strip.wall-stories,#home-random-strip{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity}
 #home-random-strip::-webkit-scrollbar{display:none}
 #story-composer{position:fixed;inset:0;z-index:9650;background:rgba(0,0,0,.88);display:none;align-items:stretch;justify-content:center;padding:0}
 #story-composer.on{display:flex}
@@ -2893,9 +2908,9 @@ body.story-viewer-open .bottom-nav,body.story-viewer-open .feed-float-switch{poi
 #story-views-sheet .svs-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #222}
 #story-views-sheet .svs-anon{color:#9a9aa3}
 .x-av-wrap.has-story{cursor:pointer}
-.x-av-wrap.has-story::before{content:'';position:absolute;inset:-5px;border-radius:26px;background:linear-gradient(135deg,#f58529 0%,#feda77 35%,#dd2a7b 65%,#8134af 100%);z-index:0}
-.x-av-wrap.has-story.seen::before{background:#3a3a42}
-.x-av-wrap.has-story .av{position:relative;z-index:1}
+.x-av-wrap.has-story::before{content:'';position:absolute;inset:-3px;border-radius:50%;background:linear-gradient(145deg,#ff8a00 0%,#39ff14 48%,#00d4aa 100%);z-index:0}
+.x-av-wrap.has-story.seen::before{background:linear-gradient(145deg,#3a3a42,#2a2a30)}
+.x-av-wrap.has-story .av{position:relative;z-index:1;box-shadow:0 0 0 1.5px #0c0c10}
 .x-av-wrap.has-story .av-pen{z-index:2}
 body.gt-on .nav-center{
   width:54px;height:54px;margin-top:-26px;
@@ -5119,27 +5134,33 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         </div>
       </div>
 
-      <div id="legal-end" data-privacy="1" style="display:none;margin:36px 0 48px;padding:18px 16px;border-radius:18px;border:1px solid rgba(57,255,20,.22);background:linear-gradient(180deg,rgba(57,255,20,.06),#0b0b0e);color:#b7b7c0;font-size:12px;line-height:1.55">
-        <div style="font-size:11px;letter-spacing:2px;color:#39ff14;font-weight:800;margin-bottom:6px">ADULTS ONLY (18+)</div>
-        <strong style="color:#fff;font-size:15px">Privacy, Moderation &amp; Responsibility</strong>
-        <p style="margin:10px 0">This is a user-generated board. <span style="color:#39ff14">You publish it, you own it.</span> Anyone who uploads a photo, video, name, or message is responsible for having explicit consent from the person involved to share that content.</p>
-        <p style="margin:8px 0">Do not upload, share, or publish anyone else’s content without their clear permission.</p>
-        <strong style="display:block;color:#fff;font-size:13px;margin:16px 0 8px">Zero Tolerance &amp; Free Content Removal</strong>
-        <p style="margin:8px 0">Ruinexpose strictly prohibits blackmail, extortion, harassment, threats, and non-consensual content.</p>
-        <p style="margin:8px 0">We take reports seriously. Our moderation team actively reviews reported content and removes unauthorized content promptly and completely, free of charge.</p>
-        <p style="margin:8px 0">You do not need an account or payment to request the removal of content.</p>
-        <p style="margin:8px 0">To report content:</p>
-        <ul style="margin:6px 0 8px;padding-left:18px">
-          <li style="margin:4px 0">Use the Request Content Removal button available on any post.</li>
-          <li style="margin:4px 0">Contact us directly at <a href="mailto:abuse@ruinexpose.com" style="color:#39ff14;text-decoration:underline">abuse@ruinexpose.com</a>.</li>
-        </ul>
-        <p style="margin:8px 0">Removal requests involving blackmail, harassment, or non-consensual content are always free.</p>
-        <div id="legal-free-removal-slot"></div>
-        <strong style="display:block;color:#fff;font-size:13px;margin:16px 0 8px">Site Credits &amp; Services</strong>
-        <p style="margin:8px 0">Coins are internal site credits used for optional platform features and services.</p>
-        <p style="margin:8px 0"><span style="color:#39ff14">Public Prints:</span> Weekday requests aim for completion within 24 hours. The maximum processing window is 48 hours. Saturdays and Sundays are excluded from processing times.</p>
-        <p style="margin:8px 0">A photo of the printed image will be sent through chat once the print is ready.</p>
-        <p style="margin:8px 0">By using Ruinexpose, you confirm that you are at least 18 years old and agree to follow these rules and our community guidelines.</p>
+      <div id="panel-privacy" class="panel">
+        <div class="panel-h">
+          <h2>Privacy &amp; Security</h2>
+          <button class="btn btn-ghost btn-sm" type="button" id="btn-privacy-back" onclick="goBackFromPrivacy()">← Back</button>
+        </div>
+        <div id="legal-end" data-privacy="1" style="display:block;margin:8px 0 48px;padding:18px 16px;border-radius:18px;border:1px solid rgba(57,255,20,.22);background:linear-gradient(180deg,rgba(57,255,20,.06),#0b0b0e);color:#b7b7c0;font-size:12px;line-height:1.55">
+          <div style="font-size:11px;letter-spacing:2px;color:#39ff14;font-weight:800;margin-bottom:6px">ADULTS ONLY (18+)</div>
+          <strong style="color:#fff;font-size:15px">Privacy, Moderation &amp; Responsibility</strong>
+          <p style="margin:10px 0">This is a user-generated board. <span style="color:#39ff14">You publish it, you own it.</span> Anyone who uploads a photo, video, name, or message is responsible for having explicit consent from the person involved to share that content.</p>
+          <p style="margin:8px 0">Do not upload, share, or publish anyone else’s content without their clear permission.</p>
+          <strong style="display:block;color:#fff;font-size:13px;margin:16px 0 8px">Zero Tolerance &amp; Free Content Removal</strong>
+          <p style="margin:8px 0">Ruinexpose strictly prohibits blackmail, extortion, harassment, threats, and non-consensual content.</p>
+          <p style="margin:8px 0">We take reports seriously. Our moderation team actively reviews reported content and removes unauthorized content promptly and completely, free of charge.</p>
+          <p style="margin:8px 0">You do not need an account or payment to request the removal of content.</p>
+          <p style="margin:8px 0">To report content:</p>
+          <ul style="margin:6px 0 8px;padding-left:18px">
+            <li style="margin:4px 0">Use the Request Content Removal button available on any post.</li>
+            <li style="margin:4px 0">Contact us directly at <a href="mailto:abuse@ruinexpose.com" style="color:#39ff14;text-decoration:underline">abuse@ruinexpose.com</a>.</li>
+          </ul>
+          <p style="margin:8px 0">Removal requests involving blackmail, harassment, or non-consensual content are always free.</p>
+          <div id="legal-free-removal-slot"></div>
+          <strong style="display:block;color:#fff;font-size:13px;margin:16px 0 8px">Site Credits &amp; Services</strong>
+          <p style="margin:8px 0">Coins are internal site credits used for optional platform features and services.</p>
+          <p style="margin:8px 0"><span style="color:#39ff14">Public Prints:</span> Weekday requests aim for completion within 24 hours. The maximum processing window is 48 hours. Saturdays and Sundays are excluded from processing times.</p>
+          <p style="margin:8px 0">A photo of the printed image will be sent through chat once the print is ready.</p>
+          <p style="margin:8px 0">By using Ruinexpose, you confirm that you are at least 18 years old and agree to follow these rules and our community guidelines.</p>
+        </div>
       </div>
     </main>
 
@@ -5330,7 +5351,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611301610';
+    window.__RS_APP_BUILD='202611301700';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5385,8 +5406,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611301610';
-    var CHUNKS=["/app.202611301610.p0.js", "/app.202611301610.p1.js", "/app.202611301610.p2.js", "/app.202611301610.p3.js", "/app.202611301610.p4.js", "/app.202611301610.p5.js", "/app.202611301610.p6.js"];
+    var BUILD='202611301700';
+    var CHUNKS=["/app.202611301700.p0.js", "/app.202611301700.p1.js", "/app.202611301700.p2.js", "/app.202611301700.p3.js", "/app.202611301700.p4.js", "/app.202611301700.p5.js", "/app.202611301700.p6.js"];
 
     function paintEntered(){
       try{
@@ -5718,7 +5739,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 
   <div id="msg-toast" role="button"></div>
   <div style="text-align:center;padding:18px 12px 90px;font-size:11px;color:#6a6a74">
-    <button type="button" onclick="var el=document.getElementById('legal-end');if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}" style="background:none;border:0;color:#00FF41;font-size:11px;cursor:pointer">Privacy &amp; Security</button>
+    <button type="button" onclick="openPrivacyPage()" style="background:none;border:0;color:#00FF41;font-size:11px;cursor:pointer">Privacy &amp; Security</button>
   </div>
   <div id="side-menu-bg"></div>
   <div id="side-menu" aria-hidden="true">
@@ -5797,7 +5818,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <span class="entry-ico" style="color:#2dd4bf;border-color:rgba(45,212,191,.55);box-shadow:0 0 16px rgba(45,212,191,.4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l1.92-1.92a5 5 0 0 0-7.07-7.07L10.8 6.1"/><path d="M14 11a5 5 0 0 0-7.54-.54L4.54 12.4a5 5 0 0 0 7.07 7.07L13.2 17.9"/></svg></span>
       <div><strong>Linktree</strong><span class="sub">All official links · Socials · Community</span></div>
     </a>
-    <button type="button" class="sm-item" onclick="closeSideMenu();var el=document.getElementById('legal-end');if(el){el.style.display='block';el.scrollIntoView({behavior:'smooth'})}">
+    <button type="button" class="sm-item" onclick="closeSideMenu();openPrivacyPage()">
       <span class="entry-ico" style="color:#39ff14;border-color:rgba(57,255,20,.45)">✓</span>
       <div><strong>Privacy &amp; Security</strong><span class="sub">Responsibility · report content</span></div>
     </button>
