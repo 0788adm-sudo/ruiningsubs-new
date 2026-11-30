@@ -7,7 +7,12 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+html = html + '\n' + fs.readFileSync(appFile, 'utf8');
 
 function assert(c, m) {
   if (!c) {
@@ -98,8 +103,8 @@ assert(sandbox.matchesWallFilter(samples[4], 'id_pea') && sandbox.matchesWallFil
 assert(sandbox.matchesWallFilter(samples[2], 'id') && sandbox.matchesWallFilter(samples[3], 'pea'), 'legacy id/pea filter keys still resolve via isPeaOrIdPost');
 assert(!sandbox.matchesWallFilter(samples[1], 'id_pea') && !sandbox.matchesWallFilter(samples[0], 'id_pea'), 'unified filter excludes regular/timed');
 assert(!sandbox.matchesWallFilter(samples[2], 'normal') && !sandbox.matchesWallFilter(samples[3], 'normal'), 'REGULAR excludes ID/PEA');
-assert(!sandbox.matchesWallFilter(samples[2], 'timed') && !sandbox.matchesWallFilter(samples[3], 'timed'), 'TIMED excludes ID/PEA');
 assert(sandbox.matchesWallFilter(samples[2], 'all') && sandbox.matchesWallFilter(samples[3], 'all') && sandbox.matchesWallFilter(samples[4], 'all'), 'ALL includes ID/PEA');
+assert(!sandbox.matchesWallFilter({ id: 99, title: 'Extend me', tags: ['exposed'], created: Date.now(), expires: Date.now() + 3600000, images: ['x.jpg'], user: 'x' }, 'all'), 'All Posts excludes Extended/timed');
 assert(!sandbox.matchesWallFilter(samples[6], 'all'), 'ALL excludes GoonTok catalog');
 
 // Dedup: same post matching once under unified filter

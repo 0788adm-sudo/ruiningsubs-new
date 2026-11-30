@@ -23,10 +23,11 @@ var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id=
 assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS chip in Wall filter bar');
 assert(!/>TEXTS</.test(wallBar) && !/>Text</.test(wallBar), 'TEXTS / Text label removed from chip');
 assert(wallBar.includes('data-wall-filter="all"') && wallBar.includes('data-wall-filter="tasks"'), 'ALL + GAMES chips retained');
-assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('data-wall-filter="timed"'), 'REGULAR + TIMED chips retained');
-assert((wallBar.match(/data-wall-filter="/g) || []).length === 6, 'exactly 6 wall filter chips');
-assert(app.includes("allowed=['all','tasks','id_pea','normal','text','timed']"), 'setWallFilter allowlist includes text/confessions');
+assert(wallBar.includes('data-wall-filter="normal"') && !wallBar.includes('data-wall-filter="timed"'), 'REGULAR retained; TIMED chip removed');
+assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'exactly 5 wall filter chips');
+assert(app.includes("allowed=['all','tasks','id_pea','normal','text']"), 'setWallFilter allowlist includes text/confessions (no timed)');
 assert(app.includes('rs_wall_filters_v5'), 'filters v5 migration for confessions');
+assert(app.includes('rs_wall_filters_v6'), 'filters v6 migration drops TIMED chip');
 assert(app.includes("cat-text\">CONFESSION</span>") || app.includes("cat-text\">CONFESSION"), 'badge reads CONFESSION');
 assert(app.includes("text:'No confessions yet"), 'empty state copy for confessions');
 

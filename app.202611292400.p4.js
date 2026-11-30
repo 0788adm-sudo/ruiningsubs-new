@@ -1,4 +1,31 @@
-/* Ruinexpose app chunk 5/7 build 202611292350 */
+/* Ruinexpose app chunk 5/7 build 202611292400 */
+    var RS_BADGE_DEFS={
+      first_post:{icon:'🏆',label:'First Post'},
+      streak_7:{icon:'🔥',label:'7 Day Streak'},
+      likes_100:{icon:'❤️',label:'100 Likes'},
+      comments_50:{icon:'💬',label:'50 Comments'},
+      elite:{icon:'👑',label:'Reached Elite'},
+      trending_creator:{icon:'🚀',label:'Trending Creator'},
+      first_game:{icon:'🎮',label:'First Challenge'},
+      gamer_7:{icon:'🕹️',label:'7 Day Discipline'},
+      quiz_ace:{icon:'🧠',label:'Devoted Mind'},
+      memory_master:{icon:'👑',label:'Obedience Rank'},
+      speed_demon:{icon:'⚡',label:'Tribute Reflex'},
+      word_smith:{icon:'📸',label:'Exposure Ready'},
+      daily_7:{icon:'📅',label:'7 Day Devotion'},
+      goal_10k:{icon:'🏆',label:'10K XP Goal'}
+    };
+    function rsDayKey(ts){
+      var d=new Date(ts||Date.now());
+      return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    }
+    function rsPrevDayKey(key){
+      var p=String(key||'').split('-');
+      if(p.length!==3)return '';
+      var d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));
+      d.setDate(d.getDate()-1);
+      return rsDayKey(d.getTime());
+    }
     function getUserXp(){
       if(!currentUser||!currentUser.name)return 0;
       try{

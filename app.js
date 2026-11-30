@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611292350 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292350';
+/* Ruinexpose app bundle build 202611292400 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292400';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -18001,9 +18001,9 @@ function pendingRouletteTasks(){
       return false;
     }
     window.isGameTaskWallPost=isGameTaskWallPost;
-    // Unified community feed: every Wall publication type from existing posts records (no copies).
-    // Includes Post / Extend / Tasks / IDs·PEA / Text / print cases. Excludes GoonTok catalog-only clips
-    // (those stay in GoonTok) and admin pin/print requests (stripped earlier in buildWallFilteredList).
+    // Unified community feed: discover publications from existing posts records (no copies).
+    // Includes Post / Tasks / IDs·PEA / Text / print cases. Timed/Extended exposures stay on the
+    // EXTENDED feed only. Excludes GoonTok catalog-only clips and admin pin/print requests.
     function isStoryPost(p){
       if(!p)return false;
       var tg=p.tags||[];
@@ -18015,10 +18015,12 @@ function pendingRouletteTasks(){
     function isWallUnifiedPost(p){
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
+      // Discover types first — games / ID·PEA stay in All Posts even with a timer.
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)) return true;
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return true;
       if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)) return true;
-      if(typeof isWallTimedPost==='function'&&isWallTimedPost(p)) return true;
+      // Pure Extended / timed exposures live in Feed → EXTENDED only.
+      if(typeof isWallTimedPost==='function'&&isWallTimedPost(p)) return false;
       var tg=p.tags||[];
       if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
       if(!Array.isArray(tg))tg=[];
@@ -18681,7 +18683,7 @@ function pendingRouletteTasks(){
           localStorage.setItem('rs_wall_filters_v2','1');
           localStorage.setItem('rs_wall_filter','all');
         }
-        // v3: ALL · GAMES · ID · PEA · REGULAR POSTS · TIMED POSTS
+        // v3: ALL · GAMES · ID · PEA · REGULAR POSTS (+ timed chip later removed in v6)
         if(!localStorage.getItem('rs_wall_filters_v3')){
           localStorage.setItem('rs_wall_filters_v3','1');
           localStorage.setItem('rs_wall_filter','all');
@@ -18698,9 +18700,20 @@ function pendingRouletteTasks(){
         if(!localStorage.getItem('rs_wall_filters_v5')){
           localStorage.setItem('rs_wall_filters_v5','1');
         }
+        // v6: drop TIMED POSTS chip — Extended exposures only live on Feed → EXTENDED.
+        if(!localStorage.getItem('rs_wall_filters_v6')){
+          localStorage.setItem('rs_wall_filters_v6','1');
+          try{
+            var prevTimed=localStorage.getItem('rs_wall_filter')||'';
+            if(prevTimed==='timed'||prevTimed==='extend'||prevTimed==='extended'||prevTimed==='timed_posts'||prevTimed==='extend_post'){
+              localStorage.setItem('rs_wall_filter','all');
+            }
+          }catch(eV6){}
+        }
         var f=localStorage.getItem('rs_wall_filter')||'all';
         if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
-        if(f==='extend'||f==='extend_post'||f==='extended'||f==='timed_posts') f='timed';
+        // Timed / Extended chip removed — remap legacy keys to All (discover).
+        if(f==='extend'||f==='extend_post'||f==='extended'||f==='timed_posts'||f==='timed') f='all';
         // Games = former Tasks / Roulette proofs.
         if(f==='roulette'||f==='games') f='tasks';
         // Legacy separate ID / PEA chips → unified filter (no content migration).
@@ -18709,7 +18722,7 @@ function pendingRouletteTasks(){
         if(f==='confessions'||f==='confession'||f==='texts') f='text';
         // Secondary destinations moved to Explore — collapse to All.
         if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
-        if(['all','tasks','id_pea','normal','text','timed'].indexOf(f)<0) f='all';
+        if(['all','tasks','id_pea','normal','text'].indexOf(f)<0) f='all';
         localStorage.setItem('rs_wall_filter',f);
         return f;
       }catch(e){return'all'}
@@ -18743,10 +18756,11 @@ function pendingRouletteTasks(){
     }
     function setWallFilter(f){
       f=String(f||'all');
-      // Primary All Posts chips: ALL / GAMES / ID / PEA / REGULAR POSTS / CONFESSIONS / TIMED POSTS
-      var allowed=['all','tasks','id_pea','normal','text','timed'];
+      // Primary All Posts chips: ALL / GAMES / ID / PEA / REGULAR POSTS / CONFESSIONS
+      // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
+      var allowed=['all','tasks','id_pea','normal','text'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
-      if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts') f='timed';
+      if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
       if(f==='roulette'||f==='games') f='tasks';
       // Legacy separate ID / PEA (and old combined "generated") → unified chip.
       if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
@@ -19086,10 +19100,11 @@ function pendingRouletteTasks(){
       filter=filter||wallFilter||'all';
       if(filter==='roulette'||filter==='games') filter='tasks';
       if(filter==='posts'||filter==='post'||filter==='regular'||filter==='regular_posts') filter='normal';
-      if(filter==='extended'||filter==='extend'||filter==='extend_post'||filter==='timed_posts') filter='timed';
+      // Legacy TIMED / Extended chip → All Posts discover (still excludes timed rows via isWallUnifiedPost).
+      if(filter==='extended'||filter==='extend'||filter==='extend_post'||filter==='timed_posts'||filter==='timed') filter='all';
       // Dominants coming-soon — not a live filter.
       if(filter==='dominants') return false;
-      // All Posts = one continuous community feed of every publication type (no record copies).
+      // All Posts = discover feed (no Extended/timed exposures — those stay on EXTENDED).
       if(filter==='all') return !!(typeof isWallUnifiedPost==='function'?isWallUnifiedPost(p):true);
       // Games = Roulette / Dice / Tic-Tac-Toe / Challenges proofs.
       if(filter==='tasks') return !!(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p));
@@ -19097,8 +19112,6 @@ function pendingRouletteTasks(){
       if(filter==='id_pea'||filter==='id'||filter==='pea'||filter==='generated'){
         return !!(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p));
       }
-      // Timed posts = active duration window (distinct from the EXTENDED destination).
-      if(filter==='timed') return isWallTimedPost(p);
       // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
       if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
       // Regular posts = community posts that are not timed / games / ID / PEA / confessions.
@@ -19332,9 +19345,8 @@ function pendingRouletteTasks(){
         following:'Follow creators to fill this feed.',
         new:'No new posts in the last 72h.',
         moment:'Nothing on the wall yet. Post something.',
-        all:'Nothing in All Posts yet. Publish a post, extend, or game proof.',
+        all:'Nothing in All Posts yet. Publish a post, confession, or game proof.',
         normal:'No regular posts yet.',
-        timed:'No timed posts live right now.',
         id:'No ID publications yet.',
         pea:'No PEA publications yet.',
         generated:'No generated IDs / PEAs yet.',
@@ -21195,8 +21207,8 @@ function pendingRouletteTasks(){
       try{
         (posts||[]).concat(window.__videoCache||[]).forEach(function(p){
           if(!p||isDeletedId(p.id))return;
-          // Timed exposures stay available for the Timed chip only; permanent Wall posts always merge.
-          // Do not skip timed entirely — matchesWallFilter decides which tab shows them.
+          // Timed/Extended exposures stay on Feed → EXTENDED; matchesWallFilter excludes them from All Posts.
+          // Still merge so other destinations (detail, profile) can resolve the row.
           if(!list.some(function(x){return String(x.id)===String(p.id)})) list.push(p);
         });
       }catch(e){}
