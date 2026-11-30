@@ -1,6 +1,6 @@
 {
-  "build": "202611300015",
+  "build": "202611300330",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Wall CONFESSIONS composer + no-photo/UUID cleanup + FREE/LOCKED/PERMANENT"
+  "note": "Stories complete audit: permanent delete, 24h purge, public views"
 }
