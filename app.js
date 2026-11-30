@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300445 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
+/* Ruinexpose app bundle build 202611300615 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300615';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -808,6 +808,37 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
         return [];
       }
     }
+    // Lean public feed columns — never request missing columns (HTTP 400 empties the feed).
+    var SB_FEED_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+    /** Anon-key PostgREST read — immune to poison user JWT / session lock hangs. */
+    async function fetchPublicSbPosts(extraQs, limit, cols){
+      try{
+        if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return [];
+        var qs='select='+encodeURIComponent(cols||SB_FEED_COLS);
+        if(extraQs) qs+='&'+extraQs;
+        qs+='&limit='+encodeURIComponent(String(limit||120));
+        var r=await fetchWithTimeout(SUPABASE_URL+'/rest/v1/posts?'+qs,{
+          headers:{
+            apikey:SUPABASE_KEY,
+            Authorization:'Bearer '+SUPABASE_KEY,
+            Accept:'application/json'
+          },
+          cache:'no-store'
+        },7000);
+        if(!r||!r.ok){
+          if(r&&(r.status===401||r.status===403)){
+            try{if(typeof recoverBadSupabaseJwt==='function') recoverBadSupabaseJwt('anon-feed-'+r.status)}catch(eR){}
+          }
+          return [];
+        }
+        var j=await r.json().catch(function(){return []});
+        return Array.isArray(j)?j:[];
+      }catch(e){
+        try{if(typeof noteSupabaseOutage==='function') noteSupabaseOutage(e)}catch(e2){}
+        return [];
+      }
+    }
+    window.fetchPublicSbPosts=fetchPublicSbPosts;
     function parseExtendMins(tags, fallback){
       // fallback may be 0 (caller wants "no tag → 0"). Do not coerce 0→360.
       var def=fallback==null?360:Number(fallback);
@@ -2818,14 +2849,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
         return '';
       }
       var lazy=opts.lazy!==false;
+      var prio=opts.priority||(!lazy?'high':'');
       var alt=esc(String(opts.alt||''));
       var extra=opts.attrs?(' '+opts.attrs):'';
       var cls=opts.className?(' '+String(opts.className)):'';
       return '<span class="nf-media-frame'+cls+'" data-nf-media="img">'
-        +'<span class="nf-media-ph" aria-hidden="true">Loading photo…</span>'
+        +'<span class="nf-media-ph" aria-hidden="true"><span class="nf-media-shimmer"></span></span>'
         +'<img class="nf-media-img" src="'+esc(playable)+'" data-orig="'+esc(orig||playable)+'" alt="'+alt+'" '
         +(lazy?'loading="lazy" ':'loading="eager" ')
-        +'decoding="async" onload="try{this.parentNode&&this.parentNode.classList.add(\'is-loaded\')}catch(e){}" '
+        +(prio?'fetchpriority="'+esc(prio)+'" ':'')
+        +'decoding="async" onload="try{var f=this.parentNode;if(f){f.classList.add(\'is-loaded\');if(this.naturalWidth&&this.naturalHeight){f.style.aspectRatio=this.naturalWidth+\' / \'+this.naturalHeight}}}catch(e){}" '
         +'onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"'+extra+'/>'
         +'</span>';
     }
@@ -2879,10 +2912,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
       }catch(e){}
     };
     function wallSkeletonHtml(n){
-      n=n||4;
+      n=n||3;
       var cards='';
-      for(var i=0;i<n;i++) cards+='<div class="wall-skel-card"><div class="wall-skel-media"></div><div class="wall-skel-line"></div><div class="wall-skel-line short"></div></div>';
+      for(var i=0;i<n;i++) cards+='<div class="wall-skel-card"><div class="wall-skel-media"><span class="nf-media-shimmer"></span></div><div class="wall-skel-line"></div><div class="wall-skel-line short"></div></div>';
       return '<div class="wall-skel" aria-hidden="true">'+cards+'</div>';
+    }
+    function feedMediaPendingHtml(label){
+      // Compact shimmer — never a giant solid black void.
+      return '<div class="photo-grid g1 nf-media-pending" aria-busy="true">'
+        +'<span class="nf-media-frame is-pending" data-nf-media="pending">'
+        +'<span class="nf-media-ph" aria-hidden="true"><span class="nf-media-shimmer"></span></span>'
+        +'<span class="nf-media-pending-lab">'+esc(label||'Loading…')+'</span>'
+        +'</span></div>';
     }
     function lazyVideoPoster(src, fallback){
       src=String(src||'');
@@ -3307,8 +3348,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
       // pull most of the file; many Wall cards then starve each other and stick on Preparing.
       // Poster (if any) paints immediately; otherwise show Tap-to-play until warm/activate.
       var posterAttr=poster?' poster="'+esc(poster)+'"':'';
-      return '<div class="lazy-video" data-video-src="'+esc(src)+'" data-video-poster="'+esc(poster)+'" data-pid="'+esc(String(pid||''))+'" data-lv-born="'+Date.now()+'" onclick="event.stopPropagation();activateLazyVideo(this)" style="position:relative;width:100%;min-height:180px;background:#0a0a0a;border-radius:12px;overflow:hidden;cursor:pointer">'+
-        '<video class="lv-player" muted playsinline webkit-playsinline preload="none"'+posterAttr+' data-src="'+esc(src)+'" style="position:relative;z-index:1;width:100%;min-height:180px;max-height:70vh;object-fit:contain;display:block;background:#0a0a0a"></video>'+
+      var posterBg=poster
+        ?('background-image:url(\''+String(poster).replace(/'/g,'%27')+'\');background-size:cover;background-position:center;')
+        :'';
+      return '<div class="lazy-video'+(poster?' has-poster':'')+'" data-video-src="'+esc(src)+'" data-video-poster="'+esc(poster)+'" data-pid="'+esc(String(pid||''))+'" data-lv-born="'+Date.now()+'" onclick="event.stopPropagation();activateLazyVideo(this)" style="position:relative;width:100%;aspect-ratio:4/5;max-height:70vh;border-radius:12px;overflow:hidden;cursor:pointer;'+posterBg+'">'+
+        (poster?'':'<span class="nf-media-ph lv-ph" aria-hidden="true"><span class="nf-media-shimmer"></span></span>')+
+        '<video class="lv-player" muted playsinline webkit-playsinline preload="none"'+posterAttr+' data-src="'+esc(src)+'" style="position:relative;z-index:1;width:100%;height:100%;max-height:70vh;object-fit:contain;display:block;background:transparent"></video>'+
         '<div class="lv-loading" hidden style="position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#ddd;font-size:12px;font-weight:700;letter-spacing:.4px;pointer-events:none">Preparing video…</div>'+
         '<div class="lv-play" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:23px;box-shadow:0 6px 25px rgba(0,0,0,.4);z-index:3;pointer-events:none">▶</div>'+
       '</div>';
@@ -3471,6 +3516,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
         }
         return '<div class="dx-gallery" data-pid="'+esc(pid)+'" data-count="'+list.length+'" data-index="0"><div class="dx-hero">'+heroInner+nav+'</div>'+thumbs+'</div>';
       }
+      var aboveFold=false;
+      try{aboveFold=(Number(window.__feedCardIdx)||0)<3 || (Number(window.__wallCardIdx)||0)<3}catch(e){aboveFold=false}
       return '<div class="photo-grid g1" style="position:relative">'+list.slice(0,1).map(function(src,i){
         if(typeof isVideoUrl==='function' && isVideoUrl(src)){
           var poster=hint||(list.slice(1).find(function(x){return x&&!isVideoUrl(x)})||'');
@@ -3478,8 +3525,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300445';
         }
         var playable=typeof publicMediaUrl==='function'?publicMediaUrl(src):src;
         return typeof wallImageHtml==='function'
-          ? wallImageHtml(playable,{orig:src,alt:altTxt,lazy:true})
-          : '<img src="'+esc(playable)+'" data-orig="'+esc(src)+'" alt="'+altAttr+'" decoding="async" loading="lazy" onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"/>';
+          ? wallImageHtml(playable,{orig:src,alt:altTxt,lazy:!aboveFold,priority:aboveFold?'high':''})
+          : '<img src="'+esc(playable)+'" data-orig="'+esc(src)+'" alt="'+altAttr+'" decoding="async" loading="'+(aboveFold?'eager':'lazy')+'" '+(aboveFold?'fetchpriority="high" ':'')+'onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"/>';
       }).join('')+(list.length>1?'<div class="more-photos">'+list.length+' photos</div>':'')+'</div>';
     }
     function pickDetailPhoto(btn, src, i, pid){
@@ -10776,8 +10823,11 @@ async function claimPayPalPack(p){
     function openFeedAllPosts(){
       try{localStorage.setItem('rs_feed_tab','all')}catch(e){}
       try{syncFeedModeTabs('all')}catch(e){}
+      // showPanel('wall') already calls refreshWallSection → loadNormalFeed(false,…).
+      // A trailing more-page call here raced the first fetch (skips cache-first /
+      // skeleton and bails while __wallLoading) and caused empty media shells +
+      // layout jumps on cold All Posts opens — do not re-fetch here.
       try{showPanel('wall')}catch(e){}
-      try{loadNormalFeed(true)}catch(e){}
     }
     window.openFeedAllPosts=openFeedAllPosts;
     function openFeedExtended(){
@@ -16392,7 +16442,16 @@ function pendingRouletteTasks(){
           try{if(name==='extended')syncExtendedPanel(window.__feedRest||posts)}catch(e){}
         }else{
           if(!viewingSaved)loadPosts();else renderSavedPostsOnly();
-          try{fetchVideoPosts().then(function(){renderHomeVideos()})}catch(e){try{renderHomeVideos()}catch(e2){}}
+          // Defer GoonTok/home-video catalog — competing with first-paint feed on
+          // mobile Safari saturates the connection and leaves black media shells.
+          try{
+            if(!window.__feedVideoPrefetchT){
+              window.__feedVideoPrefetchT=setTimeout(function(){
+                window.__feedVideoPrefetchT=0;
+                try{fetchVideoPosts().then(function(){renderHomeVideos()})}catch(e){try{renderHomeVideos()}catch(e2){}}
+              }, 1600);
+            }
+          }catch(e){try{renderHomeVideos()}catch(e2){}}
           try{if(name==='extended')syncExtendedPanel(window.__feedRest||posts)}catch(e){}
           startViewVisit('feed');
         }
@@ -16452,7 +16511,8 @@ function pendingRouletteTasks(){
       }
       if(name==='videos'){try{fetchVideoPosts().then(function(){try{renderVideos()}catch(e){}})}catch(e){}try{renderVideos()}catch(e){}startViewVisit('videos')}
       if(name==='idcard'){try{loadIdArchive()}catch(e){}startViewVisit('idcard')}
-      if(name==='feed'){try{fetchVideoPosts()}catch(e){}}
+      // Feed video catalog is deferred inside the feed/extended branch above — do not
+      // fire a second fetchVideoPosts() here (was racing first-paint media).
       if(name==='doms'){try{if(!activeDomId)paintDomGrid()}catch(e){}}
       if(name==='messages'){if(!chatWith){loadConversations();try{loadGlobalChat()}catch(e){};markMessagesRead(null)}else{markMessagesRead(chatWith)}updateMsgBadge();}
       if(keep){
@@ -18365,9 +18425,12 @@ function pendingRouletteTasks(){
             +'</div>';
         }else{
           var imgSrc=typeof publicMediaUrl==='function'?publicMediaUrl(imgs[0]):feedThumb(imgs[0],380);
+          // First few wall cards: eager + high priority for LCP on mobile Safari.
+          var wallEager=false;
+          try{wallEager=(Number(window.__wallCardIdx)||0)<4}catch(e){wallEager=false}
           var imgHtml=typeof wallImageHtml==='function'
-            ? wallImageHtml(imgSrc,{orig:imgs[0],alt:p.title||('Post '+p.id),lazy:true})
-            : '<img src="'+esc(imgSrc)+'" data-orig="'+esc(imgs[0]||imgSrc)+'" loading="lazy" decoding="async" alt="" onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"/>';
+            ? wallImageHtml(imgSrc,{orig:imgs[0],alt:p.title||('Post '+p.id),lazy:!wallEager,priority:wallEager?'high':''})
+            : '<img src="'+esc(imgSrc)+'" data-orig="'+esc(imgs[0]||imgSrc)+'" loading="'+(wallEager?'eager':'lazy')+'" decoding="async" alt="" onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"/>';
           media='<div class="normal-feed-post-media" style="cursor:pointer" data-nf-act="open" data-nf-id="'+esc(String(p.id))+'">'
             +'<div class="normal-feed-view-badge"><span class="eye">👁</span><span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+esc(String(viewLabel))+'</span> VIEWS</div>'
             +imgHtml
@@ -19408,7 +19471,10 @@ function pendingRouletteTasks(){
         try{bindWallInfiniteScroll()}catch(e){}
         return;
       }
-      var html=first.map(function(p){try{return normalFeedPostHtml(p)}catch(e){return ''}}).filter(Boolean).join('');
+      var html=first.map(function(p, idx){
+        try{window.__wallCardIdx=idx; return normalFeedPostHtml(p)}catch(e){return ''}
+      }).filter(Boolean).join('');
+      try{window.__wallCardIdx=99}catch(e){}
       var more=wallMoreHtml(vis, list.length);
       ['normal-feed-posts','explore-normal-posts'].forEach(function(id){
         var el=document.getElementById(id);
@@ -21303,31 +21369,43 @@ function pendingRouletteTasks(){
       try{
         // Smaller first page → faster first paint (esp. Safari). Enrich later.
         var pageSize=more?40:24;
-        var rows=await fetchCfFeed(null, pageSize);
-        var list=wallFilterMapped((rows||[]).map(function(r){
-          var mapped=cfRowToFeed(r);
-          if(mapped) mapped.hotCount=postHotCount(mapped);
-          return mapped;
-        }).filter(Boolean));
-        // Defer Supabase merge so CF paint is not blocked by a second round-trip.
-        function mergeSbRecentInto(targetList){
-          if(typeof sb==='undefined' || !sb) return Promise.resolve(targetList);
-          // Must match production columns. media_url / thumb_url / media_type /
-          // comments_count are NOT on posts yet — selecting them returns HTTP 400
-          // and left cold /wall on "No posts yet" forever (CF /feed is often empty).
-          var WALL_SB_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
-          function pushSbRows(rows){
-            (rows||[]).forEach(function(r){
-              var mapped=null;
-              try{mapped=cfRowToFeed(r)}catch(e){mapped=null}
-              if(!mapped||isDeletedId(mapped.id))return;
-              mapped.hotCount=postHotCount(mapped);
-              if(!targetList.some(function(p){return String(p.id)===String(mapped.id)})) targetList.push(mapped);
-            });
+        // Must match production columns. media_url / thumb_url / media_type /
+        // comments_count are NOT on posts yet — selecting them returns HTTP 400.
+        var WALL_SB_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+        function mapWallRows(rows){
+          return wallFilterMapped((rows||[]).map(function(r){
+            var mapped=null;
+            try{mapped=cfRowToFeed(r)}catch(e){mapped=null}
+            if(mapped) mapped.hotCount=postHotCount(mapped);
+            return mapped;
+          }).filter(Boolean));
+        }
+        function pushWallUnique(targetList, rows){
+          (rows||[]).forEach(function(mapped){
+            if(!mapped||isDeletedId(mapped.id))return;
+            if(!targetList.some(function(p){return String(p.id)===String(mapped.id)})) targetList.push(mapped);
+          });
+          return targetList;
+        }
+        function fetchWallSbRecent(limit){
+          // Prefer anon REST (same as Extend) so a poison user JWT cannot empty the Wall.
+          if(typeof fetchPublicSbPosts==='function'){
+            return Promise.resolve(fetchPublicSbPosts('order=created_at.desc', limit||40)).then(function(rows){
+              return mapWallRows(rows||[]);
+            }).catch(function(){return []});
           }
-          // Latest wall window + dedicated ID/PEA tag queries so Publish ID / Publish PEA
-          // rows are not lost when they fall outside the newest 80 posts (CF /feed is often empty).
-          var recentQ=sb.from('posts').select(WALL_SB_COLS).order('created_at',{ascending:false}).limit(80);
+          if(typeof sb==='undefined' || !sb) return Promise.resolve([]);
+          return sbQueryTimeout(
+            sb.from('posts').select(WALL_SB_COLS).order('created_at',{ascending:false}).limit(limit||40).then(function(res){
+              if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return []; }
+              return mapWallRows((res&&res.data)||[]);
+            }),
+            7000,
+            []
+          ).catch(function(){return []});
+        }
+        function mergeSbIdPeaInto(targetList){
+          if(typeof sb==='undefined' || !sb) return Promise.resolve(targetList);
           var idQs=[
             sb.from('posts').select(WALL_SB_COLS).contains('tags',['generated_id']).order('created_at',{ascending:false}).limit(40),
             sb.from('posts').select(WALL_SB_COLS).contains('tags',['idcard']).order('created_at',{ascending:false}).limit(40),
@@ -21336,12 +21414,10 @@ function pendingRouletteTasks(){
             sb.from('posts').select(WALL_SB_COLS).contains('tags',['pea']).order('created_at',{ascending:false}).limit(40)
           ];
           return sbQueryTimeout(
-            Promise.all([recentQ].concat(idQs)).then(function(results){
-              var first=results&&results[0];
-              if(first&&first.error){ try{noteSupabaseOutage(first.error)}catch(e){} throw first.error; }
+            Promise.all(idQs).then(function(results){
               (results||[]).forEach(function(res){
                 if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return; }
-                pushSbRows((res&&res.data)||[]);
+                pushWallUnique(targetList, mapWallRows((res&&res.data)||[]));
               });
               return targetList;
             }),
@@ -21349,6 +21425,13 @@ function pendingRouletteTasks(){
             targetList
           ).catch(function(){return targetList});
         }
+        // CRITICAL: CF /feed is often empty. Race CF + SB recent so cold Wall is not
+        // blocked on an empty CF round-trip before Supabase starts.
+        var cfP=Promise.resolve(fetchCfFeed(null, pageSize)).catch(function(){return[]});
+        var sbFirstP=!more ? fetchWallSbRecent(40) : Promise.resolve([]);
+        var firstParts=await Promise.all([cfP, sbFirstP]);
+        var list=mapWallRows(firstParts[0]||[]);
+        pushWallUnique(list, firstParts[1]||[]);
         list=wallMergeLocalExtras(list).sort(function(a,b){return wallRankScore(b)-wallRankScore(a)});
         try{list=pinBrandNewFirst(list, BRAND_NEW_MS)}catch(e){}
         if(more || quiet){
@@ -21395,18 +21478,22 @@ function pendingRouletteTasks(){
         try{renderWallTopics()}catch(e){}
         try{prefetchAvatars(normalFeedPosts.slice(0,window.__wallVisible||8)).then(function(){try{paintAvatarsInDom()}catch(e){}})}catch(e){}
         if(!more && !quiet){
-          // Background SB merge + wider CF enrich — do not block first paint.
-          // IMPORTANT: mergeSbRecentInto mutates the same array it returns, so
-          // `merged.length > normalFeedPosts.length` was ALWAYS false after merge
-          // and the Wall never repainted when CF came back empty.
+          // Background: ID/PEA tag queries + wider CF enrich — after first paint.
           var wallBeforeSb=(normalFeedPosts&&normalFeedPosts.length)||0;
-          Promise.resolve(mergeSbRecentInto(normalFeedPosts||[])).then(function(merged){
+          var hadCards=false;
+          try{hadCards=!!document.querySelector('#explore-normal-posts article.normal-feed-post, #normal-feed-posts article.normal-feed-post')}catch(e){}
+          Promise.resolve(mergeSbIdPeaInto(normalFeedPosts||[])).then(function(merged){
+            return fetchWallSbRecent(80).then(function(moreRecent){
+              pushWallUnique(merged||normalFeedPosts||[], moreRecent||[]);
+              return merged||normalFeedPosts||[];
+            });
+          }).then(function(merged){
             var after=(merged&&merged.length)||0;
             if(after>wallBeforeSb || (after>0 && wallBeforeSb===0)){
               normalFeedPosts=pinBrandNewFirst((merged||[]).sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), BRAND_NEW_MS);
               try{writePostCache('rs_wall_cache',normalFeedPosts)}catch(e){}
-              // force:true remounts when recovering from empty/Loading shell after CF miss.
-              renderNormalFeed({force:true,keepVisible:true});
+              // Remount only when recovering from empty/Loading shell — otherwise soft merge.
+              renderNormalFeed({force:!hadCards,keepVisible:true});
             }
           }).catch(function(){});
           if(!window.__wallEnriching){
@@ -21765,67 +21852,37 @@ function pendingRouletteTasks(){
       try{
         // Parallel network with timeouts — never let one hung source freeze Loading forever.
         var nowIso=new Date().toISOString();
-        // Live Extend feed columns. Do NOT request deletion_tier / free_deletion_enabled /
-        // owner_token_hash here — those columns are not on production yet, and a named
-        // missing column returns HTTP 400 and empties the whole Live Feed. Tier still
-        // resolves from del:* tags via parseDeletionTierTag when mapping rows.
-        var SB_FEED_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
-        // CRITICAL (normal vs Incognito): CF /feed often returns []. The live feed
-        // therefore depends on Supabase posts. The session-bound `sb` client sends
-        // Authorization: <user JWT>. A stale/malformed JWT in a normal browser makes
-        // EVERY posts query 401/PGRST301 while Incognito (anon key) works.
-        // Public feed reads MUST use the anon key directly — never the user session.
-        async function fetchPublicSbPosts(extraQs, limit){
-          try{
-            if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return [];
-            var qs='select='+encodeURIComponent(SB_FEED_COLS);
-            if(extraQs) qs+='&'+extraQs;
-            qs+='&limit='+encodeURIComponent(String(limit||120));
-            var r=await fetchWithTimeout(SUPABASE_URL+'/rest/v1/posts?'+qs,{
-              headers:{
-                apikey:SUPABASE_KEY,
-                Authorization:'Bearer '+SUPABASE_KEY,
-                Accept:'application/json'
-              },
-              cache:'no-store'
-            },7000);
-            if(!r||!r.ok){
-              if(r&&(r.status===401||r.status===403)){
-                try{if(typeof recoverBadSupabaseJwt==='function') recoverBadSupabaseJwt('anon-feed-'+r.status)}catch(eR){}
-              }
-              return [];
-            }
-            var j=await r.json().catch(function(){return []});
-            return Array.isArray(j)?j:[];
-          }catch(e){
-            try{if(typeof noteSupabaseOutage==='function') noteSupabaseOutage(e)}catch(e2){}
-            return [];
-          }
-        }
-        // Fetch a wide first page so Extend can scroll well past 100 live exposures
-        // without an artificial 60-post ceiling. Client windowing still paints in chunks.
+        // Live Extend feed columns live in SB_FEED_COLS (shared). Do NOT request
+        // deletion_tier / free_deletion_enabled / owner_token_hash — missing columns
+        // return HTTP 400 and empty the whole Live Feed.
+        // CRITICAL (normal vs Incognito): CF /feed often returns []. Public feed reads
+        // MUST use anon-key fetchPublicSbPosts — never the user session JWT.
+        // First paint uses small pages; background enrich widens the window.
         window.__feedNetDone=false;
-        var cfP=sbQueryTimeout(Promise.resolve(fetchCfFeed('', 160)).catch(function(){return[]}),8000,[]);
-        var featP=sbQueryTimeout(Promise.resolve(fetchCfFeed('featured', 20)).catch(function(){return[]}),8000,[]);
+        // First paint: small pages. CF /feed is often empty — SB is the real source.
+        // Do not wait on a 160-row payload before the first visible posts.
+        var FIRST_CF=48, FIRST_FEAT=12, FIRST_TIMED=40, FIRST_RECENT=36;
+        var cfP=sbQueryTimeout(Promise.resolve(fetchCfFeed('', FIRST_CF)).catch(function(){return[]}),4500,[]);
+        var featP=sbQueryTimeout(Promise.resolve(fetchCfFeed('featured', FIRST_FEAT)).catch(function(){return[]}),4500,[]);
         // Anon REST — immune to poison user JWT / auth-lock refresh hangs.
         var timedP=fetchPublicSbPosts(
           'expires_at=gt.'+encodeURIComponent(nowIso)+'&order=expires_at.desc',
-          160
+          FIRST_TIMED
         );
-        var recentP=fetchPublicSbPosts('order=created_at.desc', 120);
-        // Paint CF as soon as it arrives (don't wait on Supabase).
-        cfP.then(function(rows){
+        var recentP=fetchPublicSbPosts('order=created_at.desc', FIRST_RECENT);
+        function paintIncoming(rows){
           try{
-            mergeFeedRows(rows||[]);
+            if(!(rows&&rows.length)) return;
+            mergeFeedRows(rows);
+            try{writePostCache('rs_home_cache', posts)}catch(eC){}
             paintFeedSafe();
           }catch(e){}
-        });
-        featP.then(function(rows){
-          try{
-            mergeFeedRows(rows||[]);
-            paintFeedSafe();
-          }catch(e){}
-        });
+        }
+        // Progressive paint — first non-empty source wins the race to the screen.
+        cfP.then(paintIncoming);
+        featP.then(paintIncoming);
+        timedP.then(paintIncoming);
+        recentP.then(paintIncoming);
         var parts=await Promise.all([cfP, featP, timedP, recentP]);
         var cfRows=(parts[0]||[]).slice();
         (parts[1]||[]).forEach(function(r){
@@ -21847,11 +21904,28 @@ function pendingRouletteTasks(){
           try{writePostCache('rs_home_cache', posts)}catch(e){}
           paintFeedSafe();
         }
-        // If the wide first page came back short, there is nothing more to page from the network.
         try{
           var got=Math.max((parts[0]||[]).length,(parts[2]||[]).length,(cfRows||[]).length);
-          if(got>0 && got<150) window.__feedNetDone=true;
+          if(got>0 && got<FIRST_TIMED) window.__feedNetDone=true;
         }catch(e){}
+        // Background enrich — wider pages after first visible posts are on screen.
+        if(!window.__feedEnriching){
+          window.__feedEnriching=true;
+          setTimeout(function(){
+            Promise.all([
+              sbQueryTimeout(Promise.resolve(fetchCfFeed('', 120)).catch(function(){return[]}),8000,[]),
+              fetchPublicSbPosts('expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=expires_at.desc', 120),
+              fetchPublicSbPosts('order=created_at.desc', 80)
+            ]).then(function(wide){
+              var before=(posts&&posts.length)||0;
+              (wide||[]).forEach(function(rows){ try{mergeFeedRows(rows||[])}catch(e){} });
+              if(((posts&&posts.length)||0)>before){
+                try{writePostCache('rs_home_cache', posts)}catch(e){}
+                paintFeedSafe();
+              }
+            }).catch(function(){}).finally(function(){window.__feedEnriching=false});
+          }, 700);
+        }
       }catch(e){console.warn('cf feed',e)}
       try{
         posts=(posts||[]).filter(function(p){return p && !isDeletedId(p.id) && (isCfPost(p) || /^\d+$/.test(String(p.id)));});
@@ -26357,10 +26431,14 @@ function postCardHtml(p, compact){
         var poster=typeof videoPosterOf==='function'?videoPosterOf(p,vsrc):(p.poster||p.thumb_url||'');
         if(vsrc) media=typeof lazyVideoHtml==='function'?lazyVideoHtml(vsrc,poster,0,p.id):mediaHtml([vsrc],p.id,false,poster);
         else if(imgs.length) media=mediaHtml(imgs,p.id,false,'',p.title||('Post '+p.id));
-        else media='<div style="min-height:180px;display:flex;align-items:center;justify-content:center;color:#fff;background:#111">▶ Video</div>';
+        else media=typeof feedMediaPendingHtml==='function'?feedMediaPendingHtml('Video'):'<div class="nf-media-pending-lab">▶ Video</div>';
       } else if(imgs.length){media=mediaHtml(imgs,p.id,false,'',p.title||('Post '+p.id))}
-      else if(p._needImg){media='<div class="photo-grid g1" style="min-height:150px;background:#141414;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px">Loading photo…</div>'}
-      else {media='<div class="photo-grid g1" style="min-height:140px;background:#141414;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#888;font-size:12px;padding:12px"><span>Photo slow</span><button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();retryPostImage('+p.id+')">Retry photo</button></div>'}
+      else if(p._needImg){media=typeof feedMediaPendingHtml==='function'?feedMediaPendingHtml('Loading photo…'):''}
+      else {
+        // Missing media: compact retry — never a giant solid black card.
+        media='<div class="nf-media-missing"><span>Photo unavailable</span>'
+          +'<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();retryPostImage('+p.id+')">Retry</button></div>';
+      }
       var extL=fmtMin(typeof postExtendMinutes==='function'?postExtendMinutes(p):(p.extendAmount||360));
       var uCls=userClickable(p.user)?'post-user clickable':'post-user';
       var uClick=userClickable(p.user)?'data-user="'+String(p.user).replace(/"/g,'')+'" onclick="event.stopPropagation();openUser(this.getAttribute(\'data-user\'))"':'';
@@ -27047,7 +27125,9 @@ function postCardHtml(p, compact){
         window.__feedPaintSig='';
         window.__feedPaintIds='';
       }
-      var baseInitial=Math.max(24, (window.innerWidth>=1280?40:window.innerWidth>=900?32:24));
+      // Cold first paint: fewer cards on narrow viewports so Safari is not flooded
+      // with simultaneous image decodes / black media shells. Grow via infinite scroll.
+      var baseInitial=(window.innerWidth>=1280?32:window.innerWidth>=900?24:(window.innerWidth>=700?16:10));
       var initial=Math.min(rest.length, Math.max(baseInitial, prevShown||0));
       window.__feedShown=initial;
       var paintIds=rest.slice(0,initial).map(function(p){return String(p&&p.id)}).join(',');
@@ -27119,13 +27199,24 @@ function postCardHtml(p, compact){
       }
       var keepScroll=!sigChanged && keepY>40;
       try{
-        var cards=rest.slice(0,initial).map(function(p){
-          try{return postCardHtml(p,true)}catch(err){console.warn('postCardHtml',p&&p.id,err);return ''}
+        var cards=rest.slice(0,initial).map(function(p, idx){
+          try{window.__feedCardIdx=idx; return postCardHtml(p,true)}catch(err){console.warn('postCardHtml',p&&p.id,err);return ''}
         }).join('');
+        try{window.__feedCardIdx=99}catch(e){}
         var moreHtml=(initial<rest.length || !window.__feedNetDone)
           ? '<div id="feed-more-sentinel" style="grid-column:1/-1;padding:16px 0 28px;text-align:center;color:var(--muted);font-size:12px">Loading more…</div>'
           : '';
         box.innerHTML=cards+moreHtml;
+        // Grow past the cold first window without remounting (keeps scroll stable).
+        if(initial<Math.min(rest.length, 24)){
+          try{
+            setTimeout(function(){
+              try{
+                if(typeof appendFeedPage==='function' && (Number(window.__feedShown)||0)<24) appendFeedPage();
+              }catch(eGrow){}
+            }, 280);
+          }catch(e){}
+        }
         if(!box.querySelector('article.post') && !String(cards||'').trim()) box.innerHTML='<div class="empty">No active exposures</div>';
       }catch(e){
         console.warn('feed paint',e);
@@ -27155,15 +27246,29 @@ function postCardHtml(p, compact){
     function syncExtendedPanel(list){
       var box=document.getElementById('extended-panel-posts');
       if(!box)return;
+      // Skip duplicate remount when the panel is not visible — saves main-thread + media.
+      try{
+        var wrap=box.closest?box.closest('.panel'):null;
+        if(wrap && !wrap.classList.contains('active') && box.querySelector('article.post')) return;
+      }catch(e){}
       list=list||window.__feedRest||[];
       if(!list.length){
         box.innerHTML='<div class="empty">No active extended posts right now — publish or extend one.</div>';
         return;
       }
       var ranked=list.slice().sort(function(a,b){return extendedFeedRank(b)-extendedFeedRank(a)});
-      // Avoid repeating the exact same order as home when enough posts exist
-      var shown=Math.min(ranked.length, Math.max(36, ranked.length));
-      box.innerHTML=ranked.slice(0,shown).map(function(p){return postCardHtml(p,true)}).join('');
+      // Cap remount size — full list remount on every loadPosts froze mobile Safari.
+      var shown=Math.min(ranked.length, 24);
+      var ids=ranked.slice(0,shown).map(function(p){return String(p&&p.id)}).join(',');
+      if(box.getAttribute('data-ext-sig')===ids && box.querySelector('article.post')){
+        try{refreshExtendCooldownButtons()}catch(e){}
+        return;
+      }
+      box.setAttribute('data-ext-sig', ids);
+      box.innerHTML=ranked.slice(0,shown).map(function(p, idx){
+        try{window.__feedCardIdx=idx; return postCardHtml(p,true)}catch(e){return ''}
+      }).join('');
+      try{window.__feedCardIdx=99}catch(e){}
       try{refreshExtendCooldownButtons()}catch(e){}
     }
     window.syncExtendedPanel=syncExtendedPanel;

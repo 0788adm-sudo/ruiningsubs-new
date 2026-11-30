@@ -2,7 +2,9 @@
 'use strict';
 var fs = require('fs');
 var path = require('path');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 function assert(c, m) {
   if (!c) {
     console.error('FAIL:', m);
@@ -11,14 +13,16 @@ function assert(c, m) {
   console.log('PASS ·', m);
 }
 
-assert(html.includes('function sbQueryTimeout'), 'sbQueryTimeout helper');
-assert(html.includes('Kick the feed immediately'), 'boot starts loadPosts without waiting on banned users');
-assert(html.includes('Safety net: if the feed is still "Loading..."'), 'boot loading safety net');
-assert(/loadBannedUsers[\s\S]{0,200}sbQueryTimeout/.test(html), 'banned users query is timed');
-assert(html.includes('SB_FEED_COLS='), 'lean Supabase feed columns');
-assert(html.includes('Paint CF as soon as it arrives'), 'progressive CF paint');
-assert(html.includes('function paintFeedSafe'), 'paintFeedSafe clears stuck Loading');
-assert(html.includes("hold.innerHTML='<div class=\"empty\">No active exposures</div>'") || html.includes('No active exposures'), 'fallback empty state');
-assert(html.includes("console.warn('postCardHtml'"), 'per-card paint isolation');
+assert(app.includes('function sbQueryTimeout'), 'sbQueryTimeout helper');
+assert(app.includes('Kick the feed immediately'), 'boot starts loadPosts without waiting on banned users');
+assert(app.includes('Safety net: if the feed is still "Loading..."'), 'boot loading safety net');
+assert(/loadBannedUsers[\s\S]{0,200}sbQueryTimeout|loadBannedUsers\(\)\.catch/.test(app), 'banned users bootstrap non-blocking');
+assert(app.includes('SB_FEED_COLS='), 'lean Supabase feed columns');
+assert(app.includes('Paint CF as soon as it arrives') || app.includes('paintIncoming') || app.includes('progressive paint'), 'progressive CF/SB paint');
+assert(app.includes('function paintFeedSafe'), 'paintFeedSafe clears stuck Loading');
+assert(app.includes("hold.innerHTML='<div class=\"empty\">No active exposures</div>'") || app.includes('No active exposures'), 'fallback empty state');
+assert(app.includes("console.warn('postCardHtml'"), 'per-card paint isolation');
+assert(app.includes('var FIRST_CF=48') || app.includes('FIRST_TIMED=40'), 'first-page size capped for cold load');
+assert(html.includes('earlyFeedFromCache') && html.includes('earlyWallFromCache'), 'early cache paint for Extend + Wall');
 
 console.log('\nFeed loading checks passed');
