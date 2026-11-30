@@ -624,9 +624,11 @@ async function persistCfRemovalRequest(row) {
 }
 
 async function persistReportsMirror(row) {
-  // Best-effort durable mirror in the existing public.reports table (always present).
+  // Durable channel in the always-present public.reports table.
   // Full structured data lives in reason as JSON; from_user marks content-removal rows.
+  // Used as mirror after SB/CF success AND as primary persistence when those fail.
   try {
+    const createdAt = row.created_at || new Date().toISOString();
     const reasonJson = JSON.stringify({
       v: 1,
       type: 'content_removal',
@@ -640,7 +642,7 @@ async function persistReportsMirror(row) {
       priority: row.priority || 0,
       media_keys: row.media_keys || [],
       cf_request_id: row.cf_request_id || '',
-      created_at: row.created_at || new Date().toISOString()
+      created_at: createdAt
     });
     const res = await sbRest('/rest/v1/reports', {
       method: 'POST',
@@ -650,10 +652,79 @@ async function persistReportsMirror(row) {
         reason: reasonJson.slice(0, 8000)
       })
     });
+    if (res.ok && Array.isArray(res.data) && res.data[0]) {
+      const mapped = mapReportsMirrorToRow(res.data[0]);
+      return {
+        ok: true,
+        detail: res.data,
+        row: mapped || Object.assign({}, row, {
+          id: 'RPT-' + res.data[0].id,
+          public_id: row.public_id,
+          storage: 'reports',
+          created_at: res.data[0].created_at || createdAt
+        })
+      };
+    }
     return { ok: !!res.ok, detail: res.data };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }
+}
+
+async function patchReportsMirrorStatus(row, fields) {
+  fields = fields || {};
+  const publicId = String((row && row.public_id) || '');
+  const cfId = String((row && row.cf_request_id) || '');
+  const mirrors = await listReportsMirrors(100);
+  if (!mirrors.ok) return null;
+  const hit = (mirrors.requests || []).find(function (r) {
+    return (
+      String(r.public_id) === publicId ||
+      (cfId && String(r.cf_request_id) === cfId) ||
+      String(r.id) === String(row.id)
+    );
+  });
+  if (!hit || !hit.public_id) {
+    // Fall back: rewrite by scanning raw report rows for matching public_id.
+  }
+  const list = await sbRest(
+    '/rest/v1/reports?from_user=eq.content_removal&select=*&order=created_at.desc&limit=100'
+  );
+  if (!list.ok || !Array.isArray(list.data)) return null;
+  let target = null;
+  for (let i = 0; i < list.data.length; i++) {
+    const mapped = mapReportsMirrorToRow(list.data[i]);
+    if (!mapped) continue;
+    if (
+      String(mapped.public_id) === publicId ||
+      (cfId && String(mapped.cf_request_id) === cfId) ||
+      String(mapped.id) === String(row.id)
+    ) {
+      target = { raw: list.data[i], mapped: mapped };
+      break;
+    }
+  }
+  if (!target) return null;
+  let payload = {};
+  try {
+    payload = JSON.parse(String(target.raw.reason || '{}'));
+  } catch (_) {
+    payload = {};
+  }
+  if (fields.status) payload.status = fields.status;
+  if (fields.admin_notes != null) payload.admin_notes = fields.admin_notes;
+  if (fields.hidden_during_review != null) payload.hidden_during_review = !!fields.hidden_during_review;
+  if (fields.note) {
+    payload.admin_notes =
+      ((payload.admin_notes ? payload.admin_notes + '\n' : '') + String(fields.note)).slice(0, 8000);
+  }
+  payload.updated_at = new Date().toISOString();
+  const patched = await sbRest('/rest/v1/reports?id=eq.' + encodeURIComponent(String(target.raw.id)), {
+    method: 'PATCH',
+    body: JSON.stringify({ reason: JSON.stringify(payload).slice(0, 8000) })
+  });
+  if (!patched.ok) return null;
+  return Object.assign({}, target.mapped, fields, { storage: 'reports', status: payload.status || target.mapped.status });
 }
 
 async function listCfContentRemovals(adminToken, limit) {
@@ -800,12 +871,33 @@ async function getRequestById(id, adminToken) {
 
 async function patchRequest(id, fields, adminToken, existingRow) {
   fields = Object.assign({}, fields, { updated_at: new Date().toISOString() });
+  if (existingRow && existingRow.storage === 'reports') {
+    const patched = await patchReportsMirrorStatus(existingRow, fields);
+    if (patched) return patched;
+  }
   if (existingRow && existingRow.storage === 'cf') {
-    return patchCfContentRemoval(adminToken, existingRow, fields);
+    const cfPatched = await patchCfContentRemoval(adminToken, existingRow, fields);
+    try {
+      await patchReportsMirrorStatus(existingRow, fields);
+    } catch (_) {}
+    return cfPatched;
   }
   if (/^REM-/i.test(String(id))) {
     const row = existingRow || (await getCfContentRemoval(adminToken, id));
-    if (row) return patchCfContentRemoval(adminToken, row, fields);
+    if (row) {
+      const cfPatched = await patchCfContentRemoval(adminToken, row, fields);
+      try {
+        await patchReportsMirrorStatus(row, fields);
+      } catch (_) {}
+      return cfPatched;
+    }
+  }
+  if (/^RPT-/i.test(String(id)) || (existingRow && existingRow.storage === 'reports')) {
+    const row = existingRow || (await getCfContentRemoval(adminToken, id));
+    if (row) {
+      const patched = await patchReportsMirrorStatus(row, fields);
+      if (patched) return patched;
+    }
   }
   const rest = await sbRest('/rest/v1/removal_requests?id=eq.' + encodeURIComponent(String(id)), {
     method: 'PATCH',
@@ -816,7 +908,18 @@ async function patchRequest(id, fields, adminToken, existingRow) {
   }
   if (tableMissing(rest.data) && adminToken) {
     const row = existingRow || (await getCfContentRemoval(adminToken, id));
-    if (row) return patchCfContentRemoval(adminToken, row, fields);
+    if (row) {
+      const cfPatched = await patchCfContentRemoval(adminToken, row, fields);
+      try {
+        await patchReportsMirrorStatus(row, fields);
+      } catch (_) {}
+      return cfPatched;
+    }
+  }
+  // Last resort: update reports mirror by id/public_id.
+  if (existingRow) {
+    const patched = await patchReportsMirrorStatus(existingRow, fields);
+    if (patched) return patched;
   }
   return null;
 }
@@ -1000,11 +1103,32 @@ async function handleSubmit(req, body) {
     }
   }
 
-  if (saved) {
+  // Primary durable channel when SB table is missing AND CF is unreachable/flaky.
+  // public.reports always exists — never return persist_failed if this succeeds.
+  if (!saved) {
     try {
-      const mirror = await persistReportsMirror(saved);
-      channels.reports = !!(mirror && mirror.ok);
-    } catch (_) {}
+      const primary = await persistReportsMirror(
+        Object.assign({}, row, { created_at: new Date().toISOString(), status: 'pending' })
+      );
+      if (primary && primary.ok && primary.row) {
+        saved = primary.row;
+        channels.reports = true;
+      } else {
+        console.error('[removal-request] reports persist_failed', JSON.stringify(primary || {}).slice(0, 500));
+        persistDetail = persistDetail || primary;
+      }
+    } catch (eRep) {
+      console.error('[removal-request] reports persist exception', String((eRep && eRep.message) || eRep));
+    }
+  }
+
+  if (saved) {
+    if (!channels.reports) {
+      try {
+        const mirror = await persistReportsMirror(saved);
+        channels.reports = !!(mirror && mirror.ok);
+      } catch (_) {}
+    }
     try {
       channels.notifs = !!(await notifyAdmins(saved));
     } catch (_) {}
@@ -1014,7 +1138,7 @@ async function handleSubmit(req, body) {
   return {
     status: 500,
     body: Object.assign(spanishError('persist_failed', persistDetail), {
-      hint: 'Ensure migration 20261129_free_removal_requests.sql has been applied, or CF /requests is reachable.',
+      hint: 'Ensure migration 20261129_free_removal_requests.sql has been applied, CF /requests is reachable, or public.reports inserts are allowed.',
       channels: channels
     })
   };
@@ -1354,15 +1478,24 @@ module.exports = async function handler(req, res) {
   if (action === 'update_status') {
     const st = String(body.status || '').trim();
     if (!ALLOWED_STATUSES.has(st)) return json(res, 400, { ok: false, error: 'invalid_status' });
+    // Manual workflow: admins may mark resolved/completed after they personally
+    // remove the publication. This does NOT delete posts or media.
+    const patchFields = { status: st === 'completed' ? 'resolved' : st };
     if (st === 'completed' || st === 'resolved') {
-      return json(res, 400, {
-        ok: false,
-        error: 'use_approve_delete',
-        detail: 'Resolved is only set after verified permanent deletion.'
-      });
+      patchFields.completed_at = new Date().toISOString();
+      patchFields.admin_notes = body.note
+        ? ((row.admin_notes ? row.admin_notes + '\n' : '') +
+            '[manual_resolved] ' +
+            String(body.note).slice(0, 1000)).slice(0, 8000)
+        : row.admin_notes;
     }
-    const patched = await patchRequest(row.id, { status: st }, admin.token, row);
-    return json(res, 200, { ok: true, request: patched, status_label: STATUS_LABELS[st] || st });
+    const patched = await patchRequest(row.id, patchFields, admin.token, row);
+    return json(res, 200, {
+      ok: true,
+      request: patched,
+      status_label: STATUS_LABELS[patchFields.status] || patchFields.status,
+      manual: true
+    });
   }
 
   if (action === 'add_note') {

@@ -36,7 +36,10 @@ const mediaDel = fs.readFileSync(path.join(root, 'workers/media-delete.js'), 'ut
 
 // —— UI copy / placement (English, post-scoped) ——
 assert(html.indexOf('Report / Request removal') >= 0, 'modal title English');
-assert(code.indexOf('Report this post') >= 0, 'post CTA English label');
+assert(
+  code.indexOf('Report / Request removal') >= 0 || code.indexOf('Report this post') >= 0,
+  'post CTA English label'
+);
 assert(html.indexOf('id="free-removal-modal"') >= 0, 'dedicated removal form modal');
 assert(html.indexOf('id="legal-free-removal-slot"') >= 0, 'legal/privacy slot for CTA');
 assert(code.indexOf('freeRemovalCtaHtml') >= 0, 'shared CTA helper (no duplicate implementations)');
@@ -86,11 +89,18 @@ assert(html.toLowerCase().indexOf('gratuita') < 0, 'no “gratuita” wording in
 assert(html.indexOf('data-asec="freeremoval"') >= 0, 'admin tab Removal Requests');
 assert(html.indexOf('id="asec-freeremoval"') >= 0, 'admin section container');
 assert(code.indexOf('renderAdminFreeRemovals') >= 0, 'admin list renderer');
-assert(code.indexOf('Approve &amp; permanently delete') >= 0 || code.indexOf('Approve & permanently delete') >= 0, 'approve permanent delete action');
-assert(code.indexOf('Hide while reviewing') >= 0, 'temporary hide while reviewing');
-assert(code.indexOf('Retry cleanup') >= 0 || code.indexOf('retry_cleanup') >= 0, 'retry cleanup action');
+assert(code.indexOf('Mark resolved') >= 0, 'manual mark resolved action');
+assert(code.indexOf('Open publication') >= 0, 'admin open publication link');
+assert(code.indexOf('Manual removal only') >= 0 || html.indexOf('Manual removal only') >= 0, 'manual removal copy');
+assert(code.indexOf('Automatic deletion is disabled') >= 0, 'admin UI blocks auto-delete actions');
 assert(html.indexOf('ab-freeremoval') >= 0 || code.indexOf('ab-freeremoval') >= 0, 'admin badge for free removal');
 assert(code.indexOf('Pending') >= 0 && code.indexOf('Under review') >= 0 && code.indexOf('Resolved') >= 0 && code.indexOf('Rejected') >= 0, 'status labels present');
+// ID / PEA direct access (same pattern as Games CTA)
+assert(html.indexOf('id="wall-id-pea-cta"') >= 0, 'ID/PEA wall CTA container');
+assert(html.indexOf('id="btn-wall-generate-id"') >= 0 && html.indexOf('id="btn-wall-generate-pea"') >= 0, 'ID and PEA wall buttons');
+assert(code.indexOf("wallFilter==='id_pea'") >= 0 || code.indexOf('f===\'id_pea\'') >= 0, 'ID/PEA CTA toggled with filter');
+// Neon coral report button
+assert(html.indexOf('#FF365D') >= 0 && html.indexOf('reportNeonPulse') >= 0, 'neon coral report button styles');
 
 // —— No payment / registration ——
 assert(html.indexOf('No account or payment required') >= 0, 'form states no account/payment');
@@ -116,11 +126,13 @@ assert(api.indexOf('cleanup_pending') >= 0, 'cleanup_pending status on failure')
 assert(api.indexOf('keysUsedByOtherPosts') >= 0, 'shared media safety check');
 assert(api.indexOf('rate_limited') >= 0, 'rate limiting');
 assert(api.indexOf('website') >= 0 && /honeypot/i.test(api), 'honeypot handling');
-assert(api.indexOf('use_approve_delete') >= 0, 'cannot fake resolved/completed status');
+assert(api.indexOf('manual_resolved') >= 0 || api.indexOf('Manual workflow') >= 0, 'manual resolve without auto-delete');
 assert(api.indexOf('removal_cleanup_jobs') >= 0, 'background cleanup jobs');
 assert(api.indexOf('External downloads/caches are out of scope') >= 0, 'scope disclaimer in audit result');
 assert(api.indexOf('contact_email_required') < 0, 'API no longer requires email');
 assert(api.indexOf('persistCfRemovalRequest') >= 0, 'CF durable fallback when table missing');
+assert(api.indexOf('persistReportsMirror') >= 0, 'reports durable channel');
+assert(api.indexOf('Primary durable channel') >= 0 || api.indexOf('public.reports always exists') >= 0, 'reports used as primary when SB/CF fail');
 assert(api.indexOf('Your request has been received. Our team will review it.') >= 0, 'API success message English');
 assert(api.indexOf('never invent') >= 0 || api.indexOf('null when omitted') >= 0, 'email null documented');
 
