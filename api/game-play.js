@@ -1775,7 +1775,8 @@ module.exports = async function handler(req, res) {
       action === 'stories_migrate' ||
       action === 'stories_users' ||
       action === 'stories_stats' ||
-      action === 'story_stats')
+      action === 'story_stats' ||
+      action === 'stories_report')
   ) {
     return storiesApi.handleStoriesRequest(req, res, body, null, {
       json: json,

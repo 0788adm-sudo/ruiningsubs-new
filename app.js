@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300730 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300730';
+/* Ruinexpose app bundle build 202611300900 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300900';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -19604,6 +19604,32 @@ function pendingRouletteTasks(){
       var u=String(user||'').toLowerCase();
       return loadStoriesLocal().filter(function(s){return String(s.user||'').toLowerCase()===u}).sort(function(a,b){return (a.at||0)-(b.at||0)});
     }
+    function storyPublisherOrder(){
+      var list=pruneStories(loadStoriesLocal()||[]);
+      var byUser={};
+      list.forEach(function(s){
+        var u=String(s.user||'anon');
+        if(!byUser[u]) byUser[u]=[];
+        byUser[u].push(s);
+      });
+      Object.keys(byUser).forEach(function(u){byUser[u].sort(function(a,b){return (a.at||0)-(b.at||0)})});
+      var me='';
+      try{
+        if(currentUser&&currentUser.name&&typeof isRegistered==='function'&&isRegistered()) me=String(currentUser.name);
+      }catch(e){}
+      var others=Object.keys(byUser).filter(function(u){
+        return !(me && String(u).toLowerCase()===String(me).toLowerCase());
+      }).sort(function(a,b){
+        return (byUser[b][byUser[b].length-1].at||0)-(byUser[a][byUser[a].length-1].at||0);
+      });
+      var order=[];
+      if(me){
+        Object.keys(byUser).forEach(function(u){
+          if(String(u).toLowerCase()===String(me).toLowerCase()) order.push(u);
+        });
+      }
+      return order.concat(others);
+    }
     function paintProfileStoryRing(wrapId, user, isSelf){
       var wrap=document.getElementById(wrapId);
       if(!wrap)return;
@@ -19741,10 +19767,36 @@ function pendingRouletteTasks(){
         ov=document.createElement('div');
         ov.id='story-viewer';
         ov.innerHTML='<div class="sv-progress" id="sv-progress"></div>'
-          +'<div class="sv-head"><div class="sv-av" id="sv-av" aria-hidden="true"></div><div class="sv-head-text"><strong id="sv-user"></strong><span id="sv-ago" style="opacity:.7;font-size:12px"></span></div><button type="button" class="sv-close" onclick="closeStoryViewer()">×</button></div>'
+          +'<div class="sv-head"><button type="button" class="sv-av" id="sv-av" aria-label="Open profile"></button><button type="button" class="sv-head-text sv-profile-link" id="sv-profile-btn"><strong id="sv-user"></strong><span id="sv-ago" style="opacity:.7;font-size:12px"></span></button><button type="button" class="sv-close" id="sv-close-btn" aria-label="Close">×</button></div>'
+          +'<button type="button" class="sv-nav sv-nav-prev" id="sv-nav-prev" aria-label="Previous story">‹</button>'
+          +'<button type="button" class="sv-nav sv-nav-next" id="sv-nav-next" aria-label="Next story">›</button>'
+          +'<div class="sv-tap sv-tap-left" id="sv-tap-left" aria-hidden="true"></div>'
+          +'<div class="sv-tap sv-tap-right" id="sv-tap-right" aria-hidden="true"></div>'
           +'<div class="sv-media" id="sv-media"></div>'
-          +'<div class="sv-actions" id="sv-actions"></div>';
+          +'<div class="sv-actions" id="sv-actions"></div>'
+          +'<div class="sv-confirm" id="sv-confirm" hidden><div class="sv-confirm-card"><p id="sv-confirm-msg">Delete this story permanently?</p><div class="sv-confirm-actions"><button type="button" class="sv-confirm-cancel" id="sv-confirm-cancel">Cancel</button><button type="button" class="sv-confirm-ok" id="sv-confirm-ok">Delete</button></div></div></div>';
         document.body.appendChild(ov);
+      }else if(!document.getElementById('sv-nav-prev')){
+        // Upgrade older DOM shells without remounting.
+        var head=ov.querySelector('.sv-head');
+        if(head && !document.getElementById('sv-profile-btn')){
+          head.innerHTML='<button type="button" class="sv-av" id="sv-av" aria-label="Open profile"></button><button type="button" class="sv-head-text sv-profile-link" id="sv-profile-btn"><strong id="sv-user"></strong><span id="sv-ago" style="opacity:.7;font-size:12px"></span></button><button type="button" class="sv-close" id="sv-close-btn" aria-label="Close">×</button>';
+        }
+        if(!document.getElementById('sv-nav-prev')){
+          var navL=document.createElement('button');
+          navL.type='button';navL.className='sv-nav sv-nav-prev';navL.id='sv-nav-prev';navL.setAttribute('aria-label','Previous story');navL.textContent='‹';
+          var navR=document.createElement('button');
+          navR.type='button';navR.className='sv-nav sv-nav-next';navR.id='sv-nav-next';navR.setAttribute('aria-label','Next story');navR.textContent='›';
+          var tapL=document.createElement('div');tapL.className='sv-tap sv-tap-left';tapL.id='sv-tap-left';
+          var tapR=document.createElement('div');tapR.className='sv-tap sv-tap-right';tapR.id='sv-tap-right';
+          ov.appendChild(navL);ov.appendChild(navR);ov.appendChild(tapL);ov.appendChild(tapR);
+        }
+        if(!document.getElementById('sv-confirm')){
+          var conf=document.createElement('div');
+          conf.className='sv-confirm';conf.id='sv-confirm';conf.hidden=true;
+          conf.innerHTML='<div class="sv-confirm-card"><p id="sv-confirm-msg">Delete this story permanently?</p><div class="sv-confirm-actions"><button type="button" class="sv-confirm-cancel" id="sv-confirm-cancel">Cancel</button><button type="button" class="sv-confirm-ok" id="sv-confirm-ok">Delete</button></div></div>';
+          ov.appendChild(conf);
+        }
       }
       if(!ov.__storyGesturesBound){
         ov.__storyGesturesBound=1;
@@ -19792,14 +19844,17 @@ function pendingRouletteTasks(){
           }
           window.__storyTimer=setTimeout(function(){storyStep(1)}, remain);
         }
+        function uiBlockSelector(){
+          return '.sv-close,.sv-actions,#story-views-sheet,.sv-head,.sv-overlay-text,.sv-nav,.sv-confirm,.sv-profile-link,.sv-av';
+        }
         ov.addEventListener('click',function(e){
           if(holding||moved||ov.__skipNextClick){ov.__skipNextClick=0;return}
-          if(e.target&&e.target.closest&&e.target.closest('.sv-close,.sv-actions,#story-views-sheet,.sv-head,.sv-overlay-text'))return;
+          if(e.target&&e.target.closest&&e.target.closest(uiBlockSelector()))return;
           var mid=ov.clientWidth/2;
           if(e.clientX<mid) storyStep(-1); else storyStep(1);
         });
         ov.addEventListener('pointerdown',function(e){
-          if(e.target&&e.target.closest&&e.target.closest('.sv-close,.sv-actions,#story-views-sheet,.sv-head'))return;
+          if(e.target&&e.target.closest&&e.target.closest(uiBlockSelector()))return;
           touchX=e.clientX; touchY=e.clientY; moved=false; holding=false;
           holdTimer=setTimeout(function(){holding=true;pauseStory()}, 180);
         });
@@ -19812,6 +19867,7 @@ function pendingRouletteTasks(){
         });
         ov.addEventListener('pointerup',function(e){
           clearTimeout(holdTimer);
+          if(e.target&&e.target.closest&&e.target.closest(uiBlockSelector()))return;
           var dx=e.clientX-touchX, dy=e.clientY-touchY;
           if(holding){holding=false;ov.__skipNextClick=1;resumeStory();return}
           if(dy>90 && Math.abs(dy)>Math.abs(dx)*1.2){ov.__skipNextClick=1;closeStoryViewer();return}
@@ -19824,12 +19880,52 @@ function pendingRouletteTasks(){
           clearTimeout(holdTimer);
           if(holding){holding=false;resumeStory()}
         });
+        var closeBtn=document.getElementById('sv-close-btn');
+        if(closeBtn&&!closeBtn.__bound){
+          closeBtn.__bound=1;
+          closeBtn.addEventListener('click',function(e){
+            e.preventDefault();e.stopPropagation();
+            if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+            closeStoryViewer();
+          });
+        }
+        var cancelBtn=document.getElementById('sv-confirm-cancel');
+        var okBtn=document.getElementById('sv-confirm-ok');
+        if(cancelBtn&&!cancelBtn.__bound){
+          cancelBtn.__bound=1;
+          cancelBtn.addEventListener('click',function(e){
+            e.preventDefault();e.stopPropagation();
+            hideStoryDeleteConfirm();
+          });
+        }
+        if(okBtn&&!okBtn.__bound){
+          okBtn.__bound=1;
+          okBtn.addEventListener('click',function(e){
+            e.preventDefault();e.stopPropagation();
+            if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+            var id=String(window.__storyPendingDeleteId||'');
+            hideStoryDeleteConfirm();
+            if(id) performStoryDelete(id);
+          });
+        }
       }
       if(!document.getElementById('sv-actions')){
         var act=document.createElement('div');
         act.className='sv-actions';act.id='sv-actions';
         ov.appendChild(act);
       }
+      // Always (re)bind nav controls so upgraded shells get handlers.
+      [['sv-nav-prev',-1],['sv-nav-next',1],['sv-tap-left',-1],['sv-tap-right',1]].forEach(function(pair){
+        var el=document.getElementById(pair[0]);
+        if(!el||el.__storyNavBound)return;
+        el.__storyNavBound=1;
+        el.addEventListener('click',function(e){
+          e.preventDefault();e.stopPropagation();
+          if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+          ov.__skipNextClick=1;
+          storyStep(pair[1]);
+        });
+      });
       return ov;
     }
     function ensureStoryViewsSheet(){
@@ -19991,13 +20087,22 @@ function pendingRouletteTasks(){
     }
     window.__storyQueue=[];
     window.__storyIdx=0;
+    window.__storyUserOrder=[];
+    window.__storyUserIdx=0;
     window.__storyTimer=null;
     window.__storyViewsSent={};
     window.__storyOverlay={text:'',x:0.5,y:0.55,scale:1};
+    window.__storyPendingDeleteId='';
+    function setStoryViewerChrome(on){
+      try{document.body.classList.toggle('story-viewer-open',!!on)}catch(e){}
+    }
     function closeStoryViewer(){
       clearTimeout(window.__storyTimer);
       window.__storyPaused=false;
+      window.__storyPendingDeleteId='';
+      hideStoryDeleteConfirm();
       closeStoryViews();
+      setStoryViewerChrome(false);
       var ov=document.getElementById('story-viewer');
       if(ov){
         ov.classList.remove('on');
@@ -20009,10 +20114,62 @@ function pendingRouletteTasks(){
       var sh=document.getElementById('story-views-sheet');
       if(sh)sh.classList.remove('on');
     }
+    function hideStoryDeleteConfirm(){
+      var c=document.getElementById('sv-confirm');
+      if(c){c.hidden=true;c.classList.remove('on')}
+      window.__storyPendingDeleteId='';
+      try{
+        if(window.__storyPaused){
+          var sh=document.getElementById('story-views-sheet');
+          var sheetOpen=!!(sh && sh.classList.contains('on'));
+          var s=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+          if(s && !sheetOpen){
+            window.__storyPaused=false;
+            window.__storyTimer=setTimeout(function(){if(!window.__storyPaused) storyStep(1)}, Math.max(800,Number(window.__storyRemainMs||4000)));
+          }
+        }
+      }catch(e){}
+    }
+    function showStoryDeleteConfirm(id){
+      ensureStoryViewer();
+      window.__storyPendingDeleteId=String(id||'');
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=true;
+      var media=document.getElementById('sv-media');
+      if(media) media.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}});
+      var c=document.getElementById('sv-confirm');
+      var msg=document.getElementById('sv-confirm-msg');
+      if(msg) msg.textContent='Delete this story permanently? This cannot be undone.';
+      if(c){c.hidden=false;c.classList.add('on')}
+    }
     function storyStep(dir){
-      window.__storyIdx+=(dir||1);
-      if(window.__storyIdx<0){window.__storyIdx=0;return}
-      if(window.__storyIdx>=window.__storyQueue.length){closeStoryViewer();return}
+      dir=dir||1;
+      window.__storyIdx+=dir;
+      var users=window.__storyUserOrder||[];
+      if(window.__storyIdx<0){
+        var prevUi=Number(window.__storyUserIdx||0)-1;
+        if(prevUi<0 || !users.length){window.__storyIdx=0;return}
+        var prevUser=users[prevUi];
+        var prevList=storiesForUser(prevUser);
+        if(!prevList.length){window.__storyIdx=0;return}
+        window.__storyUserIdx=prevUi;
+        window.__storyQueue=prevList;
+        window.__storyIdx=prevList.length-1;
+        paintStoryFrame();
+        return;
+      }
+      if(window.__storyIdx>=(window.__storyQueue||[]).length){
+        var nextUi=Number(window.__storyUserIdx||0)+1;
+        if(nextUi>=users.length){closeStoryViewer();return}
+        var nextUser=users[nextUi];
+        var nextList=storiesForUser(nextUser);
+        if(!nextList.length){closeStoryViewer();return}
+        window.__storyUserIdx=nextUi;
+        window.__storyQueue=nextList;
+        window.__storyIdx=0;
+        paintStoryFrame();
+        return;
+      }
       paintStoryFrame();
     }
     async function recordStoryView(story){
@@ -20034,6 +20191,14 @@ function pendingRouletteTasks(){
           if(!window.__storyViewsSent) window.__storyViewsSent={};
           window.__storyViewsSent[String(story.id)]=1;
         }
+        if(j && j.views!=null){
+          story.views=Number(j.views)||0;
+          (__storiesCache||[]).forEach(function(x){
+            if(String(x.id)===String(story.id)) x.views=story.views;
+          });
+          var cur=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+          if(cur && String(cur.id)===String(story.id)) paintStoryActions(cur);
+        }
       }catch(e){}
     }
     function iOwnStory(story){
@@ -20051,6 +20216,27 @@ function pendingRouletteTasks(){
       }catch(e){}
       return false;
     }
+    function openStoryPublisherProfile(ev){
+      if(ev){ev.preventDefault();ev.stopPropagation();if(ev.stopImmediatePropagation)ev.stopImmediatePropagation()}
+      var s=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+      var user=s&&(s.user||s.username);
+      if(!user){toast('No profile');return}
+      // Keep viewer open underneath; openUser switches panel. Close only after navigation starts.
+      try{
+        var ov=document.getElementById('story-viewer');
+        if(ov) ov.__skipNextClick=1;
+      }catch(e){}
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=true;
+      try{
+        if(typeof openUser==='function'){
+          closeStoryViewer();
+          openUser(String(user));
+          return;
+        }
+      }catch(e){}
+      toast('Could not open profile');
+    }
     function paintStoryActions(story){
       var box=document.getElementById('sv-actions');
       if(!box||!story)return;
@@ -20058,19 +20244,37 @@ function pendingRouletteTasks(){
       var likeN=Number(story.likes||0)||0;
       var viewN=Number(story.views||0)||0;
       var owner=iOwnStory(story);
+      var sid=String(story.id).replace(/'/g,'');
       var html='';
-      html+='<button type="button" class="'+(liked?'on':'')+'" onclick="event.stopPropagation();toggleStoryLike(\''+String(story.id).replace(/'/g,'')+'\')">'+(liked?'♥':'♡')+' '+(likeN||'')+'</button>';
-      // Views + Stats are owner-private only (never on Feed thumbnails / other viewers).
+      html+='<button type="button" class="sv-like '+(liked?'on':'')+'" data-story-act="like" data-story-id="'+sid+'">'+(liked?'♥':'♡')+' '+(likeN||'')+'</button>';
+      // Public view total — same counter for every visitor.
+      html+='<button type="button" class="sv-views" data-story-act="views" data-story-id="'+sid+'">👁 '+viewN+'</button>';
       if(owner){
-        var viewLabel=(story.views==null && story.views!==0)?'👁 Stats':'👁 '+viewN+' visualizaciones';
-        html+='<button type="button" onclick="event.stopPropagation();openStoryViews(\''+String(story.id).replace(/'/g,'')+'\')">'+viewLabel+'</button>';
-        html+='<button type="button" class="sv-del" onclick="event.stopPropagation();deleteStoryNow(\''+String(story.id).replace(/'/g,'')+'\')">Delete</button>';
+        html+='<button type="button" class="sv-likers" data-story-act="likers" data-story-id="'+sid+'">Likes · who</button>';
+        html+='<button type="button" class="sv-del" data-story-act="delete" data-story-id="'+sid+'">Delete</button>';
+      }else{
+        html+='<button type="button" class="sv-report" data-story-act="report" data-story-id="'+sid+'">Report</button>';
       }
       box.innerHTML=html;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-story-act]'), function(btn){
+        btn.addEventListener('click', function(e){
+          e.preventDefault();
+          e.stopPropagation();
+          if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+          var act=btn.getAttribute('data-story-act');
+          var id=btn.getAttribute('data-story-id');
+          if(act==='like') toggleStoryLike(id);
+          else if(act==='views') openStoryViews(id);
+          else if(act==='likers') openStoryLikers(id);
+          else if(act==='delete') deleteStoryNow(id);
+          else if(act==='report') reportStoryNow(id);
+        });
+      });
     }
     function paintStoryFrame(){
       clearTimeout(window.__storyTimer);
       window.__storyPaused=false;
+      hideStoryDeleteConfirm();
       closeStoryViews();
       var s=window.__storyQueue[window.__storyIdx];
       if(!s){closeStoryViewer();return}
@@ -20078,6 +20282,7 @@ function pendingRouletteTasks(){
       recordStoryView(s);
       var ov=ensureStoryViewer();
       ov.classList.add('on');
+      setStoryViewerChrome(true);
       var prog=document.getElementById('sv-progress');
       if(prog){
         prog.innerHTML=window.__storyQueue.map(function(_,i){
@@ -20093,7 +20298,10 @@ function pendingRouletteTasks(){
         var avu=s.avatar_url||'';
         if(avu) av.innerHTML='<img src="'+esc(avu)+'" alt=""/>';
         else av.innerHTML='<span>'+esc(String(s.user||'?').charAt(0).toUpperCase())+'</span>';
+        av.onclick=openStoryPublisherProfile;
       }
+      var pbtn=document.getElementById('sv-profile-btn');
+      if(pbtn) pbtn.onclick=openStoryPublisherProfile;
       paintStoryActions(s);
       var media=document.getElementById('sv-media');
       if(!media)return;
@@ -20137,21 +20345,30 @@ function pendingRouletteTasks(){
       });
       window.__storyTimer=setTimeout(function(){if(!window.__storyPaused) storyStep(1)},dur);
     }
+    function beginStoryViewerForUser(user){
+      var order=storyPublisherOrder();
+      var idx=order.findIndex(function(u){return String(u).toLowerCase()===String(user||'').toLowerCase()});
+      if(idx<0){
+        order=order.concat([user]);
+        idx=order.length-1;
+      }
+      window.__storyUserOrder=order;
+      window.__storyUserIdx=idx;
+      window.__storyQueue=storiesForUser(user);
+      window.__storyIdx=0;
+      paintStoryFrame();
+    }
     function openStoryUser(user){
       var list=storiesForUser(user);
       if(!list.length){
         pullStoriesRemote(true).then(function(){
           var again=storiesForUser(user);
           if(!again.length){toast('No stories');return}
-          window.__storyQueue=again;
-          window.__storyIdx=0;
-          paintStoryFrame();
+          beginStoryViewerForUser(user);
         });
         return;
       }
-      window.__storyQueue=list;
-      window.__storyIdx=0;
-      paintStoryFrame();
+      beginStoryViewerForUser(user);
     }
     function openAddStory(){
       ensureStoryComposer();
@@ -20278,13 +20495,26 @@ function pendingRouletteTasks(){
     }
     async function openStoryViews(id){
       var s=(window.__storyQueue||[]).find(function(x){return String(x.id)===String(id)})||loadStoriesLocal().find(function(x){return String(x.id)===String(id)});
-      if(!s||!iOwnStory(s)){toast('Only you can see these stats');return}
+      if(!s){toast('Story not found');return}
       clearTimeout(window.__storyTimer);
       window.__storyPaused=true;
       var sh=ensureStoryViewsSheet();
+      var head=sh.querySelector('.svs-head strong');
+      if(head) head.textContent='👁 Views';
       var list=document.getElementById('svs-list');
       list.innerHTML='<div style="padding:12px;color:#9a9aa3">Loading…</div>';
       sh.classList.add('on');
+      var owner=iOwnStory(s);
+      // Everyone sees the public total immediately; detailed ledger is owner-only.
+      var publicTotal=Number(s.views||0)||0;
+      if(!owner){
+        list.innerHTML='<div style="padding:4px 0 12px;line-height:1.55">'
+          +'<div style="font-size:18px;font-weight:800;margin-bottom:6px">👁 '+publicTotal+' views</div>'
+          +'<div style="color:#9a9aa3;font-size:12px">Public total · updates live</div>'
+          +'<div style="color:#9a9aa3;font-size:12px;margin-top:4px">Likes · '+(Number(s.likes||0)||0)+'</div>'
+          +'</div>';
+        return;
+      }
       try{
         var j=await storyApi('stories_stats',{
           id:String(id),
@@ -20295,6 +20525,7 @@ function pendingRouletteTasks(){
         var regN=Number(j.registered_count||0)||0;
         var anonN=Number(j.anonymous_count||0)||0;
         s.views=total;
+        s.likes=Number(j.likes!=null?j.likes:s.likes)||0;
         paintStoryActions(s);
         var html='<div style="padding:4px 0 12px;line-height:1.55">'
           +'<div style="font-size:18px;font-weight:800;margin-bottom:6px">👁 '+total+' visualizaciones</div>'
@@ -20306,7 +20537,8 @@ function pendingRouletteTasks(){
         if(regs.length){
           html+='<div style="font-weight:700;margin:8px 0 4px">Registered viewers</div>';
           regs.forEach(function(r){
-            html+='<div class="svs-row"><span>@'+esc(r.username||'user')+'</span><span style="color:#9a9aa3;font-size:11px">'+(r.viewed_at?esc(new Date(r.viewed_at).toLocaleString()):'')+'</span></div>';
+            var un=String(r.username||'user').replace(/'/g,'');
+            html+='<div class="svs-row"><button type="button" class="svs-user" onclick="event.stopPropagation();closeStoryViews();closeStoryViewer();openUser(\''+un+'\')">@'+esc(r.username||'user')+'</button><span style="color:#9a9aa3;font-size:11px">'+(r.viewed_at?esc(new Date(r.viewed_at).toLocaleString()):'')+'</span></div>';
           });
         }
         if(anonN>0){
@@ -20320,11 +20552,59 @@ function pendingRouletteTasks(){
         list.innerHTML='<div style="padding:8px 0;line-height:1.6"><div><b>Views</b> · '+(Number(s.views||0)||0)+'</div><div style="color:#f87171;font-size:12px;margin-top:8px">'+(e&&e.message?esc(e.message):'Could not load stats')+'</div></div>';
       }
     }
-    async function deleteStoryNow(id){
+    async function openStoryLikers(id){
+      var s=(window.__storyQueue||[]).find(function(x){return String(x.id)===String(id)})||loadStoriesLocal().find(function(x){return String(x.id)===String(id)});
+      if(!s||!iOwnStory(s)){toast('Only the publisher can see who liked');return}
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=true;
+      var sh=ensureStoryViewsSheet();
+      var head=sh.querySelector('.svs-head strong');
+      if(head) head.textContent='♥ Likes';
+      var list=document.getElementById('svs-list');
+      list.innerHTML='<div style="padding:12px;color:#9a9aa3">Loading…</div>';
+      sh.classList.add('on');
+      try{
+        var j=await storyApi('stories_stats',{
+          id:String(id),
+          story_id:String(id),
+          owner_token:storyOwnerTokenFor(id)||undefined
+        });
+        var likes=Number(j.likes||s.likes||0)||0;
+        s.likes=likes;
+        paintStoryActions(s);
+        var likers=Array.isArray(j.likers)?j.likers:[];
+        var html='<div style="padding:4px 0 12px;line-height:1.55">'
+          +'<div style="font-size:18px;font-weight:800;margin-bottom:6px">♥ '+likes+' likes</div>'
+          +'<div style="color:#9a9aa3;font-size:12px">Visible only to you as the publisher</div>'
+          +'</div>';
+        if(likers.length){
+          likers.forEach(function(r){
+            if(r.username){
+              var un=String(r.username).replace(/'/g,'');
+              html+='<div class="svs-row"><button type="button" class="svs-user" onclick="event.stopPropagation();closeStoryViews();closeStoryViewer();openUser(\''+un+'\')">@'+esc(r.username)+'</button><span style="color:#9a9aa3;font-size:11px">'+(r.liked_at?esc(new Date(r.liked_at).toLocaleString()):'liked')+'</span></div>';
+            }else{
+              html+='<div class="svs-row svs-anon"><span>'+esc(r.label||'Anonymous visitor')+'</span><span></span></div>';
+            }
+          });
+        }else{
+          html+='<div style="color:#9a9aa3;padding:8px 0">No likes yet</div>';
+        }
+        list.innerHTML=html;
+      }catch(e){
+        list.innerHTML='<div style="padding:8px 0;color:#f87171">'+(e&&e.message?esc(e.message):'Could not load likes')+'</div>';
+      }
+    }
+    function deleteStoryNow(id){
       var s=(window.__storyQueue||[]).find(function(x){return String(x.id)===String(id)})||loadStoriesLocal().find(function(x){return String(x.id)===String(id)});
       if(!s){toast('Story not found');return}
       if(!iOwnStory(s)){toast('Not your story');return}
-      if(!confirm('Delete this story? Free · immediate · no Coins'))return;
+      // In-viewer confirm — never window.confirm (ghost-clicks Explore on mobile).
+      showStoryDeleteConfirm(id);
+    }
+    async function performStoryDelete(id){
+      var s=(window.__storyQueue||[]).find(function(x){return String(x.id)===String(id)})||loadStoriesLocal().find(function(x){return String(x.id)===String(id)});
+      if(!s){toast('Story not found');return}
+      if(!iOwnStory(s)){toast('Not your story');return}
       try{
         await storyApi('stories_delete',{
           id:String(id),
@@ -20332,15 +20612,48 @@ function pendingRouletteTasks(){
           owner_token:storyOwnerTokenFor(id)||undefined
         });
         __storiesCache=(__storiesCache||[]).filter(function(x){return String(x.id)!==String(id)});
-        toast('Story deleted · free');
-        closeStoryViewer();
+        __storiesCacheAt=0;
+        window.__storyQueue=(window.__storyQueue||[]).filter(function(x){return String(x.id)!==String(id)});
+        try{if(window.__storyViewsSent) delete window.__storyViewsSent[String(id)]}catch(e){}
+        toast('Story deleted permanently');
+        if(!(window.__storyQueue||[]).length){
+          closeStoryViewer();
+        }else{
+          if(window.__storyIdx>=window.__storyQueue.length) window.__storyIdx=window.__storyQueue.length-1;
+          if(window.__storyIdx<0) window.__storyIdx=0;
+          paintStoryFrame();
+        }
         renderWallStories();
+        pullStoriesRemote(true).then(function(){renderWallStories()}).catch(function(){});
         try{
           var me=(currentUser&&currentUser.name)||(s.user||'');
           if(me) paintProfileStoryRing('profile-av-wrap', me, true);
         }catch(e){}
       }catch(e){
         toast((e&&e.message)||'Delete failed');
+      }
+    }
+    async function reportStoryNow(id){
+      var s=(window.__storyQueue||[]).find(function(x){return String(x.id)===String(id)})||loadStoriesLocal().find(function(x){return String(x.id)===String(id)});
+      if(!s){toast('Story not found');return}
+      var reason='';
+      try{reason=String(window.prompt('Report this story — reason (non-consent, abuse, etc.)','')||'').trim()}catch(e){reason=''}
+      if(!reason){toast('Report cancelled');return}
+      try{
+        await storyApi('stories_report',{
+          id:String(id),
+          story_id:String(id),
+          reason:reason.slice(0,500)
+        });
+        toast('Report submitted');
+        // Also offer the durable content-removal flow when a numeric post id exists.
+        try{
+          if(/^\d+$/.test(String(id)) && typeof openFreeRemovalForm==='function'){
+            /* keep viewer; user can open removal from Feed if needed */
+          }
+        }catch(e){}
+      }catch(e){
+        toast((e&&e.message)||'Report failed');
       }
     }
     window.renderWallStories=renderWallStories;
@@ -20354,7 +20667,11 @@ function pendingRouletteTasks(){
     window.toggleStoryLike=toggleStoryLike;
     window.replyStoryDm=replyStoryDm;
     window.openStoryViews=openStoryViews;
+    window.openStoryLikers=openStoryLikers;
     window.deleteStoryNow=deleteStoryNow;
+    window.performStoryDelete=performStoryDelete;
+    window.reportStoryNow=reportStoryNow;
+    window.openStoryPublisherProfile=openStoryPublisherProfile;
     window.paintProfileStoryRing=paintProfileStoryRing;
     window.fillHomeRandomStrip=fillHomeRandomStrip;
     window.pullStoriesRemote=pullStoriesRemote;
