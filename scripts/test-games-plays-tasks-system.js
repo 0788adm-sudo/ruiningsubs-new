@@ -72,7 +72,8 @@ assert(html.includes('does not use a') || html.includes('does not use another') 
 assert(html.includes('RS_TASK_CATALOG_SEED'), 'client seed catalog');
 assert(html.includes('function renderGameTasksSection'), 'renderGameTasksSection');
 assert(html.includes('function selectCatalogTask'), 'selectCatalogTask');
-assert(html.includes('registerProgressivePlayTask') && html.includes('PROGRESSIVE_TASK_MAX'), 'progressive 3-task system');
+assert(html.includes('registerProgressivePlayTask') && html.includes('PROGRESSIVE_TASK_MAX'), 'progressive task system');
+assert(html.includes('PROGRESSIVE_TASK_MAX=15') || html.includes('PROGRESSIVE_TASK_MAX = 15') || /PROGRESSIVE_TASK_MAX\s*=\s*15/.test(html), 'progressive max 15');
 
 // —— Points economy separate from Coins ——
 assert(html.includes('rs_points_ledger') || html.includes('Points:'), 'points UI/storage');
