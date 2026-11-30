@@ -37,6 +37,9 @@ const BOARD_PACKS = '__ROULETTE_PACKS__';
 const BOARD_TRIKI = '__TRIKI_SESSIONS__';
 const BOARD_PIN_REWARDS = '__PIN_REWARDS__';
 const BOARD_EXTEND_REWARDS = '__GAME_EXTEND_REWARDS__';
+const BOARD_PENDING_TASKS = '__GAME_PENDING_TASKS__';
+/** Max simultaneous pending challenges (Exposure Dice / Roulette / Triki shared). */
+const MAX_PENDING_CHALLENGES = Math.max(1, Number(process.env.MAX_PENDING_CHALLENGES || 15) || 15);
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
 
 /** Server-side Exposure Dice catalogs — coherent Wear / Pose / Proof pairs. */
@@ -1606,7 +1609,9 @@ async function grantPinReward(user, postId, source, hours, extra) {
     at: Date.now(),
     granted: pinGranted,
     hours: hours,
-    label: '🏆 Fijada ganada en la ruleta',
+    label: source === 'roulette'
+      ? '🏆 Fijada ganada en la ruleta'
+      : (source === 'triki' ? '📌 PIN A NEW PUBLICATION' : 'Pinned publication'),
     badge: source === 'roulette' ? 'roulette_won' : source
   };
   Object.keys(extra).forEach(function (k) { reward[k] = extra[k]; });
@@ -1625,6 +1630,118 @@ async function grantPinReward(user, postId, source, hours, extra) {
     message: String(source).toUpperCase() + ' PIN REWARD · @' + user + ' · post #' + postId + ' · until ' + new Date(featuredUntil).toISOString()
   });
   return { pinGranted: pinGranted, featuredUntil: featuredUntil, reward: reward };
+}
+
+function normalizePendingTask(raw, user) {
+  if (!raw || typeof raw !== 'object') return null;
+  var id = String(raw.id || '').trim().slice(0, 80);
+  if (!id) return null;
+  var status = String(raw.status || 'assigned').toLowerCase();
+  if (status !== 'completed' && status !== 'accepted' && status !== 'pending_review' && status !== 'assigned') {
+    status = 'assigned';
+  }
+  var rewardKind = String(raw.rewardKind || raw.reward_kind || '').trim();
+  if (rewardKind === 'pin' || rewardKind === 'pin_new' || rewardKind === 'pin_publication') {
+    rewardKind = 'pin_new_publication';
+  }
+  return {
+    kind: 'pending_task',
+    id: id,
+    user: user,
+    username: user,
+    gameId: normalizeGame(raw.gameId || raw.game || 'challenges') || 'challenges',
+    sessionId: String(raw.sessionId || raw.session_id || raw.play_id || id).slice(0, 80),
+    challengeId: raw.challengeId || raw.challenge_id || null,
+    title: String(raw.title || 'Game task').slice(0, 200),
+    desc: String(raw.desc || '').slice(0, 4000),
+    instructions: String(raw.instructions || raw.desc || '').slice(0, 4000),
+    wear: raw.wear ? String(raw.wear).slice(0, 500) : '',
+    pose: raw.pose ? String(raw.pose).slice(0, 500) : '',
+    proof: raw.proof ? String(raw.proof).slice(0, 500) : '',
+    where: raw.where ? String(raw.where).slice(0, 500) : '',
+    status: status,
+    badge: String(raw.badge || raw.gameId || raw.game || 'challenges').slice(0, 40),
+    requireMedia: raw.requireMedia !== false,
+    permanent: !!raw.permanent,
+    free_delete: !!raw.free_delete,
+    deletion_tier: String(raw.deletion_tier || '').slice(0, 40),
+    rewardKind: rewardKind,
+    autoPin: !!(raw.autoPin || raw.auto_pin || rewardKind === 'pin_new_publication'),
+    postId: raw.postId || raw.post_id || null,
+    createdAt: Number(raw.createdAt || raw.created_at || Date.now()) || Date.now(),
+    updatedAt: Number(raw.updatedAt || raw.updated_at || Date.now()) || Date.now(),
+    acceptedAt: raw.acceptedAt || raw.accepted_at || null,
+    completedAt: raw.completedAt || raw.completed_at || null
+  };
+}
+
+async function listPendingTasksForUser(user) {
+  var rows = await fetchBoard(BOARD_PENDING_TASKS);
+  var byId = {};
+  (rows || []).forEach(function (n) {
+    var msg = parseMsg(n && n.message);
+    if (!msg || msg.kind !== 'pending_task') return;
+    if (normUser(msg.user || msg.username || n.from_username) !== user) return;
+    var id = String(msg.id || '');
+    if (!id) return;
+    var prev = byId[id];
+    if (!prev || Number(msg.updatedAt || 0) >= Number(prev.updatedAt || 0)) byId[id] = msg;
+  });
+  return Object.keys(byId).map(function (k) { return byId[k]; })
+    .sort(function (a, b) { return Number(b.updatedAt || 0) - Number(a.updatedAt || 0); });
+}
+
+function countActivePendingTasks(tasks) {
+  return (tasks || []).filter(function (t) {
+    return t && String(t.status || '') !== 'completed';
+  }).length;
+}
+
+async function upsertPendingTaskRecord(user, taskPayload, opts) {
+  opts = opts || {};
+  var existing = await listPendingTasksForUser(user);
+  var normalized = normalizePendingTask(taskPayload, user);
+  if (!normalized) return { ok: false, error: 'need_task' };
+  var prior = null;
+  for (var i = 0; i < existing.length; i++) {
+    if (String(existing[i].id) === normalized.id) { prior = existing[i]; break; }
+    if (
+      String(existing[i].sessionId || '') === String(normalized.sessionId || '') &&
+      String(existing[i].gameId || '') === String(normalized.gameId || '') &&
+      String(existing[i].status || '') !== 'completed'
+    ) {
+      prior = existing[i];
+      break;
+    }
+  }
+  if (prior) {
+    normalized = Object.assign({}, prior, normalized, {
+      id: prior.id,
+      createdAt: prior.createdAt || normalized.createdAt,
+      updatedAt: Date.now()
+    });
+    await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_upsert', normalized.id, normalized);
+    return { ok: true, reused: true, task: normalized, pending_count: countActivePendingTasks(existing) };
+  }
+  var active = countActivePendingTasks(existing);
+  if (active >= MAX_PENDING_CHALLENGES && String(normalized.status) !== 'completed') {
+    return {
+      ok: false,
+      error: 'pending_cap',
+      message: 'You already have ' + MAX_PENDING_CHALLENGES + ' pending challenges — complete some before generating more.',
+      max_pending: MAX_PENDING_CHALLENGES,
+      pending_count: active
+    };
+  }
+  normalized.updatedAt = Date.now();
+  await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_upsert', normalized.id, normalized);
+  return {
+    ok: true,
+    reused: false,
+    task: normalized,
+    pending_count: active + (String(normalized.status) !== 'completed' ? 1 : 0),
+    max_pending: MAX_PENDING_CHALLENGES
+  };
 }
 
 module.exports = async function handler(req, res) {
@@ -1704,7 +1821,8 @@ module.exports = async function handler(req, res) {
         triki_wins_for_pin: 3,
         triki_pin_hours: TRIKI_PIN_HOURS,
         roulette_pin_hours: ROULETTE_PIN_HOURS,
-        extend_10d_ms: EXTEND_10D_MS
+        extend_10d_ms: EXTEND_10D_MS,
+        max_pending_challenges: MAX_PENDING_CHALLENGES
       };
       if (player.user) {
         Object.assign(out, freeSnapshot(free, player.user));
@@ -1726,6 +1844,14 @@ module.exports = async function handler(req, res) {
             return true;
           })
           .slice(0, 40);
+        try {
+          var pendingAll = await listPendingTasksForUser(player.user);
+          out.pending_tasks = pendingAll.slice(0, 40);
+          out.pending_count = countActivePendingTasks(pendingAll);
+        } catch (ePend) {
+          out.pending_tasks = [];
+          out.pending_count = 0;
+        }
       }
       return json(res, 200, out);
     } catch (e) {
@@ -1989,6 +2115,197 @@ module.exports = async function handler(req, res) {
       };
       recent.set(lockKey, { at: Date.now(), body: outPack });
       return json(res, 200, outPack);
+    }
+
+    // —— Unified pending challenge / reward tasks (Dice · Roulette · Triki) ——
+    if (
+      action === 'list_pending_tasks' ||
+      action === 'pending_tasks' ||
+      action === 'upsert_pending_task' ||
+      action === 'save_pending_task' ||
+      action === 'complete_pending_task' ||
+      action === 'grant_pin_publication_task' ||
+      action === 'claim_pin_new'
+    ) {
+      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+
+      if (action === 'list_pending_tasks' || action === 'pending_tasks') {
+        var listed = await listPendingTasksForUser(user);
+        return json(res, 200, {
+          ok: true,
+          tasks: listed,
+          pending_count: countActivePendingTasks(listed),
+          max_pending: MAX_PENDING_CHALLENGES
+        });
+      }
+
+      if (action === 'upsert_pending_task' || action === 'save_pending_task') {
+        var incomingTask = body.task || body.pending_task || body;
+        var upserted = await upsertPendingTaskRecord(user, incomingTask, {});
+        if (!upserted.ok) {
+          return json(res, upserted.error === 'pending_cap' ? 409 : 400, upserted);
+        }
+        recent.set(lockKey, { at: Date.now(), body: upserted });
+        return json(res, 200, upserted);
+      }
+
+      if (action === 'complete_pending_task') {
+        var completeId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
+        if (!completeId) return json(res, 400, { ok: false, error: 'need_task_id' });
+        var allPend = await listPendingTasksForUser(user);
+        var foundPend = null;
+        for (var pi = 0; pi < allPend.length; pi++) {
+          if (String(allPend[pi].id) === completeId) { foundPend = allPend[pi]; break; }
+        }
+        if (!foundPend) return json(res, 404, { ok: false, error: 'task_not_found' });
+        if (String(foundPend.status) === 'completed') {
+          return json(res, 200, { ok: true, reused: true, task: foundPend });
+        }
+        foundPend.status = 'completed';
+        foundPend.postId = postId || foundPend.postId || null;
+        foundPend.completedAt = Date.now();
+        foundPend.updatedAt = Date.now();
+        await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_complete', foundPend.id, foundPend);
+        return json(res, 200, { ok: true, task: foundPend, pending_count: countActivePendingTasks(allPend) - 1 });
+      }
+
+      if (action === 'grant_pin_publication_task') {
+        var pinGame = normalizeGame(body.game || game || 'tic_tac_toe') || 'tic_tac_toe';
+        var pinSession = String(body.session_id || body.sessionId || playId || ('pin_' + Date.now())).slice(0, 80);
+        var pinTaskId = String(body.task_id || body.taskId || ('pinpub_' + pinGame + '_' + pinSession)).slice(0, 80);
+        var existingPinTasks = await listPendingTasksForUser(user);
+        for (var ep = 0; ep < existingPinTasks.length; ep++) {
+          var et = existingPinTasks[ep];
+          if (!et) continue;
+          if (String(et.rewardKind || '') !== 'pin_new_publication') continue;
+          if (String(et.sessionId || '') === pinSession || String(et.id) === pinTaskId) {
+            return json(res, 200, {
+              ok: true,
+              reused: true,
+              task: et,
+              pending_count: countActivePendingTasks(existingPinTasks),
+              max_pending: MAX_PENDING_CHALLENGES,
+              message: 'PIN A NEW PUBLICATION already pending'
+            });
+          }
+        }
+        var pinTaskPayload = {
+          id: pinTaskId,
+          gameId: pinGame,
+          sessionId: pinSession,
+          title: 'PIN A NEW PUBLICATION',
+          desc: 'Publish a new photo or video. After it posts successfully, it is pinned globally for everyone.',
+          instructions: 'Create a NEW publication (photo or video). Do not pick an existing post. After Publish succeeds, the system pins it automatically.',
+          status: 'assigned',
+          badge: pinGame,
+          requireMedia: true,
+          rewardKind: 'pin_new_publication',
+          autoPin: true,
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        var grantedPinTask = await upsertPendingTaskRecord(user, pinTaskPayload, {});
+        if (!grantedPinTask.ok) {
+          return json(res, grantedPinTask.error === 'pending_cap' ? 409 : 400, grantedPinTask);
+        }
+        await postBoard(BOARD_PIN_REWARDS, user, pinGame + '_pin_task', pinTaskId, {
+          user: user,
+          kind: 'pin_new_publication_pending',
+          task_id: pinTaskId,
+          session_id: pinSession,
+          game: pinGame,
+          status: 'pending',
+          at: Date.now()
+        });
+        recent.set(lockKey, { at: Date.now(), body: grantedPinTask });
+        return json(res, 200, Object.assign({}, grantedPinTask, {
+          message: 'PIN A NEW PUBLICATION unlocked — complete whenever you want'
+        }));
+      }
+
+      if (action === 'claim_pin_new') {
+        if (player.anon) {
+          return json(res, 403, { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive pin rewards' });
+        }
+        if (!postId) return json(res, 400, { ok: false, error: 'need_post_id' });
+        var claimGame = normalizeGame(body.game || game || 'roulette') || 'roulette';
+        var hours = claimGame === 'triki' || claimGame === 'tic_tac_toe' ? TRIKI_PIN_HOURS : ROULETTE_PIN_HOURS;
+        var taskIdClaim = String(body.task_id || body.taskId || '').trim().slice(0, 80);
+        // Idempotent: same post already pinned for this user/source
+        var pinBoardRows = await fetchBoard(BOARD_PIN_REWARDS);
+        for (var pr = 0; pr < pinBoardRows.length; pr++) {
+          var prm = parseMsg(pinBoardRows[pr] && pinBoardRows[pr].message);
+          if (!prm) continue;
+          if (normUser(prm.user || pinBoardRows[pr].from_username) !== user) continue;
+          if (String(prm.post_id || pinBoardRows[pr].post_id) !== String(postId)) continue;
+          if (prm.granted) {
+            if (taskIdClaim) {
+              try {
+                await upsertPendingTaskRecord(user, {
+                  id: taskIdClaim,
+                  gameId: claimGame,
+                  sessionId: body.session_id || playId || taskIdClaim,
+                  title: 'PIN A NEW PUBLICATION',
+                  status: 'completed',
+                  rewardKind: 'pin_new_publication',
+                  autoPin: true,
+                  postId: postId,
+                  completedAt: Date.now()
+                }, {});
+              } catch (eDone) {}
+            }
+            return json(res, 200, {
+              ok: true,
+              reused: true,
+              pin_granted: true,
+              featured_until: prm.until || null,
+              post_id: postId,
+              source: claimGame,
+              task_id: taskIdClaim || null
+            });
+          }
+        }
+        var pinNew = await grantPinReward(user, postId, claimGame === 'tic_tac_toe' ? 'triki' : claimGame, hours, {
+          play_id: playId,
+          task_id: taskIdClaim || null,
+          session_id: body.session_id || null,
+          new_publication: true
+        });
+        if (!pinNew.pinGranted) {
+          return json(res, 502, {
+            ok: false,
+            error: 'pin_failed',
+            message: 'Publication saved but pin failed — reward not consumed',
+            post_id: postId,
+            task_id: taskIdClaim || null
+          });
+        }
+        if (taskIdClaim) {
+          await upsertPendingTaskRecord(user, {
+            id: taskIdClaim,
+            gameId: claimGame,
+            sessionId: body.session_id || playId || taskIdClaim,
+            title: 'PIN A NEW PUBLICATION',
+            status: 'completed',
+            rewardKind: 'pin_new_publication',
+            autoPin: true,
+            postId: postId,
+            completedAt: Date.now()
+          }, {});
+        }
+        var outClaimNew = {
+          ok: true,
+          pin_granted: true,
+          featured_until: pinNew.featuredUntil,
+          post_id: postId,
+          source: claimGame === 'tic_tac_toe' ? 'triki' : claimGame,
+          task_id: taskIdClaim || null,
+          badge: claimGame === 'roulette' ? 'roulette_won' : 'pin_new_publication',
+          label: 'PIN A NEW PUBLICATION · pinned'
+        };
+        recent.set(lockKey, { at: Date.now(), body: outClaimNew });
+        return json(res, 200, outClaimNew);
+      }
     }
 
     // —— Roulette pin claim (registered only; linked to reward record) ——
@@ -2330,3 +2647,8 @@ module.exports = async function handler(req, res) {
     locks.delete(lockKey);
   }
 };
+
+module.exports.MAX_PENDING_CHALLENGES = MAX_PENDING_CHALLENGES;
+module.exports.BOARD_PENDING_TASKS = BOARD_PENDING_TASKS;
+module.exports.normalizePendingTask = normalizePendingTask;
+module.exports.countActivePendingTasks = countActivePendingTasks;

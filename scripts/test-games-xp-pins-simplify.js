@@ -7,7 +7,11 @@
 var fs = require('fs');
 var path = require('path');
 var root = path.join(__dirname, '..');
-var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appPath = path.join(root, 'app.' + build.build + '.js');
+var appSrc = fs.readFileSync(fs.existsSync(appPath) ? appPath : path.join(root, 'app.js'), 'utf8');
+var html = indexHtml + '\n' + appSrc;
 var game = fs.readFileSync(path.join(root, 'api', 'game-play.js'), 'utf8');
 var del = fs.readFileSync(path.join(root, 'api', 'delete-post.js'), 'utf8');
 function assert(c, m) {
@@ -41,12 +45,16 @@ assert(html.includes('Guest play · 3 free uses per game'), 'guest hub copy');
 assert(game.includes('anon_no_rewards') || game.includes('player.anon'), 'server anon gates rewards');
 assert(html.includes('openRegisteredGame') && !/function openRegisteredGame\(id\)\{\s*if\(!isRegistered\(\)\)/.test(html), 'games open not login-gated');
 
-// 4) Roulette-won pin badge
+// 4) Roulette-won pin badge + PIN A NEW PUBLICATION reward task
 assert(html.includes('🏆 Fijada ganada en la ruleta'), 'badge copy');
 assert(html.includes('function isRouletteWonPin') && html.includes('function pinBadgeHtml'), 'badge helpers');
-assert(html.includes('grantRoulettePinReward') && html.includes("action:'claim_pin'"), 'roulette pin claim');
+assert(html.includes('grantRoulettePinReward') && html.includes("action:'claim_pin'"), 'roulette pin claim helper retained');
 assert(game.includes("source: 'roulette'") && game.includes('roulette_won'), 'server roulette pin provenance');
-assert(html.includes('PINNED 48h') && html.includes('pin_prize'), 'roulette pin prize option');
+assert(
+  (html.includes('PIN A NEW PUBLICATION') || html.includes('PINNED 48h')) && html.includes('pin_prize'),
+  'roulette pin prize option'
+);
+assert(html.includes('pin_new_publication') || html.includes('claim_pin_new'), 'pin-new-publication flow');
 
 // 5) Delete cleans pins
 assert(del.includes('retirePinsForDeletedPost'), 'delete-post retires pins');
