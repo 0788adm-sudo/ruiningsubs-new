@@ -1644,6 +1644,22 @@ function normalizePendingTask(raw, user) {
   if (rewardKind === 'pin' || rewardKind === 'pin_new' || rewardKind === 'pin_publication') {
     rewardKind = 'pin_new_publication';
   }
+  var assignedPostIds = Array.isArray(raw.assignedPostIds)
+    ? raw.assignedPostIds.map(function (x) { return String(x); }).filter(Boolean).slice(0, 12)
+    : (Array.isArray(raw.assigned_post_ids)
+      ? raw.assigned_post_ids.map(function (x) { return String(x); }).filter(Boolean).slice(0, 12)
+      : []);
+  var commentedPostIds = {};
+  var rawCommented = raw.commentedPostIds || raw.commented_post_ids || {};
+  if (rawCommented && typeof rawCommented === 'object' && !Array.isArray(rawCommented)) {
+    Object.keys(rawCommented).slice(0, 12).forEach(function (k) {
+      commentedPostIds[String(k)] = rawCommented[k] ? 1 : 0;
+    });
+  }
+  var taskKind = String(raw.taskKind || raw.task_kind || '').slice(0, 40);
+  if (!taskKind && (String(raw.challengeId || raw.challenge_id || '') === 'comment_on_3_random_posts' || assignedPostIds.length)) {
+    taskKind = 'comment_posts';
+  }
   return {
     kind: 'pending_task',
     id: id,
@@ -1661,12 +1677,17 @@ function normalizePendingTask(raw, user) {
     where: raw.where ? String(raw.where).slice(0, 500) : '',
     status: status,
     badge: String(raw.badge || raw.gameId || raw.game || 'challenges').slice(0, 40),
-    requireMedia: raw.requireMedia !== false,
+    requireMedia: taskKind === 'comment_posts' ? false : raw.requireMedia !== false,
     permanent: !!raw.permanent,
     free_delete: !!raw.free_delete,
     deletion_tier: String(raw.deletion_tier || '').slice(0, 40),
     rewardKind: rewardKind,
     autoPin: !!(raw.autoPin || raw.auto_pin || rewardKind === 'pin_new_publication'),
+    taskKind: taskKind,
+    assignedPostIds: assignedPostIds,
+    commentNeed: Math.max(1, Math.min(12, Number(raw.commentNeed || raw.comment_need || (assignedPostIds.length ? assignedPostIds.length : 3)) || 3)),
+    commentedPostIds: commentedPostIds,
+    commentProgress: Math.max(0, Number(raw.commentProgress || raw.comment_progress || 0) || 0),
     postId: raw.postId || raw.post_id || null,
     createdAt: Number(raw.createdAt || raw.created_at || Date.now()) || Date.now(),
     updatedAt: Number(raw.updatedAt || raw.updated_at || Date.now()) || Date.now(),

@@ -13,7 +13,7 @@ const BOARD_REWARDS = '__GAME_REWARD_DEFS__';
 const BOARD_REDEEMS = '__GAME_REWARD_REDEEMS__';
 
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, all: 1 };
-const PROOF_TYPES = { photo: 1, video: 1, link: 1, wall_post: 1, admin_verify: 1 };
+const PROOF_TYPES = { photo: 1, video: 1, link: 1, wall_post: 1, admin_verify: 1, comment_posts: 1 };
 const DIFFICULTIES = { easy: 1, medium: 1, hard: 1, extreme: 1 };
 const PROGRESS_STATUSES = {
   available: 1,
@@ -61,7 +61,8 @@ var SEED_CATALOG = [
 
   // —— Social / community ——
   { id: 'soc_comment_support', name: 'Comment on a Wall post', description: 'Leave a supportive or obedient comment on another user’s Wall post.', requirements: 'Link or screenshot of your comment', game: 'all', category: 'social', difficulty: 'easy', points: 10, proof_type: 'link', sort_order: 250 },
-  { id: 'soc_feature_request', name: 'Nominate for spotlight', description: 'Nominate another post for spotlight (admin reviews).', requirements: 'Post ID + reason', game: 'all', category: 'social', difficulty: 'easy', points: 15, proof_type: 'admin_verify', sort_order: 260 }
+  { id: 'soc_feature_request', name: 'Nominate for spotlight', description: 'Nominate another post for spotlight (admin reviews).', requirements: 'Post ID + reason', game: 'all', category: 'social', difficulty: 'easy', points: 15, proof_type: 'admin_verify', sort_order: 260 },
+  { id: 'comment_on_3_random_posts', name: 'Comment on 3 Random Posts', description: 'Enter the feed and comment on 3 random posts. Share what you think about each one.', requirements: 'One valid comment on each of 3 assigned posts (DB verified)', game: 'all', category: 'social', difficulty: 'easy', points: 20, proof_type: 'comment_posts', sort_order: 255 }
 ];
 
 /** Future star product — scaffolding only. Never publish/redeem by default. */

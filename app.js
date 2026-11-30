@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611301045 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
+/* Ruinexpose app bundle build 202611301419 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301419';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7390,6 +7390,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
         if(opts.where) existing.where=opts.where;
         if(opts.rewardKind||opts.reward_kind) existing.rewardKind=opts.rewardKind||opts.reward_kind;
         if(opts.autoPin||opts.auto_pin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
+        if(opts.taskKind) existing.taskKind=opts.taskKind;
+        if(opts.requireMedia===false) existing.requireMedia=false;
+        else if(opts.requireMedia===true) existing.requireMedia=true;
+        if(Array.isArray(opts.assignedPostIds) && opts.assignedPostIds.length){
+          // Keep first assignment for this instance — do not reshuffle on idempotent re-assign.
+          if(!Array.isArray(existing.assignedPostIds) || !existing.assignedPostIds.length){
+            existing.assignedPostIds=opts.assignedPostIds.map(String);
+          }
+        }
+        if(opts.commentNeed!=null) existing.commentNeed=Number(opts.commentNeed)||existing.commentNeed||3;
+        if(opts.commentedPostIds && typeof opts.commentedPostIds==='object') existing.commentedPostIds=opts.commentedPostIds;
+        if(opts.commentProgress!=null) existing.commentProgress=Number(opts.commentProgress)||0;
         existing.updatedAt=Date.now();
         var arr0=listGameTasksForUser().map(function(t){return (t&&t.id===existing.id)?existing:t});
         persistGameTasksForUser(arr0);
@@ -7420,6 +7432,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
         deletion_tier:opts.deletion_tier||'',
         rewardKind:rewardKind,
         autoPin:!!(opts.autoPin||opts.auto_pin||rewardKind==='pin_new_publication'),
+        taskKind:opts.taskKind?String(opts.taskKind):'',
+        assignedPostIds:Array.isArray(opts.assignedPostIds)?opts.assignedPostIds.map(String):[],
+        commentNeed:opts.commentNeed!=null?Number(opts.commentNeed)||3:null,
+        commentedPostIds:(opts.commentedPostIds&&typeof opts.commentedPostIds==='object')?opts.commentedPostIds:{},
+        commentProgress:opts.commentProgress!=null?Number(opts.commentProgress)||0:0,
         postId:null,
         createdAt:Date.now(),
         updatedAt:Date.now(),
@@ -7488,6 +7505,298 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
     function pendingGameTasks(){
       return listGameTasksForUser().filter(function(t){return t&&t.status!=='completed'});
     }
+
+    // —— Global loss task: Comment on 3 Random Posts (Roulette / Triki / Dice) ——
+    var COMMENT_POSTS_CHALLENGE_ID='comment_on_3_random_posts';
+    var COMMENT_POSTS_NEED=3;
+    function isCommentPostsLossTask(taskOrCh){
+      if(!taskOrCh) return false;
+      if(typeof taskOrCh==='string'){
+        return taskOrCh===COMMENT_POSTS_CHALLENGE_ID;
+      }
+      if(String(taskOrCh.taskKind||'')==='comment_posts') return true;
+      var cid=String(taskOrCh.challengeId||taskOrCh.id||'');
+      if(cid===COMMENT_POSTS_CHALLENGE_ID) return true;
+      try{
+        var def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null;
+        if(def&&(def.validate==='comment_posts'||def.proof_type==='comment_posts')) return true;
+      }catch(e){}
+      return false;
+    }
+    function commentPostsProgressLabel(task){
+      var need=Number((task&&task.commentNeed)||COMMENT_POSTS_NEED)||COMMENT_POSTS_NEED;
+      var got=Number((task&&task.commentProgress)||0)||0;
+      if(got>need) got=need;
+      return got+'/'+need;
+    }
+    function pickRandomEligibleFeedPostIds(n, excludeUser){
+      n=Math.max(1, Number(n)||COMMENT_POSTS_NEED);
+      excludeUser=String(excludeUser||(currentUser&&currentUser.name)||'').replace(/^@/,'');
+      var seen={}, pool=[];
+      function consider(p){
+        if(!p||p.id==null||p.id==='') return;
+        var id=String(p.id);
+        if(seen[id]) return;
+        if(id.indexOf('__')===0) return;
+        try{if(typeof isDeletedId==='function'&&isDeletedId(id)) return}catch(e){}
+        if(excludeUser){
+          try{if(typeof sameAccountPost==='function'&&sameAccountPost(p, excludeUser)) return}catch(e2){}
+          try{
+            var owner=String(p.user||p.username||'').replace(/^@/,'');
+            if(owner && typeof accountNamesMatch==='function' && accountNamesMatch(owner, excludeUser)) return;
+            if(owner && owner.toLowerCase()===excludeUser.toLowerCase()) return;
+          }catch(e3){}
+        }
+        seen[id]=1;
+        pool.push(id);
+      }
+      try{(typeof posts!=='undefined'&&posts||[]).forEach(consider)}catch(e){}
+      try{(typeof normalFeedPosts!=='undefined'&&normalFeedPosts||[]).forEach(consider)}catch(e){}
+      try{(window.__videoCache||[]).forEach(consider)}catch(e){}
+      for(var i=pool.length-1;i>0;i--){
+        var j=Math.floor(Math.random()*(i+1));
+        var tmp=pool[i]; pool[i]=pool[j]; pool[j]=tmp;
+      }
+      return pool.slice(0, n);
+    }
+    function buildCommentPostsLossTaskOpts(base, spawnId){
+      base=base||{};
+      var cid=String(spawnId||COMMENT_POSTS_CHALLENGE_ID);
+      var def=null;
+      try{def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null}catch(e){}
+      var title=(def&&def.title)||'Comment on 3 Random Posts';
+      var desc=(def&&def.desc)||'Enter the feed and comment on 3 random posts. Share what you think about each one.';
+      var ids=pickRandomEligibleFeedPostIds(COMMENT_POSTS_NEED);
+      return Object.assign({}, base, {
+        challengeId:cid,
+        title:title,
+        desc:desc,
+        instructions:desc+'\n\nProgress: 0/'+COMMENT_POSTS_NEED,
+        requireMedia:false,
+        taskKind:'comment_posts',
+        assignedPostIds:ids,
+        commentNeed:COMMENT_POSTS_NEED,
+        commentedPostIds:{},
+        commentProgress:0
+      });
+    }
+    function ensureCommentPostsAssignment(task){
+      if(!task||!isCommentPostsLossTask(task)) return task;
+      task.taskKind='comment_posts';
+      task.requireMedia=false;
+      task.commentNeed=Number(task.commentNeed)||COMMENT_POSTS_NEED;
+      task.assignedPostIds=Array.isArray(task.assignedPostIds)?task.assignedPostIds.map(String):[];
+      task.commentedPostIds=(task.commentedPostIds&&typeof task.commentedPostIds==='object')?task.commentedPostIds:{};
+      task.commentProgress=Number(task.commentProgress)||0;
+      if(task.assignedPostIds.length < task.commentNeed){
+        var have={};
+        task.assignedPostIds.forEach(function(id){have[String(id)]=1});
+        var extra=pickRandomEligibleFeedPostIds(task.commentNeed);
+        extra.forEach(function(id){
+          if(task.assignedPostIds.length>=task.commentNeed) return;
+          if(have[String(id)]) return;
+          have[String(id)]=1;
+          task.assignedPostIds.push(String(id));
+        });
+      }
+      var progLabel=commentPostsProgressLabel(task);
+      var baseDesc='Enter the feed and comment on 3 random posts. Share what you think about each one.';
+      try{
+        var def=(typeof getChallengeDef==='function')?getChallengeDef(task.challengeId||COMMENT_POSTS_CHALLENGE_ID):null;
+        if(def&&def.desc) baseDesc=def.desc;
+      }catch(e){}
+      task.desc=baseDesc+' · Progress '+progLabel;
+      task.instructions=baseDesc+'\n\nProgress: '+progLabel;
+      var arr=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+      persistGameTasksForUser(arr);
+      try{syncPendingTaskToServer(task)}catch(e){}
+      return task;
+    }
+    async function userHasDbCommentOnPost(postId, username){
+      postId=String(postId||'');
+      username=String(username||'').replace(/^@/,'');
+      if(!postId||!username) return false;
+      var matched=false;
+      var authoritative=false;
+      function nameHit(u){
+        u=String(u||'').replace(/^@/,'');
+        if(!u) return false;
+        try{if(typeof accountNamesMatch==='function') return accountNamesMatch(u, username)}catch(e){}
+        return u.toLowerCase()===username.toLowerCase();
+      }
+      try{
+        var r=await fetch((window.CF_API||CF_API||'')+'/posts/'+encodeURIComponent(postId)+'/comments',{cache:'no-store'});
+        var j=await r.json().catch(function(){return{}});
+        var list=j.comments||j.data||[];
+        if(Array.isArray(list)){
+          authoritative=true;
+          for(var i=0;i<list.length;i++){
+            if(nameHit(list[i]&&(list[i].username||list[i].user))){ matched=true; break; }
+          }
+        }
+      }catch(e){}
+      if(!matched && sb && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
+        try{
+          var res=await sb.from('comments').select('id,username,user').eq('post_id', postId).limit(200);
+          if(res&&!res.error){
+            authoritative=true;
+            var rows=res.data||[];
+            for(var k=0;k<rows.length;k++){
+              if(nameHit(rows[k]&&(rows[k].username||rows[k].user))){ matched=true; break; }
+            }
+          }
+        }catch(e2){}
+      }
+      // Never trust local-only caches for completion — only DB/API evidence.
+      return !!(matched && authoritative);
+    }
+    async function syncCommentPostsLossProgress(task, opts){
+      opts=opts||{};
+      if(!task||!isCommentPostsLossTask(task)) return task;
+      task=ensureCommentPostsAssignment(task);
+      if(String(task.status)==='completed') return task;
+      var who=String((currentUser&&currentUser.name)||localStorage.getItem('rs_guest_name')||'').replace(/^@/,'');
+      if(!who) return task;
+      var ids=(task.assignedPostIds||[]).map(String);
+      var need=Number(task.commentNeed)||COMMENT_POSTS_NEED;
+      var commented={};
+      var count=0;
+      for(var i=0;i<ids.length;i++){
+        var pid=ids[i];
+        var ok=false;
+        try{ok=await userHasDbCommentOnPost(pid, who)}catch(e){ok=false}
+        if(ok){
+          commented[pid]=1;
+          count++;
+        }
+      }
+      // One valid comment per assigned post — never inflate beyond unique assigned IDs.
+      if(count>need) count=need;
+      task.commentedPostIds=commented;
+      task.commentProgress=count;
+      task=ensureCommentPostsAssignment(task);
+      if(count>=need && ids.length>0){
+        if(String(task.status)!=='completed'){
+          completeGameTask(task.id, null);
+          try{completeCommentPostsChallenge(task)}catch(eC){}
+          toast('Task complete · '+commentPostsProgressLabel(task));
+        }else{
+          try{completeCommentPostsChallenge(task)}catch(eC2){}
+        }
+      }else if(opts.toastProgress){
+        toast('Progress '+commentPostsProgressLabel(task));
+      }
+      try{renderCommentPostsLossTaskPanel(task)}catch(e){}
+      try{
+        if(task.gameId==='roulette'||task.gameId==='dice') renderProgressiveTasks(task.gameId);
+      }catch(e2){}
+      try{
+        if(task.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
+      }catch(e3){}
+      return findGameTask(task.id)||task;
+    }
+    function resolveAssignedFeedPost(pid){
+      pid=String(pid||'');
+      var p=null;
+      try{if(typeof findPostAnywhere==='function') p=findPostAnywhere(pid)}catch(e){}
+      if(p) return p;
+      return {id:pid,user:'?',title:'Post #'+pid,desc:''};
+    }
+    function renderCommentPostsLossTaskPanel(task){
+      if(!task||!isCommentPostsLossTask(task)) return;
+      task=ensureCommentPostsAssignment(task);
+      var prog=commentPostsProgressLabel(task);
+      var ids=task.assignedPostIds||[];
+      var doneMap=task.commentedPostIds||{};
+      var rows=ids.map(function(pid, idx){
+        var p=resolveAssignedFeedPost(pid);
+        var done=!!doneMap[String(pid)];
+        var title=String(p.title||p.desc||('Post #'+pid)).replace(/\s+/g,' ').trim().slice(0,80);
+        var who=String(p.user||p.username||'?').replace(/^@/,'');
+        return '<div class="rs-game-card" style="margin-bottom:8px;border-color:'+(done?'rgba(34,197,94,.45)':'rgba(255,106,0,.35)')+'">'
+          +'<div style="font-size:11px;font-weight:900;letter-spacing:.08em;color:'+(done?'#4ade80':'#ffb35c')+';margin-bottom:4px">POST '+(idx+1)+' · '+(done?'DONE':'TO COMMENT')+'</div>'
+          +'<div style="font-weight:800;margin-bottom:4px">'+esc(title||('Post #'+pid))+'</div>'
+          +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">@'+esc(who)+'</div>'
+          +'<button type="button" class="btn '+(done?'btn-secondary':'btn-primary')+'" style="width:100%;min-height:44px;font-weight:900" data-cmt-task-post="'+esc(String(pid))+'">'+(done?'View post':'Comment on this post')+'</button>'
+          +'</div>';
+      }).join('');
+      var html='<div class="rs-games-hero"><div class="rs-games-kicker">LOSS TASK</div>'
+        +'<div class="rs-games-title">'+esc(task.title||'Comment on 3 Random Posts')+'</div>'
+        +'<div class="rs-games-meta">Progress '+esc(prog)+' · comments verified in database</div></div>'
+        +'<div class="rs-game-card" style="margin-bottom:10px">'
+        +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">'+esc('Enter the feed and comment on 3 random posts. Share what you think about each one.')+'</div>'
+        +'<div style="font-size:22px;font-weight:900;color:#ffb35c">'+esc(prog)+'</div></div>'
+        +rows
+        +'<div class="rs-game-card">'
+        +'<button type="button" class="btn btn-secondary" id="cmt-task-refresh" style="width:100%;margin-bottom:8px;min-height:44px;font-weight:900">Refresh progress</button>'
+        +'<button type="button" class="btn btn-ghost" id="cmt-task-feed" style="width:100%;margin-bottom:8px">Open feed</button>'
+        +'<button type="button" class="btn btn-ghost" id="cmt-task-back" style="width:100%">← Back</button></div>';
+      try{showPanel('challenges')}catch(e){}
+      try{showGamePlay(html)}catch(e2){
+        var play=document.getElementById('games-play')||document.getElementById('challenges-play');
+        if(play){ play.style.display='block'; play.innerHTML=html; }
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-cmt-task-post]'),function(btn){
+        btn.onclick=function(){
+          var pid=btn.getAttribute('data-cmt-task-post');
+          window.__activeCommentPostsTaskId=task.id;
+          try{showPanel('feed')}catch(e){}
+          try{openDetail(pid, true)}catch(e2){toast('Open post #'+pid)}
+        };
+      });
+      var ref=document.getElementById('cmt-task-refresh');
+      if(ref) ref.onclick=function(){ syncCommentPostsLossProgress(task,{toastProgress:true}); };
+      var feedBtn=document.getElementById('cmt-task-feed');
+      if(feedBtn) feedBtn.onclick=function(){
+        window.__activeCommentPostsTaskId=task.id;
+        try{showPanel('feed')}catch(e){}
+        toast('Comment on your 3 assigned posts · '+commentPostsProgressLabel(task));
+      };
+      var back=document.getElementById('cmt-task-back');
+      if(back) back.onclick=function(){
+        try{
+          if(task.gameId==='roulette'){ openRoulette(); return; }
+          if(task.gameId==='dice'){ openDiceGame(); return; }
+          if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
+        }catch(e){}
+        try{renderChallengesHub()}catch(e2){}
+      };
+    }
+    function openCommentPostsLossTask(taskOrId){
+      var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
+      if(!task){toast('Task not found');return false}
+      try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}
+      acceptGameTask(task.id);
+      task=ensureCommentPostsAssignment(task);
+      window.__activeGameTaskId=task.id;
+      window.__activeCommentPostsTaskId=task.id;
+      renderCommentPostsLossTaskPanel(task);
+      syncCommentPostsLossProgress(task,{toastProgress:false});
+      return true;
+    }
+    async function onCommentSavedForLossTasks(postId, who){
+      postId=String(postId||'');
+      if(!postId) return;
+      var pending=pendingGameTasks().filter(isCommentPostsLossTask);
+      if(!pending.length) return;
+      for(var i=0;i<pending.length;i++){
+        var t=ensureCommentPostsAssignment(pending[i]);
+        var ids=(t.assignedPostIds||[]).map(String);
+        if(ids.indexOf(postId)<0) continue;
+        // DB is source of truth — re-verify all assigned posts after each save.
+        await syncCommentPostsLossProgress(t,{toastProgress:true});
+      }
+    }
+    window.isCommentPostsLossTask=isCommentPostsLossTask;
+    window.openCommentPostsLossTask=openCommentPostsLossTask;
+    window.commentPostsProgressLabel=commentPostsProgressLabel;
+    window.ensureCommentPostsAssignment=ensureCommentPostsAssignment;
+    window.syncCommentPostsLossProgress=syncCommentPostsLossProgress;
+    window.buildCommentPostsLossTaskOpts=buildCommentPostsLossTaskOpts;
+    window.pickRandomEligibleFeedPostIds=pickRandomEligibleFeedPostIds;
+    window.onCommentSavedForLossTasks=onCommentSavedForLossTasks;
+
     // —— Expandable catalog tasks + points (Coins stay separate) ——
     var RS_TASK_CATALOG_SEED=[
       {id:'pub_wall_photo',name:'Upload to the Wall',description:'Publish one clear photo on the Wall with a short caption.',requirements:'Photo post on Wall',game:'all',category:'publication',difficulty:'easy',points:15,proof_type:'wall_post'},
@@ -7515,7 +7824,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
       {id:'prog_video_hold',name:'Hold and count',description:'Hold a pose and count out loud to 15 on video, then publish.',requirements:'Video with audible count',game:'dice',category:'progressive',difficulty:'medium',points:38,proof_type:'video'},
       {id:'prog_multi_game',name:'Cross-game proof',description:'Complete one proof from Roulette and one from Dice (any order).',requirements:'Two proofs · admin verify',game:'all',category:'progressive',difficulty:'hard',points:70,proof_type:'admin_verify'},
       {id:'soc_comment_support',name:'Comment on a Wall post',description:'Leave a comment on another user\'s Wall post.',requirements:'Link or screenshot of comment',game:'all',category:'social',difficulty:'easy',points:10,proof_type:'link'},
-      {id:'soc_feature_request',name:'Nominate for spotlight',description:'Nominate another post for spotlight (admin reviews).',requirements:'Post ID + reason',game:'all',category:'social',difficulty:'easy',points:15,proof_type:'admin_verify'}
+      {id:'soc_feature_request',name:'Nominate for spotlight',description:'Nominate another post for spotlight (admin reviews).',requirements:'Post ID + reason',game:'all',category:'social',difficulty:'easy',points:15,proof_type:'admin_verify'},
+      {id:'comment_on_3_random_posts',name:'Comment on 3 Random Posts',description:'Enter the feed and comment on 3 random posts. Share what you think about each one.',requirements:'One valid comment on each of 3 assigned posts (DB verified)',game:'all',category:'social',difficulty:'easy',points:20,proof_type:'comment_posts'}
     ];
     var __taskCatalogCache=null;
     var __taskPointsCache=0;
@@ -7769,6 +8079,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
         deletion_tier:opts.deletion_tier||'',
         rewardKind:opts.rewardKind||(gt&&gt.rewardKind)||'',
         autoPin:!!(opts.autoPin||(gt&&gt.autoPin)),
+        taskKind:opts.taskKind||(gt&&gt.taskKind)||'',
+        assignedPostIds:Array.isArray(opts.assignedPostIds)?opts.assignedPostIds.slice():((gt&&gt.assignedPostIds)||[]),
+        commentNeed:opts.commentNeed!=null?opts.commentNeed:((gt&&gt.commentNeed)||null),
+        commentedPostIds:(opts.commentedPostIds||(gt&&gt.commentedPostIds)||{}),
+        commentProgress:opts.commentProgress!=null?opts.commentProgress:((gt&&gt.commentProgress)||0),
         status:(gt&&gt.status)||'assigned',
         slot:pendingCount+1,
         at:Date.now()
@@ -7779,6 +8094,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
     }
     function progressiveStatusLabel(st, task){
       if(task&&isPinPublicationTask(task)&&String(st||'')!=='completed') return 'PIN A NEW PUBLICATION';
+      if(task&&typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task)&&String(st||'')!=='completed'){
+        return 'COMMENTS '+commentPostsProgressLabel(task);
+      }
       st=String(st||'assigned').toLowerCase();
       if(st==='completed') return 'COMPLETED';
       if(st==='pending_review'||st==='submitted'||st==='pending') return 'PENDING REVIEW';
@@ -7882,7 +8200,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
         for(var i=0;i<rows.length;i++){
           if(String(rows[i].task.id)===String(taskId)||String(rows[i].entry.taskId)===String(taskId)){
             var e=rows[i].entry;
-            task=assignGameTask({
+            var rebuildOpts={
               gameId:game,
               sessionId:e.playId,
               challengeId:e.challengeId||null,
@@ -7893,7 +8211,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
               permanent:!!e.permanent,free_delete:!!e.free_delete,deletion_tier:e.deletion_tier||'',
               rewardKind:e.rewardKind||'',autoPin:!!e.autoPin,
               badge:game,requireMedia:true
-            });
+            };
+            if(e.taskKind==='comment_posts'||(typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask({challengeId:e.challengeId,taskKind:e.taskKind}))){
+              rebuildOpts=buildCommentPostsLossTaskOpts(rebuildOpts, e.challengeId||COMMENT_POSTS_CHALLENGE_ID);
+              if(Array.isArray(e.assignedPostIds)&&e.assignedPostIds.length) rebuildOpts.assignedPostIds=e.assignedPostIds.map(String);
+              if(e.commentNeed!=null) rebuildOpts.commentNeed=e.commentNeed;
+              if(e.commentedPostIds) rebuildOpts.commentedPostIds=e.commentedPostIds;
+              if(e.commentProgress!=null) rebuildOpts.commentProgress=e.commentProgress;
+            }
+            task=assignGameTask(rebuildOpts);
             break;
           }
         }
@@ -7953,7 +8279,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
         listEl.innerHTML=assigned.map(function(t){
           var st=String(t.status||'assigned');
           var isPin=isPinPublicationTask(t);
-          var label=isPin?'PIN A NEW PUBLICATION':(st==='accepted'?'IN PROGRESS':(st==='assigned'?'AVAILABLE':'PENDING'));
+          var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(t);
+          try{if(isCmt) t=ensureCommentPostsAssignment(t)||t}catch(eEnsT){}
+          var label=isPin?'PIN A NEW PUBLICATION':(isCmt?('COMMENTS '+commentPostsProgressLabel(t)):(st==='accepted'?'IN PROGRESS':(st==='assigned'?'AVAILABLE':'PENDING')));
           var xpHint=isPin?'PIN':'';
           try{
             if(!isPin){
@@ -7968,8 +8296,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
             +'<div class="gt-top"><span class="gt-status">'+esc(label)+'</span><span class="gt-pts">'+esc(xpHint)+'</span></div>'
             +'<div class="gt-title">'+esc(t.title||'Match task')+'</div>'
             +'<div class="gt-desc">'+esc(String(t.desc||t.instructions||'').slice(0,200))+'</div>'
-            +'<div class="gt-reqs">'+(isPin?'Publish a NEW photo/video — auto-pins after success':'Match: '+esc(String(t.sessionId||'—')))+'</div>'
-            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+(isPin?'Publish &amp; pin':'View task')+'</button>'
+            +'<div class="gt-reqs">'+(isPin?'Publish a NEW photo/video — auto-pins after success':(isCmt?'Comment on 3 assigned feed posts':'Match: '+esc(String(t.sessionId||'—'))))+'</div>'
+            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+(isPin?'Publish &amp; pin':(isCmt?('Open · '+commentPostsProgressLabel(t)):'View task'))+'</button>'
             +'</div>';
         }).join('');
         Array.prototype.forEach.call(listEl.querySelectorAll('[data-view-task]'),function(btn){
@@ -8222,6 +8550,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301045';
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Comment-on-3-posts loss task → feed comment UI (never the media proof composer).
+      try{
+        if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(task)){
+          return openCommentPostsLossTask(task);
+        }
+      }catch(eCmt){}
       // Confession tasks → paper writing UI (never the media proof composer).
       try{
         var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
@@ -11210,6 +11544,20 @@ async function claimPayPalPack(p){
             badge:'dice',
             requireMedia:true
           };
+          // Possible global loss consequence: comment on 3 random posts.
+          try{
+            if(spawnId && typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask({challengeId:spawnId})){
+              diceTaskOpts=buildCommentPostsLossTaskOpts({
+                gameId:'dice',
+                sessionId:playId,
+                badge:'dice',
+                wear:wearTxt,
+                pose:poseTxt,
+                proof:proofTxt,
+                where:whereTxt
+              }, spawnId);
+            }
+          }catch(eCmtDice){}
           // Progressive: one challenge per completed roll, max 15 pending, pick any order.
           var prog=registerProgressivePlayTask('dice', playId, diceTaskOpts);
           if(!prog){
@@ -11663,6 +12011,19 @@ function pendingRouletteTasks(){
               rewardKind:isPinPrize?'pin_new_publication':'',
               autoPin:!!isPinPrize
             };
+            // Possible global loss consequence on non-prize spins: comment on 3 random posts.
+            try{
+              if(spawnId && typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask({challengeId:spawnId})){
+                rouTaskOpts=buildCommentPostsLossTaskOpts({
+                  gameId:'roulette',
+                  sessionId:playId,
+                  badge:'roulette',
+                  permanent:!!opt.permanent,
+                  free_delete:!!opt.free_delete,
+                  deletion_tier:opt.deletion_tier||''
+                }, spawnId);
+              }
+            }catch(eCmtRou){}
             var progR=registerProgressivePlayTask('roulette', playId, rouTaskOpts);
             if(progR && isPinPrize){
               try{
@@ -23895,6 +24256,8 @@ function profileStatsHtml(userPosts, extra){
       {id:'defeat_text',cat:'CONFESSION',icon:'✍️',title:'DEFEAT CONFESSION',desc:'Write a short confession about your loss and publish it on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',spawn:'defeat',xp:15,proof_type:'confession',confession:true,min_chars:40},
       {id:'defeat_photo',cat:'GAMES',icon:'📷',title:'DEFEAT POSE',desc:'Kneel, hands on thighs, hold a paper that says I LOST. Photograph it and publish proof.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'Upload the photo proof.',spawn:'defeat',xp:20,proof_type:'photo'},
       {id:'defeat_video',cat:'GAMES',icon:'🎥',title:'DEFEAT HOLD',desc:'Hold a kneeling pose for 20 seconds on video, then publish the clip as proof.',difficulty:'HARD',evidence:'WALL_POST',validate:'video',hours:48,prompt:'Upload the video proof.',spawn:'defeat',xp:25,proof_type:'video'},
+      // Global loss task — possible consequence on Roulette / Triki / Dice losses.
+      {id:'comment_on_3_random_posts',cat:'COMMUNITY',icon:'💬',title:'Comment on 3 Random Posts',desc:'Enter the feed and comment on 3 random posts. Share what you think about each one.',difficulty:'EASY',evidence:'COMMUNITY_ACTION',validate:'comment_posts',hours:48,prompt:'Comment on each assigned post.',spawn:'defeat',xp:20,proof_type:'comment_posts',comment_need:3},
       // CONFESSIONS — normal question tasks (not a 4th game). Expand RS_CONFESSION_QUESTIONS to add more.
       {id:'confession_write',cat:'CONFESSION',icon:'✍️',title:'CONFESSION',desc:'Answer the assigned question and publish your confession on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:15,proof_type:'confession',confession:true,min_chars:40},
       {id:'confession_deep',cat:'CONFESSION',icon:'🖤',title:'DEEP CONFESSION',desc:'Answer a harder confession question and publish it publicly on Wall → Confessions.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:25,proof_type:'confession',confession:true,min_chars:80},
@@ -24472,13 +24835,16 @@ function profileStatsHtml(userPosts, extra){
           pend.slice(0,15).forEach(function(task){
             var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
             var isPin=isPinPublicationTask(task);
+            var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task);
+            try{if(isCmt) task=ensureCommentPostsAssignment(task)||task}catch(eEnsP){}
             var stLabel=isPin?'PIN A NEW PUBLICATION':progressiveStatusLabel(task.status||'assigned', task);
-            html+='<div class="rs-game-card'+(isPin?' is-pin-reward':'')+'" style="border-color:'+(isPin?'rgba(245,197,24,.65)':'rgba(245,197,24,.4)')+'">';
+            var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL'));
+            html+='<div class="rs-game-card'+(isPin?' is-pin-reward':'')+'" style="border-color:'+(isPin?'rgba(245,197,24,.65)':(isCmt?'rgba(255,106,0,.45)':'rgba(245,197,24,.4)'))+'">';
             html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
             html+='<div class="rs-game-name">'+esc(task.title||'Game task')+'</div>';
             html+='<div class="rs-game-desc">'+esc(String(task.desc||task.instructions||'').slice(0,200))+'</div>';
-            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(isPin?'Auto-pin after publish':'Linked to match')+'</span>';
-            html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+(isPin?'PUBLISH &amp; PIN':(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL'))+'</button></div></div>';
+            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(isPin?'Auto-pin after publish':(isCmt?'DB-verified comments':'Linked to match'))+'</span>';
+            html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
           });
         }
       }catch(e){}
@@ -24520,6 +24886,33 @@ function profileStatsHtml(userPosts, extra){
       if(!currentUser||!currentUser.name){toast('Identity not ready — reload');return}
       // Ensure Challenges panel is visible — otherwise games-play stays hidden inside another panel.
       try{showPanel('challenges')}catch(e){}
+      // Global loss task: comment on 3 random posts → dedicated feed-comment UI.
+      try{
+        if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(id)){
+          var cmtTask=null;
+          pendingGameTasks().forEach(function(t){
+            if(!cmtTask && isCommentPostsLossTask(t) && String(t.challengeId||'')===String(id)) cmtTask=t;
+          });
+          if(!cmtTask){
+            pendingGameTasks().forEach(function(t){
+              if(!cmtTask && isCommentPostsLossTask(t)) cmtTask=t;
+            });
+          }
+          if(cmtTask){ openCommentPostsLossTask(cmtTask); return; }
+          var spawnedMeta=null;
+          try{
+            var stC=challengeUserState();
+            spawnedMeta=(stC.spawned&&(stC.spawned[id]||null))||null;
+          }catch(eSp){}
+          cmtTask=assignGameTask(buildCommentPostsLossTaskOpts({
+            gameId:(spawnedMeta&&spawnedMeta.gameId)||'challenges',
+            sessionId:(spawnedMeta&&spawnedMeta.sessionId)||('comment_'+Date.now()),
+            badge:(spawnedMeta&&spawnedMeta.gameId)||'challenges'
+          }, id));
+          openCommentPostsLossTask(cmtTask);
+          return;
+        }
+      }catch(eOpenCmt){}
       // Ensure sticky daily set exists first
       var daily=pickDailyChallenges(4);
       var ch=null;
@@ -24963,6 +25356,39 @@ function profileStatsHtml(userPosts, extra){
       }
     }
     window.publishConfessionStatus=publishConfessionStatus;
+    function completeCommentPostsChallenge(task){
+      if(!task||!isCommentPostsLossTask(task)) return false;
+      if(!currentUser||!currentUser.name) return false;
+      if(String(task.status)==='completed' && task._challengeXpDone) return true;
+      var chId=task.challengeId||COMMENT_POSTS_CHALLENGE_ID;
+      var ch=getChallengeDef(chId);
+      if(!ch) ch={id:chId,title:task.title||'Comment on 3 Random Posts',xp:20};
+      var st=challengeUserState();
+      var day=rsDayKey();
+      var spawnMeta=(st.spawned&&st.spawned[chId])||null;
+      var key=challengeCompletedId(chId, day);
+      if(spawnMeta&&spawnMeta.sessionId) key=key+'|'+spawnMeta.sessionId;
+      else if(task.sessionId) key=key+'|'+task.sessionId;
+      if(st.completions[key]&&st.completions[key].status==='completed'){
+        task._challengeXpDone=true;
+        return true;
+      }
+      var awarded=0;
+      try{awarded=awardChallengeXp(ch)}catch(e){awarded=0}
+      st.completions[key]={
+        status:'completed',day:day,xp:awarded,at:Date.now(),challengeId:chId,
+        evidenceStatus:'FEED_COMMENTS',postId:'',sessionId:task.sessionId||(spawnMeta&&spawnMeta.sessionId)||'',
+        assignedPostIds:(task.assignedPostIds||[]).slice(),
+        commentProgress:Number(task.commentProgress)||COMMENT_POSTS_NEED
+      };
+      st.completions[chId]={status:'completed',day:day,xp:awarded,at:Date.now(),postId:''};
+      st.stats.completed=(Number(st.stats.completed)||0)+1;
+      if(spawnMeta){ try{delete st.spawned[chId]}catch(e){} if(spawnMeta.key) try{delete st.spawned[spawnMeta.key]}catch(e2){} }
+      persistChallengeUser(st);
+      task._challengeXpDone=true;
+      try{pushNotif(currentUser.name,'system','badge',null,'✓ Challenge complete · '+ch.title+(awarded?(' · +'+awarded+' XP'):''))}catch(e){}
+      return true;
+    }
     function completeChallengeFromPublish(postId, meta){
       meta=meta||{};
       // Allow anonymous + registered — only after a successful publish (caller passes postId).
@@ -25275,7 +25701,7 @@ function profileStatsHtml(userPosts, extra){
       return grantXp(action, String(sessionId||''), true);
     }
     function pickDefeatChallengeId(session){
-      var pool=['defeat_text','defeat_photo','defeat_video','defeat_response'];
+      var pool=['defeat_text','defeat_photo','defeat_video','defeat_response','comment_on_3_random_posts'];
       var seed=String((session&&session.id)||Date.now());
       var h=0; for(var i=0;i<seed.length;i++) h=(h*31+seed.charCodeAt(i))>>>0;
       return pool[h%pool.length];
@@ -26013,7 +26439,7 @@ function profileStatsHtml(userPosts, extra){
         try{
           var spawnDef0=getChallengeDef(spawnedId)||getChallengeDef('defeat_response');
           var xpReward=Number((spawnDef0&&(spawnDef0.xp||spawnDef0.points))||20)||20;
-          lossTask=assignGameTask({
+          var lossOpts={
             gameId:'tic_tac_toe',
             sessionId:session.id,
             challengeId:spawnedId||(spawnDef0&&spawnDef0.id)||'defeat_response',
@@ -26021,8 +26447,16 @@ function profileStatsHtml(userPosts, extra){
             desc:(spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.',
             instructions:((spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):'')+'\n\nReward: +'+xpReward+' XP',
             badge:'tic_tac_toe',
-            requireMedia:!(spawnDef0&&spawnDef0.validate==='text')
-          });
+            requireMedia:!(spawnDef0&&(spawnDef0.validate==='text'||spawnDef0.validate==='comment_posts'||isCommentPostsLossTask(spawnDef0)))
+          };
+          try{
+            if(isCommentPostsLossTask(spawnDef0)||isCommentPostsLossTask({challengeId:spawnedId})){
+              lossOpts=buildCommentPostsLossTaskOpts(lossOpts, spawnedId||COMMENT_POSTS_CHALLENGE_ID);
+              lossOpts.instructions=(lossOpts.instructions||lossOpts.desc||'')+'\n\nReward: +'+xpReward+' XP';
+            }
+          }catch(eCmtTtt){}
+          lossTask=assignGameTask(lossOpts);
+          try{if(lossTask&&isCommentPostsLossTask(lossTask)) ensureCommentPostsAssignment(lossTask)}catch(eEns){}
         }catch(e){}
       } else if(result==='win'){
         if(ch.wins>=3){
@@ -30967,6 +31401,7 @@ async function onIdFace(e){
       if(post&&sb)try{await pushNotif(post.user,who,'comment',postId,'💬 @'+who+' commented on your post')}catch(e){}
       if(input)input.value='';
       toast('Comment posted');
+      try{await onCommentSavedForLossTasks(postId, who)}catch(eLossCmt){}
       try{openDetail(postId,true)}catch(e){}
     }
     async function pushNotif(toUser,fromUser,type,postId,message){
