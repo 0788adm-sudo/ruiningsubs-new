@@ -1,6 +1,6 @@
 {
-  "build": "202611300615",
+  "build": "202611300730",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Wall/Extended first-load: race CF\u2225SB, no black voids, progressive paint, defer videos"
+  "note": "Removal/Games Requests durable persist + Coins multi-wallet spend + Bogota admin times"
 }

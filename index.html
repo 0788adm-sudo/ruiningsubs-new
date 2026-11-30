@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611300615"/>
+  <meta name="rs-app-build" content="202611300730"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +59,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611300615';
+  window.__RS_APP_BUILD='202611300730';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -4875,6 +4875,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <button type="button" class="tab" data-asec="pinreq">Pin req<span class="admin-badge" id="ab-pinreq" hidden>0</span></button>
             <button type="button" class="tab" data-asec="removereq">DELETE REQUESTS<span class="admin-badge" id="ab-removereq" hidden>0</span></button>
             <button type="button" class="tab" data-asec="freeremoval">Removal Requests<span class="admin-badge" id="ab-freeremoval" hidden>0</span></button>
+            <button type="button" class="tab" data-asec="gamesreq">Games Requests<span class="admin-badge" id="ab-gamesreq" hidden>0</span></button>
             <button type="button" class="tab" data-asec="stories">Stories<span class="admin-badge" id="ab-stories" hidden>0</span></button>
             <button type="button" class="tab" data-asec="print">Print<span class="admin-badge" id="ab-print" hidden>0</span></button>
             <button type="button" class="tab" data-asec="coins">Reloads<span class="admin-badge" id="ab-coins" hidden>0</span></button>
@@ -4927,6 +4928,23 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             </div>
             <div id="admin-free-removal-list"><div class="empty">Open to load…</div></div>
             <div id="admin-free-removal-detail" style="display:none;margin-top:12px"></div>
+          </div>
+
+          <div class="admin-sec" id="asec-gamesreq" style="display:none">
+            <div class="admin-card" style="margin-bottom:10px">
+              <strong>Games Requests</strong>
+              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">External PayPal / Throne claims for <b>+10 game attempts</b> (Ruin Roulette, Exposure Dice, Tic-Tac-Toe). Separate from Removal Requests and DELETE REQUESTS. Coins purchases credit instantly and never appear here. <b>APPROVE</b> grants exactly 10 attempts to that game; <b>REJECT</b> denies without crediting. Times shown in America/Bogota.</p>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminGamesRequests()">↻ Refresh</button>
+                <select id="admin-gamesreq-filter" onchange="renderAdminGamesRequests()" style="padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px">
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="all">All</option>
+                </select>
+              </div>
+            </div>
+            <div id="admin-games-request-list"><div class="empty">Open to load…</div></div>
           </div>
 
           <div class="admin-sec" id="asec-stories" style="display:none">
@@ -5274,7 +5292,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611300615';
+    window.__RS_APP_BUILD='202611300730';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5329,8 +5347,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611300615';
-    var CHUNKS=["/app.202611300615.p0.js", "/app.202611300615.p1.js", "/app.202611300615.p2.js", "/app.202611300615.p3.js", "/app.202611300615.p4.js", "/app.202611300615.p5.js", "/app.202611300615.p6.js"];
+    var BUILD='202611300730';
+    var CHUNKS=["/app.202611300730.p0.js", "/app.202611300730.p1.js", "/app.202611300730.p2.js", "/app.202611300730.p3.js", "/app.202611300730.p4.js", "/app.202611300730.p5.js", "/app.202611300730.p6.js"];
 
     function paintEntered(){
       try{

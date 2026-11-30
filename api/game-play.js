@@ -1140,39 +1140,223 @@ async function handleUsernameIdentity(req, res, body, query) {
   return json(res, 400, { ok: false, error: 'unknown_identity_action' });
 }
 
-async function spendViaWallet(user, coins, action, ref) {
-  // Allow stable anonymous wallets (anon_<id>) — block only bare guest/anon placeholders.
-  var u = normUser(user);
-  if (!u || u === 'anon' || u === 'guest') {
+/**
+ * CF wallets are case-sensitive (MasterSan ≠ mastersan). Never lowercase before spend.
+ * Same resolve order as /api/delete-post: probe CF + coin_wallets across case variants,
+ * spend from the funded key. Prevents false "insufficient" when the header shows coins.
+ */
+function walletUserKey(u) {
+  return String(u || '')
+    .trim()
+    .replace(/^@+/, '')
+    .slice(0, 40);
+}
+
+function walletUserCandidates(raw, extra) {
+  var primary = walletUserKey(raw);
+  var out = [];
+  function push(v) {
+    v = walletUserKey(v);
+    if (!v) return;
+    if (out.indexOf(v) < 0) out.push(v);
+  }
+  push(primary);
+  push(primary.toLowerCase());
+  var list = Array.isArray(extra) ? extra : extra ? [extra] : [];
+  for (var i = 0; i < list.length; i++) push(list[i]);
+  return out;
+}
+
+async function cfWalletBalance(user) {
+  try {
+    var res = await cfFetch('/wallet?user=' + encodeURIComponent(user));
+    if (!(res.json && res.json.ok !== false) && !res.ok) return 0;
+    return Number((res.json && res.json.balance) || 0) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function sbWalletBalance(user) {
+  try {
+    var rest = await sbRestIdentity(
+      '/rest/v1/coin_wallets?select=balance&user_id=eq.' + encodeURIComponent(user) + '&limit=1',
+      { method: 'GET' }
+    );
+    if (!rest || !rest.ok) return 0;
+    var rows = Array.isArray(rest.data) ? rest.data : [];
+    return Number((rows[0] && rows[0].balance) || 0) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function resolveWalletBalance(rawUser, extraUsers) {
+  var candidates = walletUserCandidates(rawUser, extraUsers);
+  var best = { user: candidates[0] || walletUserKey(rawUser), balance: 0, source: 'cf' };
+  var jobs = [];
+  for (var i = 0; i < candidates.length; i++) {
+    (function (u) {
+      jobs.push(
+        cfWalletBalance(u).then(function (bal) {
+          return { user: u, balance: Number(bal) || 0, source: 'cf' };
+        })
+      );
+      jobs.push(
+        sbWalletBalance(u).then(function (bal) {
+          return { user: u, balance: Number(bal) || 0, source: 'supabase' };
+        })
+      );
+    })(candidates[i]);
+  }
+  var results = await Promise.all(jobs);
+  for (var j = 0; j < results.length; j++) {
+    if (results[j].balance > best.balance) best = results[j];
+  }
+  return best;
+}
+
+async function spendSupabaseWallet(user, coins, action, ref) {
+  var bal = await sbWalletBalance(user);
+  if (bal < coins) return { ok: false, error: 'insufficient', balance: bal, need: coins };
+  var next = bal - coins;
+  try {
+    var r = await fetch(
+      SB_URL +
+        '/rest/v1/coin_wallets?user_id=eq.' +
+        encodeURIComponent(user) +
+        '&balance=gte.' +
+        coins,
+      {
+        method: 'PATCH',
+        headers: {
+          apikey: SB_KEY,
+          Authorization: 'Bearer ' + SB_KEY,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({ balance: next, updated_at: new Date().toISOString() }),
+        cache: 'no-store'
+      }
+    );
+    var j = await r.json().catch(function () { return []; });
+    var rows = Array.isArray(j) ? j : [];
+    if (!r.ok || !rows.length) {
+      return { ok: false, error: 'insufficient', balance: bal, need: coins };
+    }
+    return {
+      ok: true,
+      reused: false,
+      balance: Number(rows[0].balance) || next,
+      coins: coins,
+      user: user,
+      source: 'supabase'
+    };
+  } catch (e) {
+    return { ok: false, error: 'sb_spend_failed', balance: bal };
+  }
+}
+
+async function spendViaWallet(user, coins, action, ref, extraUsers) {
+  // Preserve original casing for CF. Also accept explicit wallet_user aliases.
+  var primary = walletUserKey(user);
+  if (!primary || primary === 'anon' || primary === 'guest') {
     return { ok: false, error: 'login_required_for_paid' };
   }
-  if (isAnonUser(u)) {
-    var aid = sanitizeAnonId(u.replace(/^anon[_:]/i, ''));
+  if (isAnonUser(primary.toLowerCase())) {
+    var aid = sanitizeAnonId(primary.replace(/^anon[_:]/i, ''));
     if (!isValidAnonId(aid)) {
       return { ok: false, error: 'login_required_for_paid' };
     }
   }
-  var led = await cfFetch('/wallet/ledger?user=' + encodeURIComponent(user));
-  var rows = (led.json && led.json.ledger) || [];
-  for (var i = 0; i < rows.length; i++) {
-    var row = rows[i] || {};
-    if (String(row.kind || '') === 'spend' && String(row.action || '') === action && String(row.ref_id || row.ref || '') === String(ref)) {
-      return { ok: true, reused: true, balance: null, coins: coins };
+
+  var candidates = walletUserCandidates(primary, extraUsers);
+  // Idempotent reuse across case variants (short window).
+  for (var ci = 0; ci < candidates.length; ci++) {
+    try {
+      var led = await cfFetch('/wallet/ledger?user=' + encodeURIComponent(candidates[ci]));
+      var rows = (led.json && led.json.ledger) || [];
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i] || {};
+        if (
+          String(row.kind || '') === 'spend' &&
+          String(row.action || '') === action &&
+          String(row.ref_id || row.ref || '') === String(ref)
+        ) {
+          return { ok: true, reused: true, balance: null, coins: coins, user: candidates[ci], source: 'ledger' };
+        }
+      }
+    } catch (e) {}
+  }
+
+  var resolved = await resolveWalletBalance(primary, extraUsers);
+  if ((Number(resolved.balance) || 0) < coins) {
+    return {
+      ok: false,
+      error: 'insufficient',
+      need: coins,
+      balance: Number(resolved.balance) || 0,
+      user: resolved.user || primary,
+      source: resolved.source || null
+    };
+  }
+
+  // Prefer Supabase when that wallet holds the funds (fast + atomic gte check).
+  if (resolved.source === 'supabase' && resolved.balance >= coins) {
+    var sbSpend = await spendSupabaseWallet(resolved.user, coins, action, ref);
+    if (sbSpend.ok) return sbSpend;
+  }
+
+  // CF spend on highest-balance candidate first, then fall through variants.
+  var ordered = [];
+  function pushUser(u) {
+    u = walletUserKey(u);
+    if (!u) return;
+    if (ordered.indexOf(u) < 0) ordered.push(u);
+  }
+  pushUser(resolved.user);
+  for (var oi = 0; oi < candidates.length; oi++) pushUser(candidates[oi]);
+
+  var lastErr = '';
+  var bestHave = Number(resolved.balance) || 0;
+  for (var si = 0; si < ordered.length; si++) {
+    var spendUser = ordered[si];
+    var res = await cfFetch('/wallet', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: SITE },
+      body: JSON.stringify({ user: spendUser, spend: coins, action: action, ref: ref })
+    });
+    if (res.json && res.json.ok) {
+      return {
+        ok: true,
+        reused: false,
+        balance: res.json.balance != null ? Number(res.json.balance) : null,
+        coins: coins,
+        user: spendUser,
+        source: 'cf'
+      };
     }
+    var err = String((res.json && (res.json.error || res.json.message)) || '');
+    var reported = Number((res.json && res.json.balance) || 0) || 0;
+    if (reported > bestHave) bestHave = reported;
+    if (/insufficient|not enough|balance/i.test(err) || res.status === 402 || res.status === 400) {
+      lastErr = 'insufficient';
+      continue;
+    }
+    lastErr = err || 'spend_failed';
   }
-  var res = await cfFetch('/wallet', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: SITE },
-    body: JSON.stringify({ user: user, spend: coins, action: action, ref: ref })
-  });
-  if (res.json && res.json.ok) {
-    return { ok: true, reused: false, balance: res.json.balance != null ? Number(res.json.balance) : null, coins: coins };
-  }
-  var err = String((res.json && (res.json.error || res.json.message)) || '');
-  if (/insufficient|not enough|balance/i.test(err) || res.status === 402 || res.status === 400) {
-    return { ok: false, error: 'insufficient', need: coins, balance: Number((res.json && res.json.balance) || 0) || 0 };
-  }
-  return { ok: false, error: err || 'spend_failed' };
+
+  // Re-resolve so we never report have:0 when the header wallet still has coins.
+  var again = await resolveWalletBalance(primary, extraUsers);
+  var have = Math.max(Number(again.balance) || 0, bestHave);
+  return {
+    ok: false,
+    error: have < coins ? 'insufficient' : lastErr || 'spend_failed',
+    need: coins,
+    balance: have,
+    user: again.user || primary,
+    source: again.source || null
+  };
 }
 
 function bearerToken(req) {
@@ -1723,7 +1907,18 @@ module.exports = async function handler(req, res) {
       if (action === 'roulette_pack') packGame = 'roulette';
       var packCost = packCostForGame(packGame);
       var packSpendAction = packActionForGame(packGame);
-      var packSpend = await spendViaWallet(user, packCost, packSpendAction, playId);
+      // Prefer original-cased wallet keys from the client (header / __fcWalletUser).
+      // resolvePlayer lowercases for board identity — CF wallets do NOT.
+      var walletRaw =
+        walletUserKey(body.wallet_user || body.walletUser || body.user || body.username || '') ||
+        walletUserKey(user);
+      var walletExtras = [];
+      try {
+        if (Array.isArray(body.wallet_aliases)) walletExtras = body.wallet_aliases;
+        else if (body.wallet_alias) walletExtras = [body.wallet_alias];
+      } catch (e) {}
+      walletExtras.push(user);
+      var packSpend = await spendViaWallet(walletRaw, packCost, packSpendAction, playId, walletExtras);
       if (!packSpend.ok) {
         if (packSpend.error === 'insufficient') {
           return json(res, 402, {
@@ -1731,17 +1926,26 @@ module.exports = async function handler(req, res) {
             error: 'insufficient',
             message: 'Insufficient Coins',
             need: packCost,
-            balance: packSpend.balance || 0
+            balance: packSpend.balance || 0,
+            wallet_user: packSpend.user || walletRaw
           });
         }
         if (packSpend.error === 'login_required_for_paid') {
           return json(res, 401, { ok: false, error: 'session_required', message: 'Anonymous identity required' });
         }
-        return json(res, 502, { ok: false, error: packSpend.error || 'spend_failed', need: packCost });
+        return json(res, 502, {
+          ok: false,
+          error: packSpend.error || 'spend_failed',
+          need: packCost,
+          balance: packSpend.balance,
+          wallet_user: packSpend.user || walletRaw
+        });
       }
+      // Credit packs under the game identity (lowercase board key) AND the wallet key.
+      var grantUser = user || normUser(packSpend.user || walletRaw);
       var grantedPack = { ok: true, reused: true, spins_granted: 0, pack_spins: 0 };
       if (!packSpend.reused) {
-        grantedPack = await grantGamePack(user, packGame, playId, {
+        grantedPack = await grantGamePack(grantUser, packGame, playId, {
           source: 'fc',
           provider: 'fc',
           coins: packCost,
@@ -1749,8 +1953,19 @@ module.exports = async function handler(req, res) {
           spins: GAME_PACK_USES,
           request_id: playId
         });
+        // If grant fails after a fresh spend, do not pretend success.
+        if (!grantedPack || !grantedPack.ok) {
+          return json(res, 502, {
+            ok: false,
+            error: 'grant_failed_after_spend',
+            message: 'Coins were charged but plays could not be credited. Contact admin with play_id ' + playId,
+            play_id: playId,
+            balance: packSpend.balance,
+            coins: packCost
+          });
+        }
       } else {
-        grantedPack.pack_spins = gamePackBalance(await fetchBoard(BOARD_PACKS), user, packGame);
+        grantedPack.pack_spins = gamePackBalance(await fetchBoard(BOARD_PACKS), grantUser, packGame);
       }
       var outPack = {
         ok: true,
@@ -1762,6 +1977,8 @@ module.exports = async function handler(req, res) {
         spins_granted: packSpend.reused ? 0 : (grantedPack.spins_granted || GAME_PACK_USES),
         pack_spins: grantedPack.pack_spins,
         balance: packSpend.balance,
+        wallet_user: packSpend.user || walletRaw,
+        spend_source: packSpend.source || null,
         anon: !!player.anon,
         account_type: player.anon ? 'anonymous' : 'registered',
         anonymous_user_id: player.anonId || null,

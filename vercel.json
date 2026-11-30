@@ -6,6 +6,12 @@
     "api/removal-request.js": {
       "maxDuration": 60
     },
+    "api/game-pack-request.js": {
+      "maxDuration": 30
+    },
+    "api/game-play.js": {
+      "maxDuration": 30
+    },
     "api/fc-spend.js": {
       "maxDuration": 30
     },
