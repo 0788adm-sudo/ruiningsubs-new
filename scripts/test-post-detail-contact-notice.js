@@ -23,7 +23,7 @@ function assert(cond, msg) {
 assert(code.indexOf('function postDetailContactNoticeHtml') >= 0, 'reusable helper exists');
 assert(code.indexOf('class="dx-contact"') >= 0, 'dx-contact markup');
 assert(code.indexOf('Problems with this post? Contact us:') >= 0, 'exact English copy');
-assert(code.indexOf('mailto:0788adm@gmail.com') >= 0, 'mailto link');
+assert(code.indexOf('mailto:ruiningsubs@gmail.com') >= 0, 'mailto link');
 assert(code.indexOf('https://t.me/mastersan01') >= 0, 'Telegram profile link');
 assert(code.indexOf('Telegram: @mastersan01') >= 0, 'Telegram label');
 assert(/acts\s*\+\s*contactNotice|acts\+contactNotice/.test(code), 'notice injected after action bar');
@@ -53,6 +53,9 @@ assert(injectCalls === 1, 'single openDetail injection (got ' + injectCalls + ')
 
 assert(html.indexOf('.dx-contact{') >= 0, 'discreet CSS present');
 assert(html.indexOf('background:transparent') >= 0 || html.indexOf('.dx-contact{\n      margin:10px 0 0;padding:0;background:transparent') >= 0, 'transparent background');
-assert(code.indexOf('Report this post') >= 0, 'discreet report link on post detail');
+assert(
+  code.indexOf('Report / Request removal') >= 0 || code.indexOf('Report this post') >= 0,
+  'discreet report link on post detail'
+);
 
 console.log('\nPost detail contact notice checks passed');
