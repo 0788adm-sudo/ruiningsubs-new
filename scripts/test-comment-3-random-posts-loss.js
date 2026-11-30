@@ -53,19 +53,26 @@ assert(app.includes("taskKind:'comment_posts'") || app.includes('taskKind:"comme
 
 assert(app.includes('buildCommentPostsLossTaskOpts'), 'dice/roulette/triki can build comment opts');
 assert(
-  /isCommentPostsLossTask\(\{challengeId:spawnId\}\)[\s\S]{0,400}buildCommentPostsLossTaskOpts/.test(app) ||
+  app.includes('enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId)') ||
+    /isCommentPostsLossTask\(\{challengeId:spawnId\}\)[\s\S]{0,400}buildCommentPostsLossTaskOpts/.test(app) ||
     app.includes("buildCommentPostsLossTaskOpts({\n                gameId:'dice'"),
   'dice loss can assign comment task'
 );
 assert(
-  app.includes("gameId:'roulette'") &&
-    /isCommentPostsLossTask\(\{challengeId:spawnId\}\)[\s\S]{0,500}roulette/.test(app),
+  app.includes('enrichLossTaskOptsFromSpawn(rouTaskOpts, spawnId)') ||
+    (app.includes("gameId:'roulette'") &&
+      /isCommentPostsLossTask\(\{challengeId:spawnId\}\)[\s\S]{0,500}roulette/.test(app)),
   'roulette loss can assign comment task'
 );
 assert(
-  /isCommentPostsLossTask\(spawnDef0\)[\s\S]{0,300}buildCommentPostsLossTaskOpts/.test(app) ||
+  /enrichLossTaskOptsFromSpawn\(lossOpts,/.test(app) ||
+    /isCommentPostsLossTask\(spawnDef0\)[\s\S]{0,300}buildCommentPostsLossTaskOpts/.test(app) ||
     app.includes("buildCommentPostsLossTaskOpts(lossOpts"),
   'triki loss can assign comment task'
+);
+assert(
+  /function enrichLossTaskOptsFromSpawn[\s\S]{0,800}isCommentPostsLossTask/.test(app),
+  'shared enricher routes comment_posts'
 );
 
 assert(app.includes('openCommentPostsLossTask(task)'), 'openGameTaskPublish routes to comment UI');
@@ -73,7 +80,10 @@ assert(app.includes('Never trust local-only caches for completion') || app.inclu
 assert(app.includes("COMMENTS '") || app.includes("'COMMENTS '"), 'UI shows COMMENTS progress');
 
 assert(apiPlay.includes('assignedPostIds'), 'game-play pending task persists assignedPostIds');
-assert(apiPlay.includes("taskKind === 'comment_posts'"), 'game-play normalizes comment_posts');
+assert(
+  apiPlay.includes("taskKind === 'comment_posts'") || apiPlay.includes("taskKind = 'comment_posts'"),
+  'game-play normalizes comment_posts'
+);
 assert(apiTasks.includes("comment_posts: 1") || apiTasks.includes("comment_posts:1"), 'catalog allows comment_posts proof');
 assert(apiTasks.includes("id: 'comment_on_3_random_posts'"), 'catalog seed includes comment task');
 
