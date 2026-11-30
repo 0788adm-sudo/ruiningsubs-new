@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611300015 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300015';
+/* Ruinexpose app bundle build 202611300330 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300330';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11930,14 +11930,15 @@ function pendingRouletteTasks(){
     }
     async function adminDeleteStory(id){
       if(!id)return;
-      if(!confirm('Admin delete this Story? Free · immediate'))return;
+      if(!confirm('Permanently delete this Story as admin? Removed for everyone · cannot be restored.'))return;
       try{
         var headers={'Content-Type':'application/json'};
         try{var tok=sessionStorage.getItem('rs_cf_admin_token');if(tok)headers.Authorization='Bearer '+tok}catch(e){}
         var r=await fetch('/api/game-play',{method:'POST',headers:headers,body:JSON.stringify({action:'stories_delete',id:String(id),story_id:String(id)}),cache:'no-store',credentials:'include'});
         var j=await r.json().catch(function(){return{}});
         if(!r.ok||j.ok===false) throw new Error((j&&j.error)||'delete_failed');
-        toast('Story deleted · free');
+        toast('Story permanently deleted');
+        try{if(typeof pullStoriesRemote==='function') await pullStoriesRemote(true)}catch(e){}
         await renderAdminStories();
         try{renderWallStories()}catch(e){}
       }catch(e){toast((e&&e.message)||'Delete failed')}
@@ -19972,14 +19973,34 @@ function pendingRouletteTasks(){
           typeof isAnonymousAccountName==='function' &&
           !isAnonymousAccountName(meSelf) &&
           String(story.user||'').toLowerCase()===String(meSelf).toLowerCase()
-        ) return;
+        ){
+          // Still refresh the public counter for the owner without counting.
+          try{
+            var selfJ=await storyApi('stories_view',{id:String(story.id),story_id:String(story.id)});
+            if(selfJ&&selfJ.views!=null){
+              story.views=Number(selfJ.views)||0;
+              (__storiesCache||[]).forEach(function(x){if(String(x.id)===String(story.id))x.views=story.views});
+              paintStoryActions(story);
+            }
+          }catch(e){}
+          return;
+        }
       }catch(e){}
-      if(window.__storyViewsSent && window.__storyViewsSent[String(story.id)]) return;
+      if(window.__storyViewsSent && window.__storyViewsSent[String(story.id)]){
+        // Already counted this session — still paint latest known total.
+        paintStoryActions(story);
+        return;
+      }
       try{
         var j=await storyApi('stories_view',{id:String(story.id),story_id:String(story.id)});
-        if(j&&(j.counted || j.ok)){
+        if(j&&j.ok!==false){
           if(!window.__storyViewsSent) window.__storyViewsSent={};
           window.__storyViewsSent[String(story.id)]=1;
+          if(j.views!=null){
+            story.views=Number(j.views)||0;
+            (__storiesCache||[]).forEach(function(x){if(String(x.id)===String(story.id))x.views=story.views});
+          }
+          paintStoryActions(story);
         }
       }catch(e){}
     }
@@ -20007,10 +20028,9 @@ function pendingRouletteTasks(){
       var owner=iOwnStory(story);
       var html='';
       html+='<button type="button" class="'+(liked?'on':'')+'" onclick="event.stopPropagation();toggleStoryLike(\''+String(story.id).replace(/'/g,'')+'\')">'+(liked?'♥':'♡')+' '+(likeN||'')+'</button>';
-      // Views + Stats are owner-private only (never on Feed thumbnails / other viewers).
+      // Public global view counter — visible to every viewer. Owner also gets a Stats sheet.
+      html+='<button type="button" class="sv-views" onclick="event.stopPropagation();'+(owner?"openStoryViews('"+String(story.id).replace(/'/g,'')+"')":'')+'">👁 '+viewN+'</button>';
       if(owner){
-        var viewLabel=(story.views==null && story.views!==0)?'👁 Stats':'👁 '+viewN+' visualizaciones';
-        html+='<button type="button" onclick="event.stopPropagation();openStoryViews(\''+String(story.id).replace(/'/g,'')+'\')">'+viewLabel+'</button>';
         html+='<button type="button" class="sv-del" onclick="event.stopPropagation();deleteStoryNow(\''+String(story.id).replace(/'/g,'')+'\')">Delete</button>';
       }
       box.innerHTML=html;
@@ -20271,7 +20291,7 @@ function pendingRouletteTasks(){
       var s=(window.__storyQueue||[]).find(function(x){return String(x.id)===String(id)})||loadStoriesLocal().find(function(x){return String(x.id)===String(id)});
       if(!s){toast('Story not found');return}
       if(!iOwnStory(s)){toast('Not your story');return}
-      if(!confirm('Delete this story? Free · immediate · no Coins'))return;
+      if(!confirm('Permanently delete this Story? It will be removed for everyone and cannot be restored.'))return;
       try{
         await storyApi('stories_delete',{
           id:String(id),
@@ -20279,8 +20299,16 @@ function pendingRouletteTasks(){
           owner_token:storyOwnerTokenFor(id)||undefined
         });
         __storiesCache=(__storiesCache||[]).filter(function(x){return String(x.id)!==String(id)});
-        toast('Story deleted · free');
+        try{
+          if(__storyOwnerTokens&&__storyOwnerTokens[String(id)]){
+            delete __storyOwnerTokens[String(id)];
+            saveStoryOwnerTokens();
+          }
+        }catch(e){}
+        toast('Story permanently deleted');
         closeStoryViewer();
+        renderWallStories();
+        try{await pullStoriesRemote(true)}catch(e){}
         renderWallStories();
         try{
           var me=(currentUser&&currentUser.name)||(s.user||'');
