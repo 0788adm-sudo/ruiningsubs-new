@@ -29,6 +29,11 @@ const CUSTOM_GAMES_ENABLED = false;
 const ROULETTE_PRIZE_WEIGHT = Math.max(1, Number(process.env.ROULETTE_PRIZE_WEIGHT || 4) || 4);
 const TRIKI_PIN_HOURS = Number(process.env.TRIKI_PIN_HOURS || 48);
 const ROULETTE_PIN_HOURS = Number(process.env.ROULETTE_PIN_HOURS || 48);
+const DICE_PIN_HOURS = Number(process.env.DICE_PIN_HOURS || 48);
+/** Unified 48h pin duration for PIN A NEW PUBLICATION across Roulette / Dice / Triki. */
+const PIN_PUBLICATION_HOURS = Number(process.env.PIN_PUBLICATION_HOURS || 48) || 48;
+/** Dice rare prize: chance to unlock PIN A NEW PUBLICATION on a completed roll (~same rarity class as roulette pin slot). */
+const DICE_PIN_PRIZE_RATE = Math.max(0, Math.min(0.35, Number(process.env.DICE_PIN_PRIZE_RATE || 0.1) || 0.1));
 const EXTEND_10D_MS = 10 * 24 * 60 * 60 * 1000;
 const BOARD_PLAYS = '__GAME_PLAYS__';
 const BOARD_FREE = '__GAME_FREE_USES__';
@@ -1543,6 +1548,47 @@ async function patchFeatured(postId, until, meta) {
   return res;
 }
 
+/** Spotlight source of truth is Supabase posts.featured_until — also pin there. */
+async function patchFeaturedSupabase(postId, untilMs) {
+  var raw = String(postId || '').trim();
+  if (!raw) return { ok: false, error: 'missing_post_id' };
+  var keys = [];
+  if (/^\d+$/.test(raw)) {
+    keys.push(raw);
+    keys.push(Number(raw));
+  } else {
+    keys.push(raw);
+  }
+  var iso = untilMs ? new Date(Number(untilMs)).toISOString() : null;
+  var patch = { featured_until: iso, featured: !!untilMs };
+  var lastError = null;
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    try {
+      var rest = await sbRestIdentity('/rest/v1/posts?id=eq.' + encodeURIComponent(String(key)), {
+        method: 'PATCH',
+        body: JSON.stringify(patch)
+      });
+      if (!rest.ok && /featured[^_]|column.*featured/i.test(String(rest.error || ''))) {
+        rest = await sbRestIdentity('/rest/v1/posts?id=eq.' + encodeURIComponent(String(key)), {
+          method: 'PATCH',
+          body: JSON.stringify({ featured_until: iso })
+        });
+      }
+      if (!rest.ok) {
+        lastError = rest.error || 'sb_patch_failed';
+        continue;
+      }
+      var rows = Array.isArray(rest.data) ? rest.data : [];
+      if (rows.length > 0) return { ok: true, rows: rows, error: null };
+      lastError = 'no_row_updated';
+    } catch (e) {
+      lastError = String((e && e.message) || e || 'sb_patch_error');
+    }
+  }
+  return { ok: false, error: lastError || 'no_row_updated', rows: [] };
+}
+
 async function loadFreeBoards() {
   var a = await fetchBoard(BOARD_FREE);
   var b = await fetchBoard(BOARD_FREE_LEGACY);
@@ -1599,8 +1645,43 @@ async function patchPostExpires(postId, expiresAtMs, meta) {
 async function grantPinReward(user, postId, source, hours, extra) {
   extra = extra || {};
   var featuredUntil = Date.now() + (Number(hours) || 48) * 60 * 60 * 1000;
-  var pinRes = await patchFeatured(postId, featuredUntil, { source: source });
-  var pinGranted = !!(pinRes.json && (pinRes.json.ok !== false) && pinRes.ok);
+  // Dual-write: Cloudflare (legacy) + Supabase (Spotlight source of truth).
+  // Wall / Games posts often exist only in Supabase — CF PATCH "not found" must not block the pin.
+  var pinRes = null;
+  var cfOk = false;
+  try {
+    pinRes = await patchFeatured(postId, featuredUntil, { source: source });
+    cfOk = !!(pinRes && pinRes.ok && pinRes.json && pinRes.json.ok !== false);
+  } catch (eCf) {
+    cfOk = false;
+  }
+  var sbPin = { ok: false };
+  try {
+    sbPin = await patchFeaturedSupabase(postId, featuredUntil);
+  } catch (eSb) {
+    sbPin = { ok: false, error: String((eSb && eSb.message) || eSb || 'sb_error') };
+  }
+  var boardOk = false;
+  try {
+    var boardRes = await postBoard('__PIN_BOARD__', user, 'pin', postId, {
+      id: String(postId),
+      until: featuredUntil,
+      user: user,
+      source: source,
+      rouletteWon: source === 'roulette',
+      badge: source === 'roulette' ? 'roulette_won' : (source === 'dice' ? 'dice_pin' : (source === 'triki' || source === 'tic_tac_toe' ? 'triki_pin' : '')),
+      label: source === 'roulette'
+        ? '🏆 Fijada ganada en la ruleta'
+        : (source === 'dice' || source === 'triki' || source === 'tic_tac_toe' ? '📌 PIN A NEW PUBLICATION' : ''),
+      at: Date.now(),
+      new_publication: !!(extra && extra.new_publication)
+    });
+    boardOk = !!(boardRes && boardRes.ok);
+  } catch (eBoard) {
+    boardOk = false;
+  }
+  // Success if Spotlight (SB) OR CF OR public pin board was written.
+  var pinGranted = !!(sbPin.ok || cfOk || boardOk);
   var reward = {
     user: user,
     post_id: postId,
@@ -1609,27 +1690,30 @@ async function grantPinReward(user, postId, source, hours, extra) {
     at: Date.now(),
     granted: pinGranted,
     hours: hours,
+    cf_ok: !!cfOk,
+    sb_ok: !!(sbPin && sbPin.ok),
+    board_ok: !!boardOk,
     label: source === 'roulette'
       ? '🏆 Fijada ganada en la ruleta'
-      : (source === 'triki' ? '📌 PIN A NEW PUBLICATION' : 'Pinned publication'),
-    badge: source === 'roulette' ? 'roulette_won' : source
+      : (source === 'triki' || source === 'tic_tac_toe' || source === 'dice'
+        ? '📌 PIN A NEW PUBLICATION'
+        : 'Pinned publication'),
+    badge: source === 'roulette' ? 'roulette_won' : (source === 'dice' ? 'dice_pin' : (source === 'triki' || source === 'tic_tac_toe' ? 'triki_pin' : source))
   };
   Object.keys(extra).forEach(function (k) { reward[k] = extra[k]; });
   await postBoard(BOARD_PIN_REWARDS, user, source + '_pin_reward', postId, reward);
-  await postBoard('__PIN_BOARD__', user, 'pin', postId, {
-    id: String(postId),
-    until: featuredUntil,
-    user: user,
-    source: source,
-    rouletteWon: source === 'roulette',
-    badge: source === 'roulette' ? 'roulette_won' : '',
-    label: source === 'roulette' ? '🏆 Fijada ganada en la ruleta' : '',
-    at: Date.now()
-  });
   await postBoard('admin', user, source + '_pin_reward', postId, {
     message: String(source).toUpperCase() + ' PIN REWARD · @' + user + ' · post #' + postId + ' · until ' + new Date(featuredUntil).toISOString()
+      + (sbPin.ok ? ' · sb_ok' : '') + (cfOk ? ' · cf_ok' : '') + (boardOk ? ' · board_ok' : '')
   });
-  return { pinGranted: pinGranted, featuredUntil: featuredUntil, reward: reward };
+  return {
+    pinGranted: pinGranted,
+    featuredUntil: featuredUntil,
+    reward: reward,
+    sbOk: !!(sbPin && sbPin.ok),
+    cfOk: !!cfOk,
+    boardOk: !!boardOk
+  };
 }
 
 function normalizePendingTask(raw, user) {
@@ -1842,6 +1926,9 @@ module.exports = async function handler(req, res) {
         triki_wins_for_pin: 3,
         triki_pin_hours: TRIKI_PIN_HOURS,
         roulette_pin_hours: ROULETTE_PIN_HOURS,
+        dice_pin_hours: DICE_PIN_HOURS,
+        pin_publication_hours: PIN_PUBLICATION_HOURS,
+        dice_pin_prize_rate: DICE_PIN_PRIZE_RATE,
         extend_10d_ms: EXTEND_10D_MS,
         max_pending_challenges: MAX_PENDING_CHALLENGES
       };
@@ -2215,8 +2302,8 @@ module.exports = async function handler(req, res) {
           gameId: pinGame,
           sessionId: pinSession,
           title: 'PIN A NEW PUBLICATION',
-          desc: 'Publish a new photo or video. After it posts successfully, it is pinned globally for everyone.',
-          instructions: 'Create a NEW publication (photo or video). Do not pick an existing post. After Publish succeeds, the system pins it automatically.',
+          desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+          instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
           status: 'assigned',
           badge: pinGame,
           requireMedia: true,
@@ -2250,7 +2337,10 @@ module.exports = async function handler(req, res) {
         }
         if (!postId) return json(res, 400, { ok: false, error: 'need_post_id' });
         var claimGame = normalizeGame(body.game || game || 'roulette') || 'roulette';
-        var hours = claimGame === 'triki' || claimGame === 'tic_tac_toe' ? TRIKI_PIN_HOURS : ROULETTE_PIN_HOURS;
+        // Same 48h PIN A NEW PUBLICATION duration for Roulette, Dice, and Triki.
+        var hours = PIN_PUBLICATION_HOURS
+          || (claimGame === 'dice' ? DICE_PIN_HOURS : (claimGame === 'triki' || claimGame === 'tic_tac_toe' ? TRIKI_PIN_HOURS : ROULETTE_PIN_HOURS))
+          || 48;
         var taskIdClaim = String(body.task_id || body.taskId || '').trim().slice(0, 80);
         // Idempotent: same post already pinned for this user/source
         var pinBoardRows = await fetchBoard(BOARD_PIN_REWARDS);
@@ -2322,7 +2412,11 @@ module.exports = async function handler(req, res) {
           source: claimGame === 'tic_tac_toe' ? 'triki' : claimGame,
           task_id: taskIdClaim || null,
           badge: claimGame === 'roulette' ? 'roulette_won' : 'pin_new_publication',
-          label: 'PIN A NEW PUBLICATION · pinned'
+          label: 'PIN A NEW PUBLICATION · pinned',
+          sb_ok: !!(pinNew && pinNew.sbOk),
+          cf_ok: !!(pinNew && pinNew.cfOk),
+          board_ok: !!(pinNew && pinNew.boardOk),
+          hours: hours
         };
         recent.set(lockKey, { at: Date.now(), body: outClaimNew });
         return json(res, 200, outClaimNew);
@@ -2483,7 +2577,16 @@ module.exports = async function handler(req, res) {
         diceRoll = pickCoherentDiceRoll();
       }
 
+      // Server-authoritative pin prize:
+      // - Roulette: client lands on pin slot (result.pin / prize indices) — also accept body hint for logging
+      // - Dice: rare server roll grants PIN A NEW PUBLICATION (pending task; pin after new publish)
       var pinPrize = !!(body.pin_prize || (result && result.pin) || (result && result.pin_prize));
+      if (game === 'dice' && !player.anon) {
+        pinPrize = Math.random() < DICE_PIN_PRIZE_RATE;
+      }
+      if (diceRoll) {
+        diceRoll.pin_prize = !!pinPrize;
+      }
       var playPayload = {
         id: playId,
         user: user,
@@ -2617,19 +2720,45 @@ module.exports = async function handler(req, res) {
         var pinGranted = false;
         var featuredUntil = 0;
         var pinLabel = '';
-        // Triki pin reward kept for history; roulette-won badge is roulette-only.
-        if (!player.anon && wins >= 3 && postId && (action === 'result' || action === 'play')) {
-          featuredUntil = Date.now() + TRIKI_PIN_HOURS * 60 * 60 * 1000;
-          var pinRes = await patchFeatured(postId, featuredUntil, { source: 'triki' });
-          pinGranted = !!(pinRes.json && (pinRes.json.ok !== false) && pinRes.ok);
-          await postBoard(BOARD_PIN_REWARDS, user, 'triki_pin_reward', postId, {
-            user: user, post_id: postId, session_id: sessionId, wins: wins,
-            until: featuredUntil, at: Date.now(), granted: pinGranted,
-            hours: TRIKI_PIN_HOURS, source: 'triki'
-          });
-          await postBoard('admin', user, 'triki_pin_reward', postId, {
-            message: 'TRIKI PIN REWARD · @' + user + ' · post #' + postId + ' · 3 wins · until ' + new Date(featuredUntil).toISOString()
-          });
+        var pinTaskGranted = null;
+        // Triki 3-win reward = pending PIN A NEW PUBLICATION (same as Roulette/Dice).
+        // Do NOT pin an existing post_id here — user must publish a NEW photo/video, then claim_pin_new.
+        if (!player.anon && wins >= 3 && (action === 'result' || action === 'play')) {
+          try {
+            var trikiPinSession = String(sessionId || playId || ('triki_pin_' + Date.now())).slice(0, 80);
+            var trikiPinTaskId = String(body.task_id || body.taskId || ('pinpub_tic_tac_toe_' + trikiPinSession)).slice(0, 80);
+            var trikiPinPayload = {
+              id: trikiPinTaskId,
+              gameId: 'tic_tac_toe',
+              sessionId: trikiPinSession,
+              title: 'PIN A NEW PUBLICATION',
+              desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+              instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+              status: 'assigned',
+              badge: 'tic_tac_toe',
+              requireMedia: true,
+              rewardKind: 'pin_new_publication',
+              autoPin: true,
+              createdAt: Date.now(),
+              updatedAt: Date.now()
+            };
+            pinTaskGranted = await upsertPendingTaskRecord(user, trikiPinPayload, {});
+            if (pinTaskGranted && pinTaskGranted.ok) {
+              pinLabel = 'PIN A NEW PUBLICATION unlocked';
+              await postBoard(BOARD_PIN_REWARDS, user, 'triki_pin_task', trikiPinTaskId, {
+                user: user,
+                kind: 'pin_new_publication_pending',
+                task_id: trikiPinTaskId,
+                session_id: trikiPinSession,
+                game: 'tic_tac_toe',
+                wins: wins,
+                status: 'pending',
+                at: Date.now()
+              });
+            }
+          } catch (eTrikiPin) {
+            pinTaskGranted = { ok: false, error: String((eTrikiPin && eTrikiPin.message) || eTrikiPin || 'triki_pin_task_failed') };
+          }
         }
 
         var outT = {
@@ -2641,6 +2770,9 @@ module.exports = async function handler(req, res) {
           games: gamesPlayed,
           max_games: 3,
           pin_granted: pinGranted,
+          pin_publication_task: !!(pinTaskGranted && pinTaskGranted.ok),
+          pin_task: (pinTaskGranted && pinTaskGranted.task) || null,
+          pin_label: pinLabel || '',
           featured_until: featuredUntil || null,
           free_left: freeLeftT,
           free_left_map: snapT.free_left,
