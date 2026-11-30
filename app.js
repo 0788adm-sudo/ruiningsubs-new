@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202611301830 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301830';
+/* Ruinexpose app bundle build 202611301945 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301945';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -223,6 +223,72 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301830';
     window.isSupabaseUnavailableError=isSupabaseUnavailableError;
     window.noteSupabaseOutage=noteSupabaseOutage;
     window.supabaseLikelyDown=supabaseLikelyDown;
+
+    /* —— Cloudflare Worker circuit breaker ——
+       Live Worker (/health, /wallet, unknown routes) intermittently hangs 8–30s.
+       Parallel hung fetches exhaust browser per-host sockets and feel like
+       “site won’t load” for returning users even when Vercel HTML + Supabase
+       are healthy. After the first stall we skip non-essential CF for ~60s
+       and rely on Supabase / Vercel fallbacks (no security disable). */
+    var __cfOutageUntil=0;
+    var __cfProbeArmed=false;
+    function noteCfOutage(reason){
+      __cfOutageUntil=Date.now()+60000;
+      try{ window.__cfDegraded=1; window.__cfDegradedReason=String(reason||'stall'); }catch(e){}
+      try{ window.__rsTrace && window.__rsTrace('cf-degraded', String(reason||'stall')); }catch(e2){}
+      return true;
+    }
+    function clearCfOutage(){
+      __cfOutageUntil=0;
+      try{ window.__cfDegraded=0; }catch(e){}
+    }
+    function cfLikelyDown(){
+      return Date.now()<Number(__cfOutageUntil||0);
+    }
+    function cfUrl(path){
+      if(!path) return CF_API;
+      if(/^https?:\/\//i.test(String(path))) return String(path);
+      return CF_API + (String(path).charAt(0)==='/' ? path : '/'+path);
+    }
+    /** Timed CF fetch with circuit breaker. Never hang the boot path. */
+    function cfFetch(path, opts, ms){
+      opts=opts||{};
+      ms=Number(ms)||4000;
+      if(cfLikelyDown()){
+        return Promise.reject(new Error('cf_degraded'));
+      }
+      var url=cfUrl(path);
+      return fetchWithTimeout(url, opts, ms).then(function(r){
+        if(r && (r.status===502 || r.status===503 || r.status===504)){
+          noteCfOutage('http_'+r.status);
+        }
+        return r;
+      }).catch(function(err){
+        var msg=String((err&&err.name)||'')+' '+String((err&&err.message)||err||'');
+        if(/abort|timeout|cf_degraded|Failed to fetch|NetworkError|502|503|504/i.test(msg)){
+          noteCfOutage(msg.slice(0,80));
+        }
+        throw err;
+      });
+    }
+    function probeCfHealth(){
+      if(__cfProbeArmed) return;
+      __cfProbeArmed=true;
+      try{
+        cfFetch('/health', {cache:'no-store'}, 1500).then(function(r){
+          if(r && r.ok){
+            // Soft clear only if we were not recently degraded by a deeper stall.
+            if(!cfLikelyDown()) clearCfOutage();
+          } else {
+            noteCfOutage('health_'+(r&&r.status));
+          }
+        }).catch(function(){ /* noteCfOutage already */ });
+      }catch(e){ noteCfOutage('probe'); }
+    }
+    window.noteCfOutage=noteCfOutage;
+    window.cfLikelyDown=cfLikelyDown;
+    window.cfFetch=cfFetch;
+    window.probeCfHealth=probeCfHealth;
     function readLocalReactionsMap(){
       try{return JSON.parse(localStorage.getItem('rs_reactions')||'{}')||{}}catch(e){return {}}
     }
@@ -798,10 +864,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301830';
         else if(type==='video') lim=40;
         else lim=100;
       }
-      var u=CF_API+'/feed?limit='+lim+(type&&type!=='wall'?('&type='+encodeURIComponent(type)):'');
       // CF can stall 10s+ on some routes — never block Telegram/Safari paint on it.
+      // Circuit breaker skips CF entirely while Worker is degraded (feed is SB-backed).
+      if(typeof cfLikelyDown==='function' && cfLikelyDown()) return [];
+      var path='/feed?limit='+lim+(type&&type!=='wall'?('&type='+encodeURIComponent(type)):'');
       try{
-        var r=await fetchWithTimeout(u,{cache:'default'},4500);
+        var r=await (typeof cfFetch==='function'
+          ? cfFetch(path,{cache:'default'},4500)
+          : fetchWithTimeout(CF_API+path,{cache:'default'},4500));
         var j=await r.json().catch(function(){return {}});
         return (j&&j.posts||[]).map(mapCfPost).filter(Boolean);
       }catch(e){
@@ -3880,6 +3950,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301830';
     }
     function boot(){
       try{window.__rsTrace && window.__rsTrace('boot-start')}catch(eTr0){}
+      // Probe CF Worker early (1.5s). If it stalls, trip circuit so feed paint
+      // never queues behind hung /avatars /wallet /notifs sockets.
+      try{ if(typeof probeCfHealth==='function') probeCfHealth(); }catch(eProbe){}
       try{initUser()}catch(eIU){console.warn('initUser',eIU)}
       try{window.__rsTrace && window.__rsTrace('boot-init-user')}catch(eTr1){}
       // Yield before setupUI (large listener wiring) and before first feed fetch.
@@ -5451,13 +5524,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301830';
       if(!names.length)return Promise.resolve();
       // CF /avatars currently 404s after ~8–9s (Worker catch-all). Never await that hang —
       // it froze feed paint / navigation for returning Chrome/Safari users. Hard timeout +
-      // sticky dead flag so only Supabase fills avatars after the first miss.
+      // sticky dead flag + circuit breaker so only Supabase fills avatars after the first miss.
       var cfP=Promise.resolve();
-      if(!window.__cfAvatarsDead){
-        cfP=fetchWithTimeout(
-          CF_API+'/avatars?users='+encodeURIComponent(names.slice(0,40).join(',')),
-          {cache:'no-store'},
-          2500
+      if(!window.__cfAvatarsDead && !(typeof cfLikelyDown==='function' && cfLikelyDown())){
+        cfP=(typeof cfFetch==='function'
+          ? cfFetch('/avatars?users='+encodeURIComponent(names.slice(0,40).join(',')),{cache:'no-store'},2000)
+          : fetchWithTimeout(CF_API+'/avatars?users='+encodeURIComponent(names.slice(0,40).join(',')),{cache:'no-store'},2000)
         ).then(function(r){
           if(r && (r.status===404||r.status===501||r.status===502||r.status===503)){ window.__cfAvatarsDead=1; return null; }
           return r&&r.ok?r.json():null;
@@ -9409,7 +9481,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611301830';
       // Never await bare fetch — post-login loadFagBalance probed MasterSan + mastersan
       // sequentially and froze navigation until both returned.
       try{
-        var r=await fetchWithTimeout(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500);
+        if(typeof cfLikelyDown==='function' && cfLikelyDown()) return null;
+        var r=await (typeof cfFetch==='function'
+          ? cfFetch('/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500)
+          : fetchWithTimeout(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500));
         if(!r || !r.ok) return 0;
         var j=await r.json().catch(function(){return{}});
         return Number(j.balance)||0;
@@ -11696,15 +11771,9 @@ async function claimPayPalPack(p){
       return stats;
     }
     function renderExploreCommunities(){
+      // Explore topics UI removed — keep helper as a safe no-op.
       var box=document.getElementById('explore-communities');
-      if(!box) return;
-      // Explore shows only the top 6 real hashtags/terms by publication count.
-      var stats=trendingTopicStats(6);
-      if(!stats.length){
-        box.innerHTML='<div class="wall-topics-empty" style="color:#9a9aa3;font-size:12px;padding:8px">No topics yet</div>';
-        return;
-      }
-      box.innerHTML=stats.map(function(c){return topicChipHtml(c,true)}).join('');
+      if(box) box.innerHTML='';
     }
     window.renderExploreCommunities=renderExploreCommunities;
     window.normalizeTopicKey=normalizeTopicKey;
@@ -11853,10 +11922,10 @@ async function claimPayPalPack(p){
       }
     }
     function openAllTopicsPanel(){
-      try{showPanel('explore')}catch(e){}
-      var el=document.getElementById('explore-topics-panel');
-      if(el){try{el.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}}
-      renderExploreCommunities();
+      // Topics section removed from Explore — open Discover trending instead.
+      try{openExploreTrending()}catch(e){
+        try{showPanel('explore')}catch(e2){}
+      }
     }
     window.renderWallTopics=renderWallTopics;
     window.setupWallTopicsUi=setupWallTopicsUi;
@@ -13316,9 +13385,6 @@ function pendingRouletteTasks(){
         ['btn-explore-goontok', function(){openGoonTok()}],
         ['btn-explore-games', function(){openChallengesHub({from:'explore'})}],
         ['btn-explore-videos', function(){showPanel('videos')}],
-        ['btn-explore-roulette', function(){openRoulette()}],
-        ['btn-explore-dice', function(){openDiceGame()}],
-        ['btn-explore-triki', function(){try{openChallengesHub({from:'explore'});startTicTacToeMenu()}catch(e){showPanel('challenges')}}],
         ['btn-explore-browse-all', function(){openFeedAllPosts()}],
         ['btn-wall-generate-id', function(){openIdCard('id')}],
         ['btn-wall-generate-pea', function(){openIdCard('pea')}]
@@ -20708,42 +20774,44 @@ function pendingRouletteTasks(){
       wrap.title=has?'View story':(isSelf?'Add story':'');
       wrap.setAttribute('role', has||isSelf?'button':'presentation');
     }
+    function storyAvatarLetter(username){
+      var s=String(username||'').trim();
+      if(!s) return '?';
+      // Skip leading @ / punctuation; first alphanumeric → capital letter.
+      var m=s.match(/[A-Za-z0-9]/);
+      return m?String(m[0]).toUpperCase():'?';
+    }
+    function storyProfileAvatarSrc(username, fallbackAvatar){
+      var avatar='';
+      try{
+        if(typeof avatarUrlFor==='function' && username) avatar=String(avatarUrlFor(username)||'').trim();
+      }catch(e){}
+      if(!avatar) avatar=String(fallbackAvatar||'').trim();
+      if(!avatar) return '';
+      if(typeof publicMediaUrl==='function') return publicMediaUrl(avatar)||avatar;
+      return avatar;
+    }
+    // Carousel rings use profile pictures (or initials) — never per-story content thumbs.
     function storyThumbSrc(story, fallbackAvatar){
       story=story||{};
-      var candidates=[
-        story.thumb, story.thumb_url, story.poster,
-        story.url, story.media_url, story.image_url
-      ];
-      var avatar=String(story.avatar_url||fallbackAvatar||'').trim();
-      var img='';
-      for(var i=0;i<candidates.length;i++){
-        var u=String(candidates[i]||'').trim();
-        if(!u) continue;
-        var pub=typeof publicMediaUrl==='function'?publicMediaUrl(u):u;
-        if(!pub) continue;
-        // Never use a video URL as <img src> — browsers show a black circle.
-        if(typeof isVideoUrl==='function' && isVideoUrl(pub)) continue;
-        if(/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(pub)) continue;
-        img=typeof feedThumb==='function'?feedThumb(pub,120):pub;
-        break;
-      }
-      if(!img && avatar){
-        img=typeof publicMediaUrl==='function'?publicMediaUrl(avatar):avatar;
-      }
-      return img||'';
+      var user=String(story.user||'');
+      var fromProfile=storyProfileAvatarSrc(user, story.avatar_url||fallbackAvatar||'');
+      if(fromProfile) return fromProfile;
+      return '';
     }
     function storyThumbImgHtml(src, fallbackAvatar, letter){
+      var initial=storyAvatarLetter(letter||'?');
       var primary=String(src||'').trim();
       var fb=String(fallbackAvatar||'').trim();
       if(fb && typeof publicMediaUrl==='function') fb=publicMediaUrl(fb)||fb;
       if(!primary && !fb){
-        return '<div class="ws-av-ph">'+esc(String(letter||'?').charAt(0).toUpperCase())+'</div>';
+        return '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(initial)+'</div></div>';
       }
       var onerr="this.onerror=null;var fb=this.getAttribute('data-fallback')||'';if(fb&&this.src!==fb){this.src=fb;return}this.style.display='none';var ph=this.nextElementSibling;if(ph)ph.style.display='flex'";
-      return '<img class="ws-av" loading="lazy" decoding="async" src="'+esc(primary||fb)+'"'
+      return '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" decoding="async" src="'+esc(primary||fb)+'"'
         +(fb?' data-fallback="'+esc(fb)+'"':'')
         +' alt="" onerror="'+onerr+'"/>'
-        +'<div class="ws-av-ph" style="display:none">'+esc(String(letter||'?').charAt(0).toUpperCase())+'</div>';
+        +'<div class="ws-av-ph" style="display:none">'+esc(initial)+'</div></div>';
     }
     function storiesCarouselHtml(list){
       list=pruneStories(list||[]);
@@ -20778,25 +20846,28 @@ function pendingRouletteTasks(){
       var html='';
       if(myItems.length){
         var lastMe=myItems[myItems.length-1];
-        var thumbMe=storyThumbSrc(lastMe, meAvatar);
+        var thumbMe=storyProfileAvatarSrc(me, meAvatar||(lastMe&&lastMe.avatar_url)||'');
         html+='<button type="button" class="ws-item home-story-self" onclick="openStoryUser(\''+String(me).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
           +'<div class="ws-ring">'
           +storyThumbImgHtml(thumbMe, meAvatar, me)
           +'<span class="ws-plus-badge" onclick="event.stopPropagation();openAddStory()" title="Add story">+</span>'
           +'</div><div class="ws-name">Your story</div></button>';
       }else{
+        var meAvSrc=storyProfileAvatarSrc(me, meAvatar);
         html+='<button type="button" class="ws-item home-story-add" onclick="openAddStory()"><div class="ws-ring add">'
-          +(meAvatar
-            ? '<img class="ws-av" loading="lazy" decoding="async" src="'+esc(meAvatar)+'" alt=""/><span class="ws-plus-badge">+</span>'
-            : '<div class="ws-add-ico">+</div>')
+          +(meAvSrc
+            ? '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" decoding="async" src="'+esc(meAvSrc)+'" alt=""/><div class="ws-av-ph" style="display:none">'+esc(storyAvatarLetter(me||'?'))+'</div></div><span class="ws-plus-badge">+</span>'
+            : (me
+              ? '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(storyAvatarLetter(me))+'</div></div><span class="ws-plus-badge">+</span>'
+              : '<div class="ws-ring-inner"><div class="ws-add-ico">+</div></div>'))
           +'</div><div class="ws-name">Your story</div></button>';
       }
       html+=users.map(function(u){
         var items=byUser[u];
         var last=items[items.length-1];
         var isSeen=Number(seen[String(u).toLowerCase()]||0)>=Number(last.at||0);
-        var avatar=last.avatar_url||'';
-        var imgSrc=storyThumbSrc(last, avatar);
+        var avatar=storyProfileAvatarSrc(u, last.avatar_url||'');
+        var imgSrc=avatar;
         var label=String(u||'anon');
         if(label.length>11) label=label.slice(0,10)+'…';
         return '<button type="button" class="ws-item" onclick="openStoryUser(\''+String(u).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
@@ -20909,15 +20980,22 @@ function pendingRouletteTasks(){
       if(!pruned.length){
         var meA='';
         try{if(currentUser&&currentUser.avatar) meA=String(currentUser.avatar)}catch(e){}
+        var meName='';
+        try{if(currentUser&&currentUser.name) meName=String(currentUser.name)}catch(eN){}
+        var meAv=storyProfileAvatarSrc(meName, meA);
         box.innerHTML='<button type="button" class="ws-item home-story-add" onclick="openAddStory()"><div class="ws-ring add">'
-          +(meA?'<img class="ws-av" loading="lazy" src="'+esc(meA)+'" alt=""/><span class="ws-plus-badge">+</span>':'<div class="ws-add-ico">+</div>')
+          +(meAv
+            ? '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" src="'+esc(meAv)+'" alt=""/></div><span class="ws-plus-badge">+</span>'
+            : (meName
+              ? '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(storyAvatarLetter(meName))+'</div></div><span class="ws-plus-badge">+</span>'
+              : '<div class="ws-ring-inner"><div class="ws-add-ico">+</div></div>'))
           +'</div><div class="ws-name">Your story</div></button>';
         box.classList.add('wall-stories');
         return;
       }
       box.classList.add('wall-stories');
       box.innerHTML=storiesCarouselHtml(pruned);
-      try{hydrateStoryVideoThumbs(box, pruned)}catch(eHyd){}
+      // Rings use profile pics / initials only — do not hydrate story-content thumbs into the strip.
       try{
         if(currentUser&&currentUser.name) paintProfileStoryRing('profile-av-wrap', currentUser.name, true);
         if(viewingUser) paintProfileStoryRing('user-av-wrap', viewingUser, false);
@@ -25444,9 +25522,17 @@ function profileStatsHtml(userPosts, extra){
         });
       }
 
-      // Games: Triki · Dados · Ruin Roulette (Feed + Explore entry → this hub)
-      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:4px 0 10px">GAMES</div>';
-      var gameOrder={tic_tac_toe:0,dice:1,roulette:2};
+      // Games selector: Roulette · Dice · Triki (opened from Explore GAMES card)
+      var selectedGame=String(window.__gamesHubSelected||'roulette');
+      if(selectedGame!=='roulette' && selectedGame!=='dice' && selectedGame!=='tic_tac_toe') selectedGame='roulette';
+      window.__gamesHubSelected=selectedGame;
+      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:4px 0 8px">GAMES</div>';
+      html+='<div class="rs-games-nav" role="tablist" aria-label="Select a game">';
+      html+='<button type="button" class="rs-games-nav-btn'+(selectedGame==='roulette'?' on':'')+'" role="tab" aria-selected="'+(selectedGame==='roulette'?'true':'false')+'" data-games-nav="roulette">Roulette</button>';
+      html+='<button type="button" class="rs-games-nav-btn'+(selectedGame==='dice'?' on':'')+'" role="tab" aria-selected="'+(selectedGame==='dice'?'true':'false')+'" data-games-nav="dice">Dice</button>';
+      html+='<button type="button" class="rs-games-nav-btn'+(selectedGame==='tic_tac_toe'?' on':'')+'" role="tab" aria-selected="'+(selectedGame==='tic_tac_toe'?'true':'false')+'" data-games-nav="tic_tac_toe">Triki</button>';
+      html+='</div>';
+      var gameOrder={roulette:0,dice:1,tic_tac_toe:2};
       var allowedGames={roulette:1,dice:1,tic_tac_toe:1};
       var featuredGames=RS_GAME_REGISTRY.filter(function(g){return g&&g.status==='live'&&allowedGames[g.id]}).slice().sort(function(a,b){
         return (gameOrder[a.id]!=null?gameOrder[a.id]:9)-(gameOrder[b.id]!=null?gameOrder[b.id]:9);
@@ -25457,6 +25543,8 @@ function profileStatsHtml(userPosts, extra){
         var left=gameFreeLeft(g.id);
         var rec=gameRecoveryLabel(g.id);
         var freeTxt=left>0?(left+' free left'):(rec||'Free uses exhausted · 24h recovery');
+        var isOn=selectedGame===g.id;
+        html+='<div class="rs-game-panel'+(isOn?' on':'')+'" data-game-panel="'+esc(g.id)+'"'+(isOn?'':' hidden')+'>';
         html+='<div class="rs-game-card rs-game-live"'+border+'>';
         html+='<div class="rs-game-cat">'+esc(ico+' '+g.category)+'</div>';
         html+='<div class="rs-game-name">'+esc(g.name)+'</div>';
@@ -25464,11 +25552,12 @@ function profileStatsHtml(userPosts, extra){
         html+='<div class="rs-free-left'+(left<=0?' exhausted':'')+'">'+esc(freeTxt)+'</div>';
         html+='<div class="rs-game-foot" style="margin-top:12px"><span class="rs-game-xp">'+(registered&&g.xp?('+'+g.xp+' XP'):'3 free · 24h')+'</span>';
         html+='<button type="button" class="btn rs-game-btn" data-open-game="'+esc(g.id)+'">PLAY</button></div></div>';
+        html+='</div>';
       });
 
       html+=rsPromoStripHtml({
         title:'🎮 PLAY · 3 FREE EACH · 24h RECOVERY',
-        sub:'TRIKI · DADOS · RUIN ROULETTE'
+        sub:'ROULETTE · DICE · TRIKI'
       });
 
       // CONFESSIONS — task activity inside Games/Challenges (not a 4th game).
@@ -25573,6 +25662,24 @@ function profileStatsHtml(userPosts, extra){
       box.innerHTML=html;
       var claimBtn=document.getElementById('btn-daily-claim');
       if(claimBtn) claimBtn.onclick=function(){claimDailyReward()};
+      Array.prototype.forEach.call(box.querySelectorAll('[data-games-nav]'),function(btn){
+        btn.onclick=function(){
+          var id=String(btn.getAttribute('data-games-nav')||'');
+          if(!id) return;
+          window.__gamesHubSelected=id;
+          Array.prototype.forEach.call(box.querySelectorAll('[data-games-nav]'),function(b){
+            var on=b.getAttribute('data-games-nav')===id;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-selected', on?'true':'false');
+          });
+          Array.prototype.forEach.call(box.querySelectorAll('[data-game-panel]'),function(panel){
+            var on=panel.getAttribute('data-game-panel')===id;
+            panel.classList.toggle('on', on);
+            if(on) panel.removeAttribute('hidden');
+            else panel.setAttribute('hidden','');
+          });
+        };
+      });
       Array.prototype.forEach.call(box.querySelectorAll('[data-open-ch]'),function(btn){
         btn.onclick=function(){openChallenge(btn.getAttribute('data-open-ch'))};
       });
@@ -28088,7 +28195,9 @@ function postCardHtml(p, compact){
       var uClick=userClickable(p.user)?'data-user="'+String(p.user).replace(/"/g,'')+'" onclick="event.stopPropagation();openUser(this.getAttribute(\'data-user\'))"':'';
       var feat=isFeatured(p)||isPin;
       var rank=getRank(p.id);
-      var rankHtml=feat?(typeof pinBadgeHtml==='function'?pinBadgeHtml(p,true):'<div class="pinned-badge">Pinned</div>'):(rank?'<div class="rank-badge">#'+rank+'</div>':'');
+      var pinHtml=feat?(typeof pinBadgeHtml==='function'?pinBadgeHtml(p,true):'<div class="pinned-badge">Pinned</div>'):'';
+      var rankHtml=(!feat && rank)?'<div class="rank-badge">#'+rank+'</div>':'';
+      var pinRow=pinHtml?'<div class="pin-status-row">'+pinHtml+'</div>':'';
       var cls='post'+(compact?' post-compact':'')+(feat?' featured-card':'');
       var saved=isSaved(p.id);
       var displayName=isVerifiedUser(p.user)?nameWithVerified(p.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user):p.user));
@@ -28108,7 +28217,7 @@ function postCardHtml(p, compact){
         if(typeof wallCategoryBadgeHtml==='function') typeBadge=wallCategoryBadgeHtml(p)||'';
         if(!typeBadge && typeof gameOriginBadgeHtml==='function') typeBadge=gameOriginBadgeHtml(p)||'';
       }catch(e){}
-      return '<article class="'+cls+'" data-pid="'+String(p.id).replace(/"/g,'')+'"'+(isPin?' data-pin-until="'+pinUntil+'"':'')+'><div class="post-h" onclick="openDetail('+jsId(p.id)+')"><div class="av">'+avatarHtml(p.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+displayName+typeBadge+'</div><div class="post-time">'+ago(p.created)+'</div></div>'+timerHtml+'</div><div class="post-b" onclick="openDetail('+jsId(p.id)+')"><div class="post-title">'+titleLink+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">'+esc(p.desc||'')+'</div><div class="tags">'+publicTags(p.tags).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div><div class="post-media" onclick="openDetail('+jsId(p.id)+')">'+rankHtml+media+'</div>'+dyingBar+'<div class="post-stats">'+neonChip('views','<span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+displayViews(p.views)+'</span>')+neonChip('likes','<span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+(p.likes||0)+'</span>')+neonChip('extends',p.extensions||0)+neonChip('saves',postSaveCount(p))+neonChip('downloads',postDlCount(p))+'</div>'+reactBarHtml(p)+'<div class="post-actions"><button class="btn btn-like'+(myR?' liked':'')+'" type="button" onclick="event.stopPropagation();quickLike('+jsId(p.id)+',event)">'+(myR||'❤️')+' Like</button>'+postCardActionButtons(p, permanent && !isPin, already, alreadyCd)+'</div></article>';
+      return '<article class="'+cls+'" data-pid="'+String(p.id).replace(/"/g,'')+'"'+(isPin?' data-pin-until="'+pinUntil+'"':'')+'><div class="post-h" onclick="openDetail('+jsId(p.id)+')"><div class="av">'+avatarHtml(p.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+displayName+typeBadge+'</div><div class="post-time">'+ago(p.created)+'</div></div>'+timerHtml+'</div><div class="post-b" onclick="openDetail('+jsId(p.id)+')"><div class="post-title">'+titleLink+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">'+esc(p.desc||'')+'</div><div class="tags">'+publicTags(p.tags).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+pinRow+'<div class="post-media" onclick="openDetail('+jsId(p.id)+')">'+rankHtml+media+'</div>'+dyingBar+'<div class="post-stats">'+neonChip('views','<span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+displayViews(p.views)+'</span>')+neonChip('likes','<span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+(p.likes||0)+'</span>')+neonChip('extends',p.extensions||0)+neonChip('saves',postSaveCount(p))+neonChip('downloads',postDlCount(p))+'</div>'+reactBarHtml(p)+'<div class="post-actions"><button class="btn btn-like'+(myR?' liked':'')+'" type="button" onclick="event.stopPropagation();quickLike('+jsId(p.id)+',event)">'+(myR||'❤️')+' Like</button>'+postCardActionButtons(p, permanent && !isPin, already, alreadyCd)+'</div></article>';
     }
     
     function featCarouselGo(to, smooth){

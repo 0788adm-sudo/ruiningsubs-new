@@ -10,9 +10,10 @@
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611301830"/>
+  <meta name="rs-app-build" content="202611301945"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -59,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611301830';
+  window.__RS_APP_BUILD='202611301945';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -208,7 +209,7 @@
       if(!('serviceWorker' in navigator)) return;
       // localStorage primary — Safari private / ITP can drop sessionStorage across
       // navigations and re-arm SW recovery forever (stuck spinner + dead taps).
-      var RECOVERED_KEY='rs_sw_recovered_v7';
+      var RECOVERED_KEY='rs_sw_recovered_v8';
       var reloadArmed=false;
       function wipeCaches(){
         try{
@@ -224,6 +225,7 @@
         try{ if(sessionStorage.getItem(RECOVERED_KEY)) return true; }catch(e2){}
         // Honor prior recovery flags so healthy returning clients do not re-register.
         try{
+          if(localStorage.getItem('rs_sw_recovered_v7') || sessionStorage.getItem('rs_sw_recovered_v7')) return true;
           if(localStorage.getItem('rs_sw_recovered_v6') || sessionStorage.getItem('rs_sw_recovered_v6')) return true;
           if(localStorage.getItem('rs_sw_recovered_v5') || sessionStorage.getItem('rs_sw_recovered_v5')) return true;
           if(localStorage.getItem('rs_sw_recovered_v4') || sessionStorage.getItem('rs_sw_recovered_v4')) return true;
@@ -248,9 +250,9 @@
         try{
           var src=(ev && ev.source) || (navigator.serviceWorker && navigator.serviceWorker.controller);
           if(src && typeof src.postMessage==='function'){
-            src.postMessage({ type:'RS_SW_ACK', v:7 });
+            src.postMessage({ type:'RS_SW_ACK', v:8 });
           }else if(navigator.serviceWorker && navigator.serviceWorker.controller){
-            navigator.serviceWorker.controller.postMessage({ type:'RS_SW_ACK', v:7 });
+            navigator.serviceWorker.controller.postMessage({ type:'RS_SW_ACK', v:8 });
           }
         }catch(e){}
       }
@@ -607,6 +609,12 @@
     
     .pinned-badge{position:absolute;top:8px;left:8px;z-index:2;background:rgba(0,0,0,.8);color:#ffd60a;font-size:11px;font-weight:800;padding:4px 9px;border-radius:8px;border:1px solid rgba(255,214,10,.5)}
     .pinned-badge.roulette-won{left:8px;right:auto;max-width:calc(100% - 16px);white-space:normal;line-height:1.25;background:rgba(20,12,0,.92);color:#ffd60a;border-color:rgba(255,214,10,.65);box-shadow:0 0 12px rgba(255,180,0,.25)}
+    .pin-status-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 10px 8px;position:relative;z-index:2}
+    .pin-status-row .pinned-badge{position:static;display:inline-flex;align-items:center;top:auto;left:auto;max-width:100%;line-height:1.25;white-space:normal}
+    #featured-slot .pin-status-row{padding:2px 10px 10px}
+    #featured-slot .post-media .pinned-badge,#featured-slot .dx-media-wrap .pinned-badge{display:none!important}
+    #featured-slot .post-h,#featured-slot .post-b,#featured-slot .pin-status-row{position:relative;z-index:2}
+    #featured-slot .post-media{position:relative;z-index:1;margin-top:0}
     .rs-game-card.rs-game-live{padding:16px 14px;min-height:148px;display:flex;flex-direction:column;justify-content:space-between}
     .rs-game-card .rs-free-left{font-size:12px;font-weight:800;color:#f5c518;margin-top:6px}
     .rs-game-card .rs-free-left.exhausted{color:#ff8a8a}
@@ -648,7 +656,7 @@
     #featured-slot .post{margin-bottom:0}
     .feat-slide{display:flex;flex-direction:column;align-items:center;padding:0 8px;box-sizing:border-box}
     .featured-label{margin-left:auto;margin-right:auto}
-    .featured-label{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(90deg,var(--orange),#4c1d95);color:#000;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;margin-bottom:8px;letter-spacing:.3px}
+    .featured-label{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(90deg,var(--orange),#4c1d95);color:#000;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;margin:0 0 10px;letter-spacing:.3px;position:relative;z-index:3;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;text-align:center;line-height:1.25;white-space:normal}
     .post-compact .post-h{padding:8px 10px 4px;gap:8px}
     .post-compact .av{width:28px;height:28px;font-size:12px}
     .post-compact .post-user{font-size:12px}
@@ -1240,6 +1248,24 @@
     .rs-game-xp{font-size:12px;font-weight:800;color:#ffb35c}
     .rs-game-done{font-size:11px;font-weight:900;color:#6ee7b7;letter-spacing:.04em}
     .rs-game-btn{flex:0 0 auto;min-height:44px;padding:10px 14px;font-weight:900;border-radius:12px}
+    .rs-games-nav{
+      display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+      margin:0 0 12px;padding:4px;border-radius:14px;background:#0c0c10;
+      border:1px solid #2a2a32;box-sizing:border-box;
+    }
+    .rs-games-nav-btn{
+      min-height:42px;border:0;border-radius:10px;padding:8px 6px;cursor:pointer;
+      background:transparent;color:#9a9aa3;font:inherit;font-size:12px;font-weight:900;
+      letter-spacing:.04em;text-transform:uppercase;-webkit-tap-highlight-color:transparent;
+      transition:background .15s ease,color .15s ease,box-shadow .15s ease;
+    }
+    .rs-games-nav-btn:active{transform:scale(.97)}
+    .rs-games-nav-btn.on{
+      background:linear-gradient(135deg,rgba(124,58,237,.35),rgba(168,85,247,.22));
+      color:#ede9fe;box-shadow:inset 0 0 0 1px rgba(167,139,250,.55);
+    }
+    .rs-game-panel{display:none}
+    .rs-game-panel.on{display:block}
     .rs-game-play-title{font-size:22px;font-weight:900;margin:12px 0 4px}
     .rs-game-play-sub{font-size:13px;color:#9a9aa3;margin:0 0 14px}
     .rs-quiz-q{font-size:16px;font-weight:800;margin:0 0 12px;line-height:1.35}
@@ -2826,22 +2852,58 @@ body.rc-on #hdr-fc{display:none!important}
 .gt-timeleft{font-size:11px;font-weight:800;color:#ffd60a;margin-top:6px}
 body.gt-on .bottom-nav{z-index:5000;overflow:visible}
 body.gt-on .nav-row{overflow:visible;padding-top:14px}
-.wall-stories{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.wall-stories{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain;align-items:flex-start}
 .wall-stories::-webkit-scrollbar{display:none}
-.ws-item{flex:0 0 auto;width:68px;text-align:center;background:none;border:0;color:#fff;padding:0;font-family:inherit;cursor:pointer;scroll-snap-align:start;-webkit-tap-highlight-color:transparent;transition:transform .15s ease}
+.ws-item{flex:0 0 auto;width:74px;height:auto;align-self:flex-start;text-align:center;background:none;border:0;color:#fff;padding:0;font-family:inherit;cursor:pointer;scroll-snap-align:start;-webkit-tap-highlight-color:transparent;transition:transform .15s ease}
 .ws-item:active{transform:scale(.94)}
-.ws-ring{width:58px;height:58px;aspect-ratio:1/1;border-radius:50%;padding:1.5px;background:linear-gradient(145deg,#ff8a00 0%,#39ff14 48%,#00d4aa 100%);margin:0 auto 5px;box-sizing:border-box;position:relative}
-.ws-ring.seen{background:linear-gradient(145deg,#3a3a42,#2a2a30);padding:1.5px}
-.ws-ring.add{background:linear-gradient(145deg,#2e2e36,#1c1c22);padding:1.5px}
-.ws-av{width:100%;height:100%;aspect-ratio:1/1;border-radius:50%;object-fit:cover;border:1.5px solid #0c0c10;background:#14141a;display:block}
-.ws-av-ph{width:100%;height:100%;border-radius:50%;border:1.5px solid #0c0c10;background:#16161a;display:flex;align-items:center;justify-content:center;font-size:18px;color:#cfcfd6;font-weight:800}
-.ws-add-ico{width:100%;height:100%;border-radius:50%;border:1.5px solid #0c0c10;background:#16161a;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:300;color:#fff;line-height:1}
-.ws-plus-badge{position:absolute;right:-1px;bottom:-1px;width:18px;height:18px;border-radius:50%;background:#39ff14;border:1.5px solid #0c0c10;color:#0a0a0c;font-size:14px;font-weight:800;line-height:15px;display:flex;align-items:center;justify-content:center;z-index:2}
-.ws-name{font-size:10px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:68px;margin:0 auto;color:#cfcfd6}
+.ws-ring{
+  width:64px;height:64px;min-width:64px;min-height:64px;max-width:64px;max-height:64px;
+  aspect-ratio:1/1;border-radius:50%;padding:2.5px;margin:0 auto 6px;box-sizing:border-box;position:relative;
+  background:linear-gradient(135deg,#f58529 0%,#dd2a7b 35%,#8134af 70%,#515bd4 100%);
+  box-shadow:0 0 0 0 rgba(129,52,175,0),0 0 14px rgba(129,52,175,.45);
+  overflow:visible;flex:0 0 64px;flex-shrink:0;display:block;
+  /* Force perfect circle even if a parent flex tries to stretch height */
+  line-height:0;
+}
+.ws-ring:not(.seen):not(.add){animation:ws-glow-pulse 2.8s ease-in-out infinite}
+@keyframes ws-glow-pulse{
+  0%,100%{box-shadow:0 0 0 1px rgba(129,52,175,.35),0 0 12px rgba(129,52,175,.4)}
+  50%{box-shadow:0 0 0 2px rgba(221,42,123,.45),0 0 18px rgba(129,52,175,.55)}
+}
+.ws-ring.seen{background:linear-gradient(145deg,#3a3a42,#2a2a30);box-shadow:none;animation:none;padding:2px}
+.ws-ring.add{background:linear-gradient(145deg,#2e2e36,#1c1c22);box-shadow:none;animation:none;padding:2px}
+.ws-ring-inner{
+  /* Absolute fill of the padded ring content box keeps 1:1 regardless of text metrics */
+  position:absolute;inset:2.5px;width:auto;height:auto;aspect-ratio:auto;
+  border-radius:50%;overflow:hidden;
+  background:#0c0c10;border:2px solid #0c0c10;box-sizing:border-box;
+  display:flex;align-items:center;justify-content:center;
+}
+.ws-ring.seen .ws-ring-inner,.ws-ring.add .ws-ring-inner{inset:2px}
+.ws-av{width:100%;height:100%;aspect-ratio:1/1;border-radius:50%;object-fit:cover;object-position:center;border:0;background:#14141a;display:block;flex-shrink:0}
+.ws-av-ph{
+  width:100%;height:100%;aspect-ratio:1/1;border-radius:50%;border:0;
+  background:linear-gradient(160deg,#2a1a3e,#16161a 55%,#121218);
+  display:flex;align-items:center;justify-content:center;font-size:22px;color:#e9d5ff;font-weight:800;
+  letter-spacing:.02em;line-height:1;user-select:none;margin:0;padding:0;
+}
+.ws-add-ico{
+  width:100%;height:100%;aspect-ratio:1/1;border-radius:50%;border:0;background:#16161a;
+  display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:300;color:#fff;line-height:1;
+}
+.ws-plus-badge{
+  position:absolute;right:0;bottom:0;width:20px;height:20px;border-radius:50%;
+  background:linear-gradient(135deg,#a855f7,#7c3aed);border:2px solid #0c0c10;color:#fff;
+  font-size:14px;font-weight:800;line-height:16px;display:flex;align-items:center;justify-content:center;z-index:3;
+  box-shadow:0 0 8px rgba(124,58,237,.55);
+}
+.ws-name{font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74px;margin:0 auto;color:#cfcfd6}
 @media (max-width:420px){
-  .ws-item{width:62px}
-  .ws-ring{width:54px;height:54px}
-  .ws-name{max-width:62px;font-size:10px}
+  .ws-item{width:68px}
+  .ws-ring{width:58px;height:58px;min-width:58px;min-height:58px;max-width:58px;max-height:58px}
+  .ws-name{max-width:68px;font-size:10px}
+  .ws-av-ph{font-size:20px}
+  .ws-plus-badge{width:18px;height:18px;font-size:13px;line-height:14px}
 }
 .ws-stats{display:none!important}
 #home-random-strip.wall-stories,#home-random-strip{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity}
@@ -2908,7 +2970,7 @@ body.story-viewer-open .bottom-nav,body.story-viewer-open .feed-float-switch{poi
 #story-views-sheet .svs-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #222}
 #story-views-sheet .svs-anon{color:#9a9aa3}
 .x-av-wrap.has-story{cursor:pointer}
-.x-av-wrap.has-story::before{content:'';position:absolute;inset:-3px;border-radius:50%;background:linear-gradient(145deg,#ff8a00 0%,#39ff14 48%,#00d4aa 100%);z-index:0}
+.x-av-wrap.has-story::before{content:'';position:absolute;inset:-3px;border-radius:50%;background:linear-gradient(135deg,#f58529 0%,#dd2a7b 35%,#8134af 70%,#515bd4 100%);box-shadow:0 0 12px rgba(129,52,175,.45);z-index:0}
 .x-av-wrap.has-story.seen::before{background:linear-gradient(145deg,#3a3a42,#2a2a30)}
 .x-av-wrap.has-story .av{position:relative;z-index:1;box-shadow:0 0 0 1.5px #0c0c10}
 .x-av-wrap.has-story .av-pen{z-index:2}
@@ -4021,25 +4083,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <span>Browse community posts</span>
             <span class="explore-browse-all-meta">All Posts · Feed tab</span>
           </button>
-          <div class="explore-sec-label">TRENDING TOPICS</div>
-          <div class="explore-topics-panel" id="explore-topics-panel">
-            <div id="explore-communities" class="explore-topics-list" aria-live="polite"></div>
-          </div>
-
           <div class="explore-sec-label">PLAY</div>
           <div id="explore-xp-promo" style="display:none" aria-hidden="true"></div>
           <button type="button" class="explore-games-card" id="btn-explore-games" onclick="openChallengesHub({from:'explore'})">
             <div>
               <strong>GAMES</strong>
-              <div class="explore-card-sub">Triki · Dados · Ruin Roulette</div>
+              <div class="explore-card-sub">Roulette · Dice · Triki</div>
             </div>
             <span class="explore-card-arrow">›</span>
           </button>
-          <div class="explore-play-row" role="group" aria-label="Quick games">
-            <button type="button" class="explore-play-chip" id="btn-explore-roulette" onclick="openRoulette()">Roulette</button>
-            <button type="button" class="explore-play-chip" id="btn-explore-dice" onclick="openDiceGame()">Dice</button>
-            <button type="button" class="explore-play-chip" id="btn-explore-triki" onclick="try{openChallengesHub({from:'explore'});startTicTacToeMenu()}catch(e){showPanel('challenges')}">Triki</button>
-          </div>
 
           <div class="explore-sec-label">TOOLS</div>
           <div id="explore-map-card" class="explore-map-card explore-map-card-compact">
@@ -5351,7 +5403,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611301830';
+    window.__RS_APP_BUILD='202611301945';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5406,8 +5458,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611301830';
-    var CHUNKS=["/app.202611301830.p0.js", "/app.202611301830.p1.js", "/app.202611301830.p2.js", "/app.202611301830.p3.js", "/app.202611301830.p4.js", "/app.202611301830.p5.js", "/app.202611301830.p6.js", "/app.202611301830.p7.js"];
+    var BUILD='202611301945';
+    var CHUNKS=["/app.202611301945.p0.js", "/app.202611301945.p1.js", "/app.202611301945.p2.js", "/app.202611301945.p3.js", "/app.202611301945.p4.js", "/app.202611301945.p5.js", "/app.202611301945.p6.js", "/app.202611301945.p7.js"];
 
     function paintEntered(){
       try{

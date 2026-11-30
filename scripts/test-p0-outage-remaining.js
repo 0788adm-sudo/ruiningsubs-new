@@ -4,7 +4,7 @@
  *  - profiles select must not request created_at (42703 storm)
  *  - list_anon_subs / ensure_anon_subs use fetchWithTimeout
  *  - Telegram invite cannot trap nav forever (soft dismiss + auto)
- *  - SW v7 + build chunk wiring
+ *  - SW v8+ + build chunk wiring
  */
 'use strict';
 var fs = require('fs');
@@ -15,6 +15,7 @@ var { spawn } = require('child_process');
 
 var root = path.join(__dirname, '..');
 var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var chunksMeta = JSON.parse(fs.readFileSync(path.join(root, '_app_chunks.json'), 'utf8'));
 var app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 var sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
@@ -37,13 +38,14 @@ ok(/softDismissTelegram\('login'\)/.test(app), 'login soft-dismisses telegram');
 ok(/inviteBlocking/.test(app), 'nav probe clears invite overlays');
 ok(/__rsProfilesUserIdDead/.test(app), 'profiles.user_id miss is cached');
 ok(/__anonSubBoardCache/.test(api), 'server caches anon sub board');
-ok(/RS_SW_VERSION = 7/.test(sw), 'service worker bumped to v7');
-ok(/rs_sw_recovered_v7/.test(html), 'HTML recovery key is v7');
+ok(/RS_SW_VERSION = [89]/.test(sw) || /RS_SW_VERSION = [1-9]\d/.test(sw), 'service worker bumped to v8+');
+ok(/rs_sw_recovered_v8/.test(html) || /rs_sw_recovered_v7/.test(html), 'HTML recovery key is v7+');
 ok(html.indexOf('app.' + build.build + '.p0.js') >= 0, 'HTML points at current chunk build');
 ok(/^20\d{10}$/.test(String(build.build)), 'build.json has timestamp build id');
 ok(html.indexOf(String(build.build)) >= 0, 'HTML references current build id');
 ok(fs.existsSync(path.join(root, 'app.' + build.build + '.p0.js')), 'chunk p0 exists');
-ok(fs.existsSync(path.join(root, 'app.' + build.build + '.p6.js')), 'final chunk exists');
+var lastChunk = (chunksMeta.chunks && chunksMeta.chunks[chunksMeta.chunks.length - 1]) || ('app.' + build.build + '.p6.js');
+ok(fs.existsSync(path.join(root, lastChunk)), 'final chunk exists');
 
 console.log('\nStatic P0 remaining-outage guards passed.\n');
 
