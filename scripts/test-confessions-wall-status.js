@@ -18,10 +18,11 @@ function assert(c, m) {
   console.log('PASS ·', m);
 }
 
-// —— CONFESSIONS chip next to REGULAR POSTS ——
+// —— CONFESSIONS chip after POSTS (and ID / PEA) ——
 var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id="wall-filter-bar"') + 2200);
 assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS chip present');
-assert(wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="text"'), 'CONFESSIONS sits after REGULAR POSTS');
+assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>POSTS<'), 'POSTS chip present');
+assert(wallBar.indexOf('data-wall-filter="id_pea"') < wallBar.indexOf('data-wall-filter="text"'), 'CONFESSIONS sits after ID / PEA');
 
 // —— Facebook-style composer ——
 assert(html.includes('id="wall-confessions-composer"'), 'confessions composer markup');

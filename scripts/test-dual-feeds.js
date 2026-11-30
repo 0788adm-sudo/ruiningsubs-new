@@ -42,7 +42,8 @@ assert(html.includes('function openFeedAllPosts') && html.includes('function ope
 // —— Specialized destinations retained ——
 assert(html.includes('data-wall-filter="tasks"') && html.includes('>GAMES<'), 'Games filter kept');
 assert(!html.includes('>TIMED POSTS<') && html.indexOf('data-wall-filter="timed"') < 0, 'Timed filter removed from All Posts');
-assert(html.includes('data-wall-filter="normal"') && html.includes('>REGULAR POSTS<'), 'Regular Posts filter kept');
+assert(html.includes('data-wall-filter="normal"') && html.includes('>POSTS<') && !html.includes('>REGULAR POSTS<'), 'POSTS filter kept (renamed)');
+assert(html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
 assert(html.includes('data-wall-filter="id_pea"') && html.includes('>ID / PEA<'), 'unified ID / PEA filter');
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'IDs / PEA retained in Explore tools');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'All Posts sort filters');

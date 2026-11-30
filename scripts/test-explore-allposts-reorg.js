@@ -46,10 +46,13 @@ assert(wallBar.includes('data-wall-filter="all"') && wallBar.includes('>ALL<'), 
 assert(wallBar.includes('data-wall-filter="tasks"') && wallBar.includes('>GAMES<'), 'GAMES filter');
 assert(wallBar.includes('data-wall-filter="id_pea"') && wallBar.includes('>ID / PEA<'), 'unified ID / PEA filter');
 assert(!wallBar.includes('data-wall-filter="id"') && !wallBar.includes('data-wall-filter="pea"'), 'separate ID/PEA chips removed');
-assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>REGULAR POSTS<'), 'REGULAR POSTS filter');
+assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>POSTS<'), 'POSTS filter (renamed REGULAR)');
+assert(!wallBar.includes('>REGULAR POSTS<'), 'REGULAR POSTS label removed');
 assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS filter');
 assert(!wallBar.includes('data-wall-filter="timed"') && !wallBar.includes('>TIMED POSTS<'), 'TIMED POSTS chip removed');
 assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'exactly 5 primary All Posts filters');
+assert(wallBar.indexOf('data-wall-filter="tasks"') < wallBar.indexOf('data-wall-filter="normal"') && wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="id_pea"'), 'order GAMES → POSTS → ID / PEA');
+assert(html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
 assert(html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'setWallFilter allowlist (no timed)');
 assert(html.includes('rs_wall_filters_v4'), 'filters v4 migration flag');
 assert(html.includes('rs_wall_filters_v6'), 'filters v6 drops TIMED');
@@ -177,8 +180,8 @@ var samples = [
 ];
 
 assert(sandbox.matchesWallFilter(samples[0], 'all') && !sandbox.matchesWallFilter(samples[1], 'all') && sandbox.matchesWallFilter(samples[2], 'all'), 'All includes post+game, excludes Extended/timed');
-assert(sandbox.matchesWallFilter(samples[0], 'normal') && !sandbox.matchesWallFilter(samples[2], 'normal') && !sandbox.matchesWallFilter(samples[1], 'normal'), 'REGULAR POSTS excludes games/timed');
-assert(!sandbox.matchesWallFilter(samples[4], 'normal') && !sandbox.matchesWallFilter(samples[5], 'normal'), 'REGULAR POSTS excludes ID/PEA');
+assert(sandbox.matchesWallFilter(samples[0], 'normal') && !sandbox.matchesWallFilter(samples[2], 'normal') && !sandbox.matchesWallFilter(samples[1], 'normal'), 'POSTS excludes games/timed');
+assert(!sandbox.matchesWallFilter(samples[4], 'normal') && !sandbox.matchesWallFilter(samples[5], 'normal'), 'POSTS excludes ID/PEA');
 assert(sandbox.matchesWallFilter(samples[2], 'tasks') && sandbox.matchesWallFilter(samples[3], 'tasks') && !sandbox.matchesWallFilter(samples[0], 'tasks'), 'GAMES filter only game proofs');
 assert(!sandbox.matchesWallFilter(samples[1], 'timed') && !sandbox.isWallUnifiedPost(samples[1]), 'legacy timed key remaps away from Extended rows');
 assert(sandbox.matchesWallFilter(samples[4], 'id_pea') && sandbox.matchesWallFilter(samples[5], 'id_pea'), 'unified ID / PEA filter includes both');
