@@ -1,4 +1,123 @@
-/* Ruinexpose app chunk 4/7 build 202611300015 */
+/* Ruinexpose app chunk 4/7 build 202611300030 */
+    function renderGoonTok(opts){
+      opts=opts||{};
+      var quiet=!!opts.quiet;
+      var box=document.getElementById('gt-scroller');
+      if(!box)return;
+      var list=goontokList();
+      if(!list.length){
+        if(!box.querySelector('.gt-slide')){
+          box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
+        }
+        if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
+        return;
+      }
+      var existing=gtVisibleIds();
+      var tabChanged=box.getAttribute('data-gt-tab')!==gtTab;
+      // Keep already-mounted slides alive. Only full-rebuild on first paint or tab change.
+      // Never wipe the scroller just because ranking/health/fetch reordered the pool.
+      if(existing.length && !tabChanged && box.querySelector('.gt-slide')){
+        var present={};
+        existing.forEach(function(id){present[id]=1});
+        var added=0;
+        list.forEach(function(p){
+          var id=String(p.id);
+          if(present[id])return;
+          if(window.__gtSoftCooldown && window.__gtSoftCooldown[id] && Date.now()<window.__gtSoftCooldown[id]) return;
+          var html=goontokSlideHtml(p);
+          if(!html)return;
+          box.insertAdjacentHTML('beforeend', html);
+          present[id]=1;added++;
+        });
+        box.setAttribute('data-gt-tab',gtTab);
+        box.setAttribute('data-gt-sig',gtVisibleIds().join(',')+'|'+gtTab);
+        // Only rebind/re-arm when new slides were actually mounted.
+        if(added>0 || !window.__gtBound) bindGoonTok({preservePlay:true});
+        if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
+        try{scheduleVideoOptimizeWorker()}catch(e){}
+        return;
+      }
+      var sig=list.map(function(p){return String(p.id)}).join(',')+'|'+gtTab;
+      if(box.getAttribute('data-gt-sig')===sig && box.querySelector('.gt-slide')){
+        if(!window.__gtBound) bindGoonTok({preservePlay:true});
+        return;
+      }
+      var keepScroll=box.scrollTop||0;
+      box.setAttribute('data-gt-sig',sig);
+      box.setAttribute('data-gt-tab',gtTab);
+      // First paint: mount a full page of clips (TikTok feel). Drop hard failures live.
+      var paint=list.slice(0, Math.max(GT_PAGE, 24));
+      box.innerHTML=paint.map(goontokSlideHtml).filter(Boolean).join('');
+      if(!box.querySelector('.gt-slide')){
+        box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
+      }
+      try{box.scrollTop=keepScroll}catch(e){}
+      bindGoonTok({preservePlay:false});
+      if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
+      try{scheduleVideoOptimizeWorker()}catch(e){}
+    }
+    function gtVisibleIds(){
+      var box=document.getElementById('gt-scroller');
+      if(!box)return [];
+      return [].slice.call(box.querySelectorAll('.gt-slide[data-gid]')).map(function(el){return el.getAttribute('data-gid')});
+    }
+    function showGoonTokSlideError(id, reason){
+      // Soft stalls keep the slide + Retry. Only hard media errors leave the feed.
+      var why=String(reason||'playback_fail');
+      if(/media_error|no_src|known_broken|origin_missing|empty_blob/.test(why)){
+        silentlyDropGoonTokSlide(id, why);
+        return;
+      }
+      softFailGoonTokSlide(id, why);
+    }
+    function softFailGoonTokSlide(id, reason){
+      id=String(id||'');
+      if(!id)return;
+      markVideoNeedsOpt(id, reason||'soft_fail');
+      // Real cooldown: block auto re-arm of this slide until Retry or expiry.
+      window.__gtSoftCooldown=window.__gtSoftCooldown||{};
+      window.__gtSoftCooldown[id]=Date.now()+GT_SOFT_RETRY_MS;
+      var box=document.getElementById('gt-scroller');
+      if(!box)return;
+      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
+      if(!slide)return;
+      try{
+        slide.setAttribute('data-gt-error','1');
+        var err=slide.querySelector('.gt-err');
+        var load=slide.querySelector('.gt-load');
+        if(load) load.hidden=true;
+        if(err){
+          err.hidden=false;
+          var label=err.querySelector('div');
+          if(label){
+            var why=String(reason||'');
+            label.textContent=/incompatible_codec|safari_webm/i.test(why)
+              ? 'Format not supported on iPhone'
+              : (/load_timeout|warm_|probe_/i.test(why) ? 'Slow connection' : 'Video stalled');
+          }
+          var btn=err.querySelector('.gt-retry');
+          if(btn && !btn.__bound){
+            btn.__bound=1;
+            btn.addEventListener('click', function(ev){
+              ev.preventDefault();ev.stopPropagation();
+              retryGoonTokSlide(id);
+            });
+          }
+        }
+        slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
+          try{clearTimeout(v.__gtTimer)}catch(e){}
+          try{clearTimeout(v.__gtWarmTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadGuard)}catch(e){}
+          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
+          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
+          v.__gtArmGen=(v.__gtArmGen||0)+1;
+          try{v.pause()}catch(e){}
+          // Keep failed=1 so bind/windowVideos cannot clearSlideError→re-arm in a loop.
+          v.__gtFailed=1;
+        });
+      }catch(e){}
+    }
     function retryGoonTokSlide(id){
       id=String(id||'');
       var box=document.getElementById('gt-scroller');
@@ -5543,134 +5662,3 @@
       });
     }
 
-function profileStatsHtml(userPosts, extra){
-      extra=extra||{};
-      var v=0,l=0,e=0,c=extra.comments||0,sv=extra.saves||0,dl=0,imgN=0;
-      userPosts.forEach(function(p){
-        v+=displayViews(p.views||0);l+=p.likes||0;e+=p.extensions||0;dl+=postDlCount(p);
-        try{
-          var imgs=p.images&&p.images.length?p.images:(typeof parseImages==='function'?parseImages(p.image):[]);
-          if(imgs&&imgs.length) imgN+=imgs.length;
-          else if(p.image) imgN+=1;
-        }catch(eImg){if(p&&p.image)imgN+=1}
-      });
-      // Total time exposed = ONLY real feed exposures.
-      // Permanent profile gallery photos and generated IDs must never count.
-      var exposedMs=0;
-      userPosts.forEach(function(p){
-        if(isProfileOnly(p))return;
-        var a=p.created||0,b=p.expires||0;
-        if(a&&b&&b>a)exposedMs+=(b-a);
-      });
-      var exposedLabel=exposedMs?fmt(exposedMs).replace('EXPIRED','0'):'0';
-      // XP / Score of THIS profile only (never mix with logged-in user)
-      var isOwn=!extra.username||(currentUser&&accountNamesMatch(extra.username, currentUser.name));
-      var xp=0;
-      if(isOwn){
-        xp=getUserXp();
-        if(extra.xp!=null)xp=Math.max(xp,Number(extra.xp)||0);
-      }else{
-        xp=(extra.xp!=null)?(Number(extra.xp)||0):0;
-      }
-      var followCache={followers:extra.followers,following:extra.following};
-      try{
-        if((followCache.followers==null||followCache.following==null)&&window.__profileFollowCache&&extra.username){
-          var cached=window.__profileFollowCache[normUserKey(extra.username)];
-          if(cached){
-            if(followCache.followers==null) followCache.followers=cached.followers;
-            if(followCache.following==null) followCache.following=cached.following;
-          }
-        }
-      }catch(eFc){}
-      var followers=followCache.followers!=null?Number(followCache.followers)||0:'—';
-      var following=followCache.following!=null?Number(followCache.following)||0:'—';
-      function cell(iconCls, val, label, key){
-        return '<div class="ps neon-stat" data-ps="'+esc(key||label.toLowerCase())+'"><div class="neon-ico '+iconCls+'"></div><strong>'+val+'</strong><span>'+label+'</span></div>';
-      }
-      var lv=typeof levelForXp==='function'?levelForXp(xp):null;
-      var st=isOwn&&typeof getStreakState==='function'?getStreakState(extra.username||(currentUser&&currentUser.name)):{current:0,best:0};
-      // Own profile: XP/level/streak live ONLY in #profile-level-card (paintProfileRetention).
-      var levelLine='';
-      if(!isOwn){
-        levelLine=lv
-          ?('<div class="xp-banner" style="flex-direction:column;align-items:stretch;gap:6px;margin:0 4px 8px">'
-            +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
-            +'<div><strong style="font-size:15px">'+(lv.current.icon||'⭐')+' '+esc(lv.current.name)+'</strong>'
-            +'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+xp.toLocaleString()+' / '+lv.ceil.toLocaleString()+' XP'
-            +(lv.next?(' · '+lv.need.toLocaleString()+' to '+lv.next.name):'')
-            +'</div></div>'
-            +'<div class="rs-streak-chip" style="margin:0">🔥 '+(Number(st.current)||0)+'d</div></div>'
-            +'<div class="rs-xp-bar"><i style="width:'+lv.pct+'%"></i></div></div>')
-          :('<div class="xp-banner" style="margin:0 4px 8px"><div class="neon-ico ico-xp"></div><div><strong>'+xp.toLocaleString()+'</strong><span>XP</span></div></div>');
-      }
-      return levelLine
-        +'<div class="profile-stats-grid">'
-        +cell('ico-xp',xp.toLocaleString(),'Score','score')
-        +cell('ico-views',v,'Views','views')
-        +cell('ico-likes',l,'Likes','likes')
-        +cell('ico-extends',e,'Extends','extends')
-        +cell('ico-saves',sv,'Saves','saves')
-        +cell('ico-comments',c,'Comments','comments')
-        +cell('ico-images',imgN,'Images','images')
-        +cell('ico-downloads',dl,'Downloads','downloads')
-        +cell('ico-followers',followers,'Followers','followers')
-        +cell('ico-following',following,'Following','following')
-        +'<div class="ps neon-stat ps-wide" data-ps="exposed"><div class="neon-ico ico-time"></div><strong>'+exposedLabel+'</strong><span>Total time exposed</span></div>'
-        +'</div>';
-    }
-    /* —— Community retention (XP / levels / streak / badges) ——
-       Modular layer on profiles.xp + notifications + follows.
-       PHASE 1: XP + Levels hardened (caps, event IDs, remote sync, level-up UI).
-       Does NOT touch payments, auth, publish, or delete rules. */
-    var RS_LEVELS=[
-      {id:'rookie',name:'Rookie',min:0,icon:'🌱'},
-      {id:'regular',name:'Regular',min:200,icon:'⭐'},
-      {id:'insider',name:'Insider',min:800,icon:'🔥'},
-      {id:'elite',name:'Elite',min:2000,icon:'👑'},
-      {id:'legend',name:'Legend',min:5000,icon:'💎'}
-    ];
-    // Hard daily ceiling across ALL XP actions (anti-farm). Challenges share this + sub-cap.
-    var RS_DAILY_XP_CAP=400;
-    var RS_GAME_XP_CAP=150; // legacy name; challenges use RS_CHALLENGE_XP_CAP
-    var RS_XP_ACTIONS={
-      daily_login:{xp:10,dailyCap:1,dedupe:'day'},
-      like:{xp:5,dailyCap:40,dedupe:'post'},
-      react:{xp:5,dailyCap:40,dedupe:'post'},
-      comment:{xp:10,dailyCap:20,dedupe:'post'},
-      publish:{xp:25,dailyCap:8,dedupe:'post'},
-      profile_gallery:{xp:25,dailyCap:8,dedupe:'post'},
-      viral:{xp:50,dailyCap:5,dedupe:'post'},
-      streak_3:{xp:10,dailyCap:1,dedupe:'forever'},
-      streak_7:{xp:25,dailyCap:1,dedupe:'forever'},
-      streak_14:{xp:50,dailyCap:1,dedupe:'forever'},
-      streak_30:{xp:100,dailyCap:1,dedupe:'forever'},
-      // Challenges + daily devotion (XP buckets; ref = challengeId:day)
-      daily_reward:{xp:10,dailyCap:1,dedupe:'day'},
-      daily_reward_bonus:{xp:20,dailyCap:1,dedupe:'day'},
-      map_pin:{xp:10,dailyCap:1,dedupe:'forever'},
-      challenge_xp_10:{xp:10,dailyCap:8,dedupe:'post',game:1},
-      challenge_xp_15:{xp:15,dailyCap:6,dedupe:'post',game:1},
-      challenge_xp_20:{xp:20,dailyCap:5,dedupe:'post',game:1},
-      challenge_xp_25:{xp:25,dailyCap:4,dedupe:'post',game:1},
-      challenge_xp_35:{xp:35,dailyCap:3,dedupe:'post',game:1},
-      challenge_xp_50:{xp:50,dailyCap:2,dedupe:'post',game:1},
-      game_word_win:{xp:20,dailyCap:4,dedupe:'post',game:1},
-      game_ttt_win:{xp:25,dailyCap:4,dedupe:'post',game:1},
-      game_ttt_draw:{xp:10,dailyCap:4,dedupe:'post',game:1},
-      game_play:{xp:5,dailyCap:6,dedupe:'post',game:1},
-      // legacy game keys kept inert for old ledger rows
-      game_daily_sub:{xp:12,dailyCap:1,dedupe:'day',game:1},
-      game_obedience:{xp:15,dailyCap:1,dedupe:'day',game:1},
-      game_tribute:{xp:8,dailyCap:1,dedupe:'day',game:1},
-      game_exposure:{xp:12,dailyCap:1,dedupe:'day',game:1},
-      game_devotion:{xp:10,dailyCap:1,dedupe:'day',game:1},
-      game_sequence:{xp:15,dailyCap:1,dedupe:'day',game:1},
-      level_reward:{xp:30,dailyCap:20,dedupe:'forever'},
-      xp_goal_10k:{xp:100,dailyCap:1,dedupe:'forever'},
-      // legacy soft awards — capped so old callers cannot farm
-      save:{xp:2,dailyCap:15,dedupe:'post'},
-      download:{xp:2,dailyCap:10,dedupe:'post'},
-      extend:{xp:3,dailyCap:15,dedupe:'post'}
-    };
-    var RS_XP_GOAL_TARGET=10000;
-    var __xpGrantBusy=false;

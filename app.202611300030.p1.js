@@ -1,4 +1,79 @@
-/* Ruinexpose app chunk 2/7 build 202611300015 */
+/* Ruinexpose app chunk 2/7 build 202611300030 */
+    async function loadPrintJobs(){
+      var box=document.getElementById('print-jobs-list');
+      if(!box)return;
+      try{await fetchVideoPosts()}catch(e){}
+      var FORCE_PRINT_IDS=['1b547db1-1fc0-45ff-89ed-ee343b85363d'];
+      var list=[];
+      try{
+        var all=collectVideos()||[];
+        function asItem(p){
+          if(!p)return null;
+          var src=p.video||p.media_url||'';
+          try{
+            var media=typeof postMediaList==='function'?postMediaList(p):((p.images||[]).concat([p.image,p.video,p.media_url]));
+            src=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov)/i.test(String(u||''))})[0]||src;
+          }catch(e){}
+          return src?{p:p,src:src}:null;
+        }
+        try{
+          (posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(function(p){
+            var it=asItem(p);
+            if(!it)return;
+            if(!all.some(function(x){return String(x.p&&x.p.id)===String(p.id)})) all.push(it);
+          });
+        }catch(e){}
+        function blobOf(it){
+          var p=it&&it.p||{};
+          return [p.title,p.desc,p.description,p.user,p.username,it.src].join(' ').toLowerCase();
+        }
+        function isErnesto(it){
+          return /ernesto/.test(blobOf(it));
+        }
+        function isPart8(it){
+          return /part\s*#?\s*8\b|part#8|parte\s*8/.test(blobOf(it));
+        }
+        var byId={};
+        all.forEach(function(it){if(it&&it.p&&it.p.id!=null)byId[String(it.p.id)]=it});
+        FORCE_PRINT_IDS.forEach(function(id){if(byId[id]&&!isErnesto(byId[id])) list.push(byId[id])});
+        all.forEach(function(it){
+          if(!it||isErnesto(it))return;
+          if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
+          if(isPart8(it)) list.push(it);
+        });
+        if(list.length<2){
+          all.forEach(function(it){
+            if(list.length>=2)return;
+            var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
+            if(!isMasterSanName(u)||isErnesto(it))return;
+            if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
+            if(/part\s*#?\s*8\b|part#8/.test(blobOf(it)) || String(it.p&&it.p.id)==='1b547db1-1fc0-45ff-89ed-ee343b85363d') list.push(it);
+          });
+        }
+        list=list.slice(0,2);
+      }catch(e){list=[]}
+      var html=list.map(function(it){
+        var p=it.p||{};
+        try{
+          var live=(posts||[]).concat(window.__videoCache||[]).find(function(x){return String(x.id)===String(p.id)});
+          if(live) p=Object.assign({},p,live);
+        }catch(e){}
+        var poster='';
+        try{poster=videoPosterOf(p,it.src)||''}catch(e){}
+        var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
+        var likes=p.likes||p.likes_count||0;
+        var cmts=p.commentCount||p.comments_count||p.comment_count||0;
+        return printJobCard(it.src, poster, {views:views,likes:likes,comments_count:cmts});
+      }).join('');
+      box.innerHTML=html||'<div style="color:#666;font-size:12px;padding:8px 0">No print jobs yet</div>';
+      Array.prototype.forEach.call(box.querySelectorAll('video'),function(v){
+        v.addEventListener('loadedmetadata',function(){
+          try{if(v.currentTime<0.3)v.currentTime=0.4}catch(e){}
+        },{once:true});
+      });
+    }
+    window.loadPrintJobs=loadPrintJobs;
+
     var pePhotosData=[]; // flyer photos (1–5)
     var peProofData=''; // payment screenshot data URL
     function updatePePhotosCount(){
@@ -5355,98 +5430,3 @@ function pendingRouletteTasks(){
     window.selectRouletteTask=selectRouletteTask;
     window.renderRouletteTaskPicker=renderRouletteTaskPicker;
     window.restoreRouletteChallengeUI=restoreRouletteChallengeUI;
-    function renderRouletteHistory(){
-      var d = getRouletteSpins();
-      var hist = (d.hist || []).slice(0,8);
-      var box = document.getElementById('roulette-hist-list');
-      var wrap = document.getElementById('roulette-history');
-      if(!box || !wrap) return;
-      if(!hist.length){ wrap.style.display = 'none'; return; }
-      wrap.style.display = 'block';
-      var pendByPlay={};
-      try{
-        pendingRouletteTasks().forEach(function(t){
-          if(t&&t.sessionId) pendByPlay[String(t.sessionId)]=t;
-        });
-      }catch(e){}
-      box.innerHTML = hist.map(function(h){
-        var task=h&&h.playId?pendByPlay[String(h.playId)]:null;
-        if(task){
-          return '<button type="button" class="roulette-hist-item roulette-task-btn is-available" data-roulette-hist-task="'+esc(task.id)+'" style="width:100%;margin:0 0 6px"><span>'+esc(h.title||'')+'</span><span class="rt-cta">Open</span></button>';
-        }
-        return '<div class="roulette-hist-item"><span>'+esc(h.title||'')+'</span><span style="color:var(--muted);white-space:nowrap">'+ago(h.at)+'</span></div>';
-      }).join('');
-      Array.prototype.forEach.call(box.querySelectorAll('[data-roulette-hist-task]'),function(btn){
-        btn.onclick=function(ev){
-          try{ev.preventDefault();ev.stopPropagation()}catch(e){}
-          try{selectRouletteTask(btn.getAttribute('data-roulette-hist-task'))}catch(e){toast('Could not open task')}
-        };
-      });
-    }
-    var __rouletteTeaserRaf=null;
-    function stopRouletteTeaser(){
-      if(__rouletteTeaserRaf){
-        try{cancelAnimationFrame(__rouletteTeaserRaf)}catch(e){}
-        __rouletteTeaserRaf=null;
-      }
-      if(window.__rouletteTeaserAngle!=null && isFinite(window.__rouletteTeaserAngle)){
-        rouletteAngle=Number(window.__rouletteTeaserAngle)||rouletteAngle;
-      }
-      window.__rouletteTeaserAngle=null;
-    }
-    function startRouletteTeaser(){
-      stopRouletteTeaser();
-      var wheel=document.getElementById('roulette-wheel');
-      if(!wheel) return;
-      wheel.style.transition='none';
-      wheel.style.animation='none';
-      wheel.style.willChange='transform';
-      try{wheel.classList.add('is-teasing')}catch(e){}
-      var base=Number(rouletteAngle)||0;
-      if(!isFinite(base)) base=0;
-      var t0=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
-      function frame(now){
-        if(!rouletteSpinning){ stopRouletteTeaser(); return; }
-        var elapsed=(now||Date.now())-t0;
-        var deg=base+(elapsed/1000)*1080; // 3 rev/s while waiting on server
-        window.__rouletteTeaserAngle=deg;
-        wheel.style.transform='rotate('+deg+'deg)';
-        __rouletteTeaserRaf=requestAnimationFrame(frame);
-      }
-      __rouletteTeaserRaf=requestAnimationFrame(frame);
-    }
-    function settleRouletteOnIndex(idx, onDone){
-      // Capture live teaser angle before stopRouletteTeaser clears it into rouletteAngle.
-      var live=window.__rouletteTeaserAngle;
-      stopRouletteTeaser();
-      var n=ROULETTE_OPTIONS.length||1;
-      var seg=360/n;
-      idx=((Number(idx)||0)%n+n)%n;
-      var targetCenter=idx*seg+seg/2;
-      var extraTurns=5+Math.floor(Math.random()*3);
-      var finalAngle=extraTurns*360+(360-targetCenter);
-      var current=(live!=null && isFinite(live))?Number(live):(Number(rouletteAngle)||0);
-      if(!isFinite(current)) current=0;
-      var currentMod=((current%360)+360)%360;
-      var delta=finalAngle-currentMod;
-      if(delta<360*4) delta+=360*4;
-      // Animate from the normalized angle so transform values stay small and the
-      // settle reliably finishes in ~6s (avoids long crawls from huge accumulated deg).
-      rouletteAngle=currentMod+delta;
-      var wheel=document.getElementById('roulette-wheel');
-      if(wheel){
-        try{wheel.classList.remove('is-teasing')}catch(e){}
-        wheel.style.animation='none';
-        wheel.style.transition='none';
-        wheel.style.transform='rotate('+currentMod+'deg)';
-        // Force reflow so the browser always paints the CSS transition.
-        void wheel.offsetWidth;
-        wheel.style.willChange='transform';
-        wheel.style.transition='transform 6s cubic-bezier(0.12, 0.75, 0.18, 1)';
-        wheel.style.transform='rotate('+rouletteAngle+'deg)';
-      }
-      setTimeout(function(){
-        try{if(wheel) wheel.style.willChange='auto'}catch(e){}
-        try{onDone&&onDone()}catch(e){}
-      }, 6200);
-    }

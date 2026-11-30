@@ -56,4 +56,9 @@ assert(app.includes("filter==='text'||filter==='confessions'||filter==='confessi
 assert(/function isWallNormalPost\(p\)\{[\s\S]{0,900}wallPostHasMedia\(p\)/.test(app), 'regular posts require media');
 assert(/function isWallNormalPost\(p\)\{[\s\S]{0,900}isConfessionTaggedPost/.test(app), 'regular posts exclude confession tags');
 
+// Near-dupe must not collapse distinct empty-title statuses
+assert(/function isNearDupPost[\s\S]{0,500}desc\|\|a\.description/.test(app), 'near-dupe compares body when title empty');
+// LOCKED / PERMANENT block free owner delete
+assert(app.includes('ownerFreeBlocked') && app.includes('Locked post · paid delete'), 'locked/permanent block free owner delete');
+
 console.log('\nOK · confessions-wall-status');
