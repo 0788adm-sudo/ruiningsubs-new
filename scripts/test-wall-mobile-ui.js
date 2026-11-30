@@ -2,7 +2,12 @@
 'use strict';
 var fs = require('fs');
 var path = require('path');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var htmlOnly = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var html = htmlOnly + '\n' + fs.readFileSync(appFile, 'utf8');
 function assert(c, m) {
   if (!c) {
     console.error('FAIL:', m);
@@ -12,11 +17,11 @@ function assert(c, m) {
 }
 
 // Permanence notice fully removed
-assert(!html.includes('wall-permanence-notice'), 'permanence notice id removed');
-assert(!html.includes('Wall posts are permanent.'), 'permanence notice copy removed');
+assert(!htmlOnly.includes('wall-permanence-notice'), 'permanence notice id removed');
+assert(!htmlOnly.includes('Wall posts are permanent.'), 'permanence notice copy removed');
 
 // All Posts chrome: no redundant header / Share / + Post / Stories
-var wall = html.slice(html.indexOf('id="panel-wall"'), html.indexOf('id="panel-extended"'));
+var wall = htmlOnly.slice(htmlOnly.indexOf('id="panel-wall"'), htmlOnly.indexOf('id="panel-extended"'));
 assert(wall.indexOf('class="wall-head"') < 0, 'All Posts header removed');
 assert(wall.indexOf('btn-create-normal-post-explore') < 0, 'All Posts + Post button removed');
 assert(wall.indexOf('copySectionLink(\'wall\'') < 0 && wall.indexOf('copySectionLink("wall"') < 0, 'All Posts Share removed');
@@ -42,11 +47,14 @@ assert(
 assert(wall.indexOf('feed-mode-tabs') < 0 && wall.indexOf('data-feed-tab') < 0, 'no inline feed tabs in panel-wall');
 assert(html.includes('id="feed-float-switch"'), 'floating feed switch present');
 assert(wall.indexOf('data-wall-filter="all"') < wall.indexOf('data-wall-filter="tasks"'), 'ALL before GAMES');
-assert(wall.indexOf('data-wall-filter="tasks"') < wall.indexOf('data-wall-filter="id_pea"'), 'GAMES before ID / PEA');
-assert(wall.indexOf('data-wall-filter="id_pea"') < wall.indexOf('data-wall-filter="normal"'), 'ID / PEA before REGULAR');
-assert(wall.indexOf('data-wall-filter="normal"') < wall.indexOf('data-wall-filter="timed"'), 'REGULAR before TIMED');
+assert(wall.indexOf('data-wall-filter="tasks"') < wall.indexOf('data-wall-filter="normal"'), 'GAMES before POSTS');
+assert(wall.indexOf('data-wall-filter="normal"') < wall.indexOf('data-wall-filter="id_pea"'), 'POSTS before ID / PEA');
+assert(wall.indexOf('data-wall-filter="id_pea"') < wall.indexOf('data-wall-filter="text"'), 'ID / PEA before CONFESSIONS');
+assert(!wall.includes('data-wall-filter="timed"') && !wall.includes('>TIMED POSTS<'), 'TIMED chip removed from All Posts');
 assert((wall.match(/id="wall-sort-bar"/g) || []).length === 1, 'sorting controls not duplicated');
-assert(wall.includes('>ALL<') && wall.includes('>GAMES<') && wall.includes('>ID / PEA<') && wall.includes('>TIMED POSTS<'), 'unified filter labels');
+assert(wall.includes('>ALL<') && wall.includes('>GAMES<') && wall.includes('>POSTS<') && wall.includes('>ID / PEA<') && wall.includes('>CONFESSIONS<'), 'unified filter labels');
+assert(!wall.includes('>REGULAR POSTS<'), 'REGULAR POSTS renamed to POSTS');
+assert(htmlOnly.includes('Permanent Posts') && htmlOnly.includes('Posts with no time limit.'), 'POSTS permanent intro copy');
 
 
 // ALL POSTS 2-column grid; EXTENDED original 2-column grid

@@ -6,10 +6,17 @@
  * - All Posts drops header/Share/+Post/Stories
  * - Extended keeps original 2-col posts; All Posts keeps 2-col grid
  * - Floating switch retained
+ * - Timed/Extended exposures stay on Feed → EXTENDED (not All Posts)
  */
 var fs = require('fs');
 var path = require('path');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var app = fs.readFileSync(appFile, 'utf8');
+var src = html + '\n' + app;
 
 function assert(c, m) {
   if (!c) {
@@ -30,10 +37,11 @@ assert(wall.indexOf('id="wall-stories"') < 0, 'no Stories in All Posts');
 
 // All Posts kept
 assert(wall.includes('id="wall-search"'), 'All Posts search');
-assert(wall.includes('id="wall-hot-slot"') && html.includes('PHOTOS OF THE DAY'), 'Photos of the Day');
+assert(wall.includes('id="wall-hot-slot"') && app.includes('PHOTOS OF THE DAY'), 'Photos of the Day');
 assert(wall.includes('id="explore-normal-posts"'), 'All Posts grid');
 assert(/#explore-normal-posts\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), 'All Posts 2-col');
 assert(wall.includes('data-wall-filter="all"') && wall.includes('data-wall-filter="tasks"'), 'All Posts filters');
+assert(!wall.includes('data-wall-filter="timed"') && !wall.includes('>TIMED POSTS<'), 'TIMED chip removed from All Posts');
 
 // Extended Stories + compact sort head
 assert(feed.includes('id="home-random-strip"'), 'Stories strip on Extended');
@@ -44,8 +52,8 @@ assert(!/copySectionLink\(['"]extend['"]/.test(feed), 'Extended Share row remove
 assert(/#posts-container\{display:grid;grid-template-columns:1fr 1fr/.test(html), 'Extended original 2-column posts');
 
 // Stories paint target
-assert(html.includes("getElementById('home-random-strip')"), 'Stories paint Extended strip');
-assert(!/getElementById\('wall-stories'\)/.test(html), 'Stories do not paint All Posts');
+assert(src.includes("getElementById('home-random-strip')"), 'Stories paint Extended strip');
+assert(!/getElementById\('wall-stories'\)/.test(src), 'Stories do not paint All Posts');
 
 // Floating switch
 assert(html.includes('id="feed-float-switch"'), 'floating switch kept');

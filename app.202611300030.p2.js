@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 3/7 build 202611292405 */
+/* Ruinexpose app chunk 3/7 build 202611300030 */
     function renderRouletteHistory(){
       var d = getRouletteSpins();
       var hist = (d.hist || []).slice(0,8);

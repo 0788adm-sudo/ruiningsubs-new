@@ -30,22 +30,30 @@ assert(src.includes('Videos are permanent on GoonTok — never show Extend'), 'g
 assert(/function postHasActiveTimer\(p\)\{[\s\S]{0,400}isVideoPost/.test(src), 'postHasActiveTimer excludes videos');
 assert(src.includes('Permanent on GoonTok — no timer'), 'composer copy says permanent');
 
-// 3) All Posts primary filters — ALL / GAMES / ID / PEA / REGULAR POSTS / CONFESSIONS / TIMED POSTS
+// 3) All Posts primary filters — ALL / GAMES / POSTS / ID / PEA / CONFESSIONS
+// (Timed/Extended exposures stay on Feed → EXTENDED)
 var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id="wall-filter-bar"') + 2200);
 assert(wallBar.includes('data-wall-filter="all"') && wallBar.includes('>ALL<'), 'ALL tab');
 assert(wallBar.includes('data-wall-filter="tasks"') && wallBar.includes('>GAMES<'), 'GAMES tab');
 assert(wallBar.includes('data-wall-filter="id_pea"') && wallBar.includes('>ID / PEA<'), 'unified ID / PEA tab');
 assert(!wallBar.includes('data-wall-filter="id"') && !wallBar.includes('data-wall-filter="pea"'), 'separate ID/PEA tabs removed');
-assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>REGULAR POSTS<'), 'REGULAR POSTS tab');
+assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>POSTS<'), 'POSTS tab (renamed REGULAR POSTS)');
+assert(!wallBar.includes('>REGULAR POSTS<'), 'REGULAR POSTS label removed');
 assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS tab (former TEXTS)');
-assert(wallBar.includes('data-wall-filter="timed"') && wallBar.includes('>TIMED POSTS<'), 'TIMED POSTS tab');
+assert(!wallBar.includes('data-wall-filter="timed"') && !wallBar.includes('>TIMED POSTS<'), 'TIMED POSTS tab removed');
 assert(!wallBar.includes('data-wall-filter="dominants"'), 'Dominants no longer primary chip');
 assert(!wallBar.includes('data-wall-filter="generated"'), 'legacy generated chip not present');
 assert(!wallBar.includes('data-wall-filter="roulette"'), 'Roulette tab replaced by Games');
-assert((wallBar.match(/data-wall-filter="/g) || []).length === 6, 'exactly 6 wall filter chips');
-assert(app.includes("allowed=['all','tasks','id_pea','normal','text','timed']"), 'setWallFilter allowlist v5');
+assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'exactly 5 wall filter chips');
+assert(wallBar.indexOf('data-wall-filter="tasks"') < wallBar.indexOf('data-wall-filter="normal"'), 'GAMES before POSTS');
+assert(wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="id_pea"'), 'POSTS before ID / PEA');
+assert(wallBar.indexOf('data-wall-filter="id_pea"') < wallBar.indexOf('data-wall-filter="text"'), 'ID / PEA before CONFESSIONS');
+assert(html.includes('id="wall-posts-intro"') && html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
+assert(app.includes('syncWallPostsIntro'), 'POSTS intro sync helper');
+assert(app.includes("allowed=['all','tasks','id_pea','normal','text']"), 'setWallFilter allowlist v6 (no timed)');
 assert(app.includes('rs_wall_filters_v4'), 'filters v4 migration');
 assert(app.includes('rs_wall_filters_v5'), 'filters v5 migration');
+assert(app.includes('rs_wall_filters_v6'), 'filters v6 drops TIMED');
 
 // Sort controls + Games CTA
 assert(html.includes('id="wall-sort-bar"') && html.includes('data-wall-sort="recent"') && html.includes('data-wall-sort="interaction"'), 'per-category Most Recent / Most Interaction');

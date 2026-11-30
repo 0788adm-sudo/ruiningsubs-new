@@ -7,7 +7,12 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+html = html + '\n' + fs.readFileSync(appFile, 'utf8');
 
 function assert(c, m) {
   if (!c) {
@@ -22,7 +27,7 @@ assert(html.includes('function isWallUnifiedPost'), 'isWallUnifiedPost helper');
 assert(html.includes('function wallCategoryBadgeHtml'), 'wallCategoryBadgeHtml helper');
 assert(html.includes("filter==='all'"), 'matchesWallFilter handles all');
 assert(html.includes('rs_wall_unified_v1'), 'migration flag for default All Posts');
-assert(html.includes("allowed=['all','tasks','id_pea','normal','timed']") || html.includes("allowed=['all','tasks','normal','timed']"), 'allowlist');
+assert(html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'allowlist without timed');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'sort chips retained');
 assert(html.includes('dedupePostList'), 'dedupe across sources');
 assert(html.includes('function isGameTaskWallPost'), 'Games specialized filter kept');
@@ -102,7 +107,7 @@ var samples = [
 var allHits = samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'all'); });
 var allIds = allHits.map(function (p) { return p.id; });
 assert(allIds.indexOf(1) >= 0, 'All Posts includes regular post');
-assert(allIds.indexOf(2) >= 0, 'All Posts includes extend post');
+assert(allIds.indexOf(2) < 0, 'All Posts excludes Extended/timed — those stay on Feed EXTENDED');
 assert(allIds.indexOf(3) >= 0, 'All Posts includes roulette');
 assert(allIds.indexOf(4) >= 0, 'All Posts includes dice');
 assert(allIds.indexOf(5) >= 0, 'All Posts includes tic-tac-toe');
@@ -119,8 +124,8 @@ assert(taskHits.indexOf(1) < 0 && taskHits.indexOf(2) < 0, 'Tasks filter exclude
 var normalHits = samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'normal'); }).map(function (p) { return p.id; });
 assert(normalHits.indexOf(3) < 0 && normalHits.indexOf(2) < 0, 'Post filter stays exclusive of tasks/extend');
 
-var timedHits = samples.filter(function (p) { return sandbox.matchesWallFilter(p, 'timed'); }).map(function (p) { return p.id; });
-assert(timedHits.indexOf(2) >= 0 && timedHits.length === 1, 'Extend filter only timed');
+assert(!sandbox.isWallUnifiedPost(samples[1]), 'isWallUnifiedPost rejects Extended/timed');
+assert(!sandbox.matchesWallFilter(samples[1], 'timed'), 'legacy timed key no longer surfaces Extended rows in All Posts');
 
 // Dedupe: same id from mixed sources must collapse to one
 function dedupePostList(arr) {

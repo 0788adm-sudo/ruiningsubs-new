@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 7/7 build 202611292405 */
+/* Ruinexpose app chunk 7/7 build 202611300030 */
     function closePinRequestProgress(){try{var ov=document.getElementById('pin-request-progress');if(ov)ov.remove()}catch(e){}}
     async function confirmPinPaid(id){
       id=id||window.__pinPostId||(typeof currentDetailId!=='undefined'?currentDetailId:null);
@@ -3626,7 +3626,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611292405';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611300030';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }
