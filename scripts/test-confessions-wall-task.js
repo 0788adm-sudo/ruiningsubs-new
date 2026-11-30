@@ -23,7 +23,8 @@ var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id=
 assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS chip in Wall filter bar');
 assert(!/>TEXTS</.test(wallBar) && !/>Text</.test(wallBar), 'TEXTS / Text label removed from chip');
 assert(wallBar.includes('data-wall-filter="all"') && wallBar.includes('data-wall-filter="tasks"'), 'ALL + GAMES chips retained');
-assert(wallBar.includes('data-wall-filter="normal"') && !wallBar.includes('data-wall-filter="timed"'), 'REGULAR retained; TIMED chip removed');
+assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>POSTS<') && !wallBar.includes('data-wall-filter="timed"'), 'POSTS retained; TIMED chip removed');
+assert(wallBar.indexOf('data-wall-filter="tasks"') < wallBar.indexOf('data-wall-filter="normal"') && wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="id_pea"'), 'order GAMES → POSTS → ID / PEA');
 assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'exactly 5 wall filter chips');
 assert(app.includes("allowed=['all','tasks','id_pea','normal','text']"), 'setWallFilter allowlist includes text/confessions (no timed)');
 assert(app.includes('rs_wall_filters_v5'), 'filters v5 migration for confessions');
@@ -32,7 +33,7 @@ assert(app.includes("cat-text\">CONFESSION</span>") || app.includes("cat-text\">
 assert(app.includes("text:'No confessions yet"), 'empty state copy for confessions');
 
 // Separation: confessions not mixed into regular / games
-assert(/function isWallNormalPost\(p\)\{[\s\S]{0,500}isConfessionTaggedPost/.test(app), 'regular posts exclude confessions');
+assert(/function isWallNormalPost\(p\)\{[\s\S]{0,700}isConfessionTaggedPost/.test(app), 'POSTS exclude confessions');
 assert(/function isGameTaskWallPost\(p\)\{[\s\S]{0,700}confession/.test(app), 'games filter excludes confession tags');
 assert(app.includes("filter==='text'||filter==='confessions'||filter==='confession'"), 'matchesWallFilter confessions aliases');
 

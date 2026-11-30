@@ -53,10 +53,12 @@ assert((html.match(/id="feed-float-switch"/g) || []).length === 1, 'exactly one 
 })();
 
 // ALL POSTS filters (Timed/Extended live on Feed → EXTENDED only)
-['ALL', 'GAMES', 'ID / PEA', 'REGULAR POSTS', 'CONFESSIONS'].forEach(function (label) {
+['ALL', 'GAMES', 'POSTS', 'ID / PEA', 'CONFESSIONS'].forEach(function (label) {
   assert(html.includes('>' + label + '<'), 'All Posts filter label ' + label);
 });
+assert(!html.includes('>REGULAR POSTS<'), 'REGULAR POSTS renamed to POSTS');
 assert(!html.includes('>TIMED POSTS<') && !html.includes('data-wall-filter="timed"'), 'TIMED POSTS chip removed');
+assert(html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
 assert(html.includes('data-wall-filter="tasks"') || html.includes('data-wall-filter="games"'), 'games proofs filter key');
 assert(html.includes('data-wall-filter="id_pea"'), 'unified id_pea filter key');
 assert(!html.includes('data-wall-filter="id"') && !html.includes('data-wall-filter="pea"'), 'separate id/pea chips removed');

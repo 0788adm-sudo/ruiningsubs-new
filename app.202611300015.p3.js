@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/7 build 202611292400 */
+/* Ruinexpose app chunk 4/7 build 202611300015 */
     function retryGoonTokSlide(id){
       id=String(id||'');
       var box=document.getElementById('gt-scroller');
@@ -1701,8 +1701,9 @@
     }
     function setWallFilter(f){
       f=String(f||'all');
-      // Primary All Posts chips: ALL / GAMES / ID / PEA / REGULAR POSTS / CONFESSIONS
+      // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS
       // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
+      // POSTS = former REGULAR POSTS (filter key remains `normal`).
       var allowed=['all','tasks','id_pea','normal','text'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
       if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
@@ -1743,6 +1744,7 @@
           if(f==='tasks'){cta.style.display='block';cta.classList.add('is-on')}
           else{cta.style.display='none';cta.classList.remove('is-on')}
         }
+        syncWallPostsIntro(f==='normal');
         syncWallConfessionsComposer(f==='text');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
@@ -1790,9 +1792,23 @@
           if(wallFilter==='tasks'){cta.style.display='block';cta.classList.add('is-on')}
           else{cta.style.display='none';cta.classList.remove('is-on')}
         }
+        syncWallPostsIntro(wallFilter==='normal');
         syncWallConfessionsComposer(wallFilter==='text');
         syncWallDominantsMode();
       }catch(e){}
+    }
+    function syncWallPostsIntro(on){
+      var el=document.getElementById('wall-posts-intro');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+      }
     }
     function syncWallConfessionsComposer(on){
       var el=document.getElementById('wall-confessions-composer');
@@ -1955,7 +1971,7 @@
       return !wallPostHasMedia(p);
     }
     function isWallNormalPost(p){
-      // Timeless photo/video community posts — not games / ID·PEA / confessions / timed.
+      // POSTS (permanent): timeless photo/video community posts — not games / ID·PEA / confessions / timed.
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
@@ -1964,7 +1980,7 @@
       if(isWallTimedPost(p))return false;
       if(isConfessionTaggedPost(p))return false;
       if(!isTimelessWallPost(p))return false;
-      // Text-only / confession posts live under CONFESSIONS, not REGULAR POSTS.
+      // Text-only / confession posts live under CONFESSIONS, not POSTS.
       if(!wallPostHasMedia(p))return false;
       return true;
     }
@@ -2291,7 +2307,7 @@
         new:'No new posts in the last 72h.',
         moment:'Nothing on the wall yet. Post something.',
         all:'Nothing in All Posts yet. Publish a post, confession, or game proof.',
-        normal:'No regular posts yet.',
+        normal:'No permanent posts yet.',
         id:'No ID publications yet.',
         pea:'No PEA publications yet.',
         generated:'No generated IDs / PEAs yet.',

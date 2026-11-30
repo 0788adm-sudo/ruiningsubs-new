@@ -47,12 +47,14 @@ assert(
 assert(wall.indexOf('feed-mode-tabs') < 0 && wall.indexOf('data-feed-tab') < 0, 'no inline feed tabs in panel-wall');
 assert(html.includes('id="feed-float-switch"'), 'floating feed switch present');
 assert(wall.indexOf('data-wall-filter="all"') < wall.indexOf('data-wall-filter="tasks"'), 'ALL before GAMES');
-assert(wall.indexOf('data-wall-filter="tasks"') < wall.indexOf('data-wall-filter="id_pea"'), 'GAMES before ID / PEA');
-assert(wall.indexOf('data-wall-filter="id_pea"') < wall.indexOf('data-wall-filter="normal"'), 'ID / PEA before REGULAR');
-assert(wall.indexOf('data-wall-filter="normal"') < wall.indexOf('data-wall-filter="text"'), 'REGULAR before CONFESSIONS');
+assert(wall.indexOf('data-wall-filter="tasks"') < wall.indexOf('data-wall-filter="normal"'), 'GAMES before POSTS');
+assert(wall.indexOf('data-wall-filter="normal"') < wall.indexOf('data-wall-filter="id_pea"'), 'POSTS before ID / PEA');
+assert(wall.indexOf('data-wall-filter="id_pea"') < wall.indexOf('data-wall-filter="text"'), 'ID / PEA before CONFESSIONS');
 assert(!wall.includes('data-wall-filter="timed"') && !wall.includes('>TIMED POSTS<'), 'TIMED chip removed from All Posts');
 assert((wall.match(/id="wall-sort-bar"/g) || []).length === 1, 'sorting controls not duplicated');
-assert(wall.includes('>ALL<') && wall.includes('>GAMES<') && wall.includes('>ID / PEA<') && wall.includes('>CONFESSIONS<'), 'unified filter labels');
+assert(wall.includes('>ALL<') && wall.includes('>GAMES<') && wall.includes('>POSTS<') && wall.includes('>ID / PEA<') && wall.includes('>CONFESSIONS<'), 'unified filter labels');
+assert(!wall.includes('>REGULAR POSTS<'), 'REGULAR POSTS renamed to POSTS');
+assert(htmlOnly.includes('Permanent Posts') && htmlOnly.includes('Posts with no time limit.'), 'POSTS permanent intro copy');
 
 
 // ALL POSTS 2-column grid; EXTENDED original 2-column grid
