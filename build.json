@@ -1,6 +1,6 @@
 {
-  "build": "202611300730",
+  "build": "202611300900",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Removal/Games Requests durable persist + Coins multi-wallet spend + Bogota admin times"
+  "note": "Stories audit: public visibility, delete confirm, nav arrows, public views, owner likers, profile links"
 }
