@@ -49,6 +49,10 @@ assert(!/Photo slow/.test(app), 'Photo slow black card removed');
 assert(html.indexOf('aspect-ratio:4/5') >= 0, 'media frame uses aspect-ratio');
 assert(html.indexOf('nf-media-shimmer') >= 0, 'shimmer placeholder CSS');
 assert(html.indexOf('content-visibility:auto') >= 0, 'offscreen card containment');
+// Audit follow-up: feed media wells must not be solid #000/#111 while assets load.
+assert(!/\.post-media\{[^}]*background:#111/.test(html), 'Extended .post-media not solid #111');
+assert(!/\.normal-feed-post-media\{[^}]*background:#000/.test(html), 'Wall .normal-feed-post-media not solid #000');
+assert(html.indexOf('.normal-feed-post-media{background:#16161c}') >= 0 || /normal-feed-post-media\{[^}]*background:#16161c/.test(html), 'Wall media uses neutral shell bg');
 
 // —— Eager above-fold + deferred video catalog ——
 assert(app.indexOf('__feedCardIdx') >= 0 && app.indexOf('__wallCardIdx') >= 0, 'above-fold card indices');

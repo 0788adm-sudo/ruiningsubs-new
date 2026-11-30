@@ -689,7 +689,7 @@
     .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
     .tag{background:rgba(124,58,237,.1);color:var(--orange);padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600}
     .post-media,.normal-feed-post-media,.post-h,.post-b{cursor:pointer;-webkit-tap-highlight-color:rgba(255,106,0,.28)}
-    .post-media{width:100%;aspect-ratio:4/5;background:#111;display:block;color:var(--muted);overflow:hidden;position:relative}
+    .post-media{width:100%;aspect-ratio:4/5;background:#16161c;display:block;color:var(--muted);overflow:hidden;position:relative}
     .post-media img{width:100%;height:100%;object-fit:cover}
     .post,.normal-feed-post{contain:none}
 
@@ -1010,7 +1010,7 @@
     .lazy-video{background:#16161c!important}
     .lazy-video .lv-ph{z-index:0}
     .lazy-video .lv-play{z-index:3}
-    article.post,article.normal-feed-post{content-visibility:auto;contain-intrinsic-size:auto 420px}
+    article.post,article.normal-feed-post{content-visibility:auto;contain-intrinsic-size:auto 380px}
     .preview-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
     .preview-item{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:1}
     .preview-item img{width:100%;height:100%;object-fit:cover}
@@ -2221,7 +2221,7 @@ body.feed-float-on #btn-scroll-top{
     .normal-feed-post-time{font-size:11px;color:var(--muted);margin-top:2px}
     .normal-feed-post-body{padding:4px 14px 12px}
     .normal-feed-post-text{font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-    .normal-feed-post-media{background:#000}
+    .normal-feed-post-media{background:#16161c}
     .normal-feed-post-media img{display:block;width:100%;max-height:380px;object-fit:cover}
     .normal-feed-post-stats{display:none}
     .normal-feed-post-actions{display:flex;gap:6px;padding:6px 12px 12px;flex-wrap:wrap;justify-content:center}
@@ -2326,7 +2326,7 @@ body.feed-float-on #btn-scroll-top{
 .normal-feed-post-time{font-size:12px;color:#71767b}
 .normal-feed-post-media{
   position:relative;
-  background:#000;
+  background:#16161c;
   border:1px solid rgba(255,106,0,.22);
   border-radius:16px;
   overflow:hidden;
@@ -3220,7 +3220,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #explore-normal-posts > article.normal-feed-post,
 #normal-feed-posts > article.normal-feed-post{
   content-visibility:auto;
-  contain-intrinsic-size:auto 520px;
+  /* Tighter estimate reduces phantom gaps while offscreen cards size themselves */
+  contain-intrinsic-size:auto 380px;
 }
 
 /* Admin panel — mobile-first compact ops */
@@ -3400,7 +3401,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   aspect-ratio:4/5;
   max-height:none!important;
   overflow:hidden;
-  background:#000;
+  background:#16161c;
   border-radius:10px!important;
   border:1px solid rgba(255,255,255,.06)!important;
   box-shadow:none!important;
@@ -3532,7 +3533,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #explore-normal-posts.wall-ids-mode .normal-feed-post-media,
 #explore-normal-posts article.nf-id-card .normal-feed-post-media,
 #explore-normal-posts article.nf-pea-card .normal-feed-post-media{
-  aspect-ratio:3/4!important;max-height:none!important;overflow:hidden;background:#000;
+  aspect-ratio:3/4!important;max-height:none!important;overflow:hidden;background:#16161c;
   display:flex;align-items:center;justify-content:center;min-height:0;
 }
 #explore-normal-posts.wall-ids-mode .normal-feed-post-media img,

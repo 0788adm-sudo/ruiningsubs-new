@@ -134,3 +134,11 @@ Physical device verification remains recommended after deploy (Telegram WebView 
 - First-load freezing from video fan-out + 160-row wait: **mitigated**.
 - All Posts first open race: **fixed**.
 - Functionality of feeds, filters, interactions, monetization, Extended ↔ All Posts: **preserved**.
+
+---
+
+## 8. Follow-up from deep audit
+
+Independent pipeline audit confirmed the same R1–R10 causes and called out leftover CSS wells that still forced `background:#000` / `#111` on `.post-media` and `.normal-feed-post-media` (including the All Posts 2-col grid and ID/PEA cards). Those solids were replaced with `#16161c` so unloaded media shows the shimmer shell instead of a black void. `contain-intrinsic-size` estimates were tightened (520/420 → 380) to reduce phantom gaps.
+
+Still optional / not in this PR: real image-size ladder in `feedThumb` (Worker/`?w=` thumbs) — full-res R2 remains the display URL.
