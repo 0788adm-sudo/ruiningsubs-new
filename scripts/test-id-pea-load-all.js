@@ -27,6 +27,8 @@ assert(app.includes("tags=cs.%7B") && app.includes("%7D"), 'tag filter encodes b
 assert(app.includes('Promise.all(tagList.map'), 'tag pages run in parallel (PEA not starved)');
 assert(app.includes("'generated_id','generated_pea'") || app.includes('["generated_id","generated_pea"'), 'primary generated_* tags ordered before legacy');
 assert(app.includes('Preserve ID/PEA rows already merged') || app.includes('prevCorpus.filter'), 'loadNormalFeed preserves ID/PEA corpus');
+assert(app.includes("title=eq.") && app.includes('Published PEA'), 'PEA archive recovers title-only/mis-tagged Published PEA rows');
+assert(app.includes('Never list clear PEA titles under Published IDs') || app.includes('titleIsPea'), 'ID archive excludes Published PEA titles');
 
 // loadIdArchive must page tags, not stop at 40
 var archIdx = app.indexOf('async function loadIdArchive');
