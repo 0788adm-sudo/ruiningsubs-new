@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/8 build 202612010650 */
+/* Ruinexpose app chunk 2/8 build 202612010700 */
     function nameWithVerified(name){
       var raw = String(name||'').replace(/^@/,'');
       var n = typeof shortDisplayUser==='function'?shortDisplayUser(raw):raw;
@@ -1383,7 +1383,12 @@
       item.replies.push({user:(currentUser&&currentUser.name)||'guest',text:text,photos:[],admin:false,at:Date.now()});
       await savePublicExposureLive(item);
       if(sb && item.postId){
-        try{await sb.from('comments').insert({post_id:item.postId,username:(currentUser&&currentUser.name)||'guest',text:text})}catch(e){}
+        try{
+          var peIns=await sb.from('comments').insert({post_id:item.postId,username:(currentUser&&currentUser.name)||'guest',text:text});
+          if(!(peIns&&peIns.error)){
+            try{if(isRegistered()&&typeof reportDailyActivity==='function') reportDailyActivity('comment', String(item.postId))}catch(ePeDA){}
+          }
+        }catch(e){}
       }
       toast('Comment posted');
       loadPublicExposureLive();
@@ -3607,13 +3612,13 @@
     }
     function games2DailyTasksHtml(st){
       var tasks=(st&&st.tasks)||[];
-      var html='<div id="rs-g2-daily" class="rs-g2-section"><div class="rs-g2-sec-kicker">1 · DAILY TASKS</div>';
-      html+='<div class="rs-g2-sec-sub">Auto-verified · reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' (America/Bogota)</div>';
+      var html='<div id="rs-g2-daily" class="rs-g2-section"><div class="rs-g2-sec-kicker">DAILY XP TASKS</div>';
+      html+='<div class="rs-g2-sec-sub">Auto-verified from real activity · resets '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' (America/Bogota)</div>';
       if(!tasks.length){html+='<div class="rs-game-card"><div class="rs-game-desc">Loading daily tasks…</div></div></div>';return html}
       tasks.forEach(function(t){
         var pct=Math.round(100*Math.min(1,(Number(t.progress_count)||0)/Math.max(1,Number(t.target_count)||1)));
         html+='<div class="rs-game-card rs-g2-task'+(t.completed?' is-done':'')+'">';
-        html+='<div class="rs-game-cat">'+esc(String(t.category||'task').toUpperCase())+(t.bonus?' · BONUS':'')+'</div>';
+        html+='<div class="rs-game-cat">'+esc(String(t.category||'task').toUpperCase())+(t.bonus?' · BONUS':'')+(t.completed?' · DONE':'')+'</div>';
         html+='<div class="rs-game-name">'+esc(t.name||t.id)+'</div>';
         html+='<div class="rs-game-desc">'+esc(t.description||'')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
@@ -3621,9 +3626,86 @@
       });
       return html+'</div>';
     }
+    function games2PendingTasksHtml(){
+      var pend=[];
+      try{pend=pendingGameTasks()||[]}catch(e){pend=[]}
+      try{
+        Promise.resolve(pullPendingTasksFromServer()).then(function(merged){
+          try{
+            if(merged && merged.length && typeof renderChallengesHub==='function'){
+              var after=pendingGameTasks();
+              if(after.length!==pend.length) renderChallengesHub();
+            }
+          }catch(eRedraw){}
+        }).catch(function(){});
+      }catch(ePull){}
+      if(!pend.length) return '';
+      function pendStatusRank(task){
+        var s=String((task&&task.status)||'assigned').toLowerCase();
+        if(s==='accepted'||s==='active'||s==='in_progress') return 0;
+        if(s==='assigned'||s==='pending') return 1;
+        if(s==='completed'||s==='done') return 3;
+        if(s==='expired'||s==='failed') return 4;
+        return 2;
+      }
+      var groups={roulette:[],dice:[],tic_tac_toe:[],other:[]};
+      pend.forEach(function(task){
+        var gid=String(task.gameId||task.badge||'other');
+        if(gid==='roulette') groups.roulette.push(task);
+        else if(gid==='dice') groups.dice.push(task);
+        else if(gid==='tic_tac_toe'||gid==='triki'||gid==='ttt') groups.tic_tac_toe.push(task);
+        else groups.other.push(task);
+      });
+      Object.keys(groups).forEach(function(k){
+        groups[k].sort(function(a,b){return pendStatusRank(a)-pendStatusRank(b)});
+      });
+      var html='<div id="rs-g2-pending" class="rs-g2-section"><div class="rs-g2-sec-kicker">PENDING GAME TASKS · '+pend.length+'/'+PROGRESSIVE_TASK_MAX+'</div>';
+      html+='<div class="rs-g2-sec-sub">Grouped by game · active first · expand a group to act</div>';
+      [
+        {key:'roulette',label:'RUIN ROULETTE',tone:'#fb7185'},
+        {key:'dice',label:'DADOS DE EXPOSICIÓN',tone:'#60a5fa'},
+        {key:'tic_tac_toe',label:'TRIKI',tone:'#34d399'},
+        {key:'other',label:'OTHER',tone:'#fbbf24'}
+      ].forEach(function(g){
+        var list=groups[g.key]||[];
+        if(!list.length) return;
+        var open=!!(window.__rsPendOpen&&window.__rsPendOpen[g.key]);
+        var counts={active:0,pending:0,done:0,expired:0};
+        list.forEach(function(t){
+          var r=pendStatusRank(t);
+          if(r===0) counts.active++;
+          else if(r===3) counts.done++;
+          else if(r===4) counts.expired++;
+          else counts.pending++;
+        });
+        html+='<details class="rs-pend-group" data-pend-group="'+esc(g.key)+'"'+(open?' open':'')+'>';
+        html+='<summary style="border-color:'+g.tone+'33"><span style="color:'+g.tone+'">'+esc(g.label)+'</span><span>'+list.length+' · A'+counts.active+'/P'+counts.pending+'/D'+counts.done+'/E'+counts.expired+'</span></summary>';
+        list.slice(0,20).forEach(function(task){
+          var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
+          var isPin=isPinPublicationTask(task);
+          var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task);
+          var isConfess=typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(task);
+          var isHum=typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(task);
+          var isSelf=typeof isSelfConfirmLossTask==='function'&&isSelfConfirmLossTask(task);
+          try{if(isCmt) task=ensureCommentPostsAssignment(task)||task}catch(eEnsP){}
+          try{if(isHum) task=ensureHumiliatingAnswerAssignment(task)||task}catch(eEnsH){}
+          var stRaw=String(task.status||'assigned').toLowerCase();
+          var stLabel=isPin?'PIN A NEW PUBLICATION':progressiveStatusLabel(task.status||'assigned', task);
+          var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(isConfess?'WRITE CONFESSION':(isHum?'ANSWER QUESTION':(isSelf?'OPEN · OPTIONAL':(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL')))));
+          html+='<div class="rs-game-card rs-pend-card st-'+esc(stRaw)+(isPin?' is-pin-reward':'')+'">';
+          html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
+          html+='<div class="rs-game-name">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Game task'))+'</div>';
+          html+='<div class="rs-game-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(task.desc||task.instructions||'').slice(0,160))+'</div>';
+          html+='<div class="rs-game-foot"><span class="rs-game-xp">'+esc(stRaw.toUpperCase())+'</span>';
+          html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
+        });
+        html+='</details>';
+      });
+      return html+'</div>';
+    }
     function games2RedeemHtml(st){
       var rewards=(st&&st.rewards)||[];
-      var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">2 · REDEEM XP</div>';
+      var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP REWARDS</div>';
       html+='<div class="rs-g2-sec-sub">500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
       if(!rewards.length){
         html+='<div class="rs-game-card"><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div></div>';
@@ -3657,7 +3739,7 @@
     }
     function games2HistoryHtml(st){
       var hist=(st&&st.history)||[];
-      var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">6 · XP HISTORY</div>';
+      var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP HISTORY</div>';
       if(!hist.length){html+='<div class="rs-game-card"><div class="rs-game-desc">No XP movements yet.</div></div></div>';return html}
       hist.slice(0,25).forEach(function(e){
         var amt=Number(e.amount)||0;
@@ -3672,12 +3754,50 @@
       var next=st&&st.next_reward;
       var need=next?Number(next.need)||0:0;
       var pct=next?Number(next.pct)||0:0;
-      var html='<div class="rs-g2-top"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP</div>';
+      var html='<div class="rs-g2-top rs-g2-top-compact"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP</div>';
       if(next){
-        html+='<div class="rs-g2-top-next">Next reward: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP to go'):'Ready to redeem')+'</div>';
+        html+='<div class="rs-g2-top-next">Next: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP left'):'Ready')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
       }
-      html+='<div class="rs-g2-top-meta">Tasks '+done+'/'+total+' · Daily reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+'</div></div>';
+      html+='<div class="rs-g2-top-meta">Daily '+done+'/'+total+' · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · America/Bogota</div></div>';
+      return html;
+    }
+    function games2MainGamesHtml(registered){
+      window.__gamesHubSelected=String(window.__gamesHubSelected||'roulette');
+      var html='<div id="rs-g2-maingames" class="rs-g2-section"><div class="rs-g2-sec-kicker">MAIN GAMES</div>';
+      html+='<div class="rs-g2-sec-sub">Ruin Roulette · Dados · Triki — free plays, recovery, XP</div>';
+      html+='<div class="rs-games-stack rs-games-stack-primary" role="list" aria-label="Main games">';
+      // Exact order required: Roulette → Dice → Triki
+      var gameOrder={roulette:0,dice:1,tic_tac_toe:2};
+      var allowedGames={roulette:1,dice:1,tic_tac_toe:1};
+      var featuredGames=RS_GAME_REGISTRY.filter(function(g){return g&&g.status==='live'&&allowedGames[g.id]}).slice().sort(function(a,b){
+        return (gameOrder[a.id]!=null?gameOrder[a.id]:9)-(gameOrder[b.id]!=null?gameOrder[b.id]:9);
+      }).slice(0,3);
+      featuredGames.forEach(function(g){
+        var ico=g.id==='tic_tac_toe'?'⭕':g.id==='roulette'?'🎰':g.id==='dice'?'🎲':'🎮';
+        var skin=g.id==='tic_tac_toe'?' rs-game-triki':(g.id==='roulette'?' rs-game-roulette':(g.id==='dice'?' rs-game-dice':''));
+        var title=g.id==='tic_tac_toe'?'TRIKI':(g.id==='dice'?'DADOS DE EXPOSICIÓN':(g.id==='roulette'?'RUIN ROULETTE':g.name));
+        var left=gameFreeLeft(g.id);
+        var rec=gameRecoveryLabel(g.id);
+        var freeTxt=left>0?(left+' free left'):(rec||'Free uses exhausted · 24h recovery');
+        var packTxt=(g.id==='roulette'||g.id==='dice'||g.id==='tic_tac_toe')?'10 Coins → 10 more':'';
+        html+='<div class="rs-game-panel on" data-game-panel="'+esc(g.id)+'" role="listitem">';
+        html+='<div class="rs-game-card rs-game-live'+skin+'">';
+        html+='<div class="rs-game-ico" aria-hidden="true">'+ico+'</div>';
+        html+='<div class="rs-game-cat">'+esc(g.category)+'</div>';
+        html+='<div class="rs-game-name">'+esc(title)+'</div>';
+        html+='<div class="rs-game-desc">'+esc(g.desc)+'</div>';
+        html+='<div class="rs-game-meta-row">';
+        html+='<span>'+esc(freeTxt)+'</span>';
+        html+='<span>'+esc(rec||'24h recovery')+'</span>';
+        if(packTxt) html+='<span>'+esc(packTxt)+'</span>';
+        html+='</div>';
+        html+='<div class="rs-free-left'+(left<=0?' exhausted':'')+'">'+esc(left>0?('Free uses: '+left+' / 3'):(rec||'Recovering · 24h cycle'))+'</div>';
+        html+='<div class="rs-game-foot" style="margin-top:12px"><span class="rs-game-xp">'+(registered&&g.xp?('+'+g.xp+' XP'):'3 free · 24h')+'</span>';
+        html+='<button type="button" class="btn rs-game-btn" data-open-game="'+esc(g.id)+'">PLAY</button></div></div>';
+        html+='</div>';
+      });
+      html+='</div></div>';
       return html;
     }
     async function redeemGames2Reward(rewardId){
@@ -4976,108 +5096,4 @@ async function claimPayPalPack(p){
     }
     function saveCoinPending(arr){
       try{localStorage.setItem('rs_coin_pending',JSON.stringify((arr||[]).slice(0,25)))}catch(e){}
-    }
-    function pushCoinPending(row){
-      var arr=loadCoinPending();
-      arr.unshift(row);
-      saveCoinPending(arr);
-      return arr;
-    }
-    function markCoinPendingStatus(id, status, extra){
-      var arr=loadCoinPending();
-      for(var i=0;i<arr.length;i++){
-        if(String(arr[i].id)===String(id)){
-          arr[i].status=status;
-          if(extra){for(var k in extra){if(Object.prototype.hasOwnProperty.call(extra,k))arr[i][k]=extra[k]}}
-          arr[i].updatedAt=Date.now();
-          break;
-        }
-      }
-      saveCoinPending(arr);
-      return arr;
-    }
-    function renderCoinPending(){
-      var box=document.getElementById('coin-pending');
-      if(!box)return;
-      var uid=String(coinUserId()||'').replace(/^@/,'');
-      var arr=loadCoinPending().filter(function(x){
-        if(!x)return false;
-        var u=String(x.user||'').replace(/^@/,'');
-        return !u || !uid || u===uid || u==='anon';
-      });
-      var pending=arr.filter(function(x){return String(x.status||'pending')==='pending'});
-      var recent=arr.filter(function(x){return String(x.status||'')==='credited'}).slice(0,3);
-      if(!pending.length && !recent.length){box.style.display='none';box.innerHTML='';return}
-      box.style.display='block';
-      var html='';
-      if(pending.length){
-        html+='<div class="coins-lux-pending">'
-          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">'
-          +'<div style="font-size:10px;letter-spacing:.18em;color:#ff6a00;font-weight:800">PENDING CREDIT</div>'
-          +'<button type="button" class="coins-lux-link" style="padding:5px 10px" onclick="refreshCoinPending()">Refresh</button></div>'
-          +'<div style="font-size:12px;color:#b8bcc8;line-height:1.45;margin:0 0 10px">You tapped <b style="color:#fff">I paid</b>. Master is crediting your Coins. Keep this page open — balance updates when approved.</div>'
-          +pending.map(function(p){
-            var when=p.at?ago(p.at):'just now';
-            return '<div style="border-top:1px solid rgba(255,106,0,.22);padding:8px 0;display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'
-              +'<div><div style="font-weight:800;color:#fff">+'+esc(String(p.coins||0))+' Coins · $'+esc(String(p.usd||''))+'</div>'
-              +'<div style="font-size:11px;color:#8b8793;margin-top:2px">@'+esc(String(p.user||uid||'you'))+' · '+esc(when)+'</div></div>'
-              +'<span style="flex-shrink:0;font-size:10px;font-weight:900;letter-spacing:.6px;color:#000;background:#ff6a00;border-radius:4px;padding:4px 8px">PENDING</span></div>';
-          }).join('')
-          +'<a href="https://t.me/mastersan01" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;font-size:12px;color:#ff6a00;font-weight:800;text-decoration:none">Telegram @mastersan01 if it takes long →</a>'
-          +'</div>';
-      }
-      if(recent.length){
-        html+='<div class="coins-lux-credited">'
-          +'<div style="font-size:10px;letter-spacing:.18em;color:#34d399;font-weight:800;margin-bottom:6px">CREDITED</div>'
-          +recent.map(function(p){
-            return '<div style="font-size:12px;color:#d7ebe1;padding:3px 0">+'+esc(String(p.coins||0))+' Coins · $'+esc(String(p.usd||''))+' <span style="color:#34d399;font-weight:800">✓</span></div>';
-          }).join('')
-          +'</div>';
-      }
-      box.innerHTML=html;
-    }
-    async function refreshCoinPending(){
-      var before=Number(window.__fcLast||0);
-      var after=0;
-      try{after=await loadFagBalance()}catch(e){after=before}
-      var arr=loadCoinPending();
-      var pending=arr.filter(function(x){return String(x.status||'pending')==='pending'});
-      if(pending.length && after>before){
-        var gained=after-before;
-        for(var i=0;i<arr.length && gained>0;i++){
-          if(String(arr[i].status||'pending')!=='pending')continue;
-          var c=Number(arr[i].coins||0)||0;
-          if(c>0 && gained>=c){
-            arr[i].status='credited';
-            arr[i].creditedAt=Date.now();
-            gained-=c;
-          }
-        }
-        saveCoinPending(arr);
-        toast('Coins credited · balance updated');
-      }else if(pending.length){
-        toast('Still pending · Master credits soon');
-      }
-      renderCoinPending();
-      return after;
-    }
-    window.refreshCoinPending=refreshCoinPending;
-    window.renderCoinPending=renderCoinPending;
-
-    function syncCoinNeedBanner(){
-      try{
-        var el=document.getElementById('coin-need');
-        if(!el) return;
-        var need=window.__coinsNeed||null;
-        if(!need || !(Number(need.cost)>0)){
-          el.style.display='none';
-          el.textContent='';
-          return;
-        }
-        var bal=Number(window.__fcLast||0)||0;
-        var cost=Number(need.cost)||0;
-        var why=String(need.why||need.action||'this action');
-        el.style.display='block';
-        el.innerHTML='Need <strong style="color:#fff">'+cost+' Coins</strong> for '+esc(why)+' · you have <strong style="color:#fff">'+bal+'</strong>'+(bal>=cost?' · ready.':' · pick a pack below.');
-      }catch(e){}
     }

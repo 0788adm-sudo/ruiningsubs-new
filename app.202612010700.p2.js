@@ -1,4 +1,108 @@
-/* Ruinexpose app chunk 3/8 build 202612010650 */
+/* Ruinexpose app chunk 3/8 build 202612010700 */
+    function pushCoinPending(row){
+      var arr=loadCoinPending();
+      arr.unshift(row);
+      saveCoinPending(arr);
+      return arr;
+    }
+    function markCoinPendingStatus(id, status, extra){
+      var arr=loadCoinPending();
+      for(var i=0;i<arr.length;i++){
+        if(String(arr[i].id)===String(id)){
+          arr[i].status=status;
+          if(extra){for(var k in extra){if(Object.prototype.hasOwnProperty.call(extra,k))arr[i][k]=extra[k]}}
+          arr[i].updatedAt=Date.now();
+          break;
+        }
+      }
+      saveCoinPending(arr);
+      return arr;
+    }
+    function renderCoinPending(){
+      var box=document.getElementById('coin-pending');
+      if(!box)return;
+      var uid=String(coinUserId()||'').replace(/^@/,'');
+      var arr=loadCoinPending().filter(function(x){
+        if(!x)return false;
+        var u=String(x.user||'').replace(/^@/,'');
+        return !u || !uid || u===uid || u==='anon';
+      });
+      var pending=arr.filter(function(x){return String(x.status||'pending')==='pending'});
+      var recent=arr.filter(function(x){return String(x.status||'')==='credited'}).slice(0,3);
+      if(!pending.length && !recent.length){box.style.display='none';box.innerHTML='';return}
+      box.style.display='block';
+      var html='';
+      if(pending.length){
+        html+='<div class="coins-lux-pending">'
+          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">'
+          +'<div style="font-size:10px;letter-spacing:.18em;color:#ff6a00;font-weight:800">PENDING CREDIT</div>'
+          +'<button type="button" class="coins-lux-link" style="padding:5px 10px" onclick="refreshCoinPending()">Refresh</button></div>'
+          +'<div style="font-size:12px;color:#b8bcc8;line-height:1.45;margin:0 0 10px">You tapped <b style="color:#fff">I paid</b>. Master is crediting your Coins. Keep this page open — balance updates when approved.</div>'
+          +pending.map(function(p){
+            var when=p.at?ago(p.at):'just now';
+            return '<div style="border-top:1px solid rgba(255,106,0,.22);padding:8px 0;display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'
+              +'<div><div style="font-weight:800;color:#fff">+'+esc(String(p.coins||0))+' Coins · $'+esc(String(p.usd||''))+'</div>'
+              +'<div style="font-size:11px;color:#8b8793;margin-top:2px">@'+esc(String(p.user||uid||'you'))+' · '+esc(when)+'</div></div>'
+              +'<span style="flex-shrink:0;font-size:10px;font-weight:900;letter-spacing:.6px;color:#000;background:#ff6a00;border-radius:4px;padding:4px 8px">PENDING</span></div>';
+          }).join('')
+          +'<a href="https://t.me/mastersan01" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;font-size:12px;color:#ff6a00;font-weight:800;text-decoration:none">Telegram @mastersan01 if it takes long →</a>'
+          +'</div>';
+      }
+      if(recent.length){
+        html+='<div class="coins-lux-credited">'
+          +'<div style="font-size:10px;letter-spacing:.18em;color:#34d399;font-weight:800;margin-bottom:6px">CREDITED</div>'
+          +recent.map(function(p){
+            return '<div style="font-size:12px;color:#d7ebe1;padding:3px 0">+'+esc(String(p.coins||0))+' Coins · $'+esc(String(p.usd||''))+' <span style="color:#34d399;font-weight:800">✓</span></div>';
+          }).join('')
+          +'</div>';
+      }
+      box.innerHTML=html;
+    }
+    async function refreshCoinPending(){
+      var before=Number(window.__fcLast||0);
+      var after=0;
+      try{after=await loadFagBalance()}catch(e){after=before}
+      var arr=loadCoinPending();
+      var pending=arr.filter(function(x){return String(x.status||'pending')==='pending'});
+      if(pending.length && after>before){
+        var gained=after-before;
+        for(var i=0;i<arr.length && gained>0;i++){
+          if(String(arr[i].status||'pending')!=='pending')continue;
+          var c=Number(arr[i].coins||0)||0;
+          if(c>0 && gained>=c){
+            arr[i].status='credited';
+            arr[i].creditedAt=Date.now();
+            gained-=c;
+          }
+        }
+        saveCoinPending(arr);
+        toast('Coins credited · balance updated');
+      }else if(pending.length){
+        toast('Still pending · Master credits soon');
+      }
+      renderCoinPending();
+      return after;
+    }
+    window.refreshCoinPending=refreshCoinPending;
+    window.renderCoinPending=renderCoinPending;
+
+    function syncCoinNeedBanner(){
+      try{
+        var el=document.getElementById('coin-need');
+        if(!el) return;
+        var need=window.__coinsNeed||null;
+        if(!need || !(Number(need.cost)>0)){
+          el.style.display='none';
+          el.textContent='';
+          return;
+        }
+        var bal=Number(window.__fcLast||0)||0;
+        var cost=Number(need.cost)||0;
+        var why=String(need.why||need.action||'this action');
+        el.style.display='block';
+        el.innerHTML='Need <strong style="color:#fff">'+cost+' Coins</strong> for '+esc(why)+' · you have <strong style="color:#fff">'+bal+'</strong>'+(bal>=cost?' · ready.':' · pick a pack below.');
+      }catch(e){}
+    }
     function openCoinShop(opts){
       opts=opts||{};
       if(opts.cost || opts.why || opts.action){
@@ -5569,112 +5673,4 @@ function pendingRouletteTasks(){
         var tail=u.slice(clean.length);
         return '<a href="'+clean+'" target="_blank" rel="noopener" style="color:#7ec8ff;text-decoration:underline;word-break:break-all">'+clean+'</a>'+tail;
       });
-    }
-    function paintGlobalChat(rows){
-      var box=document.getElementById('global-chat-msgs');
-      if(!box)return;
-      rows=rows||[];
-      if(!rows.length){box.innerHTML='<div class="empty">Lobby is empty. Say hi.</div>';return;}
-      box.innerHTML=rows.map(function(m){
-        var who=m.username||m.user||'user';
-        var mine=currentUser&&String(currentUser.name)===String(who);
-        return '<div style="margin:0 0 10px;display:flex;gap:8px;align-items:flex-start">'
-          +'<div class="av" style="width:28px;height:28px;font-size:11px;flex:0 0 28px">'+avatarHtml(who)+'</div>'
-          +'<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;color:'+(mine?'#ff6a00':'#fff')+'">@'+esc(who)+' <span style="color:#666;font-weight:600">'+esc(ago(new Date(m.created_at||Date.now()).getTime()))+'</span></div>'
-          +'<div style="font-size:14px;line-height:1.4;word-break:break-word">'+linkifyChat(m.text||m.body||'')+'</div></div></div>';
-      }).join('');
-      box.scrollTop=box.scrollHeight;
-      try{prefetchAvatars(rows.map(function(m){return {user:m.username||m.user}})).then(function(){paintAvatarsInDom()})}catch(e){}
-    }
-    async function loadGlobalChat(){
-      var rows=[];
-      try{
-        var r=await fetch(CF_API+'/posts/'+encodeURIComponent(GLOBAL_CHAT_ID)+'/comments',{cache:'no-store'});
-        var j=await r.json().catch(function(){return{}});
-        rows=(j&&(j.comments||j.data||j))||[];
-        if(!Array.isArray(rows))rows=[];
-      }catch(e){}
-      if(!rows.length){
-        try{rows=JSON.parse(localStorage.getItem('rs_cmt_'+GLOBAL_CHAT_ID)||'[]')||[]}catch(e){rows=[]}
-      }
-      rows=rows.filter(function(m){return !chatBlocked(m.text||m.body||'')});
-      rows.sort(function(a,b){return new Date(a.created_at||0)-new Date(b.created_at||0)});
-      paintGlobalChat(rows.slice(-80));
-    }
-    async function sendGlobalChat(){
-      if(!isRegistered()){toast('Register to chat');showPanel('profile');return;}
-      var input=document.getElementById('global-chat-in');
-      var text=(input&&input.value||'').trim();
-      if(!text)return;
-      if(text.length>240){toast('Max 240 characters');return;}
-      if(chatBlocked(text)){toast('That message is not allowed');return;}
-      var who=currentUser.name;
-      var saved=false;
-      try{
-        var cr=await fetch(CF_API+'/posts/'+encodeURIComponent(GLOBAL_CHAT_ID)+'/comments',{
-          method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({username:who,text:text})
-        });
-        var cj=await cr.json().catch(function(){return{}});
-        if(cj&&cj.ok)saved=true;
-      }catch(e){}
-      try{
-        var key='rs_cmt_'+GLOBAL_CHAT_ID;
-        var arr=JSON.parse(localStorage.getItem(key)||'[]')||[];
-        arr.push({username:who,text:text,created_at:new Date().toISOString()});
-        localStorage.setItem(key,JSON.stringify(arr.slice(-80)));
-      }catch(e){}
-      if(input)input.value='';
-      await loadGlobalChat();
-      if(!saved)toast('Saved on this phone. Server may still catch up.');
-    }
-    window.sendGlobalChat=sendGlobalChat;
-    window.loadGlobalChat=loadGlobalChat;
-    var VERIFIED_DOMS=[
-      {id:'d1',name:'Master V',offer:'Verbal. Tasks. Tribute.',online:true},
-      {id:'d2',name:'Sir R',offer:'Print orders. Public ruin.',online:true},
-      {id:'d3',name:'Dom K',offer:'Chat sessions. Exposure tasks.',online:true},
-      {id:'d4',name:'Handler N',offer:'Long sessions. Ownership talk.',online:false}
-    ];
-    var activeDomId='';
-    var staffDomId='';
-    var staffTicket='';
-    function maskSubId(name){
-      var s=String(name||'anon');
-      var h=0;
-      for(var i=0;i<s.length;i++) h=((h<<5)-h)+s.charCodeAt(i)|0;
-      return 'Sub #'+String(1000+Math.abs(h%9000));
-    }
-    function domBlocked(text){
-      if(typeof chatBlocked==='function' && chatBlocked(text)) return true;
-      var s=' '+String(text||'').toLowerCase()+' ';
-      return /telegram|whatsapp|instagram|snapchat|kik |discord|\.me\/|t\.me\/|wa\.me|add me|my number|llámame|escribi?me al/.test(s);
-    }
-    function openVerifiedDoms(){
-      staffDomId='';
-      staffTicket='';
-      activeDomId='';
-      showPanel('doms');
-      var chat=document.getElementById('dom-chat-view');
-      var staff=document.getElementById('dom-staff-view');
-      if(chat)chat.style.display='none';
-      if(staff)staff.style.display='none';
-      paintDomGrid();
-    }
-    window.openVerifiedDoms=openVerifiedDoms;
-    function paintDomGrid(){
-      var box=document.getElementById('dom-grid');
-      if(!box)return;
-      box.style.display='grid';
-      box.innerHTML=VERIFIED_DOMS.map(function(d){
-        var letter=esc((d.name||'D').replace(/^Master |^Sir |^Dom |^Handler |^Boss /,'').charAt(0)||'D');
-        return '<article style="background:#0c0c10;border:1px solid #222;border-radius:16px;padding:14px;margin:0 0 10px">'
-          +'<div style="display:flex;gap:12px;align-items:center">'
-          +'<div class="av" style="width:54px;height:54px;font-size:20px;background:linear-gradient(135deg,#ff6a00,#4c1d95)">'+letter+'</div>'
-          +'<div style="flex:1;min-width:0"><div style="font-weight:900">'+esc(d.name)+' <span style="font-size:10px;color:#ff6a00">VERIFIED</span></div>'
-          +'<div style="font-size:12px;color:#9a9aa3;margin-top:3px">'+esc(d.offer)+'</div>'
-          +'<div style="font-size:11px;margin-top:4px;color:'+(d.online?'#22c55e':'#666')+'">'+(d.online?'● Online':'○ Offline')+'</div></div></div>'
-          +'<button class="btn btn-primary btn-sm" type="button" style="width:100%;margin-top:12px" onclick="openDomChat(\''+d.id+'\')">Chat</button>'
-          +'</article>';
-      }).join('');
     }

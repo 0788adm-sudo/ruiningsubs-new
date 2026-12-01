@@ -1,4 +1,112 @@
-/* Ruinexpose app chunk 4/8 build 202612010650 */
+/* Ruinexpose app chunk 4/8 build 202612010700 */
+    function paintGlobalChat(rows){
+      var box=document.getElementById('global-chat-msgs');
+      if(!box)return;
+      rows=rows||[];
+      if(!rows.length){box.innerHTML='<div class="empty">Lobby is empty. Say hi.</div>';return;}
+      box.innerHTML=rows.map(function(m){
+        var who=m.username||m.user||'user';
+        var mine=currentUser&&String(currentUser.name)===String(who);
+        return '<div style="margin:0 0 10px;display:flex;gap:8px;align-items:flex-start">'
+          +'<div class="av" style="width:28px;height:28px;font-size:11px;flex:0 0 28px">'+avatarHtml(who)+'</div>'
+          +'<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;color:'+(mine?'#ff6a00':'#fff')+'">@'+esc(who)+' <span style="color:#666;font-weight:600">'+esc(ago(new Date(m.created_at||Date.now()).getTime()))+'</span></div>'
+          +'<div style="font-size:14px;line-height:1.4;word-break:break-word">'+linkifyChat(m.text||m.body||'')+'</div></div></div>';
+      }).join('');
+      box.scrollTop=box.scrollHeight;
+      try{prefetchAvatars(rows.map(function(m){return {user:m.username||m.user}})).then(function(){paintAvatarsInDom()})}catch(e){}
+    }
+    async function loadGlobalChat(){
+      var rows=[];
+      try{
+        var r=await fetch(CF_API+'/posts/'+encodeURIComponent(GLOBAL_CHAT_ID)+'/comments',{cache:'no-store'});
+        var j=await r.json().catch(function(){return{}});
+        rows=(j&&(j.comments||j.data||j))||[];
+        if(!Array.isArray(rows))rows=[];
+      }catch(e){}
+      if(!rows.length){
+        try{rows=JSON.parse(localStorage.getItem('rs_cmt_'+GLOBAL_CHAT_ID)||'[]')||[]}catch(e){rows=[]}
+      }
+      rows=rows.filter(function(m){return !chatBlocked(m.text||m.body||'')});
+      rows.sort(function(a,b){return new Date(a.created_at||0)-new Date(b.created_at||0)});
+      paintGlobalChat(rows.slice(-80));
+    }
+    async function sendGlobalChat(){
+      if(!isRegistered()){toast('Register to chat');showPanel('profile');return;}
+      var input=document.getElementById('global-chat-in');
+      var text=(input&&input.value||'').trim();
+      if(!text)return;
+      if(text.length>240){toast('Max 240 characters');return;}
+      if(chatBlocked(text)){toast('That message is not allowed');return;}
+      var who=currentUser.name;
+      var saved=false;
+      try{
+        var cr=await fetch(CF_API+'/posts/'+encodeURIComponent(GLOBAL_CHAT_ID)+'/comments',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({username:who,text:text})
+        });
+        var cj=await cr.json().catch(function(){return{}});
+        if(cj&&cj.ok)saved=true;
+      }catch(e){}
+      try{
+        var key='rs_cmt_'+GLOBAL_CHAT_ID;
+        var arr=JSON.parse(localStorage.getItem(key)||'[]')||[];
+        arr.push({username:who,text:text,created_at:new Date().toISOString()});
+        localStorage.setItem(key,JSON.stringify(arr.slice(-80)));
+      }catch(e){}
+      if(input)input.value='';
+      await loadGlobalChat();
+      if(!saved)toast('Saved on this phone. Server may still catch up.');
+    }
+    window.sendGlobalChat=sendGlobalChat;
+    window.loadGlobalChat=loadGlobalChat;
+    var VERIFIED_DOMS=[
+      {id:'d1',name:'Master V',offer:'Verbal. Tasks. Tribute.',online:true},
+      {id:'d2',name:'Sir R',offer:'Print orders. Public ruin.',online:true},
+      {id:'d3',name:'Dom K',offer:'Chat sessions. Exposure tasks.',online:true},
+      {id:'d4',name:'Handler N',offer:'Long sessions. Ownership talk.',online:false}
+    ];
+    var activeDomId='';
+    var staffDomId='';
+    var staffTicket='';
+    function maskSubId(name){
+      var s=String(name||'anon');
+      var h=0;
+      for(var i=0;i<s.length;i++) h=((h<<5)-h)+s.charCodeAt(i)|0;
+      return 'Sub #'+String(1000+Math.abs(h%9000));
+    }
+    function domBlocked(text){
+      if(typeof chatBlocked==='function' && chatBlocked(text)) return true;
+      var s=' '+String(text||'').toLowerCase()+' ';
+      return /telegram|whatsapp|instagram|snapchat|kik |discord|\.me\/|t\.me\/|wa\.me|add me|my number|llámame|escribi?me al/.test(s);
+    }
+    function openVerifiedDoms(){
+      staffDomId='';
+      staffTicket='';
+      activeDomId='';
+      showPanel('doms');
+      var chat=document.getElementById('dom-chat-view');
+      var staff=document.getElementById('dom-staff-view');
+      if(chat)chat.style.display='none';
+      if(staff)staff.style.display='none';
+      paintDomGrid();
+    }
+    window.openVerifiedDoms=openVerifiedDoms;
+    function paintDomGrid(){
+      var box=document.getElementById('dom-grid');
+      if(!box)return;
+      box.style.display='grid';
+      box.innerHTML=VERIFIED_DOMS.map(function(d){
+        var letter=esc((d.name||'D').replace(/^Master |^Sir |^Dom |^Handler |^Boss /,'').charAt(0)||'D');
+        return '<article style="background:#0c0c10;border:1px solid #222;border-radius:16px;padding:14px;margin:0 0 10px">'
+          +'<div style="display:flex;gap:12px;align-items:center">'
+          +'<div class="av" style="width:54px;height:54px;font-size:20px;background:linear-gradient(135deg,#ff6a00,#4c1d95)">'+letter+'</div>'
+          +'<div style="flex:1;min-width:0"><div style="font-weight:900">'+esc(d.name)+' <span style="font-size:10px;color:#ff6a00">VERIFIED</span></div>'
+          +'<div style="font-size:12px;color:#9a9aa3;margin-top:3px">'+esc(d.offer)+'</div>'
+          +'<div style="font-size:11px;margin-top:4px;color:'+(d.online?'#22c55e':'#666')+'">'+(d.online?'● Online':'○ Offline')+'</div></div></div>'
+          +'<button class="btn btn-primary btn-sm" type="button" style="width:100%;margin-top:12px" onclick="openDomChat(\''+d.id+'\')">Chat</button>'
+          +'</article>';
+      }).join('');
+    }
     function openDomChat(id){
       activeDomId=id;
       var d=VERIFIED_DOMS.filter(function(x){return x.id===id})[0];
@@ -2131,13 +2239,28 @@
     window.scheduleSectionPrefetch=scheduleSectionPrefetch;
     window.wallCacheFresh=wallCacheFresh;
     function showPanel(name, opts){
+      opts=opts||{};
       try{
-        var sec=String(name||'').toLowerCase();
-        if(/^(wall|explore|feed|games|challenges|map|roulette|dice|spotlight|goontok|videos|print|coins|profile)$/.test(sec)){
-          if(typeof reportDailyActivity==='function') reportDailyActivity('section_explore', sec);
+        // Count only real panel switches — never prefetch, recovery, detail-back, or same-panel redraws.
+        var skipSec=!!(opts.quiet||opts.prefetch||opts.fromRecovery||opts.fromDetail||opts.skipXpSection);
+        if(!skipSec){
+          var sec=String(name||'').toLowerCase();
+          if(sec==='challenges') sec='games';
+          if(sec==='idcard'||sec==='id'||sec==='pea') sec='explore';
+          var cur='';
+          try{
+            var act=document.querySelector('.panel.active');
+            cur=act&&act.id?String(act.id).replace(/^panel-/,'').toLowerCase():'';
+            if(cur==='challenges') cur='games';
+            if(cur==='idcard'||cur==='id'||cur==='pea') cur='explore';
+          }catch(eCur){}
+          var target=sec;
+          var same=(cur===target)||(cur===String(name||'').toLowerCase());
+          if(!same && /^(wall|explore|feed|games|map|roulette|dice|spotlight|goontok|videos|print|coins|profile)$/.test(sec)){
+            if(typeof reportDailyActivity==='function') reportDailyActivity('section_explore', sec);
+          }
         }
       }catch(eSec){}
-      opts=opts||{};
       // Drop ghost overlays before section switches so nav never feels "frozen".
       // Also soft-dismiss the Telegram channel invite — a visible #modal-tg covers
       // the whole viewport (near-black) and blocked bottom-nav taps until dismissed.
@@ -5649,128 +5772,4 @@
           +'</div><div class="ws-name">'+esc(label)+'</div></button>';
       }).join('');
       return html;
-    }
-    function hydrateStoryVideoThumbs(box, list){
-      // Repair legacy video stories whose thumb_url is still an MP4/MOV (e.g. Nudefyou).
-      if(!box||!list||!list.length) return;
-      if(typeof grabVideoPosterFromUrl!=='function') return;
-      var byUser={};
-      list.forEach(function(s){
-        var u=String(s.user||'anon');
-        if(!byUser[u]) byUser[u]=[];
-        byUser[u].push(s);
-      });
-      Object.keys(byUser).forEach(function(u){
-        byUser[u].sort(function(a,b){return (a.at||0)-(b.at||0)});
-        var last=byUser[u][byUser[u].length-1];
-        if(!last) return;
-        var already=storyThumbSrc(last, last.avatar_url||'');
-        if(already) return;
-        var media=String(last.url||last.media_url||last.thumb||last.thumb_url||'');
-        if(!media) return;
-        if(!(typeof isVideoUrl==='function' && isVideoUrl(media))) return;
-        var cacheKey='rs_story_vthumb_'+String(last.id||media).slice(0,80);
-        try{
-          var cached=localStorage.getItem(cacheKey)||'';
-          if(cached && cached.indexOf('http')===0){
-            var imgs0=box.querySelectorAll('.ws-item');
-            Array.prototype.forEach.call(imgs0,function(btn){
-              var nameEl=btn.querySelector('.ws-name');
-              if(!nameEl) return;
-              var label=String(nameEl.textContent||'').replace(/…$/,'').toLowerCase();
-              var uname=String(u).toLowerCase();
-              if(uname.indexOf(label)!==0 && label.indexOf(uname.slice(0,10))!==0 && !(label==='your story')) return;
-              var img=btn.querySelector('img.ws-av');
-              var ph=btn.querySelector('.ws-av-ph');
-              if(img){img.src=cached;img.style.display='block'}
-              else if(ph){
-                var neu=document.createElement('img');
-                neu.className='ws-av';neu.loading='lazy';neu.decoding='async';neu.src=cached;neu.alt='';
-                ph.parentNode.insertBefore(neu, ph);
-                ph.style.display='none';
-              }
-            });
-            return;
-          }
-        }catch(eC){}
-        grabVideoPosterFromUrl(media).then(function(blob){
-          if(!blob||!blob.size) return null;
-          if(typeof uploadCfFile!=='function'){
-            return new Promise(function(resolve){
-              var fr=new FileReader();
-              fr.onload=function(){resolve(fr.result||null)};
-              fr.onerror=function(){resolve(null)};
-              fr.readAsDataURL(blob);
-            });
-          }
-          return uploadCfFile(new File([blob],'story-vthumb.jpg',{type:'image/jpeg'}));
-        }).then(function(thumbUrl){
-          if(!thumbUrl) return;
-          try{localStorage.setItem(cacheKey, String(thumbUrl))}catch(eS){}
-          try{
-            last.thumb=thumbUrl; last.thumb_url=thumbUrl;
-            // Persist into local story cache so refresh keeps the thumb.
-            if(typeof loadStoriesLocal==='function' && typeof saveStoriesLocal==='function'){
-              var local=loadStoriesLocal()||[];
-              var found=false;
-              local.forEach(function(s){
-                if(s && String(s.id)===String(last.id)){s.thumb=thumbUrl;s.thumb_url=thumbUrl;found=true}
-              });
-              if(!found) local.unshift(Object.assign({}, last, {thumb:thumbUrl,thumb_url:thumbUrl}));
-              saveStoriesLocal(local);
-            }
-          }catch(eM){}
-          if(!box.isConnected) return;
-          var btns=box.querySelectorAll('.ws-item');
-          Array.prototype.forEach.call(btns,function(btn){
-            var nameEl=btn.querySelector('.ws-name');
-            if(!nameEl) return;
-            var label=String(nameEl.textContent||'').replace(/…$/,'').toLowerCase();
-            var uname=String(u).toLowerCase();
-            var match=uname.indexOf(label)===0 || label.indexOf(uname.slice(0,Math.min(10,uname.length)))===0;
-            if(!match && label!=='your story') return;
-            if(label==='your story'){
-              var meN='';
-              try{meN=String(currentUser&&currentUser.name||'').toLowerCase()}catch(e){}
-              if(meN!==uname) return;
-            }
-            var img=btn.querySelector('img.ws-av');
-            var ph=btn.querySelector('.ws-av-ph');
-            if(img){img.src=thumbUrl;img.style.display='block';if(ph)ph.style.display='none'}
-            else if(ph){
-              var neu=document.createElement('img');
-              neu.className='ws-av';neu.loading='lazy';neu.decoding='async';neu.src=thumbUrl;neu.alt='';
-              ph.parentNode.insertBefore(neu, ph);
-              ph.style.display='none';
-            }
-          });
-        }).catch(function(){});
-      });
-    }
-    function paintStoriesInto(box, list){
-      if(!box)return;
-      var pruned=pruneStories(list||[]);
-      if(!pruned.length){
-        var meA='';
-        try{if(currentUser&&currentUser.avatar) meA=String(currentUser.avatar)}catch(e){}
-        var meName='';
-        try{if(currentUser&&currentUser.name) meName=String(currentUser.name)}catch(eN){}
-        var meAv=storyProfileAvatarSrc(meName, meA);
-        box.innerHTML='<button type="button" class="ws-item home-story-add" onclick="openAddStory()"><div class="ws-ring add">'
-          +(meAv
-            ? '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" src="'+esc(meAv)+'" alt=""/></div><span class="ws-plus-badge">+</span>'
-            : (meName
-              ? '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(storyAvatarLetter(meName))+'</div></div><span class="ws-plus-badge">+</span>'
-              : '<div class="ws-ring-inner"><div class="ws-add-ico">+</div></div>'))
-          +'</div><div class="ws-name">Your story</div></button>';
-        box.classList.add('wall-stories');
-        return;
-      }
-      box.classList.add('wall-stories');
-      box.innerHTML=storiesCarouselHtml(pruned);
-      // Rings use profile pics / initials only — do not hydrate story-content thumbs into the strip.
-      try{
-        if(currentUser&&currentUser.name) paintProfileStoryRing('profile-av-wrap', currentUser.name, true);
-        if(viewingUser) paintProfileStoryRing('user-av-wrap', viewingUser, false);
-      }catch(e){}
     }

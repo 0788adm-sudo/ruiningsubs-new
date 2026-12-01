@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612010650"/>
+  <meta name="rs-app-build" content="202612010700"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,11 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612010650';
+<<<<<<< HEAD
+  window.__RS_APP_BUILD='202612010700';
+=======
+  window.__RS_APP_BUILD='202612010700';
+>>>>>>> 35883e0 (Fix Games XP tracking and redesign the Games & XP hub.)
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1247,13 +1251,16 @@
     .notif-item .ni-ico{font-size:18px;width:28px;flex:0 0 auto}
     .rs-games-hero{padding:16px 14px;border-radius:18px;margin:0 0 14px;background:linear-gradient(145deg,rgba(124,58,237,.2),rgba(255,106,0,.1));border:1px solid rgba(124,58,237,.35)}
     /* Games 2.0 */
-    .rs-g2-top{margin:10px 0 14px;padding:14px;border-radius:16px;background:linear-gradient(145deg,rgba(255,106,0,.12),rgba(124,58,237,.14));border:1px solid rgba(255,106,0,.28)}
-    .rs-g2-top-xp{font-size:28px;font-weight:900;letter-spacing:.02em;color:#fff}
+    .rs-g2-top{margin:10px 0 14px;padding:14px;border-radius:16px;background:linear-gradient(145deg,rgba(255,106,0,.12),rgba(20,20,28,.9));border:1px solid rgba(255,106,0,.28)}
+    .rs-g2-top-compact{padding:12px 14px;margin:8px 0 12px}
+    .rs-g2-top-xp{font-size:26px;font-weight:900;letter-spacing:.02em;color:#ffb35c}
     .rs-g2-top-next,.rs-g2-top-meta,.rs-g2-sec-sub,.rs-g2-meta{font-size:12px;color:#c9c9d1;margin-top:6px}
-    .rs-g2-sec-kicker{font-size:11px;font-weight:900;letter-spacing:.16em;color:#ffb35c;margin:16px 0 8px}
+    .rs-g2-section{margin:0 0 8px}
+    .rs-g2-sec-kicker{font-size:11px;font-weight:900;letter-spacing:.16em;color:#ffb35c;margin:18px 0 8px}
     .rs-g2-bar{height:8px;border-radius:999px;background:#1c1c22;overflow:hidden;margin-top:8px}
-    .rs-g2-bar>i{display:block;height:100%;background:linear-gradient(90deg,#ff6a00,#7c3aed)}
-    .rs-g2-task.is-done{border-color:rgba(52,199,89,.45)}
+    .rs-g2-bar>i{display:block;height:100%;background:linear-gradient(90deg,#ff6a00,#f5c518)}
+    .rs-g2-task.is-done{border-color:rgba(52,199,89,.45);opacity:.88}
+    .rs-g2-task.is-done .rs-game-name{text-decoration:line-through;text-decoration-color:rgba(110,231,183,.55)}
     .rs-g2-missing{margin-top:8px;font-size:12px;color:#ff8a8a;font-weight:700}
     .rs-g2-notifs{margin:10px 0}
     .rs-g2-notif{padding:12px;border-radius:14px;background:#141418;border:1px solid rgba(245,197,24,.35);margin-bottom:8px}
@@ -1263,6 +1270,16 @@
     .rs-g2-hist-row{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #222;font-size:12px}
     .rs-g2-hist-row .pos{color:#34c759;font-weight:800}
     .rs-g2-hist-row .neg{color:#ff8a8a;font-weight:800}
+    .rs-games-stack-primary{gap:14px;margin:0 0 8px}
+    .rs-pend-group{margin:0 0 10px;border-radius:14px;background:#0e0e14;border:1px solid #2a2a32;overflow:hidden}
+    .rs-pend-group>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;font-size:12px;font-weight:900;letter-spacing:.04em;border-bottom:1px solid transparent;user-select:none;-webkit-tap-highlight-color:transparent}
+    .rs-pend-group>summary::-webkit-details-marker{display:none}
+    .rs-pend-group[open]>summary{border-bottom-color:#2a2a32}
+    .rs-pend-group .rs-pend-card{margin:10px 10px 0;padding:12px;border-radius:14px}
+    .rs-pend-group .rs-pend-card:last-child{margin-bottom:10px}
+    .rs-pend-card.st-completed,.rs-pend-card.st-done{opacity:.7}
+    .rs-pend-card.st-expired,.rs-pend-card.st-failed{opacity:.55;border-color:rgba(255,138,138,.25)}
+    #panel-challenges #games-hub{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 
     .rs-games-kicker{font-size:11px;font-weight:900;letter-spacing:.16em;color:#ffb35c;margin-bottom:6px}
     .rs-games-title{font-size:20px;font-weight:900;line-height:1.25;margin:0 0 8px}
@@ -5480,7 +5497,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612010650';
+    window.__RS_APP_BUILD='202612010700';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5535,8 +5552,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612010650';
-    var CHUNKS=["/app.202612010650.p0.js", "/app.202612010650.p1.js", "/app.202612010650.p2.js", "/app.202612010650.p3.js", "/app.202612010650.p4.js", "/app.202612010650.p5.js", "/app.202612010650.p6.js", "/app.202612010650.p7.js"];
+    var BUILD='202612010700';
+    var CHUNKS=["/app.202612010700.p0.js", "/app.202612010700.p1.js", "/app.202612010700.p2.js", "/app.202612010700.p3.js", "/app.202612010700.p4.js", "/app.202612010700.p5.js", "/app.202612010700.p6.js", "/app.202612010700.p7.js"];
 
     function paintEntered(){
       try{

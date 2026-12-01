@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 7/8 build 202612010650 */
+/* Ruinexpose app chunk 7/8 build 202612010700 */
     async function createPost(){
       if(!requireConsent('consent-publish')) return;
       try{
@@ -1261,9 +1261,8 @@
         if(likedBy.indexOf(name)<0)likedBy.push(name);
         if(!prev){
           try{grantXp('like', String(id), true)}catch(e){try{awardXp(5,'react')}catch(e2){}}
-          try{reportDailyActivity('like', String(id))}catch(eDA){}
           try{noteEngagementAuthor(post.user);noteEngagementTags(post.tags)}catch(e){}
-          // Like notification is created ONLY after persistLikes confirms the write.
+          // Daily XP like + notification ONLY after persistLikes confirms the write.
         }
       }
       var unique=countUniqueLikers(likedBy, reactions);
@@ -1294,9 +1293,10 @@
         if(res&&res.ok){
           try{paintPostEngagement(id)}catch(e){}
           toast(emoji?('Liked'):'Like removed');
-          // Notify owner only after the like is confirmed in the database.
+          // Daily XP + owner notify only after the like is confirmed in the database.
           try{
             if(emoji && !prev){
+              try{if(typeof reportDailyActivity==='function') reportDailyActivity('like', String(id))}catch(eDA){}
               var owner=String((post&&(post.user||post.username))||'').trim();
               var isSelf=false;
               try{isSelf=typeof accountNamesMatch==='function'?accountNamesMatch(owner,name):(String(owner)===String(name))}catch(eSelf){isSelf=String(owner)===String(name)}
