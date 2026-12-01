@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612011420 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011420';
+/* Ruinexpose app bundle build 202612011450 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011450';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6705,7 +6705,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011420';
           el.textContent='Payment: Pay 350 Coins charges on the server after the order is saved · '+ensurePrintOrderCode();
         }else if(hasProof){
           el.style.color='#f5c518';
-          el.textContent='Payment: Throne screenshot attached · pending manual verification · '+ensurePrintOrderCode();
+          el.textContent='Payment: Throne screenshot attached · '+ensurePrintOrderCode();
         }else{
           el.style.color='#9a9aa3';
           el.textContent='Payment: upload Throne screenshot or use Pay 350 Coins at the bottom';
@@ -6725,7 +6725,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011420';
         }else{
           hint.style.display='block';
           hint.style.color='#f5c518';
-          hint.textContent='Ready to send Throne request · status will be Pending Payment Verification';
+          hint.textContent='Ready to send Throne request';
         }
       }
       if(btn && !window.__printSubmitting){
@@ -7415,7 +7415,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011420';
           ?('Already submitted · '+orderCode)
           :(paidVia==='fc'
             ?('Order saved · '+amountLabel+' charged · Pending · '+orderCode)
-            :('Order saved · Pending Payment Verification · '+orderCode)));
+            :('Order saved · '+orderCode)));
         showPanel('print-dirty');
         return true;
       }catch(e){

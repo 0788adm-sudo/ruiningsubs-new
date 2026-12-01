@@ -102,6 +102,24 @@ async function call(body, headers) {
       payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'
     }, { 'idempotency-key': code });
     log('TEST double submit deduped', r2.status === 200 && r2.json.deduped === true, 'deduped=' + r2.json.deduped);
+
+    // Same user, different order code must create a DISTINCT Admin request id
+    // (Worker otherwise collapses pending print_request by user_id).
+    const codeB = 'PR-U' + Date.now().toString(36).toUpperCase().slice(-6);
+    const r3 = await call({
+      order_code: codeB,
+      user: 'tester_throne',
+      name: 'TEST-AUDIT Throne 2',
+      socials: '@test_audit_do_not_process',
+      photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
+      payment_method: 'throne',
+      payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'
+    });
+    log(
+      'TEST same user second order gets unique request id',
+      r3.status === 200 && r3.json.ok === true && r3.json.request_id && r3.json.request_id !== r.json.request_id,
+      JSON.stringify({ first: r.json.request_id, second: r3.json.request_id, codeB: r3.json.order_code })
+    );
   }
 
   // FC with zero balance — must NOT create a paid order / must not charge

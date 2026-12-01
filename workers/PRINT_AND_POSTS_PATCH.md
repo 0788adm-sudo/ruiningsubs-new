@@ -13,7 +13,7 @@ Reject unless ONE of:
 
 **A. FC**
 - `provider === 'fc'`
-- AND a real wallet ledger spend exists for the same `user_id` with:
+- AND a real wallet ledger spend exists for the same **payload.user_id / payload.author** (not the namespaced queue key) with:
   - `action === 'print'`
   - `coins >= 350`
   - `ref_id === payload.order_code`
@@ -27,6 +27,18 @@ Reject unless ONE of:
 Otherwise return `402 payment_required`.
 
 The website now routes print creates through `/api/print-submit` (Vercel), which already enforces this. Patching the Worker closes the remaining direct-API hole.
+
+## 1b) Pending print_request dedupe by user_id (CRITICAL)
+Live Worker currently returns `{ duplicate:true, request: <old pending row> }` when the same `user_id` already has a pending `print_request`.
+
+That silently drops new photos / order codes / Throne receipts for repeat customers.
+
+### Required Worker fix
+- Deduplicate print rows by **`payload.order_code`** (or do not dedupe print_request at all).
+- Never collapse two different `PR-…` codes into one pending row.
+
+### Temporary website workaround
+`/api/print-submit` sends `user_id: "{username}#{order_code}"` to the Worker queue while keeping the real identity in `payload.author` / `payload.user_id`. Remove this workaround after the Worker patch ships.
 
 ## 2) `POST /posts` is broken — GoonTok empty
 Creating posts fails with:
