@@ -1,23 +1,4 @@
-/* Ruinexpose app chunk 6/8 build 202612010650 */
-    async function insertConfessionViaRpc(payload){
-      if(typeof sb==='undefined'||!sb||typeof sb.rpc!=='function') return null;
-      try{
-        var res=await sb.rpc('publish_guest_confession',{
-          p_username:payload.username,
-          p_description:payload.description,
-          p_title:payload.title||'',
-          p_deletion_tier:payload.deletion_tier||'deletable',
-          p_anon_id:String((currentUser&&currentUser.anonymous_user_id)||localStorage.getItem('rs_anon_id')||'').slice(0,48),
-          p_user_id:payload.user_id||null
-        });
-        if(res&&!res.error&&res.data){
-          if(Array.isArray(res.data)&&res.data[0]) return res.data[0];
-          if(res.data.id) return res.data;
-        }
-      }catch(e){}
-      return null;
-    }
-
+/* Ruinexpose app chunk 6/8 build 202612010705 */
     async function publishConfessionStatus(){
       var btn=document.getElementById('btn-wall-confession-publish');
       var ta=document.getElementById('wall-confession-status');

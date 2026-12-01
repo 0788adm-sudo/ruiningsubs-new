@@ -1,6 +1,6 @@
 {
-  "build": "202612010650",
+  "build": "202612010705",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix ID/PEA load: parallel tagged fetch, encoded braces, preserve corpus, recover mis-tagged PEAs"
+  "note": "Games/XP: fix tracking + hub redesign; native-share repost + live progress refresh"
 }

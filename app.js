@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010650 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
+/* Ruinexpose app bundle build 202612010705 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010705';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7497,7 +7497,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
       item.replies.push({user:(currentUser&&currentUser.name)||'guest',text:text,photos:[],admin:false,at:Date.now()});
       await savePublicExposureLive(item);
       if(sb && item.postId){
-        try{await sb.from('comments').insert({post_id:item.postId,username:(currentUser&&currentUser.name)||'guest',text:text})}catch(e){}
+        try{
+          var peIns=await sb.from('comments').insert({post_id:item.postId,username:(currentUser&&currentUser.name)||'guest',text:text});
+          if(!(peIns&&peIns.error)){
+            try{if(isRegistered()&&typeof reportDailyActivity==='function') reportDailyActivity('comment', String(item.postId))}catch(ePeDA){}
+          }
+        }catch(e){}
       }
       toast('Comment posted');
       loadPublicExposureLive();
@@ -9667,7 +9672,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
           delete __rsGames2Busy[key];
           if(j&&j.ok){
             __rsGames2Cache=Object.assign(__rsGames2Cache||{},{xp:j.balance!=null?j.balance:null,tasks:j.tasks,day_key:j.day_key,resets_in_ms:j.resets_in_ms,_at:Date.now()});
-            if(j.awarded&&j.awarded.length){
+            var awarded=j.awarded&&j.awarded.length;
+            if(awarded){
               try{
                 var gained=j.awarded.reduce(function(s,a){return s+(Number(a.xp)||0)},0);
                 if(gained>0){
@@ -9675,6 +9681,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
                   toast('+'+gained+' XP · daily task');
                 }
               }catch(eT){}
+            }
+            // Repaint hub on progress too (not only on XP award) so bars stay live.
+            var progressed=!!(j.updated&&j.updated.some(function(u){return u&&!u.duplicate_ref}));
+            if(awarded||progressed){
               try{if(typeof renderChallengesHub==='function'&&__rsChallengeView==='hub') renderChallengesHub()}catch(eR){}
             }
           }
@@ -9721,13 +9731,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
     }
     function games2DailyTasksHtml(st){
       var tasks=(st&&st.tasks)||[];
-      var html='<div id="rs-g2-daily" class="rs-g2-section"><div class="rs-g2-sec-kicker">1 · DAILY TASKS</div>';
-      html+='<div class="rs-g2-sec-sub">Auto-verified · reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' (America/Bogota)</div>';
+      var html='<div id="rs-g2-daily" class="rs-g2-section"><div class="rs-g2-sec-kicker">DAILY XP TASKS</div>';
+      html+='<div class="rs-g2-sec-sub">Auto-verified from real activity · resets '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' (America/Bogota)</div>';
       if(!tasks.length){html+='<div class="rs-game-card"><div class="rs-game-desc">Loading daily tasks…</div></div></div>';return html}
       tasks.forEach(function(t){
         var pct=Math.round(100*Math.min(1,(Number(t.progress_count)||0)/Math.max(1,Number(t.target_count)||1)));
         html+='<div class="rs-game-card rs-g2-task'+(t.completed?' is-done':'')+'">';
-        html+='<div class="rs-game-cat">'+esc(String(t.category||'task').toUpperCase())+(t.bonus?' · BONUS':'')+'</div>';
+        html+='<div class="rs-game-cat">'+esc(String(t.category||'task').toUpperCase())+(t.bonus?' · BONUS':'')+(t.completed?' · DONE':'')+'</div>';
         html+='<div class="rs-game-name">'+esc(t.name||t.id)+'</div>';
         html+='<div class="rs-game-desc">'+esc(t.description||'')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
@@ -9735,9 +9745,86 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
       });
       return html+'</div>';
     }
+    function games2PendingTasksHtml(){
+      var pend=[];
+      try{pend=pendingGameTasks()||[]}catch(e){pend=[]}
+      try{
+        Promise.resolve(pullPendingTasksFromServer()).then(function(merged){
+          try{
+            if(merged && merged.length && typeof renderChallengesHub==='function'){
+              var after=pendingGameTasks();
+              if(after.length!==pend.length) renderChallengesHub();
+            }
+          }catch(eRedraw){}
+        }).catch(function(){});
+      }catch(ePull){}
+      if(!pend.length) return '';
+      function pendStatusRank(task){
+        var s=String((task&&task.status)||'assigned').toLowerCase();
+        if(s==='accepted'||s==='active'||s==='in_progress') return 0;
+        if(s==='assigned'||s==='pending') return 1;
+        if(s==='completed'||s==='done') return 3;
+        if(s==='expired'||s==='failed') return 4;
+        return 2;
+      }
+      var groups={roulette:[],dice:[],tic_tac_toe:[],other:[]};
+      pend.forEach(function(task){
+        var gid=String(task.gameId||task.badge||'other');
+        if(gid==='roulette') groups.roulette.push(task);
+        else if(gid==='dice') groups.dice.push(task);
+        else if(gid==='tic_tac_toe'||gid==='triki'||gid==='ttt') groups.tic_tac_toe.push(task);
+        else groups.other.push(task);
+      });
+      Object.keys(groups).forEach(function(k){
+        groups[k].sort(function(a,b){return pendStatusRank(a)-pendStatusRank(b)});
+      });
+      var html='<div id="rs-g2-pending" class="rs-g2-section"><div class="rs-g2-sec-kicker">PENDING GAME TASKS · '+pend.length+'/'+PROGRESSIVE_TASK_MAX+'</div>';
+      html+='<div class="rs-g2-sec-sub">Grouped by game · active first · expand a group to act</div>';
+      [
+        {key:'roulette',label:'RUIN ROULETTE',tone:'#fb7185'},
+        {key:'dice',label:'DADOS DE EXPOSICIÓN',tone:'#60a5fa'},
+        {key:'tic_tac_toe',label:'TRIKI',tone:'#34d399'},
+        {key:'other',label:'OTHER',tone:'#fbbf24'}
+      ].forEach(function(g){
+        var list=groups[g.key]||[];
+        if(!list.length) return;
+        var open=!!(window.__rsPendOpen&&window.__rsPendOpen[g.key]);
+        var counts={active:0,pending:0,done:0,expired:0};
+        list.forEach(function(t){
+          var r=pendStatusRank(t);
+          if(r===0) counts.active++;
+          else if(r===3) counts.done++;
+          else if(r===4) counts.expired++;
+          else counts.pending++;
+        });
+        html+='<details class="rs-pend-group" data-pend-group="'+esc(g.key)+'"'+(open?' open':'')+'>';
+        html+='<summary style="border-color:'+g.tone+'33"><span style="color:'+g.tone+'">'+esc(g.label)+'</span><span>'+list.length+' · A'+counts.active+'/P'+counts.pending+'/D'+counts.done+'/E'+counts.expired+'</span></summary>';
+        list.slice(0,20).forEach(function(task){
+          var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
+          var isPin=isPinPublicationTask(task);
+          var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task);
+          var isConfess=typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(task);
+          var isHum=typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(task);
+          var isSelf=typeof isSelfConfirmLossTask==='function'&&isSelfConfirmLossTask(task);
+          try{if(isCmt) task=ensureCommentPostsAssignment(task)||task}catch(eEnsP){}
+          try{if(isHum) task=ensureHumiliatingAnswerAssignment(task)||task}catch(eEnsH){}
+          var stRaw=String(task.status||'assigned').toLowerCase();
+          var stLabel=isPin?'PIN A NEW PUBLICATION':progressiveStatusLabel(task.status||'assigned', task);
+          var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(isConfess?'WRITE CONFESSION':(isHum?'ANSWER QUESTION':(isSelf?'OPEN · OPTIONAL':(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL')))));
+          html+='<div class="rs-game-card rs-pend-card st-'+esc(stRaw)+(isPin?' is-pin-reward':'')+'">';
+          html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
+          html+='<div class="rs-game-name">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Game task'))+'</div>';
+          html+='<div class="rs-game-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(task.desc||task.instructions||'').slice(0,160))+'</div>';
+          html+='<div class="rs-game-foot"><span class="rs-game-xp">'+esc(stRaw.toUpperCase())+'</span>';
+          html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
+        });
+        html+='</details>';
+      });
+      return html+'</div>';
+    }
     function games2RedeemHtml(st){
       var rewards=(st&&st.rewards)||[];
-      var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">2 · REDEEM XP</div>';
+      var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP REWARDS</div>';
       html+='<div class="rs-g2-sec-sub">500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
       if(!rewards.length){
         html+='<div class="rs-game-card"><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div></div>';
@@ -9771,7 +9858,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
     }
     function games2HistoryHtml(st){
       var hist=(st&&st.history)||[];
-      var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">6 · XP HISTORY</div>';
+      var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP HISTORY</div>';
       if(!hist.length){html+='<div class="rs-game-card"><div class="rs-game-desc">No XP movements yet.</div></div></div>';return html}
       hist.slice(0,25).forEach(function(e){
         var amt=Number(e.amount)||0;
@@ -9786,12 +9873,50 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
       var next=st&&st.next_reward;
       var need=next?Number(next.need)||0:0;
       var pct=next?Number(next.pct)||0:0;
-      var html='<div class="rs-g2-top"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP</div>';
+      var html='<div class="rs-g2-top rs-g2-top-compact"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP</div>';
       if(next){
-        html+='<div class="rs-g2-top-next">Next reward: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP to go'):'Ready to redeem')+'</div>';
+        html+='<div class="rs-g2-top-next">Next: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP left'):'Ready')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
       }
-      html+='<div class="rs-g2-top-meta">Tasks '+done+'/'+total+' · Daily reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+'</div></div>';
+      html+='<div class="rs-g2-top-meta">Daily '+done+'/'+total+' · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · America/Bogota</div></div>';
+      return html;
+    }
+    function games2MainGamesHtml(registered){
+      window.__gamesHubSelected=String(window.__gamesHubSelected||'roulette');
+      var html='<div id="rs-g2-maingames" class="rs-g2-section"><div class="rs-g2-sec-kicker">MAIN GAMES</div>';
+      html+='<div class="rs-g2-sec-sub">Ruin Roulette · Dados · Triki — free plays, recovery, XP</div>';
+      html+='<div class="rs-games-stack rs-games-stack-primary" role="list" aria-label="Main games">';
+      // Exact order required: Roulette → Dice → Triki
+      var gameOrder={roulette:0,dice:1,tic_tac_toe:2};
+      var allowedGames={roulette:1,dice:1,tic_tac_toe:1};
+      var featuredGames=RS_GAME_REGISTRY.filter(function(g){return g&&g.status==='live'&&allowedGames[g.id]}).slice().sort(function(a,b){
+        return (gameOrder[a.id]!=null?gameOrder[a.id]:9)-(gameOrder[b.id]!=null?gameOrder[b.id]:9);
+      }).slice(0,3);
+      featuredGames.forEach(function(g){
+        var ico=g.id==='tic_tac_toe'?'⭕':g.id==='roulette'?'🎰':g.id==='dice'?'🎲':'🎮';
+        var skin=g.id==='tic_tac_toe'?' rs-game-triki':(g.id==='roulette'?' rs-game-roulette':(g.id==='dice'?' rs-game-dice':''));
+        var title=g.id==='tic_tac_toe'?'TRIKI':(g.id==='dice'?'DADOS DE EXPOSICIÓN':(g.id==='roulette'?'RUIN ROULETTE':g.name));
+        var left=gameFreeLeft(g.id);
+        var rec=gameRecoveryLabel(g.id);
+        var freeTxt=left>0?(left+' free left'):(rec||'Free uses exhausted · 24h recovery');
+        var packTxt=(g.id==='roulette'||g.id==='dice'||g.id==='tic_tac_toe')?'10 Coins → 10 more':'';
+        html+='<div class="rs-game-panel on" data-game-panel="'+esc(g.id)+'" role="listitem">';
+        html+='<div class="rs-game-card rs-game-live'+skin+'">';
+        html+='<div class="rs-game-ico" aria-hidden="true">'+ico+'</div>';
+        html+='<div class="rs-game-cat">'+esc(g.category)+'</div>';
+        html+='<div class="rs-game-name">'+esc(title)+'</div>';
+        html+='<div class="rs-game-desc">'+esc(g.desc)+'</div>';
+        html+='<div class="rs-game-meta-row">';
+        html+='<span>'+esc(freeTxt)+'</span>';
+        html+='<span>'+esc(rec||'24h recovery')+'</span>';
+        if(packTxt) html+='<span>'+esc(packTxt)+'</span>';
+        html+='</div>';
+        html+='<div class="rs-free-left'+(left<=0?' exhausted':'')+'">'+esc(left>0?('Free uses: '+left+' / 3'):(rec||'Recovering · 24h cycle'))+'</div>';
+        html+='<div class="rs-game-foot" style="margin-top:12px"><span class="rs-game-xp">'+(registered&&g.xp?('+'+g.xp+' XP'):'3 free · 24h')+'</span>';
+        html+='<button type="button" class="btn rs-game-btn" data-open-game="'+esc(g.id)+'">PLAY</button></div></div>';
+        html+='</div>';
+      });
+      html+='</div></div>';
       return html;
     }
     async function redeemGames2Reward(rewardId){
@@ -19006,13 +19131,28 @@ function pendingRouletteTasks(){
     window.scheduleSectionPrefetch=scheduleSectionPrefetch;
     window.wallCacheFresh=wallCacheFresh;
     function showPanel(name, opts){
+      opts=opts||{};
       try{
-        var sec=String(name||'').toLowerCase();
-        if(/^(wall|explore|feed|games|challenges|map|roulette|dice|spotlight|goontok|videos|print|coins|profile)$/.test(sec)){
-          if(typeof reportDailyActivity==='function') reportDailyActivity('section_explore', sec);
+        // Count only real panel switches — never prefetch, recovery, detail-back, or same-panel redraws.
+        var skipSec=!!(opts.quiet||opts.prefetch||opts.fromRecovery||opts.fromDetail||opts.skipXpSection);
+        if(!skipSec){
+          var sec=String(name||'').toLowerCase();
+          if(sec==='challenges') sec='games';
+          if(sec==='idcard'||sec==='id'||sec==='pea') sec='explore';
+          var cur='';
+          try{
+            var act=document.querySelector('.panel.active');
+            cur=act&&act.id?String(act.id).replace(/^panel-/,'').toLowerCase():'';
+            if(cur==='challenges') cur='games';
+            if(cur==='idcard'||cur==='id'||cur==='pea') cur='explore';
+          }catch(eCur){}
+          var target=sec;
+          var same=(cur===target)||(cur===String(name||'').toLowerCase());
+          if(!same && /^(wall|explore|feed|games|map|roulette|dice|spotlight|goontok|videos|print|coins|profile)$/.test(sec)){
+            if(typeof reportDailyActivity==='function') reportDailyActivity('section_explore', sec);
+          }
         }
       }catch(eSec){}
-      opts=opts||{};
       // Drop ghost overlays before section switches so nav never feels "frozen".
       // Also soft-dismiss the Telegram channel invite — a visible #modal-tg covers
       // the whole viewport (near-black) and blocked bottom-nav taps until dismissed.
@@ -26663,7 +26803,7 @@ function profileStatsHtml(userPosts, extra){
       // Hidden from active UI (kept for historical completions — do not delete id)
       {id:'ob_evening',cat:'OBEDIENCE',icon:'👑',title:'DAILY REPORT',desc:'Legacy daily report.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Today I kept discipline by…',hidden:true},
       // OBEDIENCE — short actionable
-      {id:'ob_yes',cat:'OBEDIENCE',icon:'👑',title:'RETO RÁPIDO',desc:'Haz una acción pequeña ahora (ordenar, hidratarte o postura) y confírmala.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Acción completada:'},
+      {id:'ob_yes',cat:'OBEDIENCE',icon:'👑',title:'RETO RÁPIDO',desc:'Haz una acción pequeña ahora (ordenar, hidratarte o postura) y confírmala.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Acción completada:',hidden:true},
       {id:'ob_timer',cat:'OBEDIENCE',icon:'👑',title:'15 MINUTOS',desc:'Pon un timer de 15 min, termina una tarea útil y reporta qué hiciste.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Tarea terminada:'},
       {id:'ob_focus',cat:'OBEDIENCE',icon:'👑',title:'FOCO',desc:'10 minutos en perfil o Wall sin cambiar de app. Di el resultado.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Resultado:'},
       // EXPOSURE
@@ -26688,7 +26828,7 @@ function profileStatsHtml(userPosts, extra){
       {id:'cre_photo',cat:'CREATIVITY',hidden:true,icon:'✨',title:'FRAME',desc:'Sube una foto creativa del mood del board.',difficulty:'HARD',evidence:'IMAGE',validate:'photo',hours:24},
       // DISCIPLINE
       {id:'dis_streak',cat:'DISCIPLINE',icon:'🔥',title:'STREAK',desc:'Reclama Daily Devotion si puedes y reporta tu día de racha.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Día de racha:'},
-      {id:'dis_morning',cat:'DISCIPLINE',icon:'🔥',title:'MAÑANA',desc:'Despertar → hidratar → plan. Loguea los 3 pasos.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Checklist:'},
+      {id:'dis_morning',cat:'DISCIPLINE',icon:'🔥',title:'MAÑANA',desc:'Despertar → hidratar → plan. Loguea los 3 pasos.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Checklist:',hidden:true},
       {id:'dis_noskip',cat:'DISCIPLINE',icon:'🔥',title:'SIN SKIP',desc:'Termina los retos de hoy sin saltarte. Confirma qué completaste.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Completado:'},
       {id:'dis_proof',cat:'DISCIPLINE',hidden:true,icon:'🔥',title:'PRUEBA',desc:'Captura que demuestre mejora de perfil o Wall hoy.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24},
       // GAMES defs (hub shows live games above daily list)
@@ -26886,6 +27026,9 @@ function profileStatsHtml(userPosts, extra){
     function challengeSubKey(chId, day){
       return String(day||rsDayKey())+'|'+String(chId);
     }
+    var RS_CHALLENGE_SET_VER='2026-12-01-xp-cleanup';
+    // Retired from daily generation: RETO RÁPIDO (ob_yes) + MAÑANA (dis_morning) and other obsolete cards.
+    var RS_REMOVED_DAILY_IDS={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1,ob_evening:1,game_word:1,exp_wall:1,exp_photo:1,pro_shot:1,cre_photo:1,dis_proof:1,eli_wall_series:1,defeat_photo:1,defeat_video:1,defeat_response:1,ob_yes:1,dis_morning:1};
     function computeDailyChallengeIds(n){
       n=n||4;
       if(!currentUser||!currentUser.name) return [];
@@ -26903,14 +27046,15 @@ function profileStatsHtml(userPosts, extra){
       }
       // Level gates only — never filter by today's completion (sticky set).
       // GAMES + defeat-spawned + hidden (e.g. INFORME DIARIO) stay out of daily cards.
-      var bannedDaily={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1,ob_evening:1};
+      // Also permanently ban RETO RÁPIDO (ob_yes) + MAÑANA (dis_morning).
       var pool=allChallengeDefs().filter(function(c){
         if(!c||!c.id) return false;
-        if(c.hidden||bannedDaily[c.id]) return false;
+        if(c.hidden||RS_REMOVED_DAILY_IDS[c.id]) return false;
         if(c.spawn==='defeat') return false;
         if(c.cat==='GAMES'||c.evidence==='GAME_RESULT') return false;
-        var title=String(c.title||'').toUpperCase();
-        if(title==='PRESENCIA'||title==='PRUEBA DE PERFIL'||title==='ÁNIMO'||title==='ANIMO'||title==='AVATAR') return false;
+        var title=String(c.title||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+        if(title==='PRESENCIA'||title==='PRUEBA DE PERFIL'||title==='ANIMO'||title==='AVATAR') return false;
+        if(title==='RETO RAPIDO'||title.indexOf('RETO RAPIDO')>=0||title==='MANANA') return false;
         if(c.difficulty==='ELITE'&&level<8) return false;
         if(c.difficulty==='HARD'&&level<3) return false;
         return true;
@@ -26935,8 +27079,6 @@ function profileStatsHtml(userPosts, extra){
       }
       return out.slice(0,n);
     }
-    var RS_CHALLENGE_SET_VER='2026-11-30-confessions';
-    var RS_REMOVED_DAILY_IDS={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1,ob_evening:1,game_word:1,exp_wall:1,exp_photo:1,pro_shot:1,cre_photo:1,dis_proof:1,eli_wall_series:1,defeat_photo:1,defeat_video:1,defeat_response:1};
     function pickDailyChallenges(n){
       n=n||4;
       if(!currentUser||!currentUser.name) return [];
@@ -26960,8 +27102,9 @@ function profileStatsHtml(userPosts, extra){
           if(RS_REMOVED_DAILY_IDS[id]) return false;
           var def=getChallengeDef(id);
           if(!def||def.hidden) return false;
-          var t=String(def.title||'').toUpperCase();
-          if(t==='PRESENCIA'||t==='PRUEBA DE PERFIL'||t==='ÁNIMO'||t==='ANIMO'||t==='AVATAR') return false;
+          var t=String(def.title||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+          if(t==='PRESENCIA'||t==='PRUEBA DE PERFIL'||t==='ANIMO'||t==='AVATAR') return false;
+          if(t==='RETO RAPIDO'||t.indexOf('RETO RAPIDO')>=0||t==='MANANA') return false;
           return true;
         });
         if(cleaned.length<ids.length){
@@ -27173,217 +27316,36 @@ function profileStatsHtml(userPosts, extra){
       if(registered){ try{tickDailyRetention()}catch(e){} }
       var xp=registered?getUserXp():0;
       try{if(registered) maybeUnlockXpGoalReward(xp, true)}catch(e){}
-      var lv=levelForXp(xp);
-      var num=numericLevelForXp(xp);
-      var streak=registered?getStreakState(currentUser.name):{current:0};
-      var st=registered?challengeUserState():{completions:{},stats:{completed:0}};
-      var claim=registered?dailyClaimStatus():{available:false,reason:'auth'};
-      var dayN=registered?(((Number(streak.current)||1)-1)%7+1):1;
-      var remain=registered?challengeXpRemainingToday():0;
-      var daily=registered?pickDailyChallenges(4).filter(function(ch){
-        if(!ch||!ch.id||ch.hidden||RS_REMOVED_DAILY_IDS[ch.id]) return false;
-        var t=String(ch.title||'').toUpperCase();
-        if(t.indexOf('INFORME DIARIO')>=0||t.indexOf('DAILY REPORT')>=0) return false;
-        if(t==='PRESENCIA'||t==='PRUEBA DE PERFIL'||t==='ÁNIMO'||t==='ANIMO'||t==='AVATAR') return false;
-        return true;
-      }):[];
-      var completedToday=0;
-      Object.keys(st.completions||{}).forEach(function(k){
-        var row=st.completions[k];
-        if(row&&row.day===rsDayKey()&&row.status==='completed') completedToday++;
-      });
+      // Force sticky-set cleanup so retired RETO RÁPIDO / MAÑANA never linger in storage.
+      try{if(registered) pickDailyChallenges(4)}catch(ePick){}
       var html='';
       html+='<div class="rs-games-hero">';
-      html+='<div class="rs-games-kicker">🎮 GAMES 2.0</div>';
-      html+='<div class="rs-games-title">Daily tasks · Redeem XP · Play</div>';
-      if(registered){
-        html+='<div class="rs-games-meta">Rank L'+num+' · '+(lv.current.icon||'')+' '+esc(lv.current.name)
-          +' · '+xp.toLocaleString()+' XP · 🔥 '+(Number(streak.current)||0)+'d</div>';
-        html+='<div class="rs-games-meta" style="margin-top:8px">🔥 Streak '+(Number(streak.current)||0)
-          +' · '+Number(st.stats.completed||0)+' challenges · today '+completedToday
-          +' · XP today '+(RS_CHALLENGE_XP_CAP-remain)+'/'+RS_CHALLENGE_XP_CAP+'</div>';
-      }else{
+      html+='<div class="rs-games-kicker">🎮 GAMES &amp; XP</div>';
+      html+='<div class="rs-games-title">Play · Earn XP · Redeem</div>';
+      if(!registered){
         html+='<div class="rs-games-meta">Guest play · 3 free uses per game · 24h recovery · XP only when registered</div>';
       }
       html+='</div>';
 
       var g2st=null;
       try{g2st=__rsGames2Cache}catch(e){}
+      // SECTION order: XP header → MAIN GAMES → Daily XP → Pending → Rewards
       if(registered){
         html+=games2HeroStatsHtml(g2st,xp);
         html+=games2NotifsHtml(g2st&&g2st.notifications);
-        html+=games2DailyTasksHtml(g2st);
-        html+=games2RedeemHtml(g2st);
         try{loadGames2Status(false).then(function(st){if(st&&typeof renderChallengesHub==='function'&&__rsChallengeView==='hub'){if(!window.__rsG2Painted){window.__rsG2Painted=1;renderChallengesHub();setTimeout(function(){window.__rsG2Painted=0},1500)}}})}catch(eG2){}
       }
-
-      // Games stack order: Dice · Roulette · Tic Tac Toe
-      window.__gamesHubSelected=String(window.__gamesHubSelected||'dice');
-      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:14px 0 8px">3–5 · DICE · ROULETTE · TIC TAC TOE</div>';
-      html+='<div class="rs-games-stack" role="list" aria-label="Games">';
-      var gameOrder={dice:0,roulette:1,tic_tac_toe:2};
-      var allowedGames={roulette:1,dice:1,tic_tac_toe:1};
-      var featuredGames=RS_GAME_REGISTRY.filter(function(g){return g&&g.status==='live'&&allowedGames[g.id]}).slice().sort(function(a,b){
-        return (gameOrder[a.id]!=null?gameOrder[a.id]:9)-(gameOrder[b.id]!=null?gameOrder[b.id]:9);
-      }).slice(0,3);
-      featuredGames.forEach(function(g){
-        var ico=g.id==='tic_tac_toe'?'⭕':g.id==='roulette'?'🎰':g.id==='dice'?'🎲':'🎮';
-        var skin=g.id==='tic_tac_toe'?' rs-game-triki':(g.id==='roulette'?' rs-game-roulette':(g.id==='dice'?' rs-game-dice':''));
-        var left=gameFreeLeft(g.id);
-        var rec=gameRecoveryLabel(g.id);
-        var freeTxt=left>0?(left+' free left'):(rec||'Free uses exhausted · 24h recovery');
-        var packTxt=(g.id==='roulette'||g.id==='dice'||g.id==='tic_tac_toe')?'10 Coins → 10 more':'';
-        html+='<div class="rs-game-panel on" data-game-panel="'+esc(g.id)+'" role="listitem">';
-        html+='<div class="rs-game-card rs-game-live'+skin+'">';
-        html+='<div class="rs-game-ico" aria-hidden="true">'+ico+'</div>';
-        html+='<div class="rs-game-cat">'+esc(g.category)+'</div>';
-        html+='<div class="rs-game-name">'+esc(g.name)+'</div>';
-        html+='<div class="rs-game-desc">'+esc(g.desc)+'</div>';
-        html+='<div class="rs-game-meta-row">';
-        html+='<span>'+esc(freeTxt)+'</span>';
-        html+='<span>'+esc(rec||'24h recovery')+'</span>';
-        if(packTxt) html+='<span>'+esc(packTxt)+'</span>';
-        html+='</div>';
-        html+='<div class="rs-free-left'+(left<=0?' exhausted':'')+'">'+esc(left>0?('Free uses: '+left+' / 3'):(rec||'Recovering · 24h cycle'))+'</div>';
-        html+='<div class="rs-game-foot" style="margin-top:12px"><span class="rs-game-xp">'+(registered&&g.xp?('+'+g.xp+' XP'):'3 free · 24h')+'</span>';
-        html+='<button type="button" class="btn rs-game-btn" data-open-game="'+esc(g.id)+'">PLAY</button></div></div>';
-        html+='</div>';
-      });
-      html+='</div>';
-
-      html+=rsPromoStripHtml({
-        title:'🎮 PLAY · 3 FREE EACH · 24h RECOVERY',
-        sub:'RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE'
-      });
-
-      // CONFESSIONS — task activity inside Games/Challenges (not a 4th game). Guests publish via Wall.
-      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:14px 0 10px">CONFESSIONS</div>';
-      html+='<div class="rs-game-card" style="border-color:rgba(167,139,250,.45)">';
-      html+='<div class="rs-game-cat">✍️ CONFESSION TASK</div>';
-      html+='<div class="rs-game-name">Write &amp; publish a confession</div>';
-      html+='<div class="rs-game-desc">Publish anonymously to Wall → Confessions. No account required. Not a separate game.</div>';
-      html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(registered?'+15 XP':'Guest · anonymous')+'</span>';
-      if(!registered) html+='<button type="button" class="btn rs-game-btn" id="btn-games-open-confessions">WRITE</button>';
-      else html+='<button type="button" class="btn rs-game-btn" data-open-ch="confession_write">WRITE</button>';
-      html+='</div></div>';
-
-      html+='<div class="rs-game-card rs-daily-card">';
-      html+='<div class="rs-game-cat">DAILY</div>';
-      html+='<div class="rs-game-name">🔥 Daily Devotion · Day '+dayN+'/7</div>';
-      html+='<div class="rs-game-desc">'+(registered?'Claim once a day to protect your streak. Bonus on days 3, 5 and 7.':'View only for guests — register to claim XP and keep your streak.')+'</div>';
-      html+='<div class="rs-game-foot"><span class="rs-game-xp">+10'+(dayN===3||dayN===5||dayN===7?'–30':'')+' XP</span>';
-      if(!registered) html+='<button type="button" class="btn rs-game-btn" onclick="showAuth(\'login\')">LOGIN TO CLAIM</button>';
-      else if(claim.available) html+='<button type="button" class="btn rs-game-btn" id="btn-daily-claim">CLAIM</button>';
-      else html+='<span class="rs-game-done">CLAIMED TODAY</span>';
-      html+='</div></div>';
-
+      html+=games2MainGamesHtml(registered);
       if(registered){
-      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#9a9aa3;margin:8px 0 10px">LEGACY TEXT CHALLENGES</div>';
-      daily.forEach(function(ch){
-        var status=challengeStatusFor(ch);
-        var xpAmt=challengeXpFor(ch);
-        var leftMs=Math.max(0,(ch.expiresAt||Date.now())-Date.now());
-        var leftLabel=leftMs>3600000?(Math.ceil(leftMs/3600000)+'h'):(Math.ceil(leftMs/60000)+'m');
-        html+='<div class="rs-game-card" data-ch="'+esc(ch.id)+'">';
-        html+='<div class="rs-game-cat">'+esc(ch.icon+' '+ch.cat)+'</div>';
-        html+='<div class="rs-game-name">'+esc(ch.title)+'</div>';
-        html+='<div class="rs-game-desc">'+esc(ch.desc)+'</div>';
-        html+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;font-size:11px;font-weight:800;color:#9a9aa3">';
-        html+='<span>'+esc(ch.difficulty)+'</span><span>+'+xpAmt+' XP</span><span>'+leftLabel+'</span><span>'+esc(ch.evidence)+'</span>';
-        if(status==='completed') html+='<span class="rs-game-done">✓ DONE</span>';
-        else if(status==='pending') html+='<span style="color:#fbbf24">PENDING</span>';
-        else if(status==='accepted') html+='<span style="color:#c4b5fd">ACCEPTED</span>';
-        html+='</div>';
-        html+='<div class="rs-game-foot">';
-        if(status==='completed') html+='<span class="rs-game-done">+'+xpAmt+' XP</span><button type="button" class="btn rs-game-btn" data-open-ch="'+esc(ch.id)+'">VIEW</button>';
-        else if(status==='pending') html+='<span class="rs-game-xp">In review</span><button type="button" class="btn rs-game-btn" data-open-ch="'+esc(ch.id)+'">VIEW</button>';
-        else if(status==='accepted') html+='<span class="rs-game-xp">+'+xpAmt+' XP</span><button type="button" class="btn rs-game-btn" data-open-ch="'+esc(ch.id)+'">SUBMIT PROOF</button>';
-        else html+='<span class="rs-game-xp">+'+xpAmt+' XP</span><button type="button" class="btn rs-game-btn" data-open-ch="'+esc(ch.id)+'">ACCEPT</button>';
-        html+='</div></div>';
-      });
-
-      // Spawned defeat / game challenges (only real challenge ids — skip composite keys)
-      try{
-        var spawned=st.spawned||{};
-        var seenSpawn={};
-        Object.keys(spawned).forEach(function(sid){
-          var sp=spawned[sid];
-          if(!sp||sp.day!==rsDayKey())return;
-          var openId=getChallengeDef(sid)?sid:(sp.challengeId||'');
-          if(!openId||!getChallengeDef(openId)) return;
-          if(seenSpawn[openId]) return;
-          seenSpawn[openId]=1;
-          var def=getChallengeDef(openId)||getChallengeDef('defeat_response');
-          if(!def)return;
-          var status2=challengeStatusFor(Object.assign({},def,{id:openId}));
-          if(status2==='completed')return;
-          html+='<div class="rs-game-card" style="border-color:rgba(248,113,113,.45)">';
-          html+='<div class="rs-game-cat">⚔️ '+(sp.gameId==='roulette'?'ROULETTE':(sp.gameId==='dice'?'DICE':'DEFEAT'))+'</div>';
-          html+='<div class="rs-game-name">'+esc(def.title)+'</div>';
-          html+='<div class="rs-game-desc">'+esc(def.desc)+'</div>';
-          html+='<div class="rs-game-foot"><span class="rs-game-xp">+'+challengeXpFor(def)+' XP</span>';
-          html+='<button type="button" class="btn rs-game-btn" data-open-ch="'+esc(openId)+'">'+(status2==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL')+'</button></div></div>';
-        });
-      }catch(e){}
-      } // end registered-only challenges block
-
-      // Pending game tasks for ALL visitors (anonymous + registered) — recoverable after leaving a game.
-      try{
-        var pend=pendingGameTasks();
-        // Kick off server pull; redraw hub when remote tasks arrive (first paint may be local-only).
-        try{
-          Promise.resolve(pullPendingTasksFromServer()).then(function(merged){
-            try{
-              if(merged && merged.length && typeof renderChallengesHub==='function'){
-                var after=pendingGameTasks();
-                if(after.length!==pend.length) renderChallengesHub();
-              }
-            }catch(eRedraw){}
-          }).catch(function(){});
-        }catch(ePull){}
-        if(pend.length){
-          html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#ffb35c;margin:14px 0 10px">PENDING GAME TASKS · '+pend.length+'/'+PROGRESSIVE_TASK_MAX+'</div>';
-          pend.slice(0,15).forEach(function(task){
-            var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
-            var isPin=isPinPublicationTask(task);
-            var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task);
-            var isConfess=typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(task);
-            var isHum=typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(task);
-            var isSelf=typeof isSelfConfirmLossTask==='function'&&isSelfConfirmLossTask(task);
-            try{if(isCmt) task=ensureCommentPostsAssignment(task)||task}catch(eEnsP){}
-            try{if(isHum) task=ensureHumiliatingAnswerAssignment(task)||task}catch(eEnsH){}
-            var stLabel=isPin?'PIN A NEW PUBLICATION':progressiveStatusLabel(task.status||'assigned', task);
-            var cta=isPin?'PUBLISH &amp; PIN':(isCmt?('OPEN · '+commentPostsProgressLabel(task)):(isConfess?'WRITE CONFESSION':(isHum?'ANSWER QUESTION':(isSelf?'OPEN · OPTIONAL':(task.status==='accepted'?'PUBLISH PROOF':'ACCEPT &amp; FULFILL')))));
-            var border=isPin?'rgba(245,197,24,.65)':((isCmt||isConfess||isHum||isSelf)?'rgba(255,106,0,.45)':'rgba(245,197,24,.4)');
-            var xpLbl=isPin?'Auto-pin after publish':(isCmt?'DB-verified comments':(isConfess?'Auto-publish to Confessions':(isHum?'Auto-publish to Confessions':(isSelf?'Optional — skip anytime':'Assigned task'))));
-            html+='<div class="rs-game-card'+(isPin?' is-pin-reward':'')+'" style="border-color:'+border+'">';
-            html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
-            html+='<div class="rs-game-name">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Game task'))+'</div>';
-            html+='<div class="rs-game-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(task.desc||task.instructions||'').slice(0,200))+'</div>';
-            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+esc(xpLbl)+'</span>';
-            html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
-          });
-        }
-      }catch(e){}
-
-      if(registered){ html+=games2HistoryHtml(g2st); }
+        html+=games2DailyTasksHtml(g2st);
+      }
+      html+=games2PendingTasksHtml();
+      if(registered){
+        html+=games2RedeemHtml(g2st);
+        html+=games2HistoryHtml(g2st);
+      }
 
       box.innerHTML=html;
-      var claimBtn=document.getElementById('btn-daily-claim');
-      if(claimBtn) claimBtn.onclick=function(){claimDailyReward()};
-      var openConf=document.getElementById('btn-games-open-confessions');
-      if(openConf) openConf.onclick=function(){
-        try{
-          showPanel('wall');
-          setWallFilter('text');
-          syncWallConfessionsComposer(true);
-          expandWallConfessionComposer();
-          loadNormalFeed(true);
-        }catch(e){toast('Open Wall → Confessions to publish')}
-      };
-      Array.prototype.forEach.call(box.querySelectorAll('[data-open-ch]'),function(btn){
-        btn.onclick=function(){openChallenge(btn.getAttribute('data-open-ch'))};
-      });
       Array.prototype.forEach.call(box.querySelectorAll('[data-open-game]'),function(btn){
         btn.onclick=function(){openRegisteredGame(btn.getAttribute('data-open-game'))};
       });
@@ -27400,6 +27362,12 @@ function profileStatsHtml(userPosts, extra){
         el.addEventListener('click',function(){
           var nid=el.getAttribute('data-nid');
           try{apiGameXp({action:'mark_notif_seen',notif_id:nid}).then(function(){el.style.opacity='.55'})}catch(e){}
+        });
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('details.rs-pend-group'),function(d){
+        d.addEventListener('toggle',function(){
+          window.__rsPendOpen=window.__rsPendOpen||{};
+          window.__rsPendOpen[d.getAttribute('data-pend-group')]=!!d.open;
         });
       });
     }
@@ -33977,9 +33945,8 @@ async function onIdFace(e){
         if(likedBy.indexOf(name)<0)likedBy.push(name);
         if(!prev){
           try{grantXp('like', String(id), true)}catch(e){try{awardXp(5,'react')}catch(e2){}}
-          try{reportDailyActivity('like', String(id))}catch(eDA){}
           try{noteEngagementAuthor(post.user);noteEngagementTags(post.tags)}catch(e){}
-          // Like notification is created ONLY after persistLikes confirms the write.
+          // Daily XP like + notification ONLY after persistLikes confirms the write.
         }
       }
       var unique=countUniqueLikers(likedBy, reactions);
@@ -34010,9 +33977,10 @@ async function onIdFace(e){
         if(res&&res.ok){
           try{paintPostEngagement(id)}catch(e){}
           toast(emoji?('Liked'):'Like removed');
-          // Notify owner only after the like is confirmed in the database.
+          // Daily XP + owner notify only after the like is confirmed in the database.
           try{
             if(emoji && !prev){
+              try{if(typeof reportDailyActivity==='function') reportDailyActivity('like', String(id))}catch(eDA){}
               var owner=String((post&&(post.user||post.username))||'').trim();
               var isSelf=false;
               try{isSelf=typeof accountNamesMatch==='function'?accountNamesMatch(owner,name):(String(owner)===String(name))}catch(eSelf){isSelf=String(owner)===String(name)}
@@ -37800,13 +37768,17 @@ async function onIdFace(e){
       var pack=hook+'\n'+url+'\n@ruiningsubscom';
       var shareData={title:'Ruining Subs',text:pack};
       if(navigator.share){
-        try{await navigator.share(shareData);return;}
+        try{
+          await navigator.share(shareData);
+          // Native share success must count — previously returned before reportDailyActivity.
+          try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRepShare){}
+          return;
+        }
         catch(e){if(e&&e.name==='AbortError')return;}
       }
       try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep){}
       try{
         if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
-        try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep2){}
       }catch(e){}
       try{
         var ta=document.createElement('textarea');
