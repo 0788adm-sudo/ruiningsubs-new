@@ -1,6 +1,6 @@
 {
-  "build": "202612010636",
+  "build": "202612010650",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix ID/PEA load: parallel tagged fetch, encoded braces, preserve corpus across Wall refresh"
+  "note": "Fix ID/PEA load: parallel tagged fetch, encoded braces, preserve corpus, recover mis-tagged PEAs"
 }
