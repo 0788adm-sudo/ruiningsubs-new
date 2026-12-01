@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612010055"/>
+  <meta name="rs-app-build" content="202612010615"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612010055';
+  window.__RS_APP_BUILD='202612010615';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1246,6 +1246,24 @@
     .rs-badge-pill{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:999px;background:#14141a;border:1px solid #2a2a32;font-size:11px;font-weight:800;color:#e8e8ec}
     .notif-item .ni-ico{font-size:18px;width:28px;flex:0 0 auto}
     .rs-games-hero{padding:16px 14px;border-radius:18px;margin:0 0 14px;background:linear-gradient(145deg,rgba(124,58,237,.2),rgba(255,106,0,.1));border:1px solid rgba(124,58,237,.35)}
+    /* Games 2.0 */
+    .rs-g2-top{margin:10px 0 14px;padding:14px;border-radius:16px;background:linear-gradient(145deg,rgba(255,106,0,.12),rgba(124,58,237,.14));border:1px solid rgba(255,106,0,.28)}
+    .rs-g2-top-xp{font-size:28px;font-weight:900;letter-spacing:.02em;color:#fff}
+    .rs-g2-top-next,.rs-g2-top-meta,.rs-g2-sec-sub,.rs-g2-meta{font-size:12px;color:#c9c9d1;margin-top:6px}
+    .rs-g2-sec-kicker{font-size:11px;font-weight:900;letter-spacing:.16em;color:#ffb35c;margin:16px 0 8px}
+    .rs-g2-bar{height:8px;border-radius:999px;background:#1c1c22;overflow:hidden;margin-top:8px}
+    .rs-g2-bar>i{display:block;height:100%;background:linear-gradient(90deg,#ff6a00,#7c3aed)}
+    .rs-g2-task.is-done{border-color:rgba(52,199,89,.45)}
+    .rs-g2-missing{margin-top:8px;font-size:12px;color:#ff8a8a;font-weight:700}
+    .rs-g2-notifs{margin:10px 0}
+    .rs-g2-notif{padding:12px;border-radius:14px;background:#141418;border:1px solid rgba(245,197,24,.35);margin-bottom:8px}
+    .rs-g2-notif-title{font-weight:900;color:#f5c518}
+    .rs-g2-notif-body{font-size:12px;color:#c9c9d1;margin-top:4px}
+    .rs-g2-notif-status{font-size:11px;font-weight:900;margin-top:6px;color:#c4b5fd}
+    .rs-g2-hist-row{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #222;font-size:12px}
+    .rs-g2-hist-row .pos{color:#34c759;font-weight:800}
+    .rs-g2-hist-row .neg{color:#ff8a8a;font-weight:800}
+
     .rs-games-kicker{font-size:11px;font-weight:900;letter-spacing:.16em;color:#ffb35c;margin-bottom:6px}
     .rs-games-title{font-size:20px;font-weight:900;line-height:1.25;margin:0 0 8px}
     .rs-games-meta{font-size:12px;color:#cfcfd6;line-height:1.4}
@@ -5009,6 +5027,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <button type="button" class="tab" data-asec="removereq">DELETE REQUESTS<span class="admin-badge" id="ab-removereq" hidden>0</span></button>
             <button type="button" class="tab" data-asec="freeremoval">Removal Requests<span class="admin-badge" id="ab-freeremoval" hidden>0</span></button>
             <button type="button" class="tab" data-asec="gamesreq">Games Requests<span class="admin-badge" id="ab-gamesreq" hidden>0</span></button>
+            <button type="button" class="tab" data-asec="xpreq">REWARD REQUESTS<span class="admin-badge" id="ab-xpreq" hidden>0</span></button>
             <button type="button" class="tab" data-asec="stories">Stories<span class="admin-badge" id="ab-stories" hidden>0</span></button>
             <button type="button" class="tab" data-asec="print">Print<span class="admin-badge" id="ab-print" hidden>0</span></button>
             <button type="button" class="tab" data-asec="coins">Reloads<span class="admin-badge" id="ab-coins" hidden>0</span></button>
@@ -5061,6 +5080,23 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             </div>
             <div id="admin-free-removal-list"><div class="empty">Open to load…</div></div>
             <div id="admin-free-removal-detail" style="display:none;margin-top:12px"></div>
+          </div>
+
+          <div class="admin-sec" id="asec-xpreq" style="display:none">
+            <div class="admin-card" style="margin-bottom:10px">
+              <strong>REWARD REQUESTS</strong>
+              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">PIN (500 XP) and PRINT IN PUBLIC (3,000 XP) redemptions. APPROVE delivers the reward with no Coins charge. REJECT refunds XP. Dual approve/reject is blocked.</p>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminXpRewardRequests()">↻ Refresh</button>
+                <select id="admin-xpreq-filter" onchange="renderAdminXpRewardRequests()" style="padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px">
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="all">All</option>
+                </select>
+              </div>
+            </div>
+            <div id="admin-xp-reward-list"><div class="empty">Open to load…</div></div>
           </div>
 
           <div class="admin-sec" id="asec-gamesreq" style="display:none">
@@ -5444,7 +5480,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612010055';
+    window.__RS_APP_BUILD='202612010615';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5499,8 +5535,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612010055';
-    var CHUNKS=["/app.202612010055.p0.js", "/app.202612010055.p1.js", "/app.202612010055.p2.js", "/app.202612010055.p3.js", "/app.202612010055.p4.js", "/app.202612010055.p5.js", "/app.202612010055.p6.js", "/app.202612010055.p7.js"];
+    var BUILD='202612010615';
+    var CHUNKS=["/app.202612010615.p0.js", "/app.202612010615.p1.js", "/app.202612010615.p2.js", "/app.202612010615.p3.js", "/app.202612010615.p4.js", "/app.202612010615.p5.js", "/app.202612010615.p6.js", "/app.202612010615.p7.js"];
 
     function paintEntered(){
       try{

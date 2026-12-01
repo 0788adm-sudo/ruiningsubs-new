@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010055 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010055';
+/* Ruinexpose app bundle build 202612010615 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8087,8 +8087,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010055';
       {title:'Rank yourself', desc:'Answer: Rank yourself from 1–10 as a loser and justify it. Publishes to Confessions.', pay:false, color:'#ae3ec9', loss_task:'answer_humiliating_question'},
       {title:'Funny secret', desc:'Reveal a funny secret you have never said out loud here.', pay:false, color:'#c2255c', loss_task:'confess_something'},
       {title:'Voice shame note', desc:'Write (not film) what you would hate saying out loud — publish as a confession.', pay:false, color:'#4263eb', loss_task:'answer_humiliating_question'},
-      {title:'Defeat response', desc:'Post a short written response about this spin on the Wall.', pay:false, color:'#e03131', loss_task:'defeat_response'},
-      {title:'Defeat pose photo', desc:'Optional photo proof: calm standing or kneeling pose. Skip anytime.', pay:false, color:'#c92a2a', loss_task:'defeat_photo'},
+      {title:'Defeat response', desc:'Post a short written response about this spin on the Wall.', pay:false, color:'#e03131', loss_task:'answer_humiliating_question'},
+      {title:'Defeat pose photo', desc:'Optional photo proof: calm standing or kneeling pose. Skip anytime.', pay:false, color:'#c92a2a', loss_task:'confess_something'},
       {title:'Caption trap', desc:'New post titled with your city + “ruin me”. Keep it up — or skip.', pay:false, color:'#1c7ed6'},
       {title:'Repost your worst', desc:'Repost your most embarrassing old photo. Caption: “I still am this.” Optional.', pay:false, color:'#0ca678'},
       {title:'Choose a different look', desc:'Choose a different look for a few minutes. Entertainment only — skip anytime.', pay:false, color:'#37b24d', loss_task:'wear_new_look'},
@@ -9515,29 +9515,29 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010055';
     window.skipGameTask=skipGameTask;
 
     var RS_TASK_CATALOG_SEED=[
-      {id:'pub_wall_photo',name:'Upload to the Wall',description:'Publish one clear photo on the Wall with a short caption.',requirements:'Photo post on Wall',game:'all',category:'publication',difficulty:'easy',points:15,proof_type:'wall_post'},
+      {id:'pub_wall_photo',active:false,name:'Upload to the Wall',description:'Publish one clear photo on the Wall with a short caption.',requirements:'Photo post on Wall',game:'all',category:'publication',difficulty:'easy',points:15,proof_type:'wall_post'},
       {id:'pub_share_x',name:'Share a public link on X',description:'Publish a post, then share its public link on Twitter/X.',requirements:'Public URL + X share link',game:'all',category:'publication',difficulty:'medium',points:40,proof_type:'link'},
       {id:'pub_share_profile',name:'Share your profile',description:'Share your Ruining Subs profile on social media.',requirements:'Screenshot or link of the share',game:'all',category:'publication',difficulty:'easy',points:25,proof_type:'link'},
-      {id:'pub_video_challenge',name:'Publish a challenge video',description:'Record yourself completing a challenge and publish the video.',requirements:'Video post with challenge named',game:'all',category:'publication',difficulty:'hard',points:60,proof_type:'video'},
+      {id:'pub_video_challenge',active:false,name:'Publish a challenge video',description:'Record yourself completing a challenge and publish the video.',requirements:'Video post with challenge named',game:'all',category:'publication',difficulty:'hard',points:60,proof_type:'video'},
       {id:'pub_invite_user',name:'Invite another user',description:'Invite another person to join and participate.',requirements:'Invite proof for admin verify',game:'all',category:'publication',difficulty:'medium',points:35,proof_type:'admin_verify'},
-      {id:'pose_specific',name:'Complete a specific pose',description:'Hold the designated pose clearly for the camera.',requirements:'One clear pose photo',game:'dice',category:'pose',difficulty:'easy',points:20,proof_type:'photo'},
-      {id:'pose_three_angles',name:'Three angles',description:'Take three photographs from different angles of the same pose.',requirements:'Three photos · different angles',game:'dice',category:'pose',difficulty:'medium',points:35,proof_type:'photo'},
-      {id:'pose_recreate_dice',name:'Recreate the dice pose',description:'Recreate Wear + Pose from Exposure Dice and publish proof.',requirements:'Photo matching dice result',game:'dice',category:'pose',difficulty:'medium',points:30,proof_type:'wall_post'},
-      {id:'pose_wall_proof',name:'Photographic proof on the Wall',description:'Publish photographic proof of your pose challenge on the Wall.',requirements:'Wall photo post',game:'dice',category:'pose',difficulty:'easy',points:20,proof_type:'wall_post'},
-      {id:'pose_mirror',name:'Mirror inspection',description:'Mirror selfie holding inspection pose — hands behind head.',requirements:'Mirror photo',game:'dice',category:'pose',difficulty:'easy',points:18,proof_type:'photo'},
-      {id:'obey_instruction',name:'Follow a specific instruction',description:'Follow the written instruction exactly and submit proof.',requirements:'Photo or video matching instruction',game:'roulette',category:'obedience',difficulty:'medium',points:30,proof_type:'photo'},
+      {id:'pose_specific',active:false,name:'Complete a specific pose',description:'Hold the designated pose clearly for the camera.',requirements:'One clear pose photo',game:'dice',category:'pose',difficulty:'easy',points:20,proof_type:'photo'},
+      {id:'pose_three_angles',active:false,name:'Three angles',description:'Take three photographs from different angles of the same pose.',requirements:'Three photos · different angles',game:'dice',category:'pose',difficulty:'medium',points:35,proof_type:'photo'},
+      {id:'pose_recreate_dice',active:false,name:'Recreate the dice pose',description:'Recreate Wear + Pose from Exposure Dice and publish proof.',requirements:'Photo matching dice result',game:'dice',category:'pose',difficulty:'medium',points:30,proof_type:'wall_post'},
+      {id:'pose_wall_proof',active:false,name:'Photographic proof on the Wall',description:'Publish photographic proof of your pose challenge on the Wall.',requirements:'Wall photo post',game:'dice',category:'pose',difficulty:'easy',points:20,proof_type:'wall_post'},
+      {id:'pose_mirror',active:false,name:'Mirror inspection',description:'Mirror selfie holding inspection pose — hands behind head.',requirements:'Mirror photo',game:'dice',category:'pose',difficulty:'easy',points:18,proof_type:'photo'},
+      {id:'obey_instruction',active:false,name:'Follow a specific instruction',description:'Follow the written instruction exactly and submit proof.',requirements:'Photo or video matching instruction',game:'roulette',category:'obedience',difficulty:'medium',points:30,proof_type:'photo'},
       {id:'obey_designated',name:'Complete a designated challenge',description:'Complete the challenge landed on the wheel and publish proof.',requirements:'Proof matching roulette task',game:'roulette',category:'obedience',difficulty:'medium',points:35,proof_type:'wall_post'},
-      {id:'obey_record',name:'Record yourself completing a challenge',description:'Record a short video completing a designated challenge.',requirements:'Video ≤ 60s',game:'roulette',category:'obedience',difficulty:'hard',points:55,proof_type:'video'},
-      {id:'obey_publish_proof',name:'Publish proof of completion',description:'Publish proof that you completed your accepted challenge.',requirements:'Wall post with proof media',game:'roulette',category:'obedience',difficulty:'easy',points:20,proof_type:'wall_post'},
-      {id:'obey_written_apology',name:'Written apology on camera',description:'Write RUINED on paper, hold it on camera, and publish.',requirements:'Photo with handwritten RUINED',game:'roulette',category:'obedience',difficulty:'easy',points:22,proof_type:'photo'},
-      {id:'ttt_defeat_photo',name:'Defeat photo',description:'After a Triki loss, publish a clear defeat photo on the Wall.',requirements:'Photo proof · mention defeat',game:'tic_tac_toe',category:'defeat',difficulty:'easy',points:20,proof_type:'wall_post'},
-      {id:'ttt_defeat_video',name:'Defeat video',description:'Record a short apology/defeat video after losing Triki.',requirements:'Video ≤ 45s',game:'tic_tac_toe',category:'defeat',difficulty:'medium',points:40,proof_type:'video'},
+      {id:'obey_record',active:false,name:'Record yourself completing a challenge',description:'Record a short video completing a designated challenge.',requirements:'Video ≤ 60s',game:'roulette',category:'obedience',difficulty:'hard',points:55,proof_type:'video'},
+      {id:'obey_publish_proof',active:false,name:'Publish proof of completion',description:'Publish proof that you completed your accepted challenge.',requirements:'Wall post with proof media',game:'roulette',category:'obedience',difficulty:'easy',points:20,proof_type:'wall_post'},
+      {id:'obey_written_apology',active:false,name:'Written apology on camera',description:'Write RUINED on paper, hold it on camera, and publish.',requirements:'Photo with handwritten RUINED',game:'roulette',category:'obedience',difficulty:'easy',points:22,proof_type:'photo'},
+      {id:'ttt_defeat_photo',active:false,name:'Defeat photo',description:'After a Triki loss, publish a clear defeat photo on the Wall.',requirements:'Photo proof · mention defeat',game:'tic_tac_toe',category:'defeat',difficulty:'easy',points:20,proof_type:'wall_post'},
+      {id:'ttt_defeat_video',active:false,name:'Defeat video',description:'Record a short apology/defeat video after losing Triki.',requirements:'Video ≤ 45s',game:'tic_tac_toe',category:'defeat',difficulty:'medium',points:40,proof_type:'video'},
       {id:'ttt_three_wins_boast',name:'Three-win boast',description:'If you win a 3-game Triki session, publish a victory boast post.',requirements:'Wall post celebrating 3 wins',game:'tic_tac_toe',category:'victory',difficulty:'medium',points:45,proof_type:'wall_post'},
-      {id:'ttt_kneel_photo',name:'Kneel after defeat',description:'Kneeling photo after a Triki loss — hands on thighs.',requirements:'Kneeling photo',game:'tic_tac_toe',category:'defeat',difficulty:'easy',points:25,proof_type:'photo'},
+      {id:'ttt_kneel_photo',active:false,name:'Kneel after defeat',description:'Kneeling photo after a Triki loss — hands on thighs.',requirements:'Kneeling photo',game:'tic_tac_toe',category:'defeat',difficulty:'easy',points:25,proof_type:'photo'},
       {id:'prog_daily_wall',name:'Daily Wall proof',description:'Publish one proof post on the Wall today.',requirements:'One Wall post today',game:'all',category:'progressive',difficulty:'easy',points:12,proof_type:'wall_post'},
       {id:'prog_week_streak',name:'Three proofs in a week',description:'Complete three proof posts within seven days.',requirements:'Admin verify streak',game:'all',category:'progressive',difficulty:'hard',points:80,proof_type:'admin_verify'},
       {id:'prog_public_caption',name:'Public exposure caption',description:'Publish a post with an exposure caption naming Ruining Subs.',requirements:'Caption includes ruiningsubs',game:'all',category:'progressive',difficulty:'medium',points:28,proof_type:'wall_post'},
-      {id:'prog_video_hold',name:'Hold and count',description:'Hold a pose and count out loud to 15 on video, then publish.',requirements:'Video with audible count',game:'dice',category:'progressive',difficulty:'medium',points:38,proof_type:'video'},
+      {id:'prog_video_hold',active:false,name:'Hold and count',description:'Hold a pose and count out loud to 15 on video, then publish.',requirements:'Video with audible count',game:'dice',category:'progressive',difficulty:'medium',points:38,proof_type:'video'},
       {id:'prog_multi_game',name:'Cross-game proof',description:'Complete one proof from Roulette and one from Dice (any order).',requirements:'Two proofs · admin verify',game:'all',category:'progressive',difficulty:'hard',points:70,proof_type:'admin_verify'},
       {id:'soc_comment_support',name:'Comment on a Wall post',description:'Leave a comment on another user\'s Wall post.',requirements:'Link or screenshot of comment',game:'all',category:'social',difficulty:'easy',points:10,proof_type:'link'},
       {id:'soc_feature_request',name:'Nominate for spotlight',description:'Nominate another post for spotlight (admin reviews).',requirements:'Post ID + reason',game:'all',category:'social',difficulty:'easy',points:15,proof_type:'admin_verify'},
@@ -9625,6 +9625,255 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010055';
       if(st==='rejected') return 'REJECTED';
       return 'AVAILABLE';
     }
+    /* —— Games 2.0: server XP daily tasks + Redeem XP (PIN / PRINT IN PUBLIC) —— */
+    var __rsGames2Cache=null;
+    var __rsGames2Busy={};
+    async function apiGameXp(payload){
+      payload=payload||{};
+      try{if(!payload.user) payload.user=typeof coinUserId==='function'?coinUserId():((currentUser&&currentUser.name)||'')}catch(e){}
+      try{
+        if(sb&&sb.auth&&!payload.user_id){
+          var sess=null;
+          try{sess=(await sb.auth.getSession()).data.session}catch(eS){}
+          if(sess&&sess.user) payload.user_id=sess.user.id;
+        }
+      }catch(e){}
+      var headers={'Content-Type':'application/json'};
+      try{if(payload.admin_token) headers.Authorization='Bearer '+payload.admin_token}catch(eH){}
+      var r=await fetch('/api/game-xp',{method:'POST',headers:headers,body:JSON.stringify(payload),cache:'no-store'});
+      return await r.json().catch(function(){return{ok:false}});
+    }
+    window.apiGameXp=apiGameXp;
+    function reportDailyActivity(activity, refId, meta){
+      try{
+        if(typeof isRegistered!=='function'||!isRegistered()||!currentUser||!currentUser.name) return Promise.resolve(null);
+        activity=String(activity||'');
+        refId=String(refId||'');
+        if(!activity||!refId) return Promise.resolve(null);
+        var key=activity+'|'+refId;
+        if(__rsGames2Busy[key]) return Promise.resolve(null);
+        __rsGames2Busy[key]=1;
+        return apiGameXp({action:'report_activity',activity:activity,ref_id:refId,meta:meta||{}}).then(function(j){
+          delete __rsGames2Busy[key];
+          if(j&&j.ok){
+            __rsGames2Cache=Object.assign(__rsGames2Cache||{},{xp:j.balance!=null?j.balance:null,tasks:j.tasks,day_key:j.day_key,resets_in_ms:j.resets_in_ms,_at:Date.now()});
+            if(j.awarded&&j.awarded.length){
+              try{
+                var gained=j.awarded.reduce(function(s,a){return s+(Number(a.xp)||0)},0);
+                if(gained>0){
+                  try{if((Number(j.balance)||0)>getUserXp()) setUserXp(Number(j.balance))}catch(eX){}
+                  toast('+'+gained+' XP · daily task');
+                }
+              }catch(eT){}
+              try{if(typeof renderChallengesHub==='function'&&__rsChallengeView==='hub') renderChallengesHub()}catch(eR){}
+            }
+          }
+          return j;
+        }).catch(function(){delete __rsGames2Busy[key];return null});
+      }catch(e){return Promise.resolve(null)}
+    }
+    window.reportDailyActivity=reportDailyActivity;
+    async function loadGames2Status(force){
+      try{
+        if(typeof isRegistered!=='function'||!isRegistered()) return null;
+        if(!force && __rsGames2Cache && (Date.now()-(__rsGames2Cache._at||0))<20000) return __rsGames2Cache;
+        var j=await apiGameXp({action:'status'});
+        if(j&&j.ok){
+          j._at=Date.now();
+          __rsGames2Cache=j;
+          try{if((Number(j.xp)||0)>getUserXp()) setUserXp(Number(j.xp)||0)}catch(e){}
+          return j;
+        }
+      }catch(e){}
+      return __rsGames2Cache;
+    }
+    window.loadGames2Status=loadGames2Status;
+    function fmtGames2Reset(ms){
+      ms=Math.max(0,Number(ms)||0);
+      var sec=Math.floor(ms/1000);
+      var h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
+      return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+    }
+    function games2NotifsHtml(list){
+      list=(list||[]).filter(function(n){return n&&!n.seen}).slice(0,4);
+      if(!list.length) return '';
+      var html='<div class="rs-g2-notifs">';
+      list.forEach(function(n){
+        html+='<div class="rs-g2-notif" data-nid="'+esc(n.id)+'">';
+        html+='<div class="rs-g2-notif-title">'+esc(n.title||'Notification')+'</div>';
+        html+='<div class="rs-g2-notif-body">'+esc(n.body||'')+'</div>';
+        if(n.status) html+='<div class="rs-g2-notif-status">'+esc(String(n.status).toUpperCase())+'</div>';
+        if(n.cta==='redeem_pin') html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="pin">Request PIN</button>';
+        if(n.cta==='redeem_print_in_public') html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">Request PRINT IN PUBLIC</button>';
+        html+='</div>';
+      });
+      return html+'</div>';
+    }
+    function games2DailyTasksHtml(st){
+      var tasks=(st&&st.tasks)||[];
+      var html='<div id="rs-g2-daily" class="rs-g2-section"><div class="rs-g2-sec-kicker">1 · DAILY TASKS</div>';
+      html+='<div class="rs-g2-sec-sub">Auto-verified · reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' (America/Bogota)</div>';
+      if(!tasks.length){html+='<div class="rs-game-card"><div class="rs-game-desc">Loading daily tasks…</div></div></div>';return html}
+      tasks.forEach(function(t){
+        var pct=Math.round(100*Math.min(1,(Number(t.progress_count)||0)/Math.max(1,Number(t.target_count)||1)));
+        html+='<div class="rs-game-card rs-g2-task'+(t.completed?' is-done':'')+'">';
+        html+='<div class="rs-game-cat">'+esc(String(t.category||'task').toUpperCase())+(t.bonus?' · BONUS':'')+'</div>';
+        html+='<div class="rs-game-name">'+esc(t.name||t.id)+'</div>';
+        html+='<div class="rs-game-desc">'+esc(t.description||'')+'</div>';
+        html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
+        html+='<div class="rs-game-foot"><span class="rs-game-xp">'+(t.completed?('✓ +'+(t.xp_awarded||t.xp_reward)+' XP'):((t.progress_count||0)+'/'+t.target_count+' · +'+t.xp_reward+' XP'))+'</span></div></div>';
+      });
+      return html+'</div>';
+    }
+    function games2RedeemHtml(st){
+      var rewards=(st&&st.rewards)||[];
+      var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">2 · REDEEM XP</div>';
+      html+='<div class="rs-g2-sec-sub">500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
+      if(!rewards.length){
+        html+='<div class="rs-game-card"><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div></div>';
+        html+='<div class="rs-game-card"><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to feature one eligible post in the Public section.</div></div></div>';
+        return html;
+      }
+      rewards.forEach(function(r){
+        var icon=r.kind==='pin'?'📌':'📣';
+        html+='<div class="rs-game-card rs-g2-reward" data-reward="'+esc(r.id)+'">';
+        html+='<div class="rs-game-cat">'+icon+' REWARD</div>';
+        html+='<div class="rs-game-name">'+esc(r.label||((Number(r.xp_cost)||0).toLocaleString()+' XP — '+r.name))+'</div>';
+        html+='<div class="rs-game-desc">'+esc(r.description||'')+'</div>';
+        html+='<div class="rs-g2-bar"><i style="width:'+(r.progress_pct||0)+'%"></i></div>';
+        html+='<div class="rs-g2-meta">Your XP: '+(Number(r.user_xp)||0).toLocaleString()+' / '+(Number(r.xp_cost)||0).toLocaleString()+'</div>';
+        if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
+        else if(!r.can_redeem&&(r.missing_xp||0)>0) html+='<div class="rs-g2-missing">Need '+(Number(r.missing_xp)||0).toLocaleString()+' more XP</div>';
+        html+='<div class="rs-game-foot">';
+        if(r.can_redeem) html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="'+esc(r.id)+'">REDEEM</button>';
+        else html+='<span class="rs-game-done">LOCKED</span>';
+        html+='</div></div>';
+      });
+      var reqs=(st&&st.requests)||[];
+      if(reqs.length){
+        html+='<div class="rs-g2-sec-sub" style="margin-top:10px">Your requests</div>';
+        reqs.slice(0,5).forEach(function(q){
+          html+='<div class="rs-game-card"><div class="rs-game-name">'+esc(q.reward_name||q.reward_kind)+' · #'+esc(q.post_id)+'</div>';
+          html+='<div class="rs-game-desc">Status: <b>'+esc(String(q.status||'').toUpperCase())+'</b>'+(q.reject_reason?(' · '+esc(q.reject_reason)):'')+'</div></div>';
+        });
+      }
+      return html+'</div>';
+    }
+    function games2HistoryHtml(st){
+      var hist=(st&&st.history)||[];
+      var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">6 · XP HISTORY</div>';
+      if(!hist.length){html+='<div class="rs-game-card"><div class="rs-game-desc">No XP movements yet.</div></div></div>';return html}
+      hist.slice(0,25).forEach(function(e){
+        var amt=Number(e.amount)||0;
+        html+='<div class="rs-g2-hist-row"><span>'+esc(e.action||'xp')+'</span><span class="'+(amt<0?'neg':'pos')+'">'+(amt>=0?'+':'')+amt+' XP</span><span>'+esc(String(e.status||'applied'))+'</span></div>';
+      });
+      return html+'</div>';
+    }
+    function games2HeroStatsHtml(st, fallbackXp){
+      var xp=st&&st.xp!=null?Number(st.xp):Number(fallbackXp)||0;
+      var done=st&&st.tasks_completed!=null?st.tasks_completed:0;
+      var total=st&&st.tasks_total!=null?st.tasks_total:10;
+      var next=st&&st.next_reward;
+      var need=next?Number(next.need)||0:0;
+      var pct=next?Number(next.pct)||0:0;
+      var html='<div class="rs-g2-top"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP</div>';
+      if(next){
+        html+='<div class="rs-g2-top-next">Next reward: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP to go'):'Ready to redeem')+'</div>';
+        html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
+      }
+      html+='<div class="rs-g2-top-meta">Tasks '+done+'/'+total+' · Daily reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+'</div></div>';
+      return html;
+    }
+    async function redeemGames2Reward(rewardId){
+      try{
+        if(typeof isRegistered!=='function'||!isRegistered()){toast('Login required');return}
+        rewardId=String(rewardId||'');
+        var mine=[];
+        try{
+          var uname=String(currentUser.name||'').replace(/^@/,'').toLowerCase();
+          mine=(posts||[]).concat(typeof normalFeedPosts!=='undefined'?(normalFeedPosts||[]):[]).filter(function(p){
+            return p&&String(p.user||p.username||'').replace(/^@/,'').toLowerCase()===uname;
+          });
+        }catch(e){mine=[]}
+        if(!mine.length){toast('Publish a post first, then redeem');return}
+        var pick=mine[0];
+        if(mine.length>1){
+          var labels=mine.slice(0,12).map(function(p,i){return (i+1)+') #'+p.id+' '+String(p.title||p.desc||'').slice(0,40)}).join('\n');
+          var ans=prompt('Select post number for this reward:\n'+labels,'1');
+          var idx=Math.max(1,Math.min(mine.length,Number(ans)||1))-1;
+          pick=mine[idx];
+        }
+        var j=await apiGameXp({action:'redeem',reward_id:rewardId,post_id:String(pick.id)});
+        if(!j||!j.ok){
+          if(j&&j.missing&&j.missing.length) toast(j.missing.join(' · '));
+          else toast((j&&(j.message||j.error))||'Redeem failed');
+          return;
+        }
+        toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING');
+        __rsGames2Cache=null;
+        try{renderChallengesHub()}catch(e){}
+      }catch(e){toast('Redeem failed')}
+    }
+    window.redeemGames2Reward=redeemGames2Reward;
+    async function renderAdminXpRewardRequests(){
+      var box=document.getElementById('admin-xp-reward-list');
+      if(!box) return;
+      box.innerHTML='Loading…';
+      try{
+        var token='';
+        try{token=localStorage.getItem('rs_admin_token')||localStorage.getItem('admin_token')||''}catch(e){}
+        if(!token&&sb&&sb.auth){try{var s=(await sb.auth.getSession()).data.session;if(s) token=s.access_token||''}catch(e){}}
+        var filter=(document.getElementById('admin-xpreq-filter')||{}).value||'pending';
+        var j=await apiGameXp({action:'admin_list_requests',status:filter,admin_token:token});
+        if(!(j&&j.ok)){box.innerHTML='<div class="empty">'+(j&&j.error||'Failed')+'</div>';return}
+        var list=j.requests||[];
+        if(!list.length){box.innerHTML='<div class="empty">No requests</div>';return}
+        var html='';
+        list.forEach(function(q){
+          html+='<div class="admin-card" style="margin-bottom:10px">';
+          html+='<div style="font-weight:900">@'+esc(q.username)+' · '+esc(q.reward_name||q.reward_kind)+'</div>';
+          html+='<div style="font-size:12px;color:var(--muted);margin:4px 0">User ID: '+esc(q.user_id||'—')+' · Post #'+esc(q.post_id)+'</div>';
+          html+='<div style="font-size:12px">XP before: '+(q.xp_before||0)+' · Spent: '+(q.xp_spent||0)+' · Status: <b>'+esc(String(q.status||'').toUpperCase())+'</b></div>';
+          html+='<div style="font-size:12px">Age: '+(q.account_age_days||0)+'d · Active days: '+(q.active_days||0)+' · Extensions: '+(q.extensions_count||0)+'</div>';
+          html+='<div style="font-size:11px;color:var(--muted)">'+esc(q.created_at?new Date(q.created_at).toLocaleString():'')+'</div>';
+          if(String(q.status)==='pending'){
+            html+='<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">';
+            html+='<button class="btn btn-primary btn-sm" type="button" data-xp-approve="'+esc(q.id)+'">APPROVE</button>';
+            html+='<button class="btn btn-danger btn-sm" type="button" data-xp-reject="'+esc(q.id)+'">REJECT</button></div>';
+          }else if(q.reject_reason){
+            html+='<div style="font-size:12px;margin-top:6px">Reason: '+esc(q.reject_reason)+'</div>';
+          }
+          html+='</div>';
+        });
+        box.innerHTML=html;
+        Array.prototype.forEach.call(box.querySelectorAll('[data-xp-approve]'),function(btn){
+          btn.onclick=async function(){
+            var r=await apiGameXp({action:'admin_approve',request_id:btn.getAttribute('data-xp-approve'),admin_token:token});
+            toast((r&&r.ok)?'Approved':((r&&r.error)||'Failed'));
+            renderAdminXpRewardRequests();
+          };
+        });
+        Array.prototype.forEach.call(box.querySelectorAll('[data-xp-reject]'),function(btn){
+          btn.onclick=async function(){
+            var reason=prompt('Reject reason (XP refunded):','Does not meet requirements')||'Rejected';
+            var r=await apiGameXp({action:'admin_reject',request_id:btn.getAttribute('data-xp-reject'),reason:reason,admin_token:token});
+            toast((r&&r.ok)?'Rejected + XP refunded':((r&&r.error)||'Failed'));
+            renderAdminXpRewardRequests();
+          };
+        });
+        var badge=document.getElementById('ab-xpreq');
+        if(badge){
+          var pendingCount=0;
+          try{
+            var pj=await apiGameXp({action:'admin_list_requests',status:'pending',admin_token:token});
+            pendingCount=(pj&&pj.requests&&pj.requests.length)||0;
+          }catch(e){pendingCount=list.filter(function(x){return x.status==='pending'}).length}
+          if(pendingCount>0){badge.hidden=false;badge.textContent=String(pendingCount)} else badge.hidden=true;
+        }
+      }catch(e){box.innerHTML='<div class="empty">Error loading</div>'}
+    }
+    window.renderAdminXpRewardRequests=renderAdminXpRewardRequests;
+
     async function apiGameTasks(payload){
       payload=payload||{};
       try{
@@ -13381,6 +13630,7 @@ async function claimPayPalPack(p){
         updateDiceUI();
         try{loadFagBalance()}catch(e){}
         try{if(isRegistered()) awardGameXp('game_play','dice_'+playId)}catch(e){}
+        try{if(isRegistered()) reportDailyActivity('dice_complete', String(playId||('dice_'+Date.now())))}catch(eD2){}
         // Register active challenge + centralized task so Post proof can complete it (anon + registered).
         try{
           var dicePinPrize=!!(charged&&(charged.pin_prize||(charged.dice&&charged.dice.pin_prize)));
@@ -13850,6 +14100,7 @@ function pendingRouletteTasks(){
           toast('Challenge ready — pick any task below');
         }
         try{if(isRegistered()) awardGameXp('game_play','roulette_'+playId)}catch(e){}
+        try{if(isRegistered()) reportDailyActivity('roulette_complete', String(playId||('roulette_'+Date.now())))}catch(eR2){}
         // Progressive challenge after every completed spin. Max 15 pending.
         if(opt){
           try{
@@ -14221,7 +14472,7 @@ function pendingRouletteTasks(){
       window.__adminSec=sec;
       var tabs=document.querySelectorAll('#admin-tabs .tab');
       tabs.forEach(function(t){t.classList.toggle('active', t.getAttribute('data-asec')===sec)});
-      ['pinned','pinreq','removereq','freeremoval','gamesreq','stories','print','coins','users','more'].forEach(function(id){
+      ['pinned','pinreq','removereq','freeremoval','gamesreq','xpreq','stories','print','coins','users','more'].forEach(function(id){
         var el=document.getElementById('asec-'+id);
         if(el) el.style.display = (id===sec) ? 'block' : 'none';
       });
@@ -14231,6 +14482,7 @@ function pendingRouletteTasks(){
         else if(sec==='removereq'){ window.__adminReqTab='remove'; await renderAdminReqTab('remove'); }
         else if(sec==='freeremoval'){ await renderAdminFreeRemovals(); }
         else if(sec==='gamesreq'){ await renderAdminGamesRequests(); }
+        else if(sec==='xpreq'){ await renderAdminXpRewardRequests(); }
         else if(sec==='stories'){ await renderAdminStories(); }
         else if(sec==='print'){ window.__adminReqTab='print'; await renderAdminReqTab('print'); }
         else if(sec==='coins'){
@@ -18744,6 +18996,12 @@ function pendingRouletteTasks(){
     window.scheduleSectionPrefetch=scheduleSectionPrefetch;
     window.wallCacheFresh=wallCacheFresh;
     function showPanel(name, opts){
+      try{
+        var sec=String(name||'').toLowerCase();
+        if(/^(wall|explore|feed|games|challenges|map|roulette|dice|spotlight|goontok|videos|print|coins|profile)$/.test(sec)){
+          if(typeof reportDailyActivity==='function') reportDailyActivity('section_explore', sec);
+        }
+      }catch(eSec){}
       opts=opts||{};
       // Drop ghost overlays before section switches so nav never feels "frozen".
       // Also soft-dismiss the Telegram channel invite — a visible #modal-tg covers
@@ -26389,14 +26647,14 @@ function profileStatsHtml(userPosts, extra){
       // EXPOSURE
       // Removed from Daily Challenges UI (kept id for historical completions)
       {id:'exp_presence',cat:'EXPOSURE',icon:'📸',title:'PRESENCIA',desc:'Publica en Wall y di en una frase qué decidiste mostrar.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'¿Qué mostraste?',hidden:true},
-      {id:'exp_wall',cat:'EXPOSURE',icon:'📸',title:'CHECK-IN WALL',desc:'Publica algo nuevo en Wall y sube captura del post.',difficulty:'HARD',evidence:'SCREENSHOT',validate:'photo',hours:24},
+      {id:'exp_wall',cat:'EXPOSURE',hidden:true,icon:'📸',title:'CHECK-IN WALL',desc:'Publica algo nuevo en Wall y sube captura del post.',difficulty:'HARD',evidence:'SCREENSHOT',validate:'photo',hours:24},
       {id:'exp_caption',cat:'EXPOSURE',icon:'📸',title:'CAPTION',desc:'Escribe un caption corto que asuma lo que compartes.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Tu caption:'},
-      {id:'exp_photo',cat:'EXPOSURE',icon:'📸',title:'FOTO PRESENCIA',desc:'Sube una foto de presencia que estés dispuesto a sostener.',difficulty:'MEDIUM',evidence:'IMAGE',validate:'photo',hours:24},
+      {id:'exp_photo',cat:'EXPOSURE',hidden:true,icon:'📸',title:'FOTO PRESENCIA',desc:'Sube una foto de presencia que estés dispuesto a sostener.',difficulty:'MEDIUM',evidence:'IMAGE',validate:'photo',hours:24},
       // PROFILE
       {id:'pro_check',cat:'PROFILE',icon:'🎯',title:'PRUEBA DE PERFIL',desc:'Actualiza bio y avatar para que reflejen tu estilo. Luego presenta evidencia.',difficulty:'MEDIUM',evidence:'PROFILE_ACTION',validate:'bio',hours:24,hidden:true},
       {id:'pro_bio',cat:'PROFILE',icon:'🎯',title:'BIO RÁPIDA',desc:'Reescribe tu bio en una línea clara.',difficulty:'EASY',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
       {id:'pro_avatar',cat:'PROFILE',icon:'🎯',title:'AVATAR',desc:'Cambia tu avatar a uno que defenderías en público.',difficulty:'MEDIUM',evidence:'PROFILE_ACTION',validate:'avatar',hours:24,hidden:true},
-      {id:'pro_shot',cat:'PROFILE',icon:'🎯',title:'CAPTURA PERFIL',desc:'Sube una captura de tu perfil actualizado.',difficulty:'EASY',evidence:'SCREENSHOT',validate:'photo',hours:24},
+      {id:'pro_shot',cat:'PROFILE',hidden:true,icon:'🎯',title:'CAPTURA PERFIL',desc:'Sube una captura de tu perfil actualizado.',difficulty:'EASY',evidence:'SCREENSHOT',validate:'photo',hours:24},
       // COMMUNITY
       {id:'com_engage',cat:'COMMUNITY',icon:'🤝',title:'ENGAGE',desc:'Like o comenta un post. Di cuál y por qué.',difficulty:'EASY',evidence:'COMMUNITY_ACTION',validate:'engage',hours:24,prompt:'¿Con qué interactuaste?'},
       {id:'com_encourage',cat:'COMMUNITY',icon:'🤝',title:'ÁNIMO',desc:'Deja un comentario alentador (sin contenido gráfico). Pégalo aquí.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Comentario:',hidden:true},
@@ -26405,20 +26663,20 @@ function profileStatsHtml(userPosts, extra){
       // CREATIVITY
       {id:'cre_tagline',cat:'CREATIVITY',icon:'✨',title:'TAGLINE',desc:'Inventa un tagline corto para tu perfil.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Tagline:'},
       {id:'cre_wall_line',cat:'CREATIVITY',icon:'✨',title:'LÍNEA WALL',desc:'Escribe un caption fuerte (máx. 120 caracteres).',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Caption:'},
-      {id:'cre_photo',cat:'CREATIVITY',icon:'✨',title:'FRAME',desc:'Sube una foto creativa del mood del board.',difficulty:'HARD',evidence:'IMAGE',validate:'photo',hours:24},
+      {id:'cre_photo',cat:'CREATIVITY',hidden:true,icon:'✨',title:'FRAME',desc:'Sube una foto creativa del mood del board.',difficulty:'HARD',evidence:'IMAGE',validate:'photo',hours:24},
       // DISCIPLINE
       {id:'dis_streak',cat:'DISCIPLINE',icon:'🔥',title:'STREAK',desc:'Reclama Daily Devotion si puedes y reporta tu día de racha.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Día de racha:'},
       {id:'dis_morning',cat:'DISCIPLINE',icon:'🔥',title:'MAÑANA',desc:'Despertar → hidratar → plan. Loguea los 3 pasos.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Checklist:'},
       {id:'dis_noskip',cat:'DISCIPLINE',icon:'🔥',title:'SIN SKIP',desc:'Termina los retos de hoy sin saltarte. Confirma qué completaste.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Completado:'},
-      {id:'dis_proof',cat:'DISCIPLINE',icon:'🔥',title:'PRUEBA',desc:'Captura que demuestre mejora de perfil o Wall hoy.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24},
+      {id:'dis_proof',cat:'DISCIPLINE',hidden:true,icon:'🔥',title:'PRUEBA',desc:'Captura que demuestre mejora de perfil o Wall hoy.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24},
       // GAMES defs (hub shows live games above daily list)
       {id:'game_word',cat:'GAMES',icon:'🔤',title:'WORD SCRAMBLE',desc:'Disabled.',difficulty:'EASY',evidence:'GAME_RESULT',validate:'game',hours:24,gameId:'word_challenge',hidden:true},
       {id:'game_ttt',cat:'GAMES',icon:'🎯',title:'TIC-TAC-TOE',desc:'Play Tic-Tac-Toe. Auto-verified result.',difficulty:'MEDIUM',evidence:'GAME_RESULT',validate:'game',hours:24,gameId:'tic_tac_toe'},
-      {id:'defeat_response',cat:'GAMES',icon:'⚔️',title:'DEFEAT RESPONSE',desc:'You lost. Post your response on Wall and upload a screenshot.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'What was your response?',spawn:'defeat',xp:20,proof_type:'photo'},
+      {id:'defeat_response',cat:'GAMES',hidden:true,icon:'⚔️',title:'DEFEAT RESPONSE',desc:'You lost. Post your response on Wall and upload a screenshot.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'What was your response?',spawn:'defeat',xp:20,proof_type:'photo'},
       // Text-based defeat challenge → normal confession task (publishes to WALL → CONFESSIONS).
       {id:'defeat_text',cat:'CONFESSION',icon:'✍️',title:'DEFEAT CONFESSION',desc:'Write a short confession about your loss and publish it on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',spawn:'defeat',xp:15,proof_type:'confession',confession:true,min_chars:40},
-      {id:'defeat_photo',cat:'GAMES',icon:'📷',title:'DEFEAT POSE',desc:'Kneel, hands on thighs, hold a paper that says I LOST. Photograph it and publish proof.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'Upload the photo proof.',spawn:'defeat',xp:20,proof_type:'photo'},
-      {id:'defeat_video',cat:'GAMES',icon:'🎥',title:'DEFEAT HOLD',desc:'Hold a kneeling pose for 20 seconds on video, then publish the clip as proof.',difficulty:'HARD',evidence:'WALL_POST',validate:'video',hours:48,prompt:'Upload the video proof.',spawn:'defeat',xp:25,proof_type:'video'},
+      {id:'defeat_photo',cat:'GAMES',hidden:true,icon:'📷',title:'DEFEAT POSE',desc:'Kneel, hands on thighs, hold a paper that says I LOST. Photograph it and publish proof.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'photo',hours:48,prompt:'Upload the photo proof.',spawn:'defeat',xp:20,proof_type:'photo'},
+      {id:'defeat_video',cat:'GAMES',hidden:true,icon:'🎥',title:'DEFEAT HOLD',desc:'Hold a kneeling pose for 20 seconds on video, then publish the clip as proof.',difficulty:'HARD',evidence:'WALL_POST',validate:'video',hours:48,prompt:'Upload the video proof.',spawn:'defeat',xp:25,proof_type:'video'},
       // Global loss task — possible consequence on Roulette / Triki / Dice losses.
       {id:'comment_on_3_random_posts',cat:'COMMUNITY',icon:'💬',title:'Comment on 3 Random Posts',desc:'Enter the feed and comment on 3 random posts. Share what you think about each one.',difficulty:'EASY',evidence:'COMMUNITY_ACTION',validate:'comment_posts',hours:48,prompt:'Comment on each assigned post.',spawn:'defeat',xp:20,proof_type:'comment_posts',comment_need:3},
       {id:'confess_something',cat:'CONFESSION',icon:'✍️',title:'Confess something.',desc:'Write your confession in the task UI. It publishes automatically to Wall → Confessions. Opening alone does not complete the task.',difficulty:'EASY',evidence:'WALL_POST',validate:'confess',hours:48,prompt:'Confess something.',spawn:'defeat',xp:15,proof_type:'confession',confession:true,wall_confessions:true,min_chars:1},
@@ -26441,7 +26699,7 @@ function profileStatsHtml(userPosts, extra){
       {id:'confession_deep',cat:'CONFESSION',icon:'🖤',title:'DEEP CONFESSION',desc:'Answer a harder confession question and publish it publicly on Wall → Confessions.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:25,proof_type:'confession',confession:true,min_chars:80},
       // ELITE
       {id:'eli_profile_overhaul',cat:'PROFILE',icon:'🎯',title:'PERFIL COMPLETO',desc:'Rehaz bio y avatar para que ambos encajen. Luego presenta evidencia.',difficulty:'ELITE',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
-      {id:'eli_wall_series',cat:'EXPOSURE',icon:'📸',title:'SERIE PRESENCIA',desc:'Publica en Wall, sube captura y una nota corta de qué mostraste.',difficulty:'ELITE',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'¿Qué mostraste y por qué?'},
+      {id:'eli_wall_series',cat:'EXPOSURE',hidden:true,icon:'📸',title:'SERIE PRESENCIA',desc:'Publica en Wall, sube captura y una nota corta de qué mostraste.',difficulty:'ELITE',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'¿Qué mostraste y por qué?'},
       {id:'eli_discipline_day',cat:'DISCIPLINE',icon:'🔥',title:'DÍA COMPLETO',desc:'Completa el resto de retos de hoy y resume cómo te mantuviste.',difficulty:'ELITE',evidence:'TEXT',validate:'text',hours:24,prompt:'Cómo lo lograste:'}
     ];
 
@@ -26656,7 +26914,7 @@ function profileStatsHtml(userPosts, extra){
       return out.slice(0,n);
     }
     var RS_CHALLENGE_SET_VER='2026-11-30-confessions';
-    var RS_REMOVED_DAILY_IDS={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1,ob_evening:1,game_word:1};
+    var RS_REMOVED_DAILY_IDS={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1,ob_evening:1,game_word:1,exp_wall:1,exp_photo:1,pro_shot:1,cre_photo:1,dis_proof:1,eli_wall_series:1,defeat_photo:1,defeat_video:1,defeat_response:1};
     function pickDailyChallenges(n){
       n=n||4;
       if(!currentUser||!currentUser.name) return [];
@@ -26914,8 +27172,8 @@ function profileStatsHtml(userPosts, extra){
       });
       var html='';
       html+='<div class="rs-games-hero">';
-      html+='<div class="rs-games-kicker">🎮 GAMES</div>';
-      html+='<div class="rs-games-title">Play free · no login required</div>';
+      html+='<div class="rs-games-kicker">🎮 GAMES 2.0</div>';
+      html+='<div class="rs-games-title">Daily tasks · Redeem XP · Play</div>';
       if(registered){
         html+='<div class="rs-games-meta">Rank L'+num+' · '+(lv.current.icon||'')+' '+esc(lv.current.name)
           +' · '+xp.toLocaleString()+' XP · 🔥 '+(Number(streak.current)||0)+'d</div>';
@@ -26927,19 +27185,21 @@ function profileStatsHtml(userPosts, extra){
       }
       html+='</div>';
 
+      var g2st=null;
+      try{g2st=__rsGames2Cache}catch(e){}
       if(registered){
-        html+=rsXpGoalProgressHtml(xp);
-        html+=rsPromoStripHtml({
-          title:'🏆 REACH 10,000 XP',
-          sub:'UNLOCK A SPECIAL REWARD'
-        });
+        html+=games2HeroStatsHtml(g2st,xp);
+        html+=games2NotifsHtml(g2st&&g2st.notifications);
+        html+=games2DailyTasksHtml(g2st);
+        html+=games2RedeemHtml(g2st);
+        try{loadGames2Status(false).then(function(st){if(st&&typeof renderChallengesHub==='function'&&__rsChallengeView==='hub'){if(!window.__rsG2Painted){window.__rsG2Painted=1;renderChallengesHub();setTimeout(function(){window.__rsG2Painted=0},1500)}}})}catch(eG2){}
       }
 
-      // Games stack: Roulette · Dice · Triki shown together (no horizontal tabs).
-      window.__gamesHubSelected=String(window.__gamesHubSelected||'roulette');
-      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:4px 0 8px">GAMES</div>';
+      // Games stack order: Dice · Roulette · Tic Tac Toe
+      window.__gamesHubSelected=String(window.__gamesHubSelected||'dice');
+      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#c4b5fd;margin:14px 0 8px">3–5 · DICE · ROULETTE · TIC TAC TOE</div>';
       html+='<div class="rs-games-stack" role="list" aria-label="Games">';
-      var gameOrder={roulette:0,dice:1,tic_tac_toe:2};
+      var gameOrder={dice:0,roulette:1,tic_tac_toe:2};
       var allowedGames={roulette:1,dice:1,tic_tac_toe:1};
       var featuredGames=RS_GAME_REGISTRY.filter(function(g){return g&&g.status==='live'&&allowedGames[g.id]}).slice().sort(function(a,b){
         return (gameOrder[a.id]!=null?gameOrder[a.id]:9)-(gameOrder[b.id]!=null?gameOrder[b.id]:9);
@@ -26971,7 +27231,7 @@ function profileStatsHtml(userPosts, extra){
 
       html+=rsPromoStripHtml({
         title:'🎮 PLAY · 3 FREE EACH · 24h RECOVERY',
-        sub:'RUIN ROULETTE · EXPOSURE DICE · TRIKI'
+        sub:'RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE'
       });
 
       // CONFESSIONS — task activity inside Games/Challenges (not a 4th game). Guests publish via Wall.
@@ -26996,7 +27256,7 @@ function profileStatsHtml(userPosts, extra){
       html+='</div></div>';
 
       if(registered){
-      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#ffb35c;margin:8px 0 10px">TODAY’S CHALLENGES</div>';
+      html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#9a9aa3;margin:8px 0 10px">LEGACY TEXT CHALLENGES</div>';
       daily.forEach(function(ch){
         var status=challengeStatusFor(ch);
         var xpAmt=challengeXpFor(ch);
@@ -27084,6 +27344,8 @@ function profileStatsHtml(userPosts, extra){
         }
       }catch(e){}
 
+      if(registered){ html+=games2HistoryHtml(g2st); }
+
       box.innerHTML=html;
       var claimBtn=document.getElementById('btn-daily-claim');
       if(claimBtn) claimBtn.onclick=function(){claimDailyReward()};
@@ -27108,6 +27370,15 @@ function profileStatsHtml(userPosts, extra){
           var tid=btn.getAttribute('data-open-task');
           try{openGameTaskPublish(tid)}catch(e){toast('Could not open task')}
         };
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-g2-redeem]'),function(btn){
+        btn.onclick=function(){ redeemGames2Reward(btn.getAttribute('data-g2-redeem')); };
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('.rs-g2-notif[data-nid]'),function(el){
+        el.addEventListener('click',function(){
+          var nid=el.getAttribute('data-nid');
+          try{apiGameXp({action:'mark_notif_seen',notif_id:nid}).then(function(){el.style.opacity='.55'})}catch(e){}
+        });
       });
     }
     function renderGamesHub(){ renderChallengesHub(); }
@@ -28143,7 +28414,7 @@ function profileStatsHtml(userPosts, extra){
       // Shared loss-task pool for Roulette / Dice / Triki. Keep existing tasks; add new ones.
       // Shared loss pool for Roulette / Dice / Triki — every game can assign every task type.
       var pool=[
-        'defeat_text','defeat_photo','defeat_video','defeat_response',
+        'defeat_text',
         'comment_on_3_random_posts','confess_something','answer_humiliating_question',
         'move_living_room','move_bedroom','move_bathroom','move_another_room','move_elsewhere','move_step_outside','move_short_walk',
         'wear_change_shirt','wear_different_outfit','wear_unusual_look','wear_change_combo','wear_remove_accessory','wear_new_look'
@@ -28839,6 +29110,7 @@ function profileStatsHtml(userPosts, extra){
       var action=result==='win'?'game_ttt_win':(result==='draw'?'game_ttt_draw':'game_play');
       var xp=0;
       try{xp=isAnonPlayer()?0:awardGameXp(action, session.id)}catch(e){xp=0}
+      try{if(!isAnonPlayer()) reportDailyActivity('ttt_complete', String(session.id||('ttt_'+Date.now())))}catch(eT2){}
       session.xpAwarded=xp;
       session.xpGranted=xp>0;
       try{persistGameResult(session)}catch(e){}
@@ -30895,6 +31167,7 @@ function postCardHtml(p, compact){
       if(focusComment){setTimeout(function(){var el=document.getElementById('cmt-in');if(el){el.focus();try{el.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}}},300)};
     }
     async function openUser(username){
+      try{if(username&&typeof reportDailyActivity==='function') reportDailyActivity('profile_visit', String(username).replace(/^@/,''))}catch(ePV){}
       if(!userClickable(username))return;
       var requested=String(username||'').replace(/^@/,'').trim();
       if(!requested)return;
@@ -33445,6 +33718,10 @@ async function onIdFace(e){
               paintPostExtend(id, serverExp, extJ.extensions!=null?Number(extJ.extensions):extensions, getLocalExtendCooldown(id)||EXTEND_COOLDOWN_MS);
             }
             toast('Extended +'+amtLab);
+            try{
+              var confExp=Number(extJ.expires_at)||expires;
+              if(typeof reportDailyActivity==='function') reportDailyActivity('extend', String(id), {confirmed_expires_at:confExp});
+            }catch(eExtDA){}
             return;
           }
           // Hard fail — revert optimistic extend; never leave a fake success.
@@ -33661,6 +33938,7 @@ async function onIdFace(e){
         if(likedBy.indexOf(name)<0)likedBy.push(name);
         if(!prev){
           try{grantXp('like', String(id), true)}catch(e){try{awardXp(5,'react')}catch(e2){}}
+          try{reportDailyActivity('like', String(id))}catch(eDA){}
           try{noteEngagementAuthor(post.user);noteEngagementTags(post.tags)}catch(e){}
           // Like notification is created ONLY after persistLikes confirms the write.
         }
@@ -33897,6 +34175,7 @@ async function onIdFace(e){
         localStorage.setItem(key,JSON.stringify(arr.slice(-80)));
       }catch(e){}
       try{if(isRegistered()){grantXp('comment', String(postId), true);bumpCommentsGiven()}}catch(e){try{awardXp(10,'comment')}catch(e2){}}
+      try{if(isRegistered()) reportDailyActivity('comment', String(postId))}catch(eDAC){}
       var post=(posts||[]).find(function(p){return String(p.id)===String(postId)});
       try{if(!post&&typeof findPostAnywhere==='function')post=findPostAnywhere(postId)}catch(e){}
       try{if(post){noteEngagementAuthor(post.user);noteEngagementTags(post.tags);maybeViralReward(post)}}catch(e){}
@@ -37485,8 +37764,10 @@ async function onIdFace(e){
         try{await navigator.share(shareData);return;}
         catch(e){if(e&&e.name==='AbortError')return;}
       }
+      try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep){}
       try{
         if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
+        try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep2){}
       }catch(e){}
       try{
         var ta=document.createElement('textarea');

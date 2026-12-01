@@ -17,6 +17,9 @@
     },
     "api/session-reset.js": {
       "maxDuration": 60
+    },
+    "api/game-xp.js": {
+      "maxDuration": 30
     }
   },
   "headers": [
