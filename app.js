@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010515 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010515';
+/* Ruinexpose app bundle build 202612010540 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010540';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -13605,6 +13605,16 @@ function pendingRouletteTasks(){
           else if(a==='roulette'){try{openRoulette()}catch(e){}}
           else if(a==='dice'){try{openDiceGame()}catch(e){}}
           else if(a==='goontok'){try{openGoonTok()}catch(e){}}
+          else if(a==='triki'){
+            try{openChallengesHub({from:'menu'});startTicTacToeMenu()}catch(e){
+              try{showPanel('challenges');startTicTacToeMenu()}catch(e2){}
+            }
+          }
+          else if(a==='confessions'){
+            try{showPanel('wall');setWallFilter('text');loadNormalFeed(true)}catch(e){
+              try{showPanel('wall')}catch(e2){}
+            }
+          }
           else if(a==='print'){try{openPrintDirty();setTimeout(fillPrintVideos,300)}catch(e){}}
           else if(a==='tasks'||a==='dares'){try{openTasks()}catch(e){}}
           else if(a==='gentask'){try{openGenerateTask()}catch(e){}}
@@ -14794,7 +14804,8 @@ function pendingRouletteTasks(){
         forceTop();
         showPanel('notifs');
         try{clearNotifBadgeNow()}catch(e){}
-        loadNotifs().then(function(){try{markNotifsRead()}catch(e){}});
+        // Mark read in DB / badge only — never wipe the inbox into rs_notif_gone on open.
+        loadNotifs().then(function(){try{markNotifsRead(false)}catch(e){}});
         setTimeout(forceTop,50);
       });
       tapOnce(document.getElementById('btn-hdr-msg'), function(){
@@ -15022,7 +15033,7 @@ function pendingRouletteTasks(){
         r.readAsDataURL(f);
       };
       var bspProf=document.getElementById('btn-save-profile'); if(bspProf) bspProf.onclick=saveProfile;
-      var bmr=document.getElementById('btn-mark-read'); if(bmr) bmr.onclick=markNotifsRead;
+      var bmr=document.getElementById('btn-mark-read'); if(bmr) bmr.onclick=function(){try{clearAllNotifs()}catch(e){}};
       try{bindBottomNav()}catch(e){}
       function setFeedFilter(f, tabEl){
         f=String(f||'new');
@@ -32738,11 +32749,7 @@ async function onIdFace(e){
         if(!prev){
           try{grantXp('like', String(id), true)}catch(e){try{awardXp(5,'react')}catch(e2){}}
           try{noteEngagementAuthor(post.user);noteEngagementTags(post.tags)}catch(e){}
-          try{
-            if(post.user && String(post.user)!==String(name)){
-              pushNotif(post.user,name,'like',id,'❤️ @'+name+' liked your post');
-            }
-          }catch(e){}
+          // Like notification is created ONLY after persistLikes confirms the write.
         }
       }
       var unique=countUniqueLikers(likedBy, reactions);
@@ -32773,6 +32780,17 @@ async function onIdFace(e){
         if(res&&res.ok){
           try{paintPostEngagement(id)}catch(e){}
           toast(emoji?('Liked'):'Like removed');
+          // Notify owner only after the like is confirmed in the database.
+          try{
+            if(emoji && !prev){
+              var owner=String((post&&(post.user||post.username))||'').trim();
+              var isSelf=false;
+              try{isSelf=typeof accountNamesMatch==='function'?accountNamesMatch(owner,name):(String(owner)===String(name))}catch(eSelf){isSelf=String(owner)===String(name)}
+              if(owner && !isSelf){
+                pushLikeNotif(owner, name, id);
+              }
+            }
+          }catch(eNotif){try{console.warn('like notif',eNotif)}catch(e2){}}
           return;
         }
         // Revert optimistic UI — like was NOT saved.
@@ -32970,9 +32988,118 @@ async function onIdFace(e){
       try{await onCommentSavedForLossTasks(postId, who)}catch(eLossCmt){}
       try{openDetail(postId,true)}catch(e){}
     }
+    function notifRecipientTargets(toUser){
+      var out=[];
+      function push(n){
+        n=String(n||'').replace(/^@/,'').trim();
+        if(!n) return;
+        if(out.every(function(x){return String(x).toLowerCase()!==n.toLowerCase()})) out.push(n);
+      }
+      push(toUser);
+      try{
+        if(typeof aliasesForUsername==='function'){
+          (aliasesForUsername(toUser)||[]).forEach(push);
+        }
+      }catch(e){}
+      // Common case variants (MasterSan / mastersan) so inbox queries still match.
+      try{
+        var low=String(toUser||'').toLowerCase();
+        if(low) push(low);
+        if(low) push(low.charAt(0).toUpperCase()+low.slice(1));
+      }catch(e){}
+      return out;
+    }
     async function pushNotif(toUser,fromUser,type,postId,message){
-      if(!sb||!toUser)return; if(toUser===fromUser && type!=='pin_reminder' && type!=='roulette_reminder' && type!=='remove_reminder')return;
-      try{await sb.from('notifications').insert({to_username:toUser,from_username:fromUser,type:type,post_id:postId,message:message})}catch(e){}
+      toUser=String(toUser||'').replace(/^@/,'').trim();
+      fromUser=String(fromUser||'').replace(/^@/,'').trim();
+      type=String(type||'');
+      if(!toUser) return {ok:false,reason:'no_to'};
+      var allowSelf=type==='pin_reminder'||type==='roulette_reminder'||type==='remove_reminder';
+      if(!allowSelf){
+        var self=false;
+        try{self=typeof accountNamesMatch==='function'?accountNamesMatch(toUser,fromUser):(toUser===fromUser)}catch(e){self=toUser===fromUser}
+        if(self || toUser===fromUser) return {ok:false,reason:'self'};
+      }
+      var row={
+        to_username:toUser,
+        from_username:fromUser,
+        type:type,
+        post_id:postId==null?'':String(postId),
+        message:message||'',
+        created_at:new Date().toISOString(),
+        read:false
+      };
+      var inserted=false;
+      var lastErr=null;
+      if(sb){
+        try{
+          // One canonical row for the post owner username. Inbox load matches via aliases/case.
+          var res=await sb.from('notifications').insert(row).select('id,to_username,type,post_id,created_at').maybeSingle();
+          if(res&&res.error){
+            lastErr=res.error;
+            // Retry without select() — some RLS policies allow insert but block returning rows.
+            var res2=await sb.from('notifications').insert(row);
+            if(res2&&res2.error) lastErr=res2.error;
+            else inserted=true;
+          } else {
+            inserted=true;
+          }
+        }catch(e){ lastErr=e; }
+      }
+      // Cloudflare mirror — same path payments already use when SB insert is blocked.
+      try{
+        await createCfNotif(row);
+        inserted=true;
+      }catch(eCf){ if(!inserted) lastErr=lastErr||eCf; }
+      if(!inserted && lastErr){
+        try{console.warn('pushNotif failed', type, lastErr)}catch(e){}
+        return {ok:false,error:lastErr};
+      }
+      try{if(typeof ensureNotifsRealtime==='function') ensureNotifsRealtime()}catch(e){}
+      return {ok:true};
+    }
+    async function pushLikeNotif(toUser, fromUser, postId){
+      toUser=String(toUser||'').replace(/^@/,'').trim();
+      fromUser=String(fromUser||'').replace(/^@/,'').trim();
+      postId=postId==null?'':String(postId);
+      if(!toUser||!fromUser||!postId) return {ok:false,reason:'bad_args'};
+      var self=false;
+      try{self=typeof accountNamesMatch==='function'?accountNamesMatch(toUser,fromUser):(toUser===fromUser)}catch(e){self=toUser===fromUser}
+      if(self) return {ok:false,reason:'self'};
+      var message='@'+fromUser+' liked your post';
+      // Dedupe: one like notif per (from, post). Re-like after unlike refreshes the same row.
+      try{
+        if(sb){
+          var targets=notifRecipientTargets(toUser);
+          var existing=await sbQueryTimeout(
+            sb.from('notifications').select('id,to_username,read').eq('type','like').eq('from_username',fromUser).eq('post_id',postId).in('to_username',targets).limit(10),
+            4000,
+            {data:[],error:null}
+          );
+          var rows=(existing&&existing.data)||[];
+          if(rows.length){
+            var nowIso=new Date().toISOString();
+            for(var i=0;i<rows.length;i++){
+              try{
+                await sb.from('notifications').update({message:message,created_at:nowIso,read:false}).eq('id',rows[i].id);
+              }catch(eUp){}
+              try{
+                // If user previously dismissed this notif, let it resurface on re-like.
+                var gone=getNotifGone();
+                var k=notifKey(rows[i]);
+                var next=gone.filter(function(x){return x!==k});
+                if(next.length!==gone.length) setNotifGone(next);
+              }catch(eGone){}
+            }
+            try{loadNotifs()}catch(eLoad){}
+            try{await createCfNotif({to_username:toUser,from_username:fromUser,type:'like',post_id:postId,message:message,created_at:nowIso,read:false})}catch(eCf){}
+            return {ok:true,deduped:true};
+          }
+        }
+      }catch(eDedup){try{console.warn('like notif dedupe',eDedup)}catch(e){}}
+      var r=await pushNotif(toUser, fromUser, 'like', postId, message);
+      try{loadNotifs()}catch(e){}
+      return r;
     }
     
     function getMsgReadMap(){
@@ -32999,9 +33126,19 @@ async function onIdFace(e){
       try{localStorage.setItem('rs_notif_seen',String(ts||Date.now()))}catch(e){}
     }
     function getNotifGone(){
+      try{
+        // One-time recovery: older builds wiped the entire inbox into rs_notif_gone on open,
+        // which made real DB notifications look like "No notifications yet".
+        if(localStorage.getItem('rs_notif_gone_v2')!=='1'){
+          localStorage.setItem('rs_notif_gone','[]');
+          localStorage.setItem('rs_notif_gone_v2','1');
+          return [];
+        }
+      }catch(e){}
       try{return JSON.parse(localStorage.getItem('rs_notif_gone')||'[]')||[]}catch(e){return []}
     }
     function setNotifGone(ids){
+      try{localStorage.setItem('rs_notif_gone_v2','1')}catch(e){}
       try{localStorage.setItem('rs_notif_gone',JSON.stringify((ids||[]).slice(0,200)))}catch(e){}
     }
     function notifKey(n){
@@ -33059,14 +33196,42 @@ async function onIdFace(e){
         return;
       }
       try{
+        ensureNotifsRealtime();
+        var names=notifRecipientTargets(currentUser.name);
+        if(names.indexOf(currentUser.name)<0) names.unshift(currentUser.name);
         var r=await sbQueryTimeout(
-          sb.from('notifications').select('*').eq('to_username',currentUser.name).order('created_at',{ascending:false}).limit(80),
+          sb.from('notifications').select('*').in('to_username', names).order('created_at',{ascending:false}).limit(120),
           4500,
           {data:[],error:null}
         );
-        notifs=(r.data||[]).filter(function(n){return n&&n.to_username===currentUser.name});
-        // Hide internal XP event log rows from the inbox UI
-        notifs=notifs.filter(function(n){return String(n.type||'')!=='xp_event'});
+        if(r&&r.error){
+          // Fallback: exact match only (older schemas / stricter RLS).
+          r=await sbQueryTimeout(
+            sb.from('notifications').select('*').eq('to_username',currentUser.name).order('created_at',{ascending:false}).limit(80),
+            4500,
+            {data:[],error:null}
+          );
+        }
+        var raw=(r&&r.data)||[];
+        // Keep rows addressed to this account (exact, case, or alias), drop XP log noise.
+        notifs=raw.filter(function(n){
+          if(!n) return false;
+          if(String(n.type||'')==='xp_event') return false;
+          var to=n.to_username;
+          try{
+            if(typeof accountNamesMatch==='function') return accountNamesMatch(to, currentUser.name);
+          }catch(e){}
+          return String(to||'').toLowerCase()===String(currentUser.name||'').toLowerCase();
+        });
+        // De-dupe like fan-out (same like mirrored to MasterSan + mastersan).
+        var seenLike={};
+        notifs=notifs.filter(function(n){
+          if(String(n.type||'')!=='like') return true;
+          var k=String(n.from_username||'').toLowerCase()+'|'+String(n.post_id||'');
+          if(seenLike[k]) return false;
+          seenLike[k]=1;
+          return true;
+        });
         var gone=getNotifGone();
         notifs=notifs.filter(function(n){return gone.indexOf(notifKey(n))<0});
         var unread=open?0:notifs.filter(notifIsUnread).length;
@@ -33120,6 +33285,36 @@ async function onIdFace(e){
       return esc(raw||(type+' from @'+(n.from_username||'user')));
     }
 
+    function notifPostThumb(n){
+      var postId=n&&n.post_id;
+      if(!postId) return '';
+      var post=null;
+      try{post=typeof findPostAnywhere==='function'?findPostAnywhere(postId):null}catch(e){}
+      if(!post){
+        try{post=(posts||[]).find(function(p){return String(p.id)===String(postId)})}catch(e){}
+      }
+      var src='';
+      try{
+        if(post){
+          src=(post.images&&post.images[0])||post.image||post.image_url||post.media_url||'';
+          if(!src && typeof parseImages==='function'){
+            var imgs=parseImages(post.image||post.image_url||'');
+            src=imgs&&imgs[0]||'';
+          }
+        }
+      }catch(e){}
+      if(!src || String(src).indexOf('data:')===0) return '';
+      var url=typeof feedThumb==='function'?feedThumb(src,120):src;
+      return '<div class="ni-thumb"><img src="'+esc(url)+'" alt="" loading="lazy"/></div>';
+    }
+    function likeNotifHtml(n){
+      var who=esc(n.from_username||'someone');
+      var av=typeof avatarHtml==='function'?avatarHtml(n.from_username||''):((n.from_username||'?').charAt(0).toUpperCase());
+      return '<div class="ni-av">'+av+'</div>'
+        +'<div class="ni-body"><div><span class="ni-user">@'+who+'</span> <span class="ni-msg">liked your post</span></div>'
+        +'<div class="t">'+ago(new Date(n.created_at).getTime())+(notifIsUnread(n)?' · new':'')+'</div></div>'
+        +notifPostThumb(n);
+    }
     function renderNotifs(){
       var box=document.getElementById('notifs-list');
       if(!box)return;
@@ -33127,23 +33322,43 @@ async function onIdFace(e){
         box.innerHTML='<div class="empty">Login to see your private notifications</div>';
         return;
       }
-      var mine=(notifs||[]).filter(function(n){return n&&n.to_username===currentUser.name});
+      var mine=(notifs||[]).filter(function(n){
+        if(!n) return false;
+        try{
+          if(typeof accountNamesMatch==='function') return accountNamesMatch(n.to_username, currentUser.name);
+        }catch(e){}
+        return String(n.to_username||'').toLowerCase()===String(currentUser.name||'').toLowerCase();
+      });
       var gone=getNotifGone();
       mine=mine.filter(function(n){return gone.indexOf(notifKey(n))<0});
       if(!mine.length){box.innerHTML='<div class="empty">No notifications yet</div>';return}
       box.innerHTML=mine.map(function(n,i){
         var unread=notifIsUnread(n);
+        var type=String(n.type||'').toLowerCase();
+        if(type==='like'||type==='react'){
+          return '<div class="notif-item" data-ni="'+i+'" style="cursor:pointer;display:flex;gap:10px;align-items:center;border-left:3px solid '+(unread?'#ff2d55':'transparent')+';background:'+(unread?'rgba(255,45,85,.08)':'transparent')+'">'
+            +likeNotifHtml(n)+'</div>';
+        }
         return '<div class="notif-item" data-ni="'+i+'" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start;border-left:3px solid '+(unread?'#ff6a00':'transparent')+';background:'+(unread?'rgba(255,106,0,.08)':'transparent')+'">'
           +'<div class="ni-ico">'+notifIconFor(n.type)+'</div>'
           +'<div style="flex:1;min-width:0">'+prettyNotifHtml(n)
-          +'<div class="t">'+ago(new Date(n.created_at).getTime())+(unread?' · new':'')+'</div></div></div>';
+          +'<div class="t">'+ago(new Date(n.created_at).getTime())+(unread?' · new':'')+'</div></div>'
+          +notifPostThumb(n)
+          +'</div>';
       }).join('');
+      try{if(typeof paintAvatarsInDom==='function') paintAvatarsInDom()}catch(e){}
       Array.prototype.forEach.call(box.querySelectorAll('.notif-item'),function(el){
         el.onclick=function(){
           var i=Number(el.getAttribute('data-ni')||0);
           var n=mine[i];
           if(!n)return;
-          dismissNotif(n);
+          // Opening a notif marks it read but keeps it visible until Clear / dismiss.
+          try{
+            n.read=true;
+            if(sb&&n.id){sb.from('notifications').update({read:true}).eq('id',n.id).then(function(){})}
+          }catch(e){}
+          clearNotifBadgeNow();
+          renderNotifs();
           if(String(n.type||'')==='print_order' || /NEW PRINT ORDER/i.test(String(n.message||''))){
             try{
               openAdminRoute({keepScroll:true});
@@ -33152,8 +33367,8 @@ async function onIdFace(e){
               setTimeout(function(){
                 try{
                   var rid=String(n.post_id||'');
-                  var el=rid?document.getElementById('print-req-'+rid):null;
-                  if(el) el.scrollIntoView({behavior:'smooth',block:'center'});
+                  var elPrint=rid?document.getElementById('print-req-'+rid):null;
+                  if(elPrint) elPrint.scrollIntoView({behavior:'smooth',block:'center'});
                 }catch(e){}
               },600);
             }catch(e){}
@@ -33176,21 +33391,55 @@ async function onIdFace(e){
       renderNotifs();
     }
     window.dismissNotif=dismissNotif;
-    async function markNotifsRead(){
+    async function markNotifsRead(clearInbox){
       clearNotifBadgeNow();
-      var gone=getNotifGone();
-      (notifs||[]).forEach(function(n){
-        n.read=true;
-        var k=notifKey(n);
-        if(gone.indexOf(k)<0)gone.push(k);
-      });
-      setNotifGone(gone);
-      notifs=[];
+      (notifs||[]).forEach(function(n){ n.read=true; });
+      if(clearInbox){
+        var gone=getNotifGone();
+        (notifs||[]).forEach(function(n){
+          var k=notifKey(n);
+          if(gone.indexOf(k)<0)gone.push(k);
+        });
+        setNotifGone(gone);
+        notifs=[];
+      }
       renderNotifs();
       if(sb&&isRegistered()&&currentUser&&currentUser.name){
-        try{await sb.from('notifications').update({read:true}).eq('to_username',currentUser.name)}catch(e){}
+        try{
+          var names=notifRecipientTargets(currentUser.name);
+          await sb.from('notifications').update({read:true}).in('to_username', names);
+        }catch(e){
+          try{await sb.from('notifications').update({read:true}).eq('to_username',currentUser.name)}catch(e2){}
+        }
       }
     }
+    async function clearAllNotifs(){
+      return markNotifsRead(true);
+    }
+    window.clearAllNotifs=clearAllNotifs;
+    window.markNotifsRead=markNotifsRead;
+    var __notifsRealtime=null;
+    function ensureNotifsRealtime(){
+      try{
+        if(!sb||!isRegistered()||!currentUser||!currentUser.name) return;
+        if(__notifsRealtime) return;
+        var ch=sb.channel('notifs-live-'+String(currentUser.name).toLowerCase());
+        ch.on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications'},function(payload){
+          try{
+            var row=payload&&payload.new;
+            if(!row) return;
+            var mine=false;
+            try{mine=typeof accountNamesMatch==='function'?accountNamesMatch(row.to_username,currentUser.name):(String(row.to_username||'').toLowerCase()===String(currentUser.name||'').toLowerCase())}catch(e){}
+            if(!mine) return;
+            if(String(row.type||'')==='xp_event') return;
+            loadNotifs();
+          }catch(e){}
+        });
+        ch.subscribe();
+        __notifsRealtime=ch;
+      }catch(e){}
+    }
+    window.ensureNotifsRealtime=ensureNotifsRealtime;
     function setUsernameStatus(msg, kind){
       var el=document.getElementById('edit-username-status');
       if(!el) return;

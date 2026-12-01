@@ -1,6 +1,6 @@
 {
-  "build": "202612010515",
+  "build": "202612010540",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Feed filters below Spotlight; guest Wall confessions; vertical Games cards (Roulette/Dice/Triki)"
+  "note": "Merge main like-notifs/menu + feed filters below Spotlight, guest confessions, vertical Games"
 }
