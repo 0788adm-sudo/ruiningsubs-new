@@ -1,7 +1,8 @@
 // Secure Street Print intake.
 // Frontend must call this endpoint — do not trust browser-only payment flags.
-// Validates 1–5 photos + real FC spend (CF wallet) OR Throne payment screenshot,
-// then creates the CF print_request and notifies @mastersan.
+// Atomic FC flow: create the Admin print request FIRST, then charge 350 Coins.
+// If charge fails, the request stays unpaid (not "paid") and Coins are not deducted.
+// Throne orders are always Pending Payment Verification until an admin reviews the screenshot.
 
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com';
@@ -11,13 +12,17 @@ const ALLOWED_PROOF_HOSTS = (
   'pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev,ruiningsubs-api.0788adm.workers.dev,snlpdolzhzcbbdyxqlnb.supabase.co,www.ruiningsubs.com,ruiningsubs.com,www.ruinexpose.com,ruinexpose.com'
 ).split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
 
-// In-process idempotency (best-effort on serverless; order_code also stored on the CF request).
+// In-process idempotency + double-click locks (best-effort on serverless).
 var recentOrders = new Map();
+var locks = new Map();
 
 function json(res, code, body) {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key');
   res.end(JSON.stringify(body));
 }
 
@@ -79,10 +84,26 @@ function cleanPhotos(arr) {
   return out;
 }
 
-async function cfFetch(path, opts) {
-  var r = await fetch(CF_API + path, Object.assign({ cache: 'no-store' }, opts || {}));
-  var j = await r.json().catch(function () { return {}; });
-  return { ok: r.ok, status: r.status, json: j };
+async function cfFetch(path, opts, timeoutMs) {
+  var ms = timeoutMs == null ? 20000 : Number(timeoutMs) || 20000;
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = null;
+  if (ctrl) timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, ms);
+  try {
+    var init = Object.assign({ cache: 'no-store' }, opts || {});
+    if (ctrl) init.signal = ctrl.signal;
+    var r = await fetch(CF_API + path, init);
+    var j = await r.json().catch(function () { return {}; });
+    return { ok: r.ok, status: r.status, json: j };
+  } catch (e) {
+    return {
+      ok: false,
+      status: 0,
+      json: { error: 'cf_timeout', detail: String((e && e.message) || e || 'timeout') }
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function findLedgerPrintSpend(user, orderCode) {
@@ -99,6 +120,15 @@ async function findLedgerPrintSpend(user, orderCode) {
   return null;
 }
 
+async function getBalance(user) {
+  var res = await cfFetch('/wallet?user=' + encodeURIComponent(user), null, 12000);
+  if (!res.ok && res.json && res.json.error) return { ok: false, balance: 0, error: res.json.error };
+  return {
+    ok: true,
+    balance: Number((res.json && (res.json.balance != null ? res.json.balance : res.json.coins)) || 0) || 0
+  };
+}
+
 async function spendPrintFc(user, orderCode) {
   var existing = await findLedgerPrintSpend(user, orderCode);
   if (existing) return { ok: true, reused: true, ledger: existing };
@@ -112,15 +142,61 @@ async function spendPrintFc(user, orderCode) {
       action: 'print',
       ref: orderCode
     })
-  });
+  }, 20000);
+
   if (res.json && res.json.ok) {
-    return { ok: true, reused: false, spend: res.json };
+    return { ok: true, reused: false, spend: res.json, balance: res.json.balance };
+  }
+
+  var err = String((res.json && (res.json.error || res.json.message)) || '');
+  if (/insufficient|not enough|balance/i.test(err) || res.status === 402 || res.status === 400) {
+    return {
+      ok: false,
+      error: 'insufficient',
+      balance: Number((res.json && res.json.balance) || 0) || 0
+    };
   }
   return {
     ok: false,
-    error: (res.json && res.json.error) || 'fc_spend_failed',
+    error: err || 'fc_spend_failed',
     balance: res.json && res.json.balance
   };
+}
+
+async function findIdempotentPrint(orderCode) {
+  var res = await cfFetch(
+    '/notifs?to=' + encodeURIComponent('__PRINT_IDEMP__'),
+    null,
+    10000
+  );
+  var rows = (res.json && (res.json.notifs || res.json.notifications)) || [];
+  for (var i = 0; i < rows.length; i++) {
+    var n = rows[i] || {};
+    if (String(n.post_id || '') !== String(orderCode)) continue;
+    try {
+      var msg = typeof n.message === 'string' ? JSON.parse(n.message || '{}') : (n.message || {});
+      if (msg && msg.ok && msg.order_code) return msg;
+    } catch (e) {}
+  }
+  return null;
+}
+
+async function saveIdempotentPrint(orderCode, out) {
+  await cfFetch('/notifs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: SITE },
+    body: JSON.stringify({
+      to: '__PRINT_IDEMP__',
+      to_username: '__PRINT_IDEMP__',
+      from: out.user || 'system',
+      from_username: out.user || 'system',
+      type: 'print_idem',
+      post_id: orderCode,
+      message: JSON.stringify(out),
+      created_at: new Date().toISOString(),
+      read: false
+    })
+  }, 10000).catch(function () { return null; });
 }
 
 async function createCfPrintRequest(payload) {
@@ -128,9 +204,9 @@ async function createCfPrintRequest(payload) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: SITE },
     body: JSON.stringify(payload)
-  });
+  }, 20000);
   if (!res.ok || res.json.ok === false) {
-    throw new Error((res.json && res.json.error) || ('CF request HTTP ' + res.status));
+    throw new Error((res.json && (res.json.error || res.json.message)) || ('CF request HTTP ' + res.status));
   }
   return res.json.request || res.json;
 }
@@ -141,11 +217,11 @@ async function notifyMastersan(order) {
     'Order: ' + order.order_code + '\n' +
     'User: @' + order.user + '\n' +
     'Payment: ' + order.payment_label + '\n' +
+    'Status: ' + order.status_label + '\n' +
     'Photos: ' + order.photo_count + '\n\n' +
     'New print request received.\n' +
     'Open Admin → Requests → Print · ' + (order.request_id || order.order_code);
 
-  // CF internal notifs (Inbox)
   await cfFetch('/notifs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: SITE },
@@ -158,9 +234,8 @@ async function notifyMastersan(order) {
       post_id: order.request_id || '',
       message: message
     })
-  }).catch(function () { return null; });
+  }, 8000).catch(function () { return null; });
 
-  // Also ping common admin aliases used by the existing inbox
   var aliases = ['MasterSan', 'mastersan01', 'admin'];
   for (var i = 0; i < aliases.length; i++) {
     await cfFetch('/notifs', {
@@ -175,7 +250,7 @@ async function notifyMastersan(order) {
         post_id: order.request_id || '',
         message: message
       })
-    }).catch(function () { return null; });
+    }, 8000).catch(function () { return null; });
   }
 }
 
@@ -189,11 +264,12 @@ module.exports = async function handler(req, res) {
   }
   if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'method_not_allowed' });
 
+  var idem = '';
   try {
     var body = await readBody(req);
     var orderCode = String(body.order_code || body.orderCode || '').trim().toUpperCase();
     var user = normUser(body.user || body.username || body.author || 'anon');
-    var name = String(body.name || user).trim().slice(0, 120);
+    var name = String(body.name || '').trim().slice(0, 120);
     var socials = String(body.socials || '').trim().slice(0, 800);
     var age = String(body.age || '').trim().slice(0, 40);
     var city = String(body.city || '').trim().slice(0, 80);
@@ -208,10 +284,19 @@ module.exports = async function handler(req, res) {
     var photos = cleanPhotos(rawPhotos);
     var paymentMethod = String(body.payment_method || body.paid_via || '').toLowerCase();
     var paymentProof = String(body.payment_proof || body.proof || '').trim();
-    var idem = String((req.headers && (req.headers['idempotency-key'] || req.headers['Idempotency-Key'])) || orderCode).trim().toUpperCase();
+    idem = String(
+      (req.headers && (req.headers['idempotency-key'] || req.headers['Idempotency-Key'])) || orderCode
+    ).trim().toUpperCase();
 
     if (!validOrderCode(orderCode)) {
       return json(res, 400, { ok: false, error: 'invalid_order_code', message: 'Order code PR-XXXX is required' });
+    }
+    if (!name) {
+      return json(res, 400, {
+        ok: false,
+        error: 'name_required',
+        message: 'Name / @ / Telegram is required'
+      });
     }
     if (photos.length < 1 || photos.length > 5) {
       return json(res, 400, {
@@ -225,29 +310,47 @@ module.exports = async function handler(req, res) {
       return json(res, 200, Object.assign({ ok: true, deduped: true }, recentOrders.get(idem)));
     }
 
+    var prior = await findIdempotentPrint(orderCode);
+    if (prior && prior.ok) {
+      recentOrders.set(idem, prior);
+      return json(res, 200, Object.assign({ ok: true, deduped: true }, prior));
+    }
+
+    if (locks.get(idem)) {
+      return json(res, 409, {
+        ok: false,
+        error: 'in_progress',
+        message: 'This print order is already being processed — wait a moment'
+      });
+    }
+    locks.set(idem, Date.now());
+
     var paidVia = '';
     var amountLabel = '';
-    var status = 'pending_payment';
+    var paymentStatus = 'pending';
+    var statusLabel = 'Pending';
     var fcMeta = null;
+    var wantFc = paymentMethod === 'fc' || paymentMethod === 'coins' || paymentMethod === 'fag';
+    var wantThrone = paymentMethod === 'throne' || paymentMethod === 'throne_proof' || paymentMethod === 'manual';
 
-    if (paymentMethod === 'fc' || paymentMethod === 'coins' || paymentMethod === 'fag') {
-      var spend = await spendPrintFc(user, orderCode);
-      if (!spend.ok) {
+    if (wantFc) {
+      var bal = await getBalance(user);
+      if (!bal.ok || Number(bal.balance || 0) < PRINT_FC_COST) {
+        locks.delete(idem);
         return json(res, 402, {
           ok: false,
-          error: spend.error === 'insufficient' ? 'insufficient_fc' : 'fc_payment_failed',
-          message: spend.error === 'insufficient'
-            ? ('Not enough Coins (need ' + PRINT_FC_COST + ')')
-            : 'Could not verify Coins payment',
-          balance: spend.balance
+          error: 'insufficient_fc',
+          message: 'Not enough Coins (need ' + PRINT_FC_COST + ')',
+          balance: Number(bal.balance || 0) || 0
         });
       }
       paidVia = 'fc';
       amountLabel = PRINT_FC_COST + ' Coins';
-      status = 'paid';
-      fcMeta = { reused: !!spend.reused, ledger: spend.ledger || null, spend: spend.spend || null };
-    } else if (paymentMethod === 'throne' || paymentMethod === 'throne_proof' || paymentMethod === 'manual') {
+      paymentStatus = 'pending';
+      statusLabel = 'Pending';
+    } else if (wantThrone) {
       if (!paymentProof || !isHttpsUrl(paymentProof)) {
+        locks.delete(idem);
         return json(res, 402, {
           ok: false,
           error: 'payment_proof_required',
@@ -255,6 +358,7 @@ module.exports = async function handler(req, res) {
         });
       }
       if (!hostAllowed(paymentProof)) {
+        locks.delete(idem);
         return json(res, 400, {
           ok: false,
           error: 'payment_proof_host_blocked',
@@ -263,8 +367,11 @@ module.exports = async function handler(req, res) {
       }
       paidVia = 'throne_proof';
       amountLabel = '$40';
-      status = 'paid';
+      // Never auto-verify Throne screenshots — admin reviews manually.
+      paymentStatus = 'pending_payment_verification';
+      statusLabel = 'Pending Payment Verification';
     } else {
+      locks.delete(idem);
       return json(res, 402, {
         ok: false,
         error: 'payment_required',
@@ -272,7 +379,6 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Never trust client paid=true / provider alone — only the branches above set paidVia.
     var requestPayload = {
       name: name,
       age: age,
@@ -282,51 +388,86 @@ module.exports = async function handler(req, res) {
       payment_proof: paidVia === 'throne_proof' ? paymentProof : '',
       order_code: orderCode,
       paid_via: paidVia,
-      payment_status: status,
+      payment_status: paymentStatus,
+      amount: amountLabel,
       author: user,
       user_id: user,
       consent: true,
       photo_count: photos.length,
-      submitted_via: 'api/print-submit'
+      submitted_via: 'api/print-submit',
+      coins_charged: false,
+      created_at: new Date().toISOString()
     };
 
+    // 1) Persist the order BEFORE charging Coins so a failed create never drains the wallet.
     var cfReq = await createCfPrintRequest({
       kind: 'print_request',
       user_id: user,
       amount: amountLabel,
-      coins: paidVia === 'fc' ? PRINT_FC_COST : 0,
+      coins: wantFc ? PRINT_FC_COST : 0,
       provider: paidVia,
-      label: 'PRINT ' + orderCode,
+      label: 'PRINT ' + orderCode + (String(name).indexOf('TEST') === 0 ? ' TEST' : ''),
       payload: requestPayload
     });
 
     var requestId = cfReq && cfReq.id ? String(cfReq.id) : '';
+
+    // 2) Charge Coins only after the Admin row exists.
+    if (wantFc) {
+      var spend = await spendPrintFc(user, orderCode);
+      if (!spend.ok) {
+        locks.delete(idem);
+        return json(res, 402, {
+          ok: false,
+          error: spend.error === 'insufficient' ? 'insufficient_fc' : 'fc_payment_failed',
+          message: spend.error === 'insufficient'
+            ? ('Not enough Coins (need ' + PRINT_FC_COST + ')')
+            : 'Could not charge Coins — order saved as unpaid for admin review',
+          balance: spend.balance,
+          request_id: requestId,
+          order_code: orderCode,
+          payment_status: 'pending_payment',
+          coins_charged: false
+        });
+      }
+      fcMeta = { reused: !!spend.reused, ledger: spend.ledger || null, spend: spend.spend || null };
+      requestPayload.coins_charged = true;
+      requestPayload.payment_status = 'pending';
+      paymentStatus = 'pending';
+      statusLabel = 'Pending';
+    }
+
     var out = {
       ok: true,
       order_code: orderCode,
       request_id: requestId,
       status: 'submitted',
-      payment_status: status,
+      payment_status: paymentStatus,
       paid_via: paidVia,
       amount: amountLabel,
       photo_count: photos.length,
       user: user,
+      coins_charged: !!(wantFc && requestPayload.coins_charged),
       fc: fcMeta
     };
 
     recentOrders.set(idem, out);
     setTimeout(function () { recentOrders.delete(idem); }, 15 * 60 * 1000);
+    await saveIdempotentPrint(orderCode, out);
 
     await notifyMastersan({
       order_code: orderCode,
       user: user,
-      payment_label: paidVia === 'fc' ? (PRINT_FC_COST + ' Coins') : 'Throne',
+      payment_label: wantFc ? (PRINT_FC_COST + ' Coins') : 'Throne $40 (manual verify)',
+      status_label: statusLabel,
       photo_count: photos.length,
       request_id: requestId
     });
 
+    locks.delete(idem);
     return json(res, 200, out);
   } catch (e) {
+    if (idem) locks.delete(idem);
     return json(res, 500, {
       ok: false,
       error: 'print_submit_failed',

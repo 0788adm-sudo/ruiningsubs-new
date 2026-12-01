@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612011300"/>
+  <meta name="rs-app-build" content="202612011400"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612011300';
+  window.__RS_APP_BUILD='202612011400';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -4796,25 +4796,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <div class="pe-muted" style="font-size:12px;margin-top:8px;line-height:1.45">Put this code in your Throne note / payment memo, then upload the payment screenshot below.</div>
               <div id="pe-pay-status" class="pe-muted" style="font-size:12px;margin-top:8px">Payment: not verified yet</div>
             </div>
-            <div class="pe-pay-grid">
-              <div class="pe-pay-opt">
-                <div class="pe-pay-label">Coins</div>
-                <div class="pe-pay-price">350 Coins</div>
-                <div class="pe-pay-desc">Pay using your existing coin balance. Charged on the server when you send — never marked paid without verification.</div>
-                <button class="pe-btn pe-btn-gold" type="button" onclick="payPrintWithCoins()">Pay 350 Coins</button>
-                <button class="pe-btn pe-btn-ghost" type="button" onclick="openCoinShop()">Need coins?</button>
-              </div>
-              <div class="pe-pay-opt">
-                <div class="pe-pay-label">Throne</div>
-                <div class="pe-pay-price">$40</div>
-                <div class="pe-pay-desc">Pay externally on Throne, then upload the payment receipt with your order code.</div>
-                <a class="pe-btn pe-btn-purple" id="pe-pay-throne-top" href="https://throne.com/mastersan/item/01F215C1-ABE2-4A81-A582-49A7AFCA9C9E" target="_blank" rel="noopener">Pay $40 via Throne</a>
-              </div>
-            </div>
-          </section>
-
-          <section class="pe-section" aria-label="Order form">
-            <div class="pe-section-title">Order form</div>
 
             <div class="pe-form-sec">Your photos</div>
             <div class="form-group">
@@ -4822,6 +4803,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <input type="file" id="pe-photos" accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" multiple style="width:100%;padding:12px;background:var(--elev);border:1px solid var(--border);border-radius:12px;color:#fff"/>
               <div id="pe-photos-count" class="pe-muted" style="font-size:11px;margin-top:6px">0 / 5 selected · need at least 1</div>
               <div id="pe-photos-preview" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px"></div>
+            </div>
+
+            <div class="pe-pay-opt" style="margin:0 0 12px">
+              <div class="pe-pay-label">Throne — $40 USD</div>
+              <div class="pe-pay-price">$40</div>
+              <div class="pe-pay-desc">Pay externally on Throne, then upload the payment receipt with your order code. Admin verifies the screenshot manually — never auto-approved.</div>
+              <a class="pe-btn pe-btn-purple" id="pe-pay-throne-top" href="https://throne.com/mastersan/item/01F215C1-ABE2-4A81-A582-49A7AFCA9C9E" target="_blank" rel="noopener">Pay $40 via Throne</a>
             </div>
 
             <div class="pe-form-sec">Payment receipt</div>
@@ -4832,7 +4820,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             </div>
 
             <div class="pe-form-sec">Your details</div>
-            <div class="form-group"><label>Name / @ / Telegram</label><input type="text" id="pe-name" placeholder="Name or @username"/></div>
+            <div class="form-group"><label>Name / @ / Telegram</label><input type="text" id="pe-name" placeholder="Name or @username / Telegram" required/></div>
+            <div class="pe-form-sec">Extra information</div>
             <div class="form-group"><label>Extra information <span class="pe-muted" style="font-weight:500">(optional)</span></label><input type="text" id="pe-socials" placeholder="Age, city, IG… or skip"/></div>
             <div class="form-group"><label>Description</label><textarea id="pe-desc" rows="3" placeholder="Who you are / what to print / where to paste"></textarea></div>
             <input type="hidden" id="pe-age" value=""/>
@@ -4841,8 +4830,16 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <div class="pe-form-sec">Consent and authorization</div>
             <label class="consent-box"><input type="checkbox" class="consent-check" id="consent-pe"/><span>I confirm I have the legal right and explicit authorization to publish and distribute the depicted person’s image. I will not submit minors, non-consensual intimate imagery, or identifying information intended to facilitate harassment or threats.</span></label>
             <div id="pe-submit-hint" style="font-size:12px;margin:0 0 8px;display:none"></div>
-            <button class="pe-btn pe-btn-gold" type="button" id="btn-pe-submit" disabled>Send paid print request</button>
+            <button class="pe-btn pe-btn-purple" type="button" id="btn-pe-submit" disabled>Send Throne print request</button>
             <a class="pe-btn pe-btn-purple" id="pe-pay-link" href="https://throne.com/mastersan/item/01F215C1-ABE2-4A81-A582-49A7AFCA9C9E" target="_blank" rel="noopener" style="margin-top:10px;display:none" aria-hidden="true">Pay $40 via Throne</a>
+
+            <div class="pe-pay-opt" style="margin-top:16px;border-color:#f5c518">
+              <div class="pe-pay-label">Pay 350 Coins</div>
+              <div class="pe-pay-price">350 Coins</div>
+              <div class="pe-pay-desc">Last step. Completes photos + details first, then the server validates balance, saves the order, and charges exactly 350 Coins atomically.</div>
+              <button class="pe-btn pe-btn-gold" type="button" id="btn-pe-pay-coins" onclick="payPrintWithCoins()">Pay 350 Coins</button>
+              <button class="pe-btn pe-btn-ghost" type="button" onclick="openCoinShop()">Need coins?</button>
+            </div>
           </section>
 
           <section class="pe-section pe-card" aria-label="Order status">
@@ -5555,7 +5552,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612011300';
+    window.__RS_APP_BUILD='202612011400';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5610,8 +5607,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612011300';
-    var CHUNKS=["/app.202612011300.p0.js", "/app.202612011300.p1.js", "/app.202612011300.p2.js", "/app.202612011300.p3.js", "/app.202612011300.p4.js", "/app.202612011300.p5.js", "/app.202612011300.p6.js", "/app.202612011300.p7.js"];
+    var BUILD='202612011400';
+    var CHUNKS=["/app.202612011400.p0.js", "/app.202612011400.p1.js", "/app.202612011400.p2.js", "/app.202612011400.p3.js", "/app.202612011400.p4.js", "/app.202612011400.p5.js", "/app.202612011400.p6.js", "/app.202612011400.p7.js"];
 
     function paintEntered(){
       try{

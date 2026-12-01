@@ -1,6 +1,6 @@
 {
-  "build": "202612011300",
+  "build": "202612011400",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Print Public redesign: gallery fix, compact layout, payment/form simplify"
+  "note": "Print Public audit: atomic coins, Throne manual verify, form order, admin statuses"
 }

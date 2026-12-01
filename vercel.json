@@ -15,6 +15,9 @@
     "api/fc-spend.js": {
       "maxDuration": 30
     },
+    "api/print-submit.js": {
+      "maxDuration": 60
+    },
     "api/session-reset.js": {
       "maxDuration": 60
     },

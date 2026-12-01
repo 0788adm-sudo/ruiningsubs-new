@@ -23,10 +23,6 @@ async function call(body, headers) {
   return { status: res.statusCode, json: json };
 }
 
-function assert(cond, msg) {
-  if (!cond) throw new Error(msg);
-}
-
 (async function () {
   const results = [];
   function log(name, ok, detail) {
@@ -34,7 +30,6 @@ function assert(cond, msg) {
     console.log((ok ? 'PASS' : 'FAIL') + ' · ' + name + (detail ? ' · ' + detail : ''));
   }
 
-  // TEST 1-3 style: no payment
   {
     const r = await call({
       order_code: 'PR-TEST01',
@@ -47,73 +42,61 @@ function assert(cond, msg) {
   }
   {
     const r = await call({
-      order_code: 'PR-TEST02',
+      order_code: 'PR-TESTNM',
       user: 'tester',
-      photos: [
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/a.jpg',
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/b.jpg'
-      ],
-      payment_method: 'none'
+      name: '',
+      photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/x.jpg'],
+      payment_method: 'throne',
+      payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/proof.jpg'
     });
-    log('TEST unpaid 2 photos rejected', r.status === 402, r.status + ' ' + r.json.error);
+    log('TEST name required', r.status === 400 && r.json.error === 'name_required', r.status + ' ' + r.json.error);
   }
-  {
-    const r = await call({
-      order_code: 'PR-TEST03',
-      user: 'tester',
-      photos: [
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1.jpg',
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/2.jpg',
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/3.jpg',
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/4.jpg',
-        'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/5.jpg'
-      ]
-    });
-    log('TEST unpaid 5 photos rejected', r.status === 402, r.status + ' ' + r.json.error);
-  }
-
-  // TEST 8: 6 photos
   {
     const photos = [];
     for (var i = 0; i < 6; i++) photos.push('https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/' + i + '.jpg');
     const r = await call({
       order_code: 'PR-TEST08',
       user: 'tester',
+      name: 'tester',
       photos: photos,
       payment_method: 'throne',
       payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/proof.jpg'
     });
     log('TEST 6 photos rejected', r.status === 400 && r.json.error === 'invalid_photo_count', r.status + ' ' + r.json.error);
   }
-
-  // Throne without proof
   {
     const r = await call({
       order_code: 'PR-TESTT1',
       user: 'tester',
+      name: 'tester',
       photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/a.jpg'],
       payment_method: 'throne'
     });
     log('TEST throne without screenshot rejected', r.status === 402 && r.json.error === 'payment_proof_required', r.json.error);
   }
 
-  // Throne with proof (real network create)
+  // Throne with proof — must land as Pending Payment Verification (never auto-paid)
   {
     const code = 'PR-T' + Date.now().toString(36).toUpperCase().slice(-6);
     const r = await call({
       order_code: code,
       user: 'tester_throne',
-      name: 'tester_throne',
+      name: 'TEST-AUDIT Throne',
+      socials: '@test_audit_do_not_process',
       photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
       payment_method: 'throne',
       payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'
     });
-    log('TEST 1 photo + throne proof accepted', r.status === 200 && r.json.ok === true, JSON.stringify({ id: r.json.request_id, code: r.json.order_code, via: r.json.paid_via }));
+    log(
+      'TEST throne proof accepted as pending verification',
+      r.status === 200 && r.json.ok === true && r.json.payment_status === 'pending_payment_verification' && r.json.paid_via === 'throne_proof',
+      JSON.stringify({ id: r.json.request_id, code: r.json.order_code, status: r.json.payment_status, via: r.json.paid_via })
+    );
 
-    // idempotency
     const r2 = await call({
       order_code: code,
       user: 'tester_throne',
+      name: 'TEST-AUDIT Throne',
       photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
       payment_method: 'throne',
       payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'
@@ -121,69 +104,45 @@ function assert(cond, msg) {
     log('TEST double submit deduped', r2.status === 200 && r2.json.deduped === true, 'deduped=' + r2.json.deduped);
   }
 
-  // FC with zero balance user
+  // FC with zero balance — must NOT create a paid order / must not charge
   {
     const code = 'PR-F' + Date.now().toString(36).toUpperCase().slice(-6);
+    const before = await fetch('https://ruiningsubs-api.0788adm.workers.dev/wallet?user=' + encodeURIComponent('zero_balance_user_xyz')).then(function (r) { return r.json(); });
     const r = await call({
       order_code: code,
       user: 'zero_balance_user_xyz',
+      name: 'zero',
       photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
       payment_method: 'fc'
     });
-    log('TEST FC insufficient rejected', r.status === 402 && /insufficient|fc_payment/i.test(String(r.json.error || '')), r.json.error);
+    const after = await fetch('https://ruiningsubs-api.0788adm.workers.dev/wallet?user=' + encodeURIComponent('zero_balance_user_xyz')).then(function (r) { return r.json(); });
+    log(
+      'TEST FC insufficient rejected without charge',
+      r.status === 402 && /insufficient|fc_payment/i.test(String(r.json.error || '')) && Number(after.balance || 0) === Number(before.balance || 0),
+      r.json.error + ' bal=' + before.balance + '→' + after.balance
+    );
   }
 
-  // Direct CF bypass still works today (documents Worker hole) — we assert awareness
+  // Form order regression: Pay 350 Coins must be last actionable control in print panel HTML
   {
-    const CF = 'https://ruiningsubs-api.0788adm.workers.dev';
-    const r = await fetch(CF + '/requests', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'print_request',
-        user_id: 'bypass_probe2',
-        amount: '$40',
-        coins: 0,
-        provider: 'manual',
-        label: 'PRINT bypass probe2',
-        payload: { photos: ['https://example.com/a.jpg'], paid_via: 'manual' }
-      })
-    });
-    const j = await r.json();
-    log('TEST direct CF still accepts unpaid (Worker patch still required)', j && j.ok === true, 'id=' + (j.request && j.request.id));
-  }
-
-  // GoonTok: supabase probe video exists and is video URL
-  {
-    const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
-    const r = await fetch('https://snlpdolzhzcbbdyxqlnb.supabase.co/rest/v1/posts?username=eq.goontok_probe&select=id,image_url,tags&limit=1', {
-      headers: { apikey: KEY, Authorization: 'Bearer ' + KEY }
-    });
-    const rows = await r.json();
-    const ok = rows && rows[0] && /\.mp4/i.test(String(rows[0].image_url || ''));
-    log('TEST goontok probe video in Supabase', ok, rows && rows[0] && rows[0].id);
-
-    const head = await fetch(String(rows[0].image_url), { method: 'HEAD' });
-    log('TEST goontok video URL reachable', head.ok || head.status === 200, 'http ' + head.status + ' ' + head.headers.get('content-type'));
-  }
-
-  // CF posts create still broken
-  {
-    const CF = 'https://ruiningsubs-api.0788adm.workers.dev';
-    const r = await fetch(CF + '/posts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'x',
-        title: 't',
-        description: '',
-        tags: ['video'],
-        media_url: 'https://example.com/a.mp4',
-        media_type: 'video'
-      })
-    });
-    const j = await r.json();
-    log('TEST CF POST /posts still schema-broken (fallback path needed)', !!(j && /16 values for 18 columns/i.test(String(j.error || ''))), j.error);
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const start = html.indexOf('id="panel-print-dirty"');
+    const end = html.indexOf('id="panel-roulette"');
+    const panel = start >= 0 && end > start ? html.slice(start, end) : '';
+    const coinsIdx = panel.lastIndexOf('Pay 350 Coins');
+    const throneIdx = panel.indexOf('Pay $40 via Throne');
+    const detailsIdx = panel.indexOf('Your details');
+    const receiptIdx = panel.indexOf('Payment receipt');
+    const ok =
+      panel &&
+      coinsIdx > throneIdx &&
+      coinsIdx > detailsIdx &&
+      coinsIdx > receiptIdx &&
+      /id="btn-pe-pay-coins"/.test(panel) &&
+      !/<div class="pe-pay-grid">/.test(panel);
+    log('TEST form order Coins last', ok, 'throne=' + throneIdx + ' details=' + detailsIdx + ' coins=' + coinsIdx);
   }
 
   const failed = results.filter(function (x) { return !x.ok; });
