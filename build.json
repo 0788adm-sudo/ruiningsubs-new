@@ -1,6 +1,6 @@
 {
-  "build": "202612010710",
+  "build": "202612011300",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Pending task delete + 15 capacity; merge Games/XP hub redesign"
+  "note": "Print Public redesign: gallery fix, compact layout, payment/form simplify"
 }

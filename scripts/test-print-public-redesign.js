@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Static + unit checks for Print Public redesign.
+ * Does not invent jobs or hit live payment — verifies markup, gallery JS invariants,
+ * and that /api/print-submit still rejects unpaid / duplicate-unsafe clients.
+ */
+var fs = require('fs');
+var path = require('path');
+var assert = require('assert');
+var root = path.join(__dirname, '..');
+
+function read(p){ return fs.readFileSync(path.join(root, p), 'utf8'); }
+
+var fails = 0;
+function ok(name, cond, detail) {
+  if (cond) console.log('PASS · ' + name);
+  else {
+    fails++;
+    console.log('FAIL · ' + name + (detail ? ' · ' + detail : ''));
+  }
+}
+
+var html = read('index.html');
+var app = read('app.js');
+var build = JSON.parse(read('build.json'));
+var chunks = JSON.parse(read('_app_chunks.json'));
+
+ok('build id present', !!build.build && html.indexOf(build.build) >= 0, build.build);
+ok('chunks match build', chunks.build === build.build && Array.isArray(chunks.chunks) && chunks.chunks.length >= 2);
+
+// Section order: jobs → how → payment → form
+var iJobs = html.indexOf('id="print-jobs-list"');
+var iHow = html.indexOf('How it works');
+var iPay = html.indexOf('Pricing and payment');
+var iForm = html.indexOf('Order form');
+var iConsent = html.indexOf('Consent and authorization');
+ok('jobs before how-it-works', iJobs > 0 && iJobs < iHow);
+ok('how before payment', iHow < iPay);
+ok('payment before form', iPay < iForm);
+ok('consent section present', iConsent > iForm);
+
+// Required IDs preserved for existing JS
+[
+  'pe-order-code','pe-pay-status','btn-pe-copy-code','pe-pay-throne-top','pe-pay-link',
+  'pe-photos','pe-photos-count','pe-photos-preview','pe-proof','pe-proof-preview',
+  'pe-name','pe-socials','pe-desc','pe-age','pe-city','consent-pe','pe-submit-hint','btn-pe-submit',
+  'print-jobs-list','print-videos','pe-jobs-view-all','panel-print-dirty'
+].forEach(function(id){
+  ok('id #'+id, html.indexOf('id="'+id+'"') >= 0);
+});
+
+// Exact how-it-works copy
+ok('step 01 copy', html.indexOf('Upload your photos') >= 0 && html.indexOf('Send 1–5 photos.') >= 0);
+ok('step 02 copy', html.indexOf('Add your details') >= 0);
+ok('step 03 copy', html.indexOf('350 Coins or $40 via Throne.') >= 0);
+ok('step 04 copy', html.indexOf('Printing and confirmation') >= 0);
+ok('hours block', html.indexOf('Monday to Friday, 1:00 PM') >= 0);
+
+// No redundant bottom pricing promo / autoplay hero on print panel
+var panel = html.slice(html.indexOf('id="panel-print-dirty"'), html.indexOf('id="panel-roulette"'));
+ok('no autoplay hero in print panel', panel.indexOf('autoplay') < 0);
+ok('single Throne top CTA', (panel.match(/id="pe-pay-throne-top"/g) || []).length === 1);
+ok('hidden legacy pe-pay-link kept', panel.indexOf('id="pe-pay-link"') >= 0);
+ok('no fake bottom pricing promo', panel.indexOf('Pay for a real public exposure') < 0);
+ok('compact how steps (4)', (panel.match(/pe-how-num/g) || []).length === 4);
+
+// Gallery JS invariants — fix the cross-browser loading bug
+ok('no #t= media fragments in print gallery', app.indexOf("src+(src.indexOf('#')>=0?'':'#t=0.4')") < 0);
+ok('printJobNormSrc strips fragments', app.indexOf('function printJobNormSrc') >= 0 && app.indexOf("src=src.split('#')[0]") >= 0);
+ok('activatePrintJobVideo exported', app.indexOf('window.activatePrintJobVideo=activatePrintJobVideo') >= 0);
+ok('pause other print videos', app.indexOf('function printJobPauseOthers') >= 0);
+ok('IntersectionObserver with fallback', app.indexOf("typeof IntersectionObserver==='undefined'") >= 0 && app.indexOf('function observePrintJobGallery') >= 0);
+ok('retry handler', app.indexOf('window.retryPrintJobVideo=retryPrintJobVideo') >= 0);
+ok('fillPrintVideos delegates', /function fillPrintVideos\(\)\{[\s\S]*?loadPrintJobs\(\)/.test(app));
+ok('no fake view boost in fillPrintVideos', app.indexOf('var boost=1200+(typeof seedHash') < 0);
+ok('preload none until interact', app.indexOf('pe-job-video" playsinline webkit-playsinline preload="none"') >= 0 || app.indexOf("preload=\"none\"") >= 0);
+ok('view-all toggle', app.indexOf('window.togglePrintJobsViewAll') >= 0);
+
+// Parse gallery block
+(function(){
+  var start = app.indexOf('function printJobNormSrc');
+  var end = app.indexOf('var pePhotosData=');
+  try {
+    new Function(app.slice(start, end));
+    ok('gallery JS parses', true);
+  } catch (e) {
+    ok('gallery JS parses', false, e.message);
+  }
+})();
+
+// Backend still locked
+(async function(){
+  try {
+    var handler = require('../api/print-submit.js');
+    function mockReq(body){ return { method:'POST', headers:{}, body:body }; }
+    function mockRes(){
+      var r={statusCode:0,headers:{},body:''};
+      r.setHeader=function(k,v){r.headers[k]=v};
+      r.end=function(b){r.body=b||''};
+      return r;
+    }
+    async function call(body){
+      var res=mockRes();
+      await handler(mockReq(body), res);
+      var json={}; try{json=JSON.parse(res.body||'{}')}catch(e){}
+      return {status:res.statusCode,json:json};
+    }
+    var unpaid = await call({
+      order_code:'PR-REDsgn1',
+      user:'tester',
+      photos:['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/x.jpg'],
+      payment_method:''
+    });
+    ok('print-submit rejects unpaid', unpaid.status === 402, unpaid.status + ' ' + (unpaid.json&&unpaid.json.error));
+
+    var badPhotos = await call({
+      order_code:'PR-REDsgn2',
+      user:'tester',
+      photos:[],
+      payment_method:'fc'
+    });
+    ok('print-submit requires photos', badPhotos.status >= 400, String(badPhotos.status));
+  } catch (e) {
+    ok('print-submit smoke', false, e.message);
+  }
+
+  if (fails) {
+    console.log('\\n'+fails+' failure(s)');
+    process.exit(1);
+  }
+  console.log('\\nAll print-public redesign checks passed');
+})();

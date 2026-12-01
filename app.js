@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010710 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
+/* Ruinexpose app bundle build 202612011300 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6699,7 +6699,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
       var payOk=printPaymentReady();
       if(el){
         if(window.__printPayMethod==='fc'){
-          el.style.color='#22c55e';
+          el.style.color='#f5c518';
           el.textContent='Payment: will charge 350 Coins on send (server-verified) · '+ensurePrintOrderCode();
         }else if(hasProof){
           el.style.color='#f5c518';
@@ -6716,11 +6716,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
       if(hint){
         if(missing.length){
           hint.style.display='block';
-          hint.style.color='#f87171';
+          hint.style.color='#cfcfd6';
           hint.textContent='Cannot send yet: '+missing.join(' · ');
         }else{
           hint.style.display='block';
-          hint.style.color='#22c55e';
+          hint.style.color='#f5c518';
           hint.textContent='Ready to send. Server will reject unpaid requests.';
         }
       }
@@ -6755,29 +6755,335 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
       if(box)box.style.display=isSiteAdmin()?'block':'none';
       try{syncPrintOrderCodeUI()}catch(e){}
       try{loadPrintJobs()}catch(e){}
+      try{fillPrintVideos()}catch(e){}
     }
     window.openPrintDirty=openPrintDirty;
     window.copyPrintOrderCode=copyPrintOrderCode;
     window.ensurePrintOrderCode=ensurePrintOrderCode;
-    function printJobCard(src, poster, p){
+    function printJobNormSrc(src){
+      src=String(src||'').trim();
       if(!src)return '';
-      var clip=src+(src.indexOf('#')>=0?'':'#t=0.4');
-      var post=poster?' poster="'+esc(poster)+'"':'';
-      p=p||{};
-      var views=p.views||p.view_count||0;
-      var likes=p.likes||p.likes_count||0;
-      var cmts=p.comments_count||p.comment_count||(Array.isArray(p.comments)?p.comments.length:0)||0;
-      return '<div style="border-radius:16px;overflow:hidden;border:1px solid #222;margin-bottom:12px;background:#000">'
-        +'<div style="aspect-ratio:1/1;position:relative;background:#000">'
-        +'<video controls playsinline muted preload="auto" controlslist="nodownload"'+post+' style="width:100%;height:100%;display:block;background:#000;object-fit:cover" src="'+esc(clip)+'"></video></div>'
-        +'<div style="display:flex;gap:14px;padding:10px 12px;font-size:12px;font-weight:800;color:#ddd;background:#0c0c10">'
-        +'<span>'+esc(String(views))+' views</span>'
-        +'<span>'+esc(String(likes))+' likes</span>'
-        +'<span>'+esc(String(cmts))+' comments</span></div></div>';
+      // Never use media-fragment seeks (#t=) — hang on moov-at-end MP4s in Chrome/Android.
+      src=src.split('#')[0];
+      try{if(typeof publicMediaUrl==='function') src=publicMediaUrl(src)||src}catch(e){}
+      return src;
     }
-    async function loadPrintJobs(){
+    function printJobPauseOthers(except){
+      try{
+        document.querySelectorAll('#print-jobs-list .pe-job-card.is-playing, #print-jobs-list .pe-job-card[data-pe-active="1"]').forEach(function(card){
+          if(except && card===except)return;
+          var v=card.querySelector('video.pe-job-video');
+          if(v){
+            try{v.pause()}catch(e){}
+            try{v.removeAttribute('src');v.removeAttribute('srcObject');v.load()}catch(e){}
+          }
+          card.classList.remove('is-playing');
+          card.removeAttribute('data-pe-active');
+          var play=card.querySelector('.pe-job-play');
+          if(play) play.hidden=false;
+          var err=card.querySelector('.pe-job-error');
+          if(err) err.hidden=true;
+          var poster=card.querySelector('.pe-job-poster');
+          if(poster) poster.style.opacity='1';
+        });
+      }catch(e){}
+    }
+    function printJobShowError(card, msg){
+      if(!card)return;
+      var err=card.querySelector('.pe-job-error');
+      if(err){
+        err.hidden=false;
+        var t=err.querySelector('.pe-job-error-text');
+        if(t) t.textContent=msg||'Video unavailable';
+      }
+      var play=card.querySelector('.pe-job-play');
+      if(play) play.hidden=false;
+      var poster=card.querySelector('.pe-job-poster');
+      if(poster) poster.style.opacity='1';
+      var v=card.querySelector('video.pe-job-video');
+      if(v){
+        try{v.pause()}catch(e){}
+        try{v.removeAttribute('src');v.removeAttribute('srcObject');v.load()}catch(e){}
+      }
+      card.classList.remove('is-playing');
+      card.removeAttribute('data-pe-active');
+    }
+    function activatePrintJobVideo(card){
+      if(!card)return;
+      var raw=card.getAttribute('data-src')||'';
+      var src=printJobNormSrc(raw);
+      var poster=card.getAttribute('data-poster')||'';
+      try{if(typeof publicMediaUrl==='function') poster=publicMediaUrl(poster)||poster}catch(e){}
+      if(poster && typeof isVideoUrl==='function' && isVideoUrl(poster)) poster='';
+      if(!src || src.indexOf('http')!==0){
+        printJobShowError(card, 'Missing video URL');
+        return;
+      }
+      printJobPauseOthers(card);
+      card.setAttribute('data-pe-active','1');
+      card.classList.add('is-playing');
+      var play=card.querySelector('.pe-job-play');
+      if(play) play.hidden=true;
+      var err=card.querySelector('.pe-job-error');
+      if(err) err.hidden=true;
+      var v=card.querySelector('video.pe-job-video');
+      if(!v){
+        v=document.createElement('video');
+        v.className='pe-job-video';
+        var media=card.querySelector('.pe-job-media');
+        if(media) media.appendChild(v);
+      }
+      v.controls=true;
+      v.playsInline=true;
+      v.setAttribute('playsinline','');
+      v.setAttribute('webkit-playsinline','true');
+      v.setAttribute('controlslist','nodownload');
+      v.preload='auto';
+      v.muted=false;
+      v.defaultMuted=false;
+      try{v.volume=1}catch(e){}
+      if(poster){try{v.poster=poster;v.setAttribute('poster',poster)}catch(e){}}
+      try{
+        if(v.getAttribute('src')!==src){
+          v.src=src;
+          v.setAttribute('src',src);
+        }
+      }catch(e){
+        printJobShowError(card, 'Could not attach video');
+        return;
+      }
+      var onErr=function(){
+        printJobShowError(card, 'Could not play — tap Retry');
+      };
+      v.onerror=onErr;
+      try{v.load()}catch(e){}
+      try{
+        var p=v.play();
+        if(p&&p.then){
+          p.then(function(){
+            var posterEl=card.querySelector('.pe-job-poster');
+            if(posterEl) posterEl.style.opacity='0';
+          }).catch(function(){
+            // Keep player mounted with controls; restore poster behind it for context.
+            try{v.controls=true}catch(e){}
+            var posterEl=card.querySelector('.pe-job-poster');
+            if(posterEl) posterEl.style.opacity='0.35';
+            var err=card.querySelector('.pe-job-error');
+            if(err){
+              err.hidden=false;
+              var t=err.querySelector('.pe-job-error-text');
+              if(t) t.textContent='Tap ▶ on the player to start';
+            }
+          });
+        }else{
+          var posterEl2=card.querySelector('.pe-job-poster');
+          if(posterEl2) posterEl2.style.opacity='0';
+        }
+      }catch(e){onErr()}
+    }
+    window.activatePrintJobVideo=activatePrintJobVideo;
+    function retryPrintJobVideo(btn){
+      var card=btn&&btn.closest?btn.closest('.pe-job-card'):null;
+      if(!card)return;
+      card.removeAttribute('data-pe-active');
+      activatePrintJobVideo(card);
+    }
+    window.retryPrintJobVideo=retryPrintJobVideo;
+    function printJobPosterImgError(img){
+      try{
+        if(!img||!img.parentNode)return;
+        var card=img.closest?img.closest('.pe-job-card'):null;
+        img.onerror=null;
+        var d=document.createElement('div');
+        d.className='pe-job-poster pe-job-poster-fallback';
+        d.setAttribute('aria-hidden','true');
+        img.parentNode.replaceChild(d, img);
+        if(card) card.setAttribute('data-poster','');
+      }catch(e){}
+    }
+    window.printJobPosterImgError=printJobPosterImgError;
+    function printJobPosterIsBlank(dataUrl){
+      // Reject near-black first frames so cards keep the PRINT fallback instead of a black hole.
+      try{
+        if(!dataUrl || dataUrl.indexOf('data:image')!==0) return false;
+        if(dataUrl.length<900) return true;
+        var img=new Image();
+        img.src=dataUrl;
+        // data: URLs decode synchronously in modern browsers once .src is set
+        if(!img.width||!img.height) return false;
+        var c=document.createElement('canvas');
+        var w=Math.min(48, img.width), h=Math.max(1, Math.round(img.height*(w/img.width)));
+        c.width=w;c.height=h;
+        var ctx=c.getContext('2d');
+        ctx.drawImage(img,0,0,w,h);
+        var d=ctx.getImageData(0,0,w,h).data;
+        var sum=0,n=0;
+        for(var i=0;i<d.length;i+=16){ sum+=d[i]+d[i+1]+d[i+2]; n++; }
+        return n>0 && (sum/(n*3))<12;
+      }catch(e){return false}
+    }
+    function printJobCapturePoster(v, src){
+      try{
+        if(!v||!v.videoWidth||!v.videoHeight) return '';
+        var w=v.videoWidth,h=v.videoHeight,max=720;
+        if(w>max){h=Math.round(h*(max/w));w=max}
+        var c=document.createElement('canvas');c.width=w;c.height=h;
+        var ctx=c.getContext('2d');
+        ctx.drawImage(v,0,0,w,h);
+        var sample=ctx.getImageData(0,0,Math.min(48,w),Math.min(48,h)).data;
+        var sum=0,n=0;
+        for(var i=0;i<sample.length;i+=16){ sum+=sample[i]+sample[i+1]+sample[i+2]; n++; }
+        if(n>0 && (sum/(n*3))<12) return '';
+        var data=c.toDataURL('image/jpeg',0.72);
+        if(data&&data.length>800){
+          try{if(typeof cacheVideoPosterUrl==='function') cacheVideoPosterUrl(src||'', data)}catch(e){}
+          return data;
+        }
+      }catch(e){}
+      return '';
+    }
+    function printJobApplyPoster(card, poster){
+      if(!card||!poster)return;
+      poster=String(poster||'').trim();
+      if(!poster)return;
+      try{if(typeof publicMediaUrl==='function') poster=publicMediaUrl(poster)||poster}catch(e){}
+      if(typeof isVideoUrl==='function' && isVideoUrl(poster)) return;
+      if(printJobPosterIsBlank(poster)) return;
+      card.setAttribute('data-poster',poster);
+      var img=card.querySelector('img.pe-job-poster');
+      var fallback=card.querySelector('.pe-job-poster-fallback');
+      if(img){
+        img.src=(typeof feedThumb==='function'?feedThumb(poster,640):poster);
+        img.style.opacity='1';
+      }else if(fallback){
+        var next=document.createElement('img');
+        next.className='pe-job-poster';
+        next.alt='';
+        next.loading='lazy';
+        next.decoding='async';
+        next.src=(typeof feedThumb==='function'?feedThumb(poster,640):poster);
+        fallback.parentNode.replaceChild(next, fallback);
+      }
+      var v=card.querySelector('video.pe-job-video');
+      if(v){try{v.setAttribute('poster',poster);v.poster=poster}catch(e){}}
+    }
+    function printJobWarmCard(card){
+      if(!card||card.getAttribute('data-warmed')==='1'||card.getAttribute('data-pe-active')==='1')return;
+      card.setAttribute('data-warmed','1');
+      var src=printJobNormSrc(card.getAttribute('data-src')||'');
+      if(!src)return;
+      var existing=card.getAttribute('data-poster')||'';
+      if(existing){
+        printJobApplyPoster(card, existing);
+        return;
+      }
+      // Prefer cached/durable thumbs — never CORS-fetch the video blob (R2 blocks local origins).
+      try{
+        if(typeof scheduleVideoPosterFill==='function'){
+          scheduleVideoPosterFill(src, function(data){ if(data) printJobApplyPoster(card, data); });
+        }
+      }catch(e){}
+      // Non-Safari only: one quiet metadata probe to mint a local poster when none exists.
+      // Do not autoplay. Do not use #t= fragments. Skip on Safari to avoid starving playback.
+      try{
+        var safari=typeof isSafariLikeBrowser==='function'&&isSafariLikeBrowser();
+        if(safari) return;
+        if(window.__pePosterBusy) return;
+        var v=card.querySelector('video.pe-job-video');
+        if(!v||v.getAttribute('src')) return;
+        window.__pePosterBusy=1;
+        v.muted=true;
+        v.playsInline=true;
+        v.setAttribute('playsinline','');
+        v.preload='metadata';
+        v.setAttribute('preload','metadata');
+        var done=function(){ window.__pePosterBusy=0; };
+        var finish=function(){
+          try{v.removeAttribute('src');v.removeAttribute('srcObject');v.load()}catch(e){}
+          done();
+        };
+        var tryCapture=function(){
+          try{
+            if(card.getAttribute('data-pe-active')==='1'){finish();return}
+            var data=printJobCapturePoster(v, src);
+            if(data){ printJobApplyPoster(card, data); finish(); return; }
+            // First frame often black — soft-seek without media-fragment URLs.
+            if(v.readyState>=1 && v.duration && isFinite(v.duration) && v.currentTime<0.2){
+              var onSeek=function(){
+                try{
+                  var data2=printJobCapturePoster(v, src);
+                  if(data2) printJobApplyPoster(card, data2);
+                }catch(e){}
+                finish();
+              };
+              v.addEventListener('seeked', onSeek, {once:true});
+              try{v.currentTime=Math.min(0.35, Math.max(0.15, (v.duration||1)*0.05))}catch(e){finish();return}
+              setTimeout(function(){ try{v.removeEventListener('seeked', onSeek)}catch(e){} finish(); }, 2500);
+              return;
+            }
+          }catch(e){}
+          finish();
+        };
+        v.addEventListener('loadeddata', tryCapture, {once:true});
+        v.addEventListener('error', function(){ finish(); }, {once:true});
+        setTimeout(function(){ if(window.__pePosterBusy) finish(); }, 8000);
+        v.src=src;
+        v.setAttribute('src',src);
+        try{v.load()}catch(e){}
+      }catch(e){ window.__pePosterBusy=0; }
+    }
+    function observePrintJobGallery(root){
+      if(!root)return;
+      var cards=root.querySelectorAll('.pe-job-card');
+      if(!cards.length)return;
+      function warm(el){try{printJobWarmCard(el)}catch(e){}}
+      if(typeof IntersectionObserver==='undefined'){
+        Array.prototype.forEach.call(cards, warm);
+        return;
+      }
+      try{
+        if(window.__peJobIO){try{window.__peJobIO.disconnect()}catch(e){}}
+        window.__peJobIO=new IntersectionObserver(function(entries){
+          entries.forEach(function(en){
+            if(en.isIntersecting) warm(en.target);
+          });
+        },{root:null,rootMargin:'200px 0px',threshold:0.01});
+        Array.prototype.forEach.call(cards,function(c){window.__peJobIO.observe(c)});
+      }catch(e){
+        Array.prototype.forEach.call(cards, warm);
+      }
+    }
+    function printJobCard(src, poster, p){
+      src=printJobNormSrc(src);
+      if(!src)return '';
+      p=p||{};
+      poster=String(poster||'').trim();
+      try{if(typeof publicMediaUrl==='function') poster=publicMediaUrl(poster)||poster}catch(e){}
+      if(poster && typeof isVideoUrl==='function' && isVideoUrl(poster)) poster='';
+      var views=p.views||p.view_count||0;
+      var title=String(p.title||p.desc||p.description||'Completed print').slice(0,72);
+      var pid=String(p.id||'').replace(/"/g,'');
+      if(poster && printJobPosterIsBlank(poster)) poster='';
+      var posterHtml=poster
+        ?('<img class="pe-job-poster" src="'+esc(typeof feedThumb==='function'?feedThumb(poster,640):poster)+'" alt="" loading="lazy" decoding="async" onerror="printJobPosterImgError(this)"/>')
+        :('<div class="pe-job-poster pe-job-poster-fallback" aria-hidden="true"></div>');
+      return '<article class="pe-job-card" data-pid="'+esc(pid)+'" data-src="'+esc(src)+'" data-poster="'+esc(poster)+'">'
+        +'<div class="pe-job-media" role="button" tabindex="0" aria-label="Play completed print video" onclick="if(!this.parentNode.classList.contains(\'is-playing\'))activatePrintJobVideo(this.parentNode)" onkeydown="if((event.key===\'Enter\'||event.key===\' \')&&!this.parentNode.classList.contains(\'is-playing\')){event.preventDefault();activatePrintJobVideo(this.parentNode)}">'
+        +posterHtml
+        +'<video class="pe-job-video" playsinline webkit-playsinline preload="none" controlslist="nodownload"'+(poster?' poster="'+esc(poster)+'"':'')+'></video>'
+        +'<span class="pe-job-play" aria-hidden="true">▶</span>'
+        +'<span class="pe-job-error" hidden><span class="pe-job-error-text">Could not play</span> <span class="pe-job-retry" onclick="event.stopPropagation();retryPrintJobVideo(this)">Retry</span></span>'
+        +'</div>'
+        +'<div class="pe-job-meta">'
+        +'<div class="pe-job-title">'+esc(title)+'</div>'
+        +'<div class="pe-job-views">'+esc(String(views))+' views</div>'
+        +'</div></article>';
+    }
+    async function loadPrintJobs(opts){
+      opts=opts||{};
       var box=document.getElementById('print-jobs-list');
       if(!box)return;
+      var moreBtn=document.getElementById('pe-jobs-view-all');
       try{await fetchVideoPosts()}catch(e){}
       var FORCE_PRINT_IDS=['1b547db1-1fc0-45ff-89ed-ee343b85363d'];
       var list=[];
@@ -6788,8 +7094,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
           var src=p.video||p.media_url||'';
           try{
             var media=typeof postMediaList==='function'?postMediaList(p):((p.images||[]).concat([p.image,p.video,p.media_url]));
-            src=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov)/i.test(String(u||''))})[0]||src;
+            var vids=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov|m4v)/i.test(String(u||''))});
+            // Prefer MP4/H.264 for Chrome/Android/embedded browsers; keep MOV/WebM as fallback.
+            var prefer=vids.filter(function(u){return /\.mp4(\?|#|$)/i.test(String(u||'').split('#')[0])});
+            src=(prefer[0]||vids[0]||src);
           }catch(e){}
+          src=printJobNormSrc(src);
           return src?{p:p,src:src}:null;
         }
         try{
@@ -6809,6 +7119,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
         function isPart8(it){
           return /part\s*#?\s*8\b|part#8|parte\s*8/.test(blobOf(it));
         }
+        function looksLikePrint(it){
+          return /print|street|flyer|exposure|public|part\s*#?\s*\d+|parte\s*\d+/.test(blobOf(it));
+        }
         var byId={};
         all.forEach(function(it){if(it&&it.p&&it.p.id!=null)byId[String(it.p.id)]=it});
         FORCE_PRINT_IDS.forEach(function(id){if(byId[id]&&!isErnesto(byId[id])) list.push(byId[id])});
@@ -6817,16 +7130,38 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
           if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
           if(isPart8(it)) list.push(it);
         });
-        if(list.length<2){
+        all.forEach(function(it){
+          if(!it||isErnesto(it))return;
+          if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
+          var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
+          if(!isMasterSanName(u))return;
+          if(looksLikePrint(it)) list.push(it);
+        });
+        if(list.length<4){
           all.forEach(function(it){
-            if(list.length>=2)return;
+            if(list.length>=12)return;
             var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
             if(!isMasterSanName(u)||isErnesto(it))return;
             if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
-            if(/part\s*#?\s*8\b|part#8/.test(blobOf(it)) || String(it.p&&it.p.id)==='1b547db1-1fc0-45ff-89ed-ee343b85363d') list.push(it);
+            list.push(it);
           });
         }
-        list=list.slice(0,2);
+        window.__peJobsAll=list.slice();
+        var showAll=!!(opts.showAll||window.__peJobsShowAll);
+        var limit=showAll?24:6;
+        list=list.slice(0,limit);
+        if(moreBtn){
+          var total=(window.__peJobsAll||[]).length;
+          if(total>6 && !showAll){
+            moreBtn.style.display='block';
+            moreBtn.textContent='View all completed jobs ('+total+')';
+          }else if(showAll && total>6){
+            moreBtn.style.display='block';
+            moreBtn.textContent='Show fewer';
+          }else{
+            moreBtn.style.display='none';
+          }
+        }
       }catch(e){list=[]}
       var html=list.map(function(it){
         var p=it.p||{};
@@ -6837,18 +7172,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010710';
         var poster='';
         try{poster=videoPosterOf(p,it.src)||''}catch(e){}
         var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
-        var likes=p.likes||p.likes_count||0;
-        var cmts=p.commentCount||p.comments_count||p.comment_count||0;
-        return printJobCard(it.src, poster, {views:views,likes:likes,comments_count:cmts});
+        return printJobCard(it.src, poster, {
+          id:p.id,
+          title:p.title||p.desc||p.description||'Completed print',
+          desc:p.desc||p.description||'',
+          views:views
+        });
       }).join('');
-      box.innerHTML=html||'<div style="color:#666;font-size:12px;padding:8px 0">No print jobs yet</div>';
-      Array.prototype.forEach.call(box.querySelectorAll('video'),function(v){
-        v.addEventListener('loadedmetadata',function(){
-          try{if(v.currentTime<0.3)v.currentTime=0.4}catch(e){}
-        },{once:true});
-      });
+      box.innerHTML=html
+        ?('<div class="pe-jobs-grid">'+html+'</div>')
+        :'<div class="pe-jobs-empty">Completed print videos appear here when available.</div>';
+      observePrintJobGallery(box);
     }
     window.loadPrintJobs=loadPrintJobs;
+    window.togglePrintJobsViewAll=function(){
+      window.__peJobsShowAll=!window.__peJobsShowAll;
+      try{loadPrintJobs({showAll:window.__peJobsShowAll})}catch(e){}
+    };
 
     var pePhotosData=[]; // flyer photos (1–5)
     var peProofData=''; // payment screenshot data URL
@@ -23929,39 +24269,11 @@ function pendingRouletteTasks(){
       });
     }
     function fillPrintVideos(){
-      var box=document.getElementById('print-videos');
-      if(!box)return;
-      var src=(posts||[]).concat(normalFeedPosts||[]).concat(window.__videoCache||[]);
-      var seen={};
-      var list=src.filter(function(p){
-        var u=String(p.user||'').toLowerCase();
-        if(u.indexOf('mastersan')<0)return false;
-        var vid=false;
-        try{vid=(p.videos&&p.videos.length)||(p.video)||/video/i.test(String(p.type||''))||(p.tags||[]).some(function(t){return /video|print/i.test(t)})}catch(e){}
-        if(!vid)return false;
-        var id=String(p.id||'');
-        if(seen[id])return false;
-        seen[id]=1;
-        return true;
-      }).slice(0,12);
-      box.innerHTML=list.length?list.map(function(p){
-        var src='';
-        try{
-          src=(p.videos&&p.videos[0])||p.video||p.media_url||'';
-          if(!src && p.images){
-            src=(p.images||[]).filter(function(u){return typeof isVideoUrl==='function'&&isVideoUrl(u)})[0]||'';
-          }
-          if(!src && typeof isVideoUrl==='function' && isVideoUrl(p.image)) src=p.image;
-        }catch(e){}
-        var poster=p.poster||'';
-        var player=src
-          ? '<video controls playsinline webkit-playsinline preload="metadata" poster="'+esc(poster)+'" style="width:100%;border-radius:12px;background:#000;max-height:320px" src="'+esc(src)+'"></video>'
-          : '<div style="padding:20px;text-align:center;color:#9a9aa3">Video loading…</div>';
-        var raw=Number(p.views||0);
-        var boost=1200+(typeof seedHash==='function'?seedHash(String(p.id))%1800:800);
-        var shown=displayViews(raw)+boost;
-        return '<div style="background:#141418;border:1px solid #2a2a32;border-radius:14px;color:#fff;padding:10px;margin-bottom:12px">'+player+'<div style="font-size:13px;font-weight:700;margin-top:8px">@'+esc(p.user||'')+' · '+esc(String(p.title||'Print video'))+'</div><div style="font-size:12px;color:#9a9aa3;margin-top:4px">👀 '+shown.toLocaleString()+' views</div></div>';
-      }).join(''):'<div style="color:#9a9aa3;font-size:13px">Print videos from @MasterSan appear here.</div>';
+      // Unified completed-jobs gallery lives in #print-jobs-list (top of Print Public).
+      // Keep this hook so showPanel('print-dirty') still refreshes the gallery.
+      try{loadPrintJobs()}catch(e){}
+      var legacy=document.getElementById('print-videos');
+      if(legacy) legacy.innerHTML='';
     }
     window.fillHomePostStrip=fillHomePostStrip;
     window.fillPrintVideos=fillPrintVideos;
