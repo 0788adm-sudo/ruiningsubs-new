@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612011300 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
+/* Ruinexpose app bundle build 202612011400 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011400';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6694,38 +6694,45 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
       var el=document.getElementById('pe-pay-status');
       var hint=document.getElementById('pe-submit-hint');
       var btn=document.getElementById('btn-pe-submit');
+      var coinsBtn=document.getElementById('btn-pe-pay-coins');
       var photosN=(typeof pePhotosData!=='undefined' && pePhotosData)?pePhotosData.length:0;
       var hasProof=!!window.__peProofData;
-      var payOk=printPaymentReady();
+      var nameOk=!!((document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim());
+      var consentOk=!!(document.getElementById('consent-pe')&&document.getElementById('consent-pe').checked);
       if(el){
         if(window.__printPayMethod==='fc'){
           el.style.color='#f5c518';
-          el.textContent='Payment: will charge 350 Coins on send (server-verified) · '+ensurePrintOrderCode();
+          el.textContent='Payment: Pay 350 Coins charges on the server after the order is saved · '+ensurePrintOrderCode();
         }else if(hasProof){
           el.style.color='#f5c518';
-          el.textContent='Payment: Throne screenshot attached · code '+ensurePrintOrderCode();
+          el.textContent='Payment: Throne screenshot attached · pending manual verification · '+ensurePrintOrderCode();
         }else{
           el.style.color='#9a9aa3';
-          el.textContent='Payment: not verified — pay 350 Coins or upload Throne screenshot';
+          el.textContent='Payment: upload Throne screenshot or use Pay 350 Coins at the bottom';
         }
       }
-      var missing=[];
-      if(photosN<1) missing.push('add 1–5 flyer photos');
-      if(photosN>5) missing.push('max 5 flyer photos');
-      if(!payOk) missing.push('pay 350 Coins or upload payment screenshot');
+      var missingThrone=[];
+      if(photosN<1) missingThrone.push('add 1–5 flyer photos');
+      if(photosN>5) missingThrone.push('max 5 flyer photos');
+      if(!nameOk) missingThrone.push('fill Name / @ / Telegram');
+      if(!hasProof) missingThrone.push('upload Throne payment screenshot');
+      if(!consentOk) missingThrone.push('check consent');
       if(hint){
-        if(missing.length){
+        if(missingThrone.length){
           hint.style.display='block';
           hint.style.color='#cfcfd6';
-          hint.textContent='Cannot send yet: '+missing.join(' · ');
+          hint.textContent='Throne send blocked: '+missingThrone.join(' · ');
         }else{
           hint.style.display='block';
           hint.style.color='#f5c518';
-          hint.textContent='Ready to send. Server will reject unpaid requests.';
+          hint.textContent='Ready to send Throne request · status will be Pending Payment Verification';
         }
       }
       if(btn && !window.__printSubmitting){
-        btn.disabled=missing.length>0;
+        btn.disabled=missingThrone.length>0;
+      }
+      if(coinsBtn && !window.__printSubmitting){
+        coinsBtn.disabled=!!(photosN<1||photosN>5||!nameOk||!consentOk);
       }
     }
     function syncPrintOrderCodeUI(){
@@ -7258,8 +7265,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
       });
       var consent=document.getElementById('consent-pe');
       if(consent) consent.addEventListener('change', function(){try{refreshPrintPayStatus()}catch(e){}});
+      var nameInput=document.getElementById('pe-name');
+      if(nameInput) nameInput.addEventListener('input', function(){try{refreshPrintPayStatus()}catch(e){}});
       var sub=document.getElementById('btn-pe-submit');
-      if(sub)sub.onclick=submitPublicExposureRequest;
+      if(sub)sub.onclick=function(){return submitPublicExposureRequest({forceFc:false})};
       var adb=document.getElementById('btn-pe-admin-post');
       if(adb)adb.onclick=submitAdminPrintFollowup;
       try{refreshPrintPayStatus()}catch(e){}
@@ -7275,13 +7284,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
       var socials=(document.getElementById('pe-socials')&&document.getElementById('pe-socials').value||'').trim();
       var story=(document.getElementById('pe-desc')&&document.getElementById('pe-desc').value||'').trim();
       if(story) socials=socials? (socials+' · '+story):story;
-      if(!name) name=(currentUser&&currentUser.name)||'Anon';
+      if(!name){toast('Fill Name / @ / Telegram');refreshPrintPayStatus();return false}
       if(!pePhotosData.length){toast('Add at least 1 flyer photo');refreshPrintPayStatus();return false}
       if(pePhotosData.length>5){toast('Max 5 flyer photos');refreshPrintPayStatus();return false}
 
       var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
       if(!wantFc && !peProofData){
-        toast('Pay 350 Coins or upload a Throne payment screenshot first');
+        toast('Upload a Throne payment screenshot, or use Pay 350 Coins at the bottom');
         refreshPrintPayStatus();
         return false;
       }
@@ -7289,8 +7298,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
       var orderCode=ensurePrintOrderCode();
       var author=(currentUser&&currentUser.name)||('Anon_'+Math.floor(Math.random()*9000+1000));
       var btn=document.getElementById('btn-pe-submit');
+      var coinsBtn=document.getElementById('btn-pe-pay-coins');
       window.__printSubmitting=true;
       if(btn){btn.disabled=true;btn.setAttribute('data-label',btn.textContent);btn.textContent='Sending…'}
+      if(coinsBtn){coinsBtn.disabled=true;coinsBtn.setAttribute('data-label',coinsBtn.textContent);coinsBtn.textContent=wantFc?'Charging 350 Coins…':'Please wait…'}
 
       try{
         toast('Uploading photos…');
@@ -7368,7 +7379,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
           paid_via:paidVia,
           author:author,
           at:Date.now(),
-          paid:true,
+          paid:paidVia==='fc',
+          payment_status:apiJson.payment_status||(wantFc?'pending':'pending_payment_verification'),
           cf_request_id:apiJson.request_id||'',
           status:apiJson.status||'submitted'
         };
@@ -7402,8 +7414,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
         toast(apiJson.deduped
           ?('Already submitted · '+orderCode)
           :(paidVia==='fc'
-            ?('Paid '+amountLabel+' · sent · '+orderCode)
-            :('Paid request sent · '+orderCode+' · Admin notified')));
+            ?('Order saved · '+amountLabel+' charged · Pending · '+orderCode)
+            :('Order saved · Pending Payment Verification · '+orderCode)));
         showPanel('print-dirty');
         return true;
       }catch(e){
@@ -7413,8 +7425,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011300';
       }finally{
         window.__printSubmitting=false;
         if(btn){
-          btn.textContent=btn.getAttribute('data-label')||'Send paid print request';
+          btn.textContent=btn.getAttribute('data-label')||'Send Throne print request';
           try{refreshPrintPayStatus()}catch(e){btn.disabled=false}
+        }
+        if(coinsBtn){
+          coinsBtn.textContent=coinsBtn.getAttribute('data-label')||'Pay 350 Coins';
+          try{refreshPrintPayStatus()}catch(e){coinsBtn.disabled=false}
         }
       }
     }
@@ -12717,15 +12733,23 @@ async function claimPayPalPack(p){
         +'<div style="font-size:12px;color:#9a9aa8;margin-top:10px">'+pct+'%</div></div>';
     }
     async function payPrintWithCoins(){
-      // Do NOT spend FC in the browser. /api/print-submit charges 350 FC server-side
-      // after validating the order, so unpaid / forged requests cannot land in Admin.
+      // Do NOT spend FC in the browser. /api/print-submit creates the Admin order first,
+      // then charges exactly 350 Coins server-side (atomic create-then-charge).
+      if(window.__printSubmitting){toast('Already sending…');return}
       if(!(pePhotosData&&pePhotosData.length)){
         toast('Add 1–5 flyer photos first, then pay 350 Coins');
         return;
       }
       if(pePhotosData.length>5){toast('Max 5 flyer photos');return}
+      var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
+      if(!name){toast('Fill Name / @ / Telegram before paying with Coins');return}
+      if(!requireConsent('consent-pe')) return;
       var bal=0;
-      try{bal=await cfWalletGet(coinUserId())}catch(e){}
+      try{bal=await cfWalletGet(coinUserId())}catch(e){bal=-1}
+      if(bal<0){
+        toast('Could not read Coins balance — try again');
+        return;
+      }
       if(!(bal>=350)){
         try{openNeedCoins({cost:350,why:'print'})}catch(e){try{openCoinShop()}catch(err){}}
         toast('Need 350 Coins for Street Print');
@@ -12734,15 +12758,19 @@ async function claimPayPalPack(p){
       window.__printPayMethod='fc';
       window.__printPaidFC=true; // UI hint only — server still verifies/charges
       try{refreshPrintPayStatus()}catch(e){}
-      payProgress(true,'Print · 350 Coins','Verifying payment on server…',40);
+      payProgress(true,'Print · 350 Coins','Saving order, then charging 350 Coins…',40);
       try{
         var sent=await submitPublicExposureRequest({forceFc:true});
         if(sent){
-          payProgress(true,'Sent','Admin has your paid print request',100);
+          payProgress(true,'Sent','Order saved · Pending in Admin',100);
           setTimeout(function(){payProgress(false)},900);
           return;
         }
       }catch(e){}
+      // Failed submit — clear the UI pay hint so users are not told they already paid.
+      window.__printPaidFC=false;
+      window.__printPayMethod='';
+      try{refreshPrintPayStatus()}catch(e){}
       payProgress(false);
     }
     async function unlockRouletteWithCoins(){
@@ -15096,6 +15124,8 @@ function pendingRouletteTasks(){
           if(act==='print-approve') return (window.approveCloudflarePrintRequest||approveCloudflarePrintRequest)(id);
           if(act==='print-reject') return (window.rejectCloudflarePrintRequest||rejectCloudflarePrintRequest)(id,paid);
           if(act==='print-sent') return (window.markPrintRequestSent||markPrintRequestSent)(id);
+          if(act==='print-verify') return (window.verifyPrintPayment||verifyPrintPayment)(id);
+          if(act==='print-printing') return (window.markPrintPrinting||markPrintPrinting)(id);
           if(act==='coin-approve') return (window.approveCoinRequestCustom||approveCoinRequestCustom)(id,inputId);
           if(act==='coin-reject') return (window.rejectCoinRequestAdmin||rejectCoinRequestAdmin)(id);
         }catch(e){toast((e&&e.message)||'Admin action failed')}
@@ -40245,6 +40275,59 @@ async function onIdFace(e){
       }catch(e){}
       return Object.keys(ids);
     }
+    async function loadPrintWorkflowMap(){
+      var map={};
+      try{
+        var local=JSON.parse(localStorage.getItem('rs_print_workflow')||'{}')||{};
+        Object.keys(local).forEach(function(id){map[String(id)]=local[id]});
+      }catch(e){}
+      try{
+        var r=await fetch(CF_API+'/notifs?to=__PRINT_STATUS__',{cache:'no-store'});
+        var j=await r.json().catch(function(){return{}});
+        ((j&&j.notifs)||[]).forEach(function(n){
+          try{
+            var m=typeof n.message==='string'?JSON.parse(n.message||'{}'):(n.message||{});
+            var id=String((m&&m.id)||n.post_id||'');
+            if(!id||!m||!m.status) return;
+            var prev=map[id];
+            if(!prev || Number(m.at||0)>=Number(prev.at||0)) map[id]=m;
+          }catch(e){}
+        });
+      }catch(e){}
+      return map;
+    }
+    async function recordPrintWorkflow(id, status, extra){
+      id=String(id||'');
+      if(!id) throw new Error('Missing print request id');
+      var payload=Object.assign({
+        id:id,
+        status:String(status||'pending'),
+        at:Date.now(),
+        by:(currentUser&&currentUser.name)||'admin'
+      }, extra||{});
+      try{
+        var local=JSON.parse(localStorage.getItem('rs_print_workflow')||'{}')||{};
+        local[id]=payload;
+        localStorage.setItem('rs_print_workflow', JSON.stringify(local));
+      }catch(e){}
+      var r=await fetch(CF_API+'/notifs',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({
+          to_username:'__PRINT_STATUS__',
+          from_username:payload.by,
+          type:'print_status_'+payload.status,
+          post_id:id,
+          message:JSON.stringify(payload),
+          created_at:new Date().toISOString(),
+          read:false
+        })
+      });
+      var j=await r.json().catch(function(){return{}});
+      if(!r.ok || j.ok===false) throw new Error((j&&j.error)||('Could not save print status ('+r.status+')'));
+      return j;
+    }
     async function recordPrintFulfilled(id, status, extra){
       id=String(id||'');
       if(!id) throw new Error('Missing print request id');
@@ -40255,6 +40338,7 @@ async function onIdFace(e){
         by:(currentUser&&currentUser.name)||'admin'
       }, extra||{});
       markDismissed('rs_print_fulfilled', id);
+      try{await recordPrintWorkflow(id, payload.status, extra)}catch(e){console.warn(e)}
       var r=await fetch(CF_API+'/notifs',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
@@ -40273,14 +40357,32 @@ async function onIdFace(e){
       if(!r.ok || j.ok===false) throw new Error((j&&j.error)||('Could not save print status ('+r.status+')'));
       return j;
     }
-    function printStatusMeta(r){
+    function printStatusMeta(r, workflow){
       var via=String(r.paid_via||'');
-      var secure=r.submitted_via==='api/print-submit'||via==='fc'||(via==='throne_proof'&&r.payment_proof);
-      var paid=secure || String(r.payment_status||'').toLowerCase()==='paid';
-      var label=paid?'paid':(via?'pending payment':'pending payment');
-      var cls=paid?'paid':'pending';
+      var raw=String((workflow&&workflow.status)||r.payment_status||'').toLowerCase().replace(/\s+/g,'_');
       var viaLabel=via==='fc'?'Coins (350)':(via==='throne_proof'?'Throne + screenshot':(via==='manual'?'Manual / unverified':(via||'unverified')));
-      return {paid:paid,secure:secure,label:label,cls:cls,viaLabel:viaLabel};
+      // Never treat Throne screenshot upload as automatic payment verification.
+      var needsVerify=via==='throne_proof' && raw!=='payment_verified' && raw!=='approved' && raw!=='printing' && raw!=='completed' && raw!=='pending';
+      if(raw==='pending_payment_verification' || raw==='pending_payment' || needsVerify){
+        return {key:'pending_payment_verification',label:'Pending Payment Verification',cls:'pending',viaLabel:viaLabel,canProcess:false,needsVerify:true};
+      }
+      if(raw==='printing'){
+        return {key:'printing',label:'Printing',cls:'paid',viaLabel:viaLabel,canProcess:true,needsVerify:false};
+      }
+      if(raw==='approved'){
+        return {key:'approved',label:'Approved',cls:'paid',viaLabel:viaLabel,canProcess:true,needsVerify:false};
+      }
+      if(raw==='completed' || raw==='sent'){
+        return {key:'completed',label:'Completed',cls:'paid',viaLabel:viaLabel,canProcess:true,needsVerify:false};
+      }
+      if(raw==='rejected'){
+        return {key:'rejected',label:'Rejected',cls:'pending',viaLabel:viaLabel,canProcess:false,needsVerify:false};
+      }
+      // Coins (or Throne after manual verify) → Pending for fulfillment.
+      if(via==='fc' || raw==='payment_verified' || raw==='pending' || raw==='paid'){
+        return {key:'pending',label:'Pending',cls:'paid',viaLabel:viaLabel,canProcess:true,needsVerify:false};
+      }
+      return {key:'pending_payment_verification',label:'Pending Payment Verification',cls:'pending',viaLabel:viaLabel,canProcess:false,needsVerify:true};
     }
     async function renderAdminPrints(box){
       box=box||document.getElementById('admin-req-print');
@@ -40288,6 +40390,7 @@ async function onIdFace(e){
       box.innerHTML='<div class="empty">Loading Print requests…</div>';
       try{
         var fulfilled=await loadPrintFulfilledIds();
+        var workflow=await loadPrintWorkflowMap();
         var rows=await cfAdminRequests('pending','print_request');
         var requests=(rows||[]).map(function(row){
           var q={};
@@ -40303,8 +40406,9 @@ async function onIdFace(e){
             order_code:q.order_code||'',
             paid_via:q.paid_via||row.provider||'',
             payment_status:q.payment_status||'',
+            coins_charged:!!q.coins_charged,
             photo_count:q.photo_count||(Array.isArray(q.photos)?q.photos.length:0),
-            amount:row.amount||'',
+            amount:row.amount||q.amount||'',
             author:q.author||q.user_id||row.user_id||'',
             user_id:q.user_id||row.user_id||q.author||'',
             submitted_via:q.submitted_via||'',
@@ -40315,12 +40419,12 @@ async function onIdFace(e){
         requests.sort(function(a,b){return (b.at||0)-(a.at||0)});
         window.__peAdminCache=requests;
         if(!requests.length){
-          box.innerHTML='<div class="empty">No active Print requests.<br><span style="font-size:12px">Rejected / sent orders stay out of this tray.</span></div>';
+          box.innerHTML='<div class="empty">No active Print requests.<br><span style="font-size:12px">Rejected / completed orders stay out of this tray.</span></div>';
           try{refreshAdminBadges()}catch(e){}
           return;
         }
-        box.innerHTML=requests.slice(0,40).map(function(r){
-          var st=printStatusMeta(r);
+        box.innerHTML='<div style="font-size:12px;color:var(--muted);margin:0 0 10px">Statuses: Pending · Pending Payment Verification · Approved · Rejected · Printing · Completed</div>'+requests.slice(0,40).map(function(r){
+          var st=printStatusMeta(r, workflow[String(r.id)]);
           var sid=String(r.id).replace(/[^a-zA-Z0-9_-]/g,'_');
           var photosHtml=(r.photos||[]).slice(0,6).map(function(src){
             return '<a href="'+esc(src)+'" target="_blank" rel="noopener"><img src="'+esc(src)+'" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--border)"/></a>';
@@ -40328,13 +40432,20 @@ async function onIdFace(e){
           var when='';
           try{when=r.at?new Date(r.at).toLocaleString():''}catch(e){when=r.at?ago(r.at):''}
           var proofHtml=r.payment_proof
-            ?('<div style="margin:8px 0;padding:8px;border:1px solid #f5c518;border-radius:10px;background:rgba(245,197,24,.08)"><div style="font-size:11px;font-weight:800;color:#f5c518;margin-bottom:6px">Payment screenshot</div><a href="'+esc(r.payment_proof)+'" target="_blank" rel="noopener"><img src="'+esc(r.payment_proof)+'" loading="lazy" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000"/></a></div>')
-            :(st.paid&&String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
-          var actions=st.paid
-            ?('<button class="btn btn-primary btn-sm" type="button" id="btn-print-sent-'+sid+'" data-admin="print-sent" data-id="'+esc(String(r.id))+'">Enviar / Mark sent</button>'
-              +'<button class="btn btn-secondary btn-sm" type="button" data-admin="print-approve" data-id="'+esc(String(r.id))+'">Publish</button>'
-              +'<button class="btn btn-ghost btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="1">Reject</button>')
-            :('<button class="btn btn-danger btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="0">Reject unpaid</button>');
+            ?('<div style="margin:8px 0;padding:8px;border:1px solid #f5c518;border-radius:10px;background:rgba(245,197,24,.08)"><div style="font-size:11px;font-weight:800;color:#f5c518;margin-bottom:6px">Payment screenshot · open to review</div><a href="'+esc(r.payment_proof)+'" target="_blank" rel="noopener"><img src="'+esc(r.payment_proof)+'" loading="lazy" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000"/></a></div>')
+            :(String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment (350) — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
+          var actions='';
+          if(st.needsVerify){
+            actions='<button class="btn btn-primary btn-sm" type="button" data-admin="print-verify" data-id="'+esc(String(r.id))+'">Approve payment</button>'
+              +'<button class="btn btn-danger btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="0">Reject payment</button>';
+          }else if(st.canProcess){
+            actions='<button class="btn btn-secondary btn-sm" type="button" data-admin="print-approve" data-id="'+esc(String(r.id))+'">Approve / Publish</button>'
+              +'<button class="btn btn-ghost btn-sm" type="button" data-admin="print-printing" data-id="'+esc(String(r.id))+'">Mark Printing</button>'
+              +'<button class="btn btn-primary btn-sm" type="button" id="btn-print-sent-'+sid+'" data-admin="print-sent" data-id="'+esc(String(r.id))+'">Mark Completed</button>'
+              +'<button class="btn btn-ghost btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="1">Reject</button>';
+          }else{
+            actions='<button class="btn btn-danger btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="0">Reject</button>';
+          }
           return '<div class="admin-card" id="print-req-'+esc(String(r.id))+'">'
             +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">'
             +'<div><div style="font-weight:900">'+esc(r.name||'Request')+(r.order_code?' · <code style="color:#f5c518">'+esc(r.order_code)+'</code>':'')+'</div>'
@@ -40343,7 +40454,7 @@ async function onIdFace(e){
             +(r.socials?'<div style="font-size:12px;margin-top:8px;white-space:pre-wrap">'+esc(r.socials)+'</div>':'')
             +proofHtml
             +(photosHtml?'<div style="font-size:11px;color:var(--muted);margin:8px 0 4px">Flyer photos ('+(r.photo_count||((r.photos&&r.photos.length)||0))+')</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">'+photosHtml+'</div>':'<div style="font-size:12px;color:var(--muted);margin:8px 0">No photos attached.</div>')
-            +(st.paid?'<textarea id="print-sent-note-'+sid+'" placeholder="Optional note / chat proof text…" style="width:100%;min-height:54px;margin-top:10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea>':'')
+            +(st.canProcess?'<textarea id="print-sent-note-'+sid+'" placeholder="Optional note / chat proof text…" style="width:100%;min-height:54px;margin-top:10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea>':'')
             +'<div class="admin-actions">'+actions+'</div></div>';
         }).join('');
         try{refreshAdminBadges()}catch(e){}
@@ -40370,22 +40481,39 @@ async function onIdFace(e){
         await recordPrintFulfilled(id,'sent',{note:note});
         // Clear from CF pending queue without destroying wallet/ledger audit.
         try{await cfAdminRejectRequest(id,'completed_sent')}catch(e){console.warn('print clear pending',e)}
-        toast('✓ Print marked sent');
+        toast('✓ Print marked Completed');
         await renderAdminPrints();
         try{refreshAdminBadges()}catch(e){}
       }catch(e){
-        toast((e&&e.message)||'Could not mark as sent');
-        if(btn){btn.disabled=false;btn.textContent='Enviar / Mark sent'}
+        toast((e&&e.message)||'Could not mark as completed');
+        if(btn){btn.disabled=false;btn.textContent='Mark Completed'}
       }finally{
         try{delete window.__printMarkLocks[id]}catch(e){}
       }
     }
+    async function verifyPrintPayment(id){
+      try{
+        if(!confirm('Approve this Throne payment after reviewing the screenshot? Status becomes Pending (manual verification only).'))return;
+        await recordPrintWorkflow(String(id), 'payment_verified', {payment_verified:true});
+        toast('✓ Payment verified · Pending');
+        await renderAdminPrints();
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Could not verify payment')}
+    }
+    async function markPrintPrinting(id){
+      try{
+        await recordPrintWorkflow(String(id), 'printing');
+        toast('✓ Marked Printing');
+        await renderAdminPrints();
+      }catch(e){toast((e&&e.message)||'Could not mark printing')}
+    }
     async function approveCloudflarePrintRequest(id){
       try{
-        if(!confirm('Publish these photos publicly?'))return;
+        if(!confirm('Approve and publish these photos publicly?'))return;
         var out=await cfAdminApproveRequest(String(id),0);
         if(!out||out.ok===false)throw new Error((out&&out.error)||'Approval failed');
-        try{await recordPrintFulfilled(id,'sent',{published:true})}catch(e){console.warn(e)}
+        try{await recordPrintWorkflow(id,'approved',{published:true})}catch(e){console.warn(e)}
+        try{await recordPrintFulfilled(id,'approved',{published:true})}catch(e){console.warn(e)}
         toast('✓ Print approved and published');
         try{await loadPosts()}catch(e){}
         await renderAdminReqTab('print');
@@ -40394,12 +40522,12 @@ async function onIdFace(e){
     }
     async function rejectCloudflarePrintRequest(id, wasPaid){
       try{
-        var msg=wasPaid?'Reject this paid print request?':'Reject this unpaid print request? It will leave the active tray and stay rejected.';
+        var msg=wasPaid?'Reject this print request?':'Reject this payment / unpaid print request? It will leave the active tray.';
         if(!confirm(msg))return;
-        await cfAdminRejectRequest(String(id), wasPaid?'Print not approved':'unpaid_rejected');
+        await cfAdminRejectRequest(String(id), wasPaid?'Print not approved':'payment_rejected');
         try{await recordPrintFulfilled(id,'rejected',{unpaid:!wasPaid})}catch(e){console.warn(e)}
         markDismissed('rs_pe_dismissed', String(id));
-        toast(wasPaid?'Print rejected':'Unpaid print rejected · removed from tray');
+        toast('Print rejected');
         // Drop card immediately even before reload.
         try{var el=document.getElementById('print-req-'+String(id));if(el)el.remove()}catch(e){}
         await renderAdminReqTab('print');
@@ -40407,6 +40535,8 @@ async function onIdFace(e){
       }catch(e){toast((e&&e.message)||'Could not reject')}
     }
     window.markPrintRequestSent=markPrintRequestSent;
+    window.verifyPrintPayment=verifyPrintPayment;
+    window.markPrintPrinting=markPrintPrinting;
     window.approveCloudflarePrintRequest=approveCloudflarePrintRequest;
     window.rejectCloudflarePrintRequest=rejectCloudflarePrintRequest;
     window.loadPrintFulfilledIds=loadPrintFulfilledIds;
