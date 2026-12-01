@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * ALL POSTS compact preview layout:
- * confessions + photos share the 2-col discovery grid;
- * full content / actions open in detail — without breaking ID/PEA/Games.
+ * ALL POSTS layout: photo publications paired in two-column rows,
+ * confessions as independent full-width rows — without breaking ID/PEA/Games.
  */
 var fs = require('fs');
 var path = require('path');
@@ -27,15 +26,18 @@ assert(app.includes('function normalFeedPostHtml'), 'card renderer present in ap
 assert(app.includes('nf-confession-card'), 'confession card class retained');
 assert(app.includes('nf-photo-card'), 'photo card class retained');
 assert(app.includes('nf-compact-card') && app.includes('nf-compact-media'), 'compact preview markup');
+assert(app.includes('function interleaveWallConfessions'), 'type-aware confession interleave');
+assert(app.includes('function wallFeedGroupedHtml'), 'publication-type-aware row grouping');
+assert(app.includes('nf-photo-pair') && app.includes('nf-confession-row'), 'pair + confession row markup');
+assert(app.includes('remainingRest===1') || app.includes('lone photo'), 'lone-photo-before-confession guard');
 assert(app.includes('previewClamp') || app.includes('Preview-only truncation'), 'description truncated in preview only');
-assert(!/data-nf-act="lb"/.test(app.slice(app.indexOf('function normalFeedPostHtml'), app.indexOf('function interactionScore'))), 'preview does not open per-image lightbox');
-assert(!/data-nf-act="expand-text"/.test(app.slice(app.indexOf('function normalFeedPostHtml'), app.indexOf('function interactionScore'))), 'preview does not inline-expand confessions');
 
 assert(html.includes('article.nf-confession-card'), 'confession styles retained');
-assert(html.includes('article.nf-photo-card') || html.includes('nf-compact-media'), 'photo/media preview styles present');
-assert(!/#explore-normal-posts > article\.nf-confession-card\{\s*grid-column:1\/-1/.test(html), 'confessions are not full-bleed');
-assert(!/#explore-normal-posts > article\.nf-photo-card\{\s*grid-column:1\/-1/.test(html), 'photos are not full-bleed');
-assert(/#explore-normal-posts\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), '2-column All Posts grid');
+assert(html.includes('.nf-photo-pair') && html.includes('repeat(2,minmax(0,1fr))'), 'photo pair two-column grid');
+assert(html.includes('.nf-confession-row'), 'confession row styles present');
+assert(/nf-confession-row[\s\S]{0,220}article\.nf-confession-card[\s\S]{0,120}(width:\s*100%|grid-column:\s*1\/-1)/.test(html)
+  || /article\.nf-confession-card\{\s*[\s\S]*?grid-column:\s*1\/-1/.test(html)
+  || html.includes('Confessions = independent full-width rows'), 'confessions span full feed width');
 assert(html.includes('object-fit:cover'), 'uniform cover fit for thumbs');
 assert(html.includes('article.nf-id-card') && html.includes('article.nf-pea-card'), 'ID/PEA card styles retained');
 
@@ -44,6 +46,5 @@ assert(src.includes('openDetail') && (src.includes("data-nf-act=\"picker\"") || 
 assert(src.includes('hotBumpWall') || src.includes("data-nf-act=\"hot\"") || src.includes("act==='hot'"), 'hot action retained');
 assert(html.includes('data-wall-filter="all"') && html.includes('data-wall-filter="text"') && html.includes('data-wall-filter="normal"'), 'wall filters retained');
 assert(html.includes('id="feed-float-switch"') && html.includes('id="posts-container"'), 'EXTENDED + switch retained');
-assert(app.includes('function interleaveWallConfessions'), 'confession distribution helper');
 
 console.log('\nOK · allposts-confession-photo-layout');

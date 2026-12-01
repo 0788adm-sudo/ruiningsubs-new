@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * ALL POSTS 2-column compact discovery grid — scoped to #explore-normal-posts.
+ * ALL POSTS photo-pair + full-width confession layout — scoped to #explore-normal-posts.
  * EXTENDED (#posts-container) and the floating feed switch must stay intact.
  */
 var fs = require('fs');
@@ -23,7 +23,7 @@ function assert(c, m) {
 }
 
 assert(html.includes('id="explore-normal-posts"'), 'All Posts container present');
-assert(/#explore-normal-posts\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), '2-column grid for All Posts');
+assert(html.includes('.nf-photo-pair') && /nf-photo-pair\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), 'photo pairs use 2-column grid');
 assert(app.includes('function normalFeedPostHtml'), 'card renderer retained');
 assert(src.includes('nf-compact-card') && src.includes('nf-compact-media'), 'compact preview cards');
 assert(src.includes('normal-feed-post-stats') || src.includes('nf-compact-foot'), 'views/likes stats row');
@@ -32,10 +32,10 @@ assert(src.includes('toggleSave') || src.includes("act==='save'"), 'save retaine
 assert(src.includes('setReaction') || src.includes("act==='picker'") || src.includes('[data-nf-act="picker"]'), 'react retained for detail');
 assert(src.includes('function openUser') || src.includes('openUser('), 'profile navigation retained');
 assert(app.includes('function renderNormalFeed') && app.includes('appendWallPage'), 'infinite scroll path retained');
+assert(app.includes('wallFeedGroupedHtml') && app.includes('interleaveWallConfessions'), 'type-aware grouping retained');
 assert(app.includes('wallImageHtml') || app.includes('feedThumb'), 'thumb helpers retained');
 assert(html.includes('object-fit:cover'), 'cover fit for thumbs');
-assert(html.includes('article.nf-confession-card') && html.includes('nf-compact'), 'confession compact layout');
-assert(!/#explore-normal-posts > article\.nf-confession-card\{\s*grid-column:1\/-1/.test(html), 'confessions not full-bleed');
+assert(html.includes('article.nf-confession-card') && html.includes('nf-confession-row'), 'confession full-width row layout');
 assert(app.includes('nf-compact-media') && html.includes('nf-compact-media'), 'photo/video thumbs in compact media');
 
 // Categories / filters — ID + PEA unified as id_pea; CONFESSIONS = text (TIMED removed)
@@ -54,7 +54,7 @@ assert(html.includes('id="feed-float-switch"'), 'floating EXTENDED/ALL POSTS swi
 assert((html.match(/id="feed-float-switch"/g) || []).length === 1, 'single floating switch');
 
 // Scope: All Posts card chrome must not rewrite Extended article.post rules as the only grid
-assert(html.includes('#explore-normal-posts > article.normal-feed-post'), 'All Posts card rules scoped');
+assert(html.includes('#explore-normal-posts > article.normal-feed-post') || html.includes('#explore-normal-posts > .nf-photo-pair > article.normal-feed-post'), 'All Posts card rules scoped');
 assert(!/#posts-container\s*>\s*article\.normal-feed-post/.test(html), 'does not force normal-feed-post into Extended container');
 
 console.log('\nAll Posts 2-column grid checks passed');

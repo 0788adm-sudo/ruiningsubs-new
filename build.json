@@ -1,6 +1,6 @@
 {
-  "build": "202612011520",
+  "build": "202612011600",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Compact clickable All Posts feed + SB offset paging restore for missing Wall/ID/PEA/confessions"
+  "note": "ALL POSTS type-aware photo pairs + full-width confession rows"
 }
