@@ -40,7 +40,10 @@ assert(html.includes('article.nf-id-card .normal-feed-post-media') && html.inclu
 assert(code.includes("wallFilter==='id_pea'") || code.includes('wallFilter===\'id_pea\''), 'wall-ids-mode sync for id_pea');
 assert(html.includes('id="wall-id-pea-cta"') && html.includes('id="btn-wall-generate-id"') && html.includes('id="btn-wall-generate-pea"'), 'ID/PEA direct access buttons in category');
 assert(!/box\.classList\.toggle\('wall-ids-mode',\s*wallFilter==='generated'\)/.test(code), 'obsolete generated-only wall-ids-mode removed');
-assert(code.includes("contains('tags',['generated_id'])") && code.includes("contains('tags',['generated_pea'])"), 'SB tag queries for ID/PEA');
+assert(code.includes('function fetchSbPostsByTagsPaged') && code.includes('function ensureIdPeaWallCorpus'), 'paged ID/PEA fetch + Wall corpus loader');
+assert(code.includes("['generated_id','idcard','id','generated_pea','pea']") || code.includes('generated_id') && code.includes('generated_pea'), 'SB tag list covers ID and PEA');
+assert(!/loadIdArchive[\s\S]{0,2500}?\.limit\(40\)/.test(app), 'ID/PEA archive no longer hard-capped at limit(40)');
+assert(!/mergeSbIdPeaInto[\s\S]{0,800}?\.limit\(40\)/.test(app), 'Wall ID/PEA merge no longer hard-capped at limit(40)');
 assert(code.includes('Never invent phantom cf_*') || code.includes('phantom local `cf_*`') || code.includes('cfSavedId'), 'CF save requires real id');
 assert(code.includes("setWallFilter('id_pea')"), 'publish lands on unified ID / PEA category');
 assert(code.includes("f!=='all' && window.__wallTopicFilter"), 'topic filter cleared on category chips');
