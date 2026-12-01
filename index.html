@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612010705"/>
+  <meta name="rs-app-build" content="202612010710"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612010705';
+  window.__RS_APP_BUILD='202612010710';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1457,6 +1457,11 @@
     .game-tasks-section h4{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#ffb35c;font-weight:900;margin:0 0 10px;text-align:left}
     .game-tasks-section .gt-hint{font-size:12px;color:var(--muted);line-height:1.4;margin:0 0 10px;text-align:left}
     .game-tasks-section .gt-points{font-size:12px;font-weight:900;color:#f5c518;margin:0 0 10px}
+    .game-tasks-section .gt-cap,.roulette-task-picker .rt-cap{font-size:12px;font-weight:800;color:#f5c518;margin:0 0 10px;text-align:left}
+    .game-tasks-section .gt-cap-full,.roulette-task-picker .rt-cap-full{font-size:12px;font-weight:800;color:#fca5a5;line-height:1.4;margin:0 0 10px;text-align:left}
+    .roulette-task-card{margin-bottom:8px}
+    .roulette-task-card .rt-actions,.game-task-card .gt-actions{display:flex;gap:8px;margin-top:8px}
+    .roulette-task-card .rt-del-btn,.game-task-card .gt-del-btn{width:100%;font-weight:900;letter-spacing:.06em;min-height:40px}
     .game-task-card{display:block;width:100%;text-align:left;background:linear-gradient(180deg,#14121a,#0d0c12);border:1px solid rgba(124,58,237,.35);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;color:inherit;font:inherit;transition:border-color .15s ease,transform .12s ease;-webkit-tap-highlight-color:transparent;overflow:visible;box-sizing:border-box}
     .game-task-card:active{transform:scale(.985)}
     .game-task-card .gt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
@@ -4854,8 +4859,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <button class="btn btn-ghost btn-sm" type="button" id="btn-roulette-again" style="width:100%">Spin again</button>
           </div>
           <div class="roulette-task-picker game-tasks-section" id="roulette-task-picker">
-            <h4>YOUR TASKS — PICK ANY</h4>
-            <p class="rt-hint gt-hint">Each spin unlocks one challenge (max 15 pending). Leave them pending and pick any order — choosing a task does not use another spin. PIN A NEW PUBLICATION rewards stay available until you publish.</p>
+            <h4>YOUR TASKS — PICK ANY <span id="roulette-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>
+            <p class="rt-hint gt-hint">Each spin unlocks one challenge (max 15 pending). Leave them pending and pick any order — choosing a task does not use another spin. Delete a pending task to free a slot. PIN A NEW PUBLICATION rewards stay available until you publish.</p>
             <div class="gt-points" id="roulette-points-bal" style="display:none">Points: —</div>
             <div id="roulette-catalog-list" style="display:none" aria-hidden="true"></div>
             <div id="roulette-task-list"></div>
@@ -4929,8 +4934,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <button class="btn btn-primary" type="button" style="width:100%;margin-top:6px;font-weight:800" onclick="publishDiceProof()">Post proof</button>
           </div>
           <div class="game-tasks-section show" id="dice-tasks-section">
-            <h4>YOUR TASKS — PICK ANY</h4>
-            <p class="gt-hint">Each roll unlocks one challenge (max 15 pending). Leave them pending and pick any order — selecting a task does not use a dice roll. Complete some if you hit the 15 limit.</p>
+            <h4>YOUR TASKS — PICK ANY <span id="dice-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>
+            <p class="gt-hint">Each roll unlocks one challenge (max 15 pending). Leave them pending and pick any order — selecting a task does not use a dice roll. Complete or delete a pending task if you hit the 15 limit.</p>
             <div class="gt-points" id="dice-points-bal" style="display:none">Points: —</div>
             <div id="dice-task-list"></div>
           </div>
@@ -5493,7 +5498,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612010705';
+    window.__RS_APP_BUILD='202612010710';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5548,8 +5553,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612010705';
-    var CHUNKS=["/app.202612010705.p0.js", "/app.202612010705.p1.js", "/app.202612010705.p2.js", "/app.202612010705.p3.js", "/app.202612010705.p4.js", "/app.202612010705.p5.js", "/app.202612010705.p6.js", "/app.202612010705.p7.js"];
+    var BUILD='202612010710';
+    var CHUNKS=["/app.202612010710.p0.js", "/app.202612010710.p1.js", "/app.202612010710.p2.js", "/app.202612010710.p3.js", "/app.202612010710.p4.js", "/app.202612010710.p5.js", "/app.202612010710.p6.js", "/app.202612010710.p7.js"];
 
     function paintEntered(){
       try{

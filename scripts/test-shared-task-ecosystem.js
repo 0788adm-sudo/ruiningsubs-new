@@ -24,7 +24,8 @@ assert(app.includes('function publishTextAsConfession'), 'publishTextAsConfessio
 assert(app.includes('function isSelfConfirmLossTask'), 'isSelfConfirmLossTask');
 assert(app.includes('function openSelfConfirmLossTask'), 'openSelfConfirmLossTask');
 assert(app.includes('function enrichLossTaskOptsFromSpawn'), 'shared enricher');
-assert(app.includes("status!=='skipped'") || app.includes('st!==\'skipped\''), 'pending excludes skipped');
+assert(app.includes("status!=='skipped'") || app.includes('st!==\'skipped\'') || app.includes('isInactiveGameTaskStatus'), 'pending excludes skipped/deleted');
+assert(app.includes('function deleteGameTask') || app.includes('delete_pending_task'), 'manual pending delete supported');
 
 // Pool covers all categories
 [
@@ -89,7 +90,8 @@ var apiPlay = fs.readFileSync(path.join(root, 'api/game-play.js'), 'utf8');
 assert(apiPlay.includes('Change into a different shirt'), 'server dice wear diversified');
 assert(!apiPlay.includes('Hoodie only — nothing underneath'), 'server dice removed forced undress hoodie');
 assert(apiPlay.includes('skip_pending_task'), 'server skip_pending_task action');
-assert(apiPlay.includes("status !== 'skipped'") || apiPlay.includes('st !== \'skipped\''), 'server pending count excludes skipped');
+assert(apiPlay.includes('delete_pending_task'), 'server delete_pending_task action');
+assert(apiPlay.includes("status !== 'skipped'") || apiPlay.includes('st !== \'skipped\'') || apiPlay.includes('isInactivePendingStatus'), 'server pending count excludes skipped/deleted');
 
 // All three games still use enricher
 assert(app.includes('enrichLossTaskOptsFromSpawn(diceTaskOpts'), 'dice enricher');

@@ -1,6 +1,6 @@
 {
-  "build": "202612010705",
+  "build": "202612010710",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Games/XP: fix tracking + hub redesign; native-share repost + live progress refresh"
+  "note": "Pending task delete + 15 capacity; merge Games/XP hub redesign"
 }
