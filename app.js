@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612011520 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011520';
+/* Ruinexpose app bundle build 202612011600 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011600';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -22644,19 +22644,23 @@ function pendingRouletteTasks(){
       if(na) return withinNormal(a,b);
       return withinRest(a,b);
     }
+    function isAllPostsConfessionPost(p){
+      if(!p) return false;
+      try{
+        if(typeof isConfessionTaggedPost==='function'&&isConfessionTaggedPost(p)) return true;
+        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return true;
+      }catch(e){}
+      return false;
+    }
     function interleaveWallConfessions(list){
-      // ALL feed target: 2 regular photo/video pubs → 1 confession → repeat.
-      // Never duplicate; if confessions run out, keep regulars; never hide other types.
+      // ALL feed target: 2 photo/regular pubs → 1 full-width confession → repeat.
+      // Never duplicate; never leave one photo alone followed by a confession;
+      // if confessions run out, keep regulars; never hide ID/PEA/Games/Wall types.
       list=Array.isArray(list)?list.slice():[];
-      if(list.length<3) return list;
+      if(list.length<2) return list;
       var conf=[], rest=[];
       list.forEach(function(p){
-        var isConf=false;
-        try{
-          if(typeof isConfessionTaggedPost==='function'&&isConfessionTaggedPost(p)) isConf=true;
-          else if(typeof isWallTextPost==='function'&&isWallTextPost(p)) isConf=true;
-        }catch(e){isConf=false}
-        if(isConf) conf.push(p);
+        if(isAllPostsConfessionPost(p)) conf.push(p);
         else rest.push(p);
       });
       if(!conf.length || !rest.length) return list;
@@ -22669,12 +22673,59 @@ function pendingRouletteTasks(){
         out.push(p);
       }
       while(ri<rest.length || ci<conf.length){
-        for(var n=0;n<2 && ri<rest.length;n++) pushUnique(rest[ri++]);
-        if(ci<conf.length) pushUnique(conf[ci++]);
+        var remainingRest=rest.length-ri;
+        if(remainingRest>=2){
+          pushUnique(rest[ri++]);
+          pushUnique(rest[ri++]);
+          if(ci<conf.length) pushUnique(conf[ci++]);
+        }else if(remainingRest===1){
+          // Do not place a lone photo above a confession — flush confessions first.
+          while(ci<conf.length) pushUnique(conf[ci++]);
+          pushUnique(rest[ri++]);
+        }else{
+          while(ci<conf.length) pushUnique(conf[ci++]);
+        }
       }
       return out;
     }
+    window.isAllPostsConfessionPost=isAllPostsConfessionPost;
     window.interleaveWallConfessions=interleaveWallConfessions;
+    function wallFeedGroupedHtml(list){
+      // Publication-type-aware rows: photo pairs side-by-side, confessions full-width.
+      list=Array.isArray(list)?list:[];
+      var html='', i=0;
+      while(i<list.length){
+        var p=list[i];
+        if(!p){i++;continue}
+        try{window.__wallCardIdx=i}catch(eIdx){}
+        if(isAllPostsConfessionPost(p)){
+          var confHtml='';
+          try{confHtml=normalFeedPostHtml(p)}catch(eC){confHtml=''}
+          if(confHtml) html+='<div class="nf-confession-row">'+confHtml+'</div>';
+          i+=1;
+          continue;
+        }
+        var aHtml='';
+        try{aHtml=normalFeedPostHtml(p)}catch(eA){aHtml=''}
+        var next=list[i+1];
+        var canPair=!!(next && !isAllPostsConfessionPost(next));
+        if(canPair){
+          try{window.__wallCardIdx=i+1}catch(eIdx2){}
+          var bHtml='';
+          try{bHtml=normalFeedPostHtml(next)}catch(eB){bHtml=''}
+          if(aHtml||bHtml){
+            html+='<div class="nf-photo-pair">'+(aHtml||'')+(bHtml||'')+'</div>';
+          }
+          i+=2;
+        }else{
+          if(aHtml) html+='<div class="nf-photo-pair nf-photo-pair-solo">'+aHtml+'</div>';
+          i+=1;
+        }
+      }
+      try{window.__wallCardIdx=99}catch(eIdx3){}
+      return html;
+    }
+    window.wallFeedGroupedHtml=wallFeedGroupedHtml;
     function buildWallFilteredList(){
       var q=(normalFeedQuery||'').trim().toLowerCase();
       var mixed=(normalFeedPosts||[]).concat(posts||[]).concat(window.__videoCache||[]);
@@ -22798,14 +22849,15 @@ function pendingRouletteTasks(){
         var next=Math.min(list.length, shown+8);
         var boxes=['explore-normal-posts','normal-feed-posts'].map(function(id){return document.getElementById(id)}).filter(Boolean);
         if(!boxes.length)return;
-        document.querySelectorAll('#wall-more-sentinel').forEach(function(old){try{old.remove()}catch(e){}});
-        var extra=list.slice(shown, next).map(function(p){
+        // Rebuild grouped rows for the full visible slice so photo pairs stay intact
+        // across infinite-scroll page boundaries (never leave a lone photo before a confession).
+        var slice=list.slice(0, next);
+        var grouped=typeof wallFeedGroupedHtml==='function'?wallFeedGroupedHtml(slice):slice.map(function(p){
           try{return normalFeedPostHtml(p)}catch(err){return ''}
         }).filter(Boolean).join('');
         var more=wallMoreHtml(next, list.length);
         boxes.forEach(function(box){
-          if(extra) box.insertAdjacentHTML('beforeend', extra);
-          if(more) box.insertAdjacentHTML('beforeend', more);
+          box.innerHTML=(grouped||'')+more;
         });
         window.__wallVisible=next;
         try{
@@ -22917,9 +22969,11 @@ function pendingRouletteTasks(){
         try{bindWallInfiniteScroll()}catch(e){}
         return;
       }
-      var html=first.map(function(p, idx){
-        try{window.__wallCardIdx=idx; return normalFeedPostHtml(p)}catch(e){return ''}
-      }).filter(Boolean).join('');
+      var html=typeof wallFeedGroupedHtml==='function'
+        ? wallFeedGroupedHtml(first)
+        : first.map(function(p, idx){
+            try{window.__wallCardIdx=idx; return normalFeedPostHtml(p)}catch(e){return ''}
+          }).filter(Boolean).join('');
       try{window.__wallCardIdx=99}catch(e){}
       var more=wallMoreHtml(vis, list.length);
       ['normal-feed-posts','explore-normal-posts'].forEach(function(id){

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612011520"/>
+  <meta name="rs-app-build" content="202612011600"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612011520';
+  window.__RS_APP_BUILD='202612011600';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -563,7 +563,8 @@
       main{max-width:1280px;padding:16px 20px 140px}
       #posts-container{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
       .user-posts-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-      #explore-normal-posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #explore-normal-posts{display:flex;flex-direction:column;gap:12px}
+      #explore-normal-posts > .nf-photo-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
       #explore-normal-posts .normal-feed-post,
       #explore-normal-posts .post{
         border:1px solid var(--border);border-radius:14px;background:var(--card);margin:0;
@@ -584,7 +585,8 @@
       main{max-width:1480px}
       #posts-container{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
       .user-posts-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-      #explore-normal-posts{grid-template-columns:repeat(3,minmax(0,1fr))}
+      #explore-normal-posts{display:flex;flex-direction:column}
+      #explore-normal-posts > .nf-photo-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
       .vid-list,.vid-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
       .post-media{aspect-ratio:4/5}
     }
@@ -1169,11 +1171,21 @@
     .wall-confessions-actions{display:flex;gap:8px}
     .wall-confessions-actions .btn{flex:1;min-height:44px;font-weight:900;border-radius:12px}
     #explore-normal-posts.wall-text-mode{
-      grid-template-columns:1fr!important;
+      display:flex!important;
+      flex-direction:column!important;
       gap:10px!important;
+      max-width:720px;
+      margin:0 auto;
+    }
+    #explore-normal-posts.wall-text-mode > .nf-confession-row,
+    #explore-normal-posts.wall-text-mode > .nf-photo-pair{
+      width:100%;
+    }
+    #explore-normal-posts.wall-text-mode > .nf-photo-pair{
+      grid-template-columns:1fr!important;
     }
     @media(min-width:900px){
-      #explore-normal-posts.wall-text-mode{grid-template-columns:1fr!important;max-width:640px;margin:0 auto}
+      #explore-normal-posts.wall-text-mode{max-width:720px;margin:0 auto}
     }
     #explore-normal-posts article.nf-confession-card,
     article.nf-confession-card{
@@ -1181,16 +1193,46 @@
       border:1px solid rgba(167,139,250,.28);
       box-shadow:0 0 18px rgba(124,58,237,.08);
     }
-    /* Compact confession + media preview cards (full content opens in detail). */
+    /* Confessions = independent full-width rows; photos = paired in .nf-photo-pair. */
     #explore-normal-posts article.nf-confession-card,
     article.nf-confession-card{
       background:linear-gradient(165deg,#14141c 0%,#0e0e14 100%);
       border:1px solid rgba(167,139,250,.28);
       box-shadow:0 0 14px rgba(124,58,237,.08);
     }
-    #explore-normal-posts > article.nf-confession-card,
+    #explore-normal-posts > .nf-photo-pair,
+    #explore-normal-posts > .nf-confession-row{
+      width:100%;
+      min-width:0;
+    }
+    #explore-normal-posts > .nf-photo-pair{
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:10px;
+      align-items:stretch;
+    }
+    #explore-normal-posts > .nf-photo-pair.nf-photo-pair-solo{
+      grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+    #explore-normal-posts > .nf-photo-pair > article.normal-feed-post{
+      min-width:0;
+      width:100%;
+      margin:0!important;
+    }
+    #explore-normal-posts > .nf-confession-row > article.nf-confession-card,
+    #explore-normal-posts > article.nf-confession-card{
+      grid-column:1/-1;
+      max-width:none;
+      width:100%;
+      justify-self:stretch;
+      contain-intrinsic-size:auto 140px;
+      cursor:pointer;
+      -webkit-tap-highlight-color:rgba(255,106,0,.2);
+    }
     #explore-normal-posts > article.nf-photo-card,
-    #explore-normal-posts > article.nf-compact-card{
+    #explore-normal-posts > article.nf-compact-card,
+    #explore-normal-posts > .nf-photo-pair > article.nf-photo-card,
+    #explore-normal-posts > .nf-photo-pair > article.nf-compact-card{
       grid-column:auto;
       max-width:none;
       width:100%;
@@ -1201,33 +1243,41 @@
     }
     #explore-normal-posts article.nf-confession-card .normal-feed-post-media{display:none!important;height:0!important;min-height:0!important;padding:0!important;margin:0!important}
     #explore-normal-posts article.nf-confession-card .normal-feed-post-head{
-      padding:10px 10px 6px!important;
-      gap:8px!important;
+      padding:12px 14px 8px!important;
+      gap:10px!important;
     }
     #explore-normal-posts article.nf-confession-card .normal-feed-post-head .av{
-      width:32px!important;height:32px!important;flex-basis:32px!important;
+      width:36px!important;height:36px!important;flex-basis:36px!important;
+    }
+    #explore-normal-posts article.nf-confession-card .normal-feed-post-user{
+      font-size:13px!important;
+      white-space:normal!important;
     }
     #explore-normal-posts article.nf-confession-card .normal-feed-post-body{
-      padding:2px 10px 6px!important;
+      padding:2px 14px 8px!important;
     }
     #explore-normal-posts article.nf-confession-card .nf-confession-text,
     .nf-confession-text.nf-compact-text{
-      font-size:12px!important;
-      line-height:1.45!important;
+      font-size:14px!important;
+      line-height:1.5!important;
       color:#e8e8ef!important;
       white-space:normal!important;
       word-break:break-word;
       display:-webkit-box!important;
       -webkit-box-orient:vertical!important;
-      -webkit-line-clamp:5!important;
+      -webkit-line-clamp:4!important;
       overflow:hidden!important;
       max-height:none!important;
       margin:0!important;
     }
+    #explore-normal-posts > .nf-confession-row article.nf-confession-card .nf-confession-text{
+      -webkit-line-clamp:5!important;
+      font-size:15px!important;
+    }
     #explore-normal-posts article.nf-confession-card .normal-feed-post-stats{
-      padding:0 10px 10px!important;
-      font-size:10px!important;
-      gap:8px;
+      padding:0 14px 12px!important;
+      font-size:11px!important;
+      gap:10px;
     }
     #explore-normal-posts article.nf-confession-card .normal-feed-reacts,
     #explore-normal-posts article.nf-confession-card .normal-feed-post-actions,
@@ -1288,11 +1338,12 @@
       margin-left:0!important;font-size:8px!important;padding:1px 5px!important;
     }
     #explore-normal-posts.wall-text-mode{
-      grid-template-columns:1fr!important;
+      display:flex!important;
+      flex-direction:column!important;
       gap:10px!important;
     }
     @media(min-width:900px){
-      #explore-normal-posts.wall-text-mode{grid-template-columns:1fr 1fr!important;max-width:none;margin:0}
+      #explore-normal-posts.wall-text-mode{max-width:720px;margin:0 auto}
       #explore-normal-posts .nf-compact-media{aspect-ratio:3/4}
     }
     #explore-normal-wrap.wall-dominants-mode #wall-confessions-composer,
@@ -3182,6 +3233,11 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     gap:10px!important;
   }
   #explore-normal-posts{
+    display:flex!important;
+    flex-direction:column!important;
+    gap:12px!important;
+  }
+  #explore-normal-posts > .nf-photo-pair{
     display:grid!important;
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
     gap:12px!important;
@@ -3218,7 +3274,11 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     grid-template-columns:repeat(4,minmax(0,1fr))!important;
   }
   #explore-normal-posts{
-    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    display:flex!important;
+    flex-direction:column!important;
+  }
+  #explore-normal-posts > .nf-photo-pair{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
   }
   .post-media{max-height:260px!important}
 }
@@ -3598,22 +3658,35 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   .gt-meta{left:12px;right:68px;bottom:calc(44px + env(safe-area-inset-bottom,0px))}
 }
 
-/* ALL POSTS — 2-column compact grid (does not affect EXTENDED / #posts-container) */
+/* ALL POSTS — type-aware rows: photo pairs + full-width confessions (not EXTENDED) */
 #explore-normal-posts{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
+  display:flex;
+  flex-direction:column;
   gap:10px;
   padding:0 2px calc(36px + env(safe-area-inset-bottom,0px));
   align-items:stretch;
   overflow-x:hidden;
   max-width:100%;
 }
+#explore-normal-posts > .nf-photo-pair{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  width:100%;
+  min-width:0;
+}
+#explore-normal-posts > .nf-confession-row{
+  width:100%;
+  min-width:0;
+}
 #explore-normal-posts > .normal-feed-empty,
 #explore-normal-posts > .empty,
 #explore-normal-posts > #wall-more-sentinel{
-  grid-column:1/-1;
+  width:100%;
 }
-#explore-normal-posts > article.normal-feed-post{
+#explore-normal-posts > article.normal-feed-post,
+#explore-normal-posts > .nf-photo-pair > article.normal-feed-post,
+#explore-normal-posts > .nf-confession-row > article.normal-feed-post{
   display:flex;
   flex-direction:column;
   min-width:0;
@@ -3627,6 +3700,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   box-shadow:0 6px 18px rgba(0,0,0,.28);
   content-visibility:auto;
   contain-intrinsic-size:auto 340px;
+}
+#explore-normal-posts > .nf-confession-row > article.nf-confession-card{
+  contain-intrinsic-size:auto 140px;
+  width:100%;
 }
 #explore-normal-posts .normal-feed-post-head{
   padding:8px 8px 6px!important;
@@ -5672,7 +5749,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612011520';
+    window.__RS_APP_BUILD='202612011600';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5727,8 +5804,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612011520';
-    var CHUNKS=["/app.202612011520.p0.js", "/app.202612011520.p1.js", "/app.202612011520.p2.js", "/app.202612011520.p3.js", "/app.202612011520.p4.js", "/app.202612011520.p5.js", "/app.202612011520.p6.js", "/app.202612011520.p7.js"];
+    var BUILD='202612011600';
+    var CHUNKS=["/app.202612011600.p0.js", "/app.202612011600.p1.js", "/app.202612011600.p2.js", "/app.202612011600.p3.js", "/app.202612011600.p4.js", "/app.202612011600.p5.js", "/app.202612011600.p6.js", "/app.202612011600.p7.js"];
 
     function paintEntered(){
       try{

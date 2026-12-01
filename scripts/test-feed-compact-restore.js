@@ -40,14 +40,16 @@ assert(app.includes('window.__wallSbOffset'), 'wall SB offset cursor');
 assert(app.includes('sbRawCount<40'), 'done flag uses SB page length');
 assert(!/var sbFirstP=!more \? fetchWallSbRecent/.test(app), 'load-more no longer skips SB');
 assert(app.includes('function interleaveWallConfessions'), 'confession interleave helper');
+assert(app.includes('function wallFeedGroupedHtml'), 'grouped row renderer');
+assert(app.includes('nf-photo-pair') && app.includes('nf-confession-row'), 'pair + confession row classes');
 assert(app.includes('nf-compact-card'), 'compact card class');
 assert(app.includes('nf-compact-media') && app.includes('nf-compact-foot'), 'compact media + foot');
 assert(app.includes('Compact clickable preview'), 'preview-only card comment');
 assert(!/nf-action-hint/.test(app.slice(app.indexOf('function normalFeedPostHtml'), app.indexOf('function interactionScore'))), 'preview card has no action hint');
 assert(!/data-nf-act="picker"/.test(app.slice(app.indexOf('function normalFeedPostHtml'), app.indexOf('function interactionScore'))), 'preview card has no react picker');
 assert(html.includes('nf-compact-card') || html.includes('nf-compact-media'), 'compact CSS present');
-assert(!/Confessions = full-width long status posts/.test(html), 'full-width confession layout removed');
-assert(!/#explore-normal-posts > article\.nf-confession-card\{\s*grid-column:1\/-1/.test(html), 'confessions no longer force full width');
+assert(html.includes('nf-photo-pair') && html.includes('nf-confession-row'), 'pair/confession row CSS present');
+assert(html.includes('Confessions = independent full-width rows') || /nf-confession-row[\s\S]{0,260}(width:\s*100%|grid-column:\s*1\/-1)/.test(html), 'confessions are full-width rows');
 assert(!/#explore-normal-posts > article\.nf-photo-card\{\s*grid-column:1\/-1/.test(html), 'photos no longer force full width');
 assert(html.includes('display:none!important') && html.includes('.normal-feed-post-actions'), 'feed action bars hidden');
 assert(html.includes('safe-area-inset-bottom'), 'safe-area padding retained');
@@ -90,6 +92,7 @@ var src =
   'function isWallNativePost(p){if(!p)return false;if(isPeaOrIdPost(p))return true;if(isGameTaskWallPost(p))return true;var tg=p.tags||[];if(tg.indexOf(\'normal_feed\')>=0||tg.indexOf(\'profile_gallery\')>=0)return true;if(isVideoPost(p))return false;return true;}\n' +
   extractFn('isWallUnifiedPost') +
   extractFn('matchesWallFilter') +
+  extractFn('isAllPostsConfessionPost') +
   extractFn('interleaveWallConfessions');
 
 sandbox.wallFilter = 'all';
@@ -129,8 +132,18 @@ assert(ids.length === new Set(ids).size, 'interleave never duplicates');
 assert(ids.indexOf(3) >= 0 && ids.indexOf(4) >= 0, 'interleave keeps ID and PEA');
 assert(ids.indexOf(1) >= 0 && ids.indexOf(7) >= 0, 'interleave keeps wall photos');
 assert(ids.indexOf(5) >= 0 && ids.indexOf(8) >= 0, 'interleave keeps confessions');
-// Pattern check: first confession should appear after up to 2 regulars when both exist
+// Pattern: exactly 2 regulars then 1 confession when enough exist
 var firstConfAt = interleaved.findIndex(function (p) { return sandbox.isConfessionTaggedPost(p); });
-assert(firstConfAt >= 1 && firstConfAt <= 2, 'confession appears after 1–2 regulars when available');
+assert(firstConfAt === 2, 'confession appears after exactly 2 regulars when available');
+assert(!sandbox.isConfessionTaggedPost(interleaved[0]) && !sandbox.isConfessionTaggedPost(interleaved[1]), 'row 1 is two photo/regular pubs');
+
+// Never leave one photo alone followed by a confession
+var odd = [
+  { id: 10, title: 'Solo photo', tags: ['normal_feed'], created: now, expires: 0, images: ['x.jpg'], user: 'x' },
+  { id: 11, title: 'Solo confession', tags: ['confession', 'wall_text', 'normal_feed'], created: now - 1, expires: 0, desc: 'alone', user: 'y' }
+];
+var oddOut = sandbox.interleaveWallConfessions(odd);
+assert(oddOut.length === 2, 'odd interleave keeps both items');
+assert(sandbox.isConfessionTaggedPost(oddOut[0]) && !sandbox.isConfessionTaggedPost(oddOut[1]), 'lone photo is not followed by confession');
 
 console.log('\nOK · feed-compact-restore');
