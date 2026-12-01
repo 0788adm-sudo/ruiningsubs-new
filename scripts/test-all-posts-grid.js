@@ -6,7 +6,13 @@
  */
 var fs = require('fs');
 var path = require('path');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var app = fs.readFileSync(appFile, 'utf8');
+var src = html + '\n' + app;
 
 function assert(c, m) {
   if (!c) {
@@ -18,21 +24,24 @@ function assert(c, m) {
 
 assert(html.includes('id="explore-normal-posts"'), 'All Posts container present');
 assert(/#explore-normal-posts\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), '2-column grid for All Posts');
-assert(html.includes('function normalFeedPostHtml'), 'card renderer retained');
-assert(html.includes('normal-feed-post-title'), 'card title class');
-assert(html.includes('normal-feed-post-stats'), 'views/likes stats row');
-assert(html.includes("data-nf-act=\"open\"") && html.includes("data-nf-act=\"comment\""), 'open + comment actions');
-assert(html.includes("data-nf-act=\"picker\"") && html.includes("data-nf-act=\"save\""), 'like picker + save actions');
-assert(html.includes('function openUser') || html.includes('openUser('), 'profile navigation retained');
-assert(html.includes('function renderNormalFeed') && html.includes('appendWallPage'), 'infinite scroll path retained');
-assert(html.includes('wallImageHtml') || html.includes('feedThumb'), 'thumb helpers retained');
+assert(app.includes('function normalFeedPostHtml'), 'card renderer retained');
+assert(src.includes('normal-feed-post-title'), 'card title class');
+assert(src.includes('normal-feed-post-stats'), 'views/likes stats row');
+assert(src.includes("data-nf-act=\"open\"") && src.includes("data-nf-act=\"comment\""), 'open + comment actions');
+assert(src.includes("data-nf-act=\"picker\"") && src.includes("data-nf-act=\"save\""), 'like picker + save actions');
+assert(src.includes('function openUser') || src.includes('openUser('), 'profile navigation retained');
+assert(app.includes('function renderNormalFeed') && app.includes('appendWallPage'), 'infinite scroll path retained');
+assert(app.includes('wallImageHtml') || app.includes('feedThumb'), 'thumb helpers retained');
 assert(html.includes('object-fit:cover'), 'cover fit for thumbs');
+assert(html.includes('article.nf-confession-card') && html.includes('grid-column:1/-1'), 'confession full-width status layout');
+assert(app.includes('nf-wall-photo-grid') && html.includes('.nf-wall-photo-grid'), 'photo posts use 2-column image grid');
 
-// Categories / filters — ID + PEA unified as id_pea
-['all', 'tasks', 'id_pea', 'normal', 'timed'].forEach(function (f) {
+// Categories / filters — ID + PEA unified as id_pea; CONFESSIONS = text (TIMED removed)
+['all', 'tasks', 'id_pea', 'normal', 'text'].forEach(function (f) {
   assert(html.includes('data-wall-filter="' + f + '"'), 'filter ' + f + ' retained');
 });
 assert(!html.includes('data-wall-filter="id"') && !html.includes('data-wall-filter="pea"'), 'separate ID/PEA chips removed');
+assert(!html.includes('data-wall-filter="timed"'), 'TIMED chip removed from All Posts');
 
 
 // EXTENDED untouched structurally
