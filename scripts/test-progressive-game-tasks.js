@@ -69,7 +69,10 @@ function append(list, playId) {
   if (list.some(function (e) { return e.playId === playId; })) {
     return { list: list, added: false, reused: true };
   }
-  var pending = list.filter(function (e) { return e.status !== 'completed'; }).length;
+  var pending = list.filter(function (e) {
+    var st = e.status;
+    return st !== 'completed' && st !== 'skipped' && st !== 'deleted';
+  }).length;
   if (pending >= MAX) {
     return { list: list, added: false, reused: false };
   }
@@ -96,7 +99,19 @@ s = s.map(function (e, idx) {
 });
 var afterComplete = append(s, 'p16');
 assert(afterComplete.added && afterComplete.list.length === 16, 'after completing 3, new challenges can be generated');
-var pendingAfter = afterComplete.list.filter(function (e) { return e.status !== 'completed'; }).length;
+var pendingAfter = afterComplete.list.filter(function (e) {
+  return e.status !== 'completed' && e.status !== 'skipped' && e.status !== 'deleted';
+}).length;
 assert(pendingAfter === 13, 'pending count is 12 remaining + 1 new = 13');
+
+// Delete one pending → frees a slot (no reward path; completed untouched)
+s = afterComplete.list.map(function (e) {
+  if (e.playId === 'p4') return Object.assign({}, e, { status: 'deleted' });
+  return e;
+});
+var afterDelete = append(s, 'p17');
+assert(afterDelete.added, 'after deleting one pending, a new challenge can be generated');
+assert(s.some(function (e) { return e.playId === 'p4' && e.status === 'deleted'; }), 'deleted task kept for audit/history');
+assert(s.filter(function (e) { return e.status === 'completed'; }).length === 3, 'completed tasks remain after delete');
 
 console.log('\nProgressive game tasks checks passed');

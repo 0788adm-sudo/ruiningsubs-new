@@ -1,6 +1,6 @@
 {
-  "build": "202612010615",
+  "build": "202612010650",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Games 2.0: server XP ledger, daily tasks, Redeem XP (PIN / PRINT IN PUBLIC), anti-exploit, photo challenges removed"
+  "note": "Pending task delete + 15 capacity control across Roulette/Dice/Triki"
 }

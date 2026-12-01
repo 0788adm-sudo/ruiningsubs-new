@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010615 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
+/* Ruinexpose app bundle build 202612010650 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8240,6 +8240,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           var localAt=Number(cur.updatedAt||0)||0;
           if(String(remote.status)==='completed' && String(cur.status)!=='completed'){
             byId[id]=Object.assign({},cur,remote,{status:'completed'});
+          }else if((String(remote.status)==='deleted'||String(remote.status)==='skipped') && !isInactiveGameTaskStatus(cur.status)){
+            byId[id]=Object.assign({},cur,remote,{status:String(remote.status)});
           }else if(remoteAt>=localAt){
             byId[id]=Object.assign({},cur,remote);
           }
@@ -8440,6 +8442,38 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
         category:String(cat).toLowerCase()
       });
     }
+    function isInactiveGameTaskStatus(status){
+      var st=String(status||'');
+      return st==='completed' || st==='skipped' || st==='deleted';
+    }
+    function pendingTaskCapacityLabel(){
+      var n=0;
+      try{n=pendingGameTasks().length}catch(e){n=0}
+      return n+'/'+(window.PROGRESSIVE_TASK_MAX||15);
+    }
+    function markProgressiveTaskInactive(found, status){
+      if(!found) return;
+      try{
+        ['roulette','dice'].forEach(function(g){
+          var entries=getProgressiveEntries(g).map(function(e){
+            if(String(e.taskId)===String(found.id) || String(e.playId)===String(found.sessionId)){
+              e.status=status;
+            }
+            return e;
+          });
+          persistProgressiveEntries(g, entries);
+        });
+      }catch(eProg){}
+    }
+    function refreshGameTaskPanels(found){
+      try{
+        if(found&&(found.gameId==='roulette'||found.gameId==='dice')) renderProgressiveTasks(found.gameId);
+        if(found&&found.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
+        if(typeof renderChallengesHub==='function') renderChallengesHub();
+        try{renderProgressiveTasks('roulette')}catch(eR){}
+        try{renderProgressiveTasks('dice')}catch(eD){}
+      }catch(eUi){}
+    }
     function skipGameTask(taskId, reason){
       taskId=String(taskId||'');
       var arr=listGameTasksForUser();
@@ -8449,6 +8483,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           // Skipping never grants completion rewards.
           if(String(arr[i].status)==='completed'){
             toast('Already completed');
+            return arr[i];
+          }
+          if(String(arr[i].status)==='deleted'){
+            toast('Already deleted');
             return arr[i];
           }
           arr[i].status='skipped';
@@ -8472,33 +8510,97 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           }).catch(function(){});
         }
       }catch(eSkip){}
-      try{
-        // Clear progressive store status so caps free a slot (skipped ≠ completed reward).
-        ['roulette','dice'].forEach(function(g){
-          var entries=getProgressiveEntries(g).map(function(e){
-            if(found && (String(e.taskId)===String(found.id) || String(e.playId)===String(found.sessionId))){
-              e.status='skipped';
-            }
-            return e;
-          });
-          persistProgressiveEntries(g, entries);
-        });
-      }catch(eProg){}
-      try{
-        if(found&&(found.gameId==='roulette'||found.gameId==='dice')) renderProgressiveTasks(found.gameId);
-        if(found&&found.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
-        if(typeof renderChallengesHub==='function') renderChallengesHub();
-      }catch(eUi){}
+      markProgressiveTaskInactive(found, 'skipped');
+      refreshGameTaskPanels(found);
       toast('Challenge skipped — no reward');
+      return found;
+    }
+    var __deletingGameTaskIds={};
+    function deleteGameTask(taskId, opts){
+      opts=opts||{};
+      taskId=String(taskId||'');
+      if(!taskId) return null;
+      if(__deletingGameTaskIds[taskId]){
+        toast('Delete already in progress');
+        return null;
+      }
+      var existing=findGameTask(taskId);
+      if(!existing){
+        toast('Task not found');
+        return null;
+      }
+      if(String(existing.status)==='completed'){
+        toast('Completed tasks stay in history');
+        return existing;
+      }
+      if(String(existing.status)==='deleted'){
+        toast('Already deleted');
+        return existing;
+      }
+      if(!opts.confirmed){
+        var ok=false;
+        try{
+          ok=confirm('Delete this pending task?\n\nThis frees 1 slot ('+pendingTaskCapacityLabel()+'). No XP or coins will be awarded. Game results and earned rewards stay unchanged.');
+        }catch(eConf){ok=false}
+        if(!ok) return null;
+      }
+      __deletingGameTaskIds[taskId]=1;
+      var arr=listGameTasksForUser();
+      var found=null;
+      for(var i=0;i<arr.length;i++){
+        if(arr[i]&&String(arr[i].id)===String(taskId)){
+          if(String(arr[i].status)==='completed'){
+            delete __deletingGameTaskIds[taskId];
+            toast('Completed tasks stay in history');
+            return arr[i];
+          }
+          arr[i].status='deleted';
+          arr[i].deletedAt=Date.now();
+          arr[i].deleteReason=String(opts.reason||'user_delete').slice(0,80);
+          arr[i].updatedAt=Date.now();
+          found=arr[i];
+          break;
+        }
+      }
+      if(found) persistGameTasksForUser(arr);
+      markProgressiveTaskInactive(found, 'deleted');
+      refreshGameTaskPanels(found);
+      try{
+        if(found){
+          // Server validates ownership + idempotency; deletion never awards XP/coins.
+          apiGamePlay({
+            action:'delete_pending_task',
+            task_id:found.id,
+            play_id:'del_'+found.id,
+            game:found.gameId||'',
+            user:coinUserId(),
+            reason:found.deleteReason||'user_delete'
+          }).then(function(j){
+            try{
+              if(j&&j.ok===false){
+                toast((j&&j.message)||'Could not delete task');
+              }
+            }catch(eMsg){}
+          }).catch(function(){}).then(function(){
+            delete __deletingGameTaskIds[taskId];
+          });
+        }else{
+          delete __deletingGameTaskIds[taskId];
+        }
+      }catch(eDel){
+        delete __deletingGameTaskIds[taskId];
+      }
+      toast('Task deleted — slot freed · no reward');
       return found;
     }
     function pendingGameTasks(){
       return listGameTasksForUser().filter(function(t){
         if(!t) return false;
-        var st=String(t.status||'');
-        return st!=='completed' && st!=='skipped';
+        return !isInactiveGameTaskStatus(t.status);
       });
     }
+    window.deleteGameTask=deleteGameTask;
+    window.pendingTaskCapacityLabel=pendingTaskCapacityLabel;
 
     // —— Global loss task: Comment on 3 Random Posts (Roulette / Triki / Dice) ——
     var COMMENT_POSTS_CHALLENGE_ID='comment_on_3_random_posts';
@@ -9980,8 +10082,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           }
         };
       }).filter(function(row){
-        // Keep completed briefly for UI; hide skipped from the active picker.
-        return String((row.task&&row.task.status)||(row.entry&&row.entry.status)||'')!=='skipped';
+        // Keep completed briefly for UI; hide skipped/deleted from the active picker.
+        var st=String((row.task&&row.task.status)||(row.entry&&row.entry.status)||'');
+        return st!=='skipped' && st!=='deleted';
       });
     }
     function persistProgressiveEntries(game, arr){
@@ -10023,17 +10126,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
         try{renderProgressiveTasks(game)}catch(e){}
         return reused;
       }
-      // Cap applies to pending (non-completed) challenges only — completed do not block new ones.
+      // Cap applies to pending (non-completed/deleted) challenges only — completed stay in history.
       // Shared across Roulette / Dice / Triki (not per-game silos).
       var pendingCount=entries.filter(function(e){
-        var st=String(e.status||'');
-        return st!=='completed' && st!=='skipped';
+        return !isInactiveGameTaskStatus(e.status);
       }).length;
       var globalPending=0;
       try{globalPending=pendingGameTasks().length}catch(eG){globalPending=pendingCount}
       if(pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX){
         try{renderProgressiveTasks(game)}catch(e){}
-        try{toast('You already have '+PROGRESSIVE_TASK_MAX+' pending challenges — complete some before generating more.')}catch(e2){}
+        try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before receiving another mission.')}catch(e2){}
         return null;
       }
       // Drop oldest completed entries when the store grows large (keep pending intact).
@@ -10120,9 +10222,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           });
         }));
       }catch(e){}
+      var capLabel=pendingTaskCapacityLabel();
+      var pendingRows=rows.filter(function(r){return !isInactiveGameTaskStatus((r.task&&r.task.status)||(r.entry&&r.entry.status))});
       if(game==='roulette'){
         var wrap=document.getElementById('roulette-task-picker');
         var list=document.getElementById('roulette-task-list');
+        var capElR=document.getElementById('roulette-task-capacity');
+        if(capElR) capElR.textContent='Capacity '+capLabel;
         if(!wrap||!list) return;
         if(!rows.length){
           wrap.classList.remove('show');
@@ -10133,12 +10239,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
         wrap.style.display='block';
         wrap.classList.add('show');
         var activeId=window.__activeGameTaskId||'';
-        list.innerHTML=rows.map(function(row,i){
+        var capNoteR=pendingRows.length>=PROGRESSIVE_TASK_MAX
+          ? '<div class="rt-cap-full">Capacity full ('+esc(capLabel)+'). Complete or delete a pending task before receiving another mission.</div>'
+          : '<div class="rt-cap">Active '+esc(capLabel)+'</div>';
+        list.innerHTML=capNoteR+rows.map(function(row,i){
           var task=row.task;
           var st=String(task.status||'assigned');
           var isPin=isPinPublicationTask(task);
           var isSel=activeId&&String(task.id)===String(activeId);
-          var cls='roulette-task-btn is-available';
+          var cls='roulette-task-card is-available';
           if(isPin) cls+=' is-pin-reward';
           if(st==='accepted'||st==='in_progress'||isSel) cls+=' is-accepted';
           if(isSel) cls+=' is-selected';
@@ -10148,11 +10257,17 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
             ? pinPublicationPublicCopy()
             : sanitizeTaskPublicText(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,180);
           var cta=st==='completed'?'Done':(isPin?'Publish & pin':'Open');
-          return '<button type="button" class="'+cls+'" data-prog-task="'+esc(task.id)+'" data-prog-game="roulette">'
+          var delBtn=(st!=='completed')
+            ? '<button type="button" class="btn btn-danger btn-sm rt-del-btn" data-del-task="'+esc(task.id)+'">DELETE</button>'
+            : '';
+          return '<div class="'+cls+'" data-prog-wrap="'+esc(task.id)+'">'
+            +'<button type="button" class="roulette-task-btn '+(isPin?'is-pin-reward':'')+(st==='completed'?' is-completed':'')+(isSel?' is-selected is-accepted':'')+'" data-prog-task="'+esc(task.id)+'" data-prog-game="roulette">'
             +'<div class="rt-top"><span class="rt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="rt-cta">'+esc(cta)+'</span></div>'
             +'<div class="rt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Roulette task'))+'</div>'
             +(desc?'<div class="rt-desc">'+esc(desc)+'</div>':'')
-            +'</button>';
+            +'</button>'
+            +(delBtn?'<div class="rt-actions">'+delBtn+'</div>':'')
+            +'</div>';
         }).join('');
         Array.prototype.forEach.call(list.querySelectorAll('[data-prog-task]'),function(btn){
           btn.onclick=function(ev){
@@ -10160,18 +10275,32 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
             selectProgressiveTask(btn.getAttribute('data-prog-task'),'roulette');
           };
         });
+        Array.prototype.forEach.call(list.querySelectorAll('[data-del-task]'),function(btn){
+          btn.onclick=function(ev){
+            try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+            if(btn.disabled) return;
+            btn.disabled=true;
+            try{deleteGameTask(btn.getAttribute('data-del-task'))}catch(eDel){}
+            setTimeout(function(){try{btn.disabled=false}catch(e2){}},800);
+          };
+        });
         return;
       }
       // dice
       var listEl=document.getElementById('dice-task-list');
       var sec=document.getElementById('dice-tasks-section');
+      var capElD=document.getElementById('dice-task-capacity');
+      if(capElD) capElD.textContent='Capacity '+capLabel;
       if(!listEl) return;
       if(sec){ sec.classList.add('show'); sec.style.display='block'; }
       if(!rows.length){
-        listEl.innerHTML='<div style="font-size:12px;color:var(--muted)">Play to unlock up to '+PROGRESSIVE_TASK_MAX+' challenges. Pick any order.</div>';
+        listEl.innerHTML='<div style="font-size:12px;color:var(--muted)">Play to unlock up to '+PROGRESSIVE_TASK_MAX+' challenges. Capacity '+esc(capLabel)+'. Pick any order.</div>';
         return;
       }
-      listEl.innerHTML=rows.map(function(row,i){
+      var capNoteD=pendingRows.length>=PROGRESSIVE_TASK_MAX
+        ? '<div class="gt-cap-full">Capacity full ('+esc(capLabel)+'). Complete or delete a pending task before receiving another mission.</div>'
+        : '<div class="gt-cap">Active '+esc(capLabel)+'</div>';
+      listEl.innerHTML=capNoteD+rows.map(function(row,i){
         var task=row.task;
         var st=String(task.status||'assigned');
         var isPin=isPinPublicationTask(task);
@@ -10184,16 +10313,31 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           ? pinPublicationPublicCopy()
           : sanitizeTaskPublicText(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,200);
         var ctaD=st==='completed'?'Done':(st==='skipped'?'Skipped':(isPin?'Publish & pin':'Open'));
-        return '<button type="button" class="'+cls+'" data-prog-task="'+esc(task.id)+'" data-prog-game="dice">'
+        var delBtnD=(st!=='completed')
+          ? '<button type="button" class="btn btn-danger btn-sm gt-del-btn" data-del-task="'+esc(task.id)+'">DELETE</button>'
+          : '';
+        return '<div class="'+cls+'" data-prog-wrap="'+esc(task.id)+'">'
+          +'<button type="button" class="gt-open-btn" data-prog-task="'+esc(task.id)+'" data-prog-game="dice" style="display:block;width:100%;text-align:left;background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer">'
           +'<div class="gt-top"><span class="gt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="gt-cta" style="font-size:11px;font-weight:900;letter-spacing:.06em;opacity:.9">'+esc(ctaD)+'</span></div>'
           +'<div class="gt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Dice task'))+'</div>'
           +(desc?'<div class="gt-desc">'+esc(desc)+'</div>':'')
-          +'</button>';
+          +'</button>'
+          +(delBtnD?'<div class="gt-actions" style="display:flex;gap:8px;margin-top:8px">'+delBtnD+'</div>':'')
+          +'</div>';
       }).join('');
       Array.prototype.forEach.call(listEl.querySelectorAll('[data-prog-task]'),function(btn){
         btn.onclick=function(ev){
           try{ev.preventDefault();ev.stopPropagation()}catch(e){}
           selectProgressiveTask(btn.getAttribute('data-prog-task'),'dice');
+        };
+      });
+      Array.prototype.forEach.call(listEl.querySelectorAll('[data-del-task]'),function(btn){
+        btn.onclick=function(ev){
+          try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+          if(btn.disabled) return;
+          btn.disabled=true;
+          try{deleteGameTask(btn.getAttribute('data-del-task'))}catch(eDel){}
+          setTimeout(function(){try{btn.disabled=false}catch(e2){}},800);
         };
       });
     }
@@ -10240,6 +10384,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
       if(!task){toast('Task not found');return false}
       if(task.status==='completed'){toast('Already completed');return false}
       if(task.status==='skipped'){toast('Challenge was skipped');return false}
+      if(task.status==='deleted'){toast('Task was deleted');return false}
       try{acceptGameTask(task.id)}catch(e){}
       // Selecting never consumes a play.
       if(game==='roulette'){
@@ -10284,13 +10429,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
       if(game==='tic_tac_toe'){
         try{pullPendingTasksFromServer()}catch(ePullT){}
         var assigned=pendingGameTasks().filter(function(t){
-          return t && String(t.gameId||'')==='tic_tac_toe' && t.status!=='completed' && t.status!=='skipped';
+          return t && String(t.gameId||'')==='tic_tac_toe' && !isInactiveGameTaskStatus(t.status);
         });
+        var capLabelT=pendingTaskCapacityLabel();
+        var capElT=document.getElementById('ttt-task-capacity');
+        if(capElT) capElT.textContent='Capacity '+capLabelT;
         if(!assigned.length){
-          listEl.innerHTML='<div style="font-size:12px;color:var(--muted);line-height:1.45">No assigned match tasks right now. Defeat tasks appear after a loss. PIN A NEW PUBLICATION appears after a 3-win reward.</div>';
+          listEl.innerHTML='<div style="font-size:12px;color:var(--muted);line-height:1.45">No assigned match tasks right now. Defeat tasks appear after a loss. PIN A NEW PUBLICATION appears after a 3-win reward.<br>Capacity '+esc(capLabelT)+'.</div>';
           return;
         }
-        listEl.innerHTML=assigned.map(function(t){
+        var capNoteT=assigned.length>=(window.PROGRESSIVE_TASK_MAX||15)
+          ? '<div class="gt-cap-full">Capacity full ('+esc(capLabelT)+'). Complete or delete a pending task before receiving another mission.</div>'
+          : '<div class="gt-cap">Active '+esc(capLabelT)+'</div>';
+        listEl.innerHTML=capNoteT+assigned.map(function(t){
           var st=String(t.status||'assigned');
           var isPin=isPinPublicationTask(t);
           var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(t);
@@ -10317,7 +10468,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
             +'<div class="gt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(t.title||'Match task'))+'</div>'
             +'<div class="gt-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(t.desc||t.instructions||'').slice(0,200))+'</div>'
             +'<div class="gt-reqs">'+esc(reqTxt)+'</div>'
-            +'<button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+ctaTxt+'</button>'
+            +'<div class="gt-actions" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'
+            +'<button type="button" class="btn btn-primary btn-sm" style="flex:1;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+ctaTxt+'</button>'
+            +'<button type="button" class="btn btn-danger btn-sm gt-del-btn" style="min-height:44px;font-weight:900" data-del-task="'+esc(t.id)+'">DELETE</button>'
+            +'</div>'
             +'</div>';
         }).join('');
         Array.prototype.forEach.call(listEl.querySelectorAll('[data-view-task]'),function(btn){
@@ -10330,6 +10484,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
             }catch(e2){}
             if(task) openGameTaskPublish(task);
             else toast('Task not found');
+          };
+        });
+        Array.prototype.forEach.call(listEl.querySelectorAll('[data-del-task]'),function(btn){
+          btn.onclick=function(ev){
+            try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+            if(btn.disabled) return;
+            btn.disabled=true;
+            try{deleteGameTask(btn.getAttribute('data-del-task'))}catch(eDel){}
+            setTimeout(function(){try{btn.disabled=false}catch(e2){}},800);
           };
         });
         return;
@@ -10455,7 +10618,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
       var globalPending=0;
       try{globalPending=pendingGameTasks().length}catch(eGP){}
       if(globalPending>=(window.PROGRESSIVE_TASK_MAX||15)){
-        try{toast('You already have '+(window.PROGRESSIVE_TASK_MAX||15)+' pending challenges — complete some before claiming the PIN reward')}catch(e){}
+        try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before claiming the PIN reward.')}catch(e){}
         return null;
       }
       var taskOpts={
@@ -27320,7 +27483,11 @@ function profileStatsHtml(userPosts, extra){
           }).catch(function(){});
         }catch(ePull){}
         if(pend.length){
-          html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#ffb35c;margin:14px 0 10px">PENDING GAME TASKS · '+pend.length+'/'+PROGRESSIVE_TASK_MAX+'</div>';
+          var capHub=pend.length+'/'+PROGRESSIVE_TASK_MAX;
+          html+='<div style="font-size:11px;font-weight:900;letter-spacing:.14em;color:#ffb35c;margin:14px 0 10px">PENDING GAME TASKS · '+esc(capHub)+'</div>';
+          if(pend.length>=PROGRESSIVE_TASK_MAX){
+            html+='<div style="font-size:12px;color:#fca5a5;line-height:1.4;margin:0 0 10px">Capacity full ('+esc(capHub)+'). Complete or delete a pending task before receiving another mission.</div>';
+          }
           pend.slice(0,15).forEach(function(task){
             var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
             var isPin=isPinPublicationTask(task);
@@ -27338,8 +27505,9 @@ function profileStatsHtml(userPosts, extra){
             html+='<div class="rs-game-cat">'+(badge?badge.label:'TASK')+' · '+esc(stLabel)+'</div>';
             html+='<div class="rs-game-name">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Game task'))+'</div>';
             html+='<div class="rs-game-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(task.desc||task.instructions||'').slice(0,200))+'</div>';
-            html+='<div class="rs-game-foot"><span class="rs-game-xp">'+esc(xpLbl)+'</span>';
-            html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button></div></div>';
+            html+='<div class="rs-game-foot" style="flex-wrap:wrap;gap:8px"><span class="rs-game-xp">'+esc(xpLbl)+'</span>';
+            html+='<button type="button" class="btn rs-game-btn" data-open-task="'+esc(task.id)+'">'+cta+'</button>';
+            html+='<button type="button" class="btn btn-danger btn-sm" data-del-pending-task="'+esc(task.id)+'" style="font-weight:900">DELETE</button></div></div>';
           });
         }
       }catch(e){}
@@ -27369,6 +27537,15 @@ function profileStatsHtml(userPosts, extra){
         btn.onclick=function(){
           var tid=btn.getAttribute('data-open-task');
           try{openGameTaskPublish(tid)}catch(e){toast('Could not open task')}
+        };
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-del-pending-task]'),function(btn){
+        btn.onclick=function(ev){
+          try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+          if(btn.disabled) return;
+          btn.disabled=true;
+          try{deleteGameTask(btn.getAttribute('data-del-pending-task'))}catch(eDel){}
+          setTimeout(function(){try{btn.disabled=false}catch(e2){}},800);
         };
       });
       Array.prototype.forEach.call(box.querySelectorAll('[data-g2-redeem]'),function(btn){
@@ -28752,8 +28929,8 @@ function profileStatsHtml(userPosts, extra){
         +'<button type="button" class="btn btn-ghost" id="ttt-back" style="width:100%">← Back</button>'
         +'</div>'
         +'<div class="game-tasks-section show" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
-        +'<h4>YOUR MATCH TASKS</h4>'
-        +'<p class="gt-hint">Only tasks assigned to you after a match appear here.</p>'
+        +'<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>'
+        +'<p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active across Roulette, Dice, and Triki — delete a pending task to free a slot.</p>'
         +'<div class="gt-points" id="ttt-points-bal">Points: —</div>'
         +'<div id="ttt-task-list"></div></div>'
       );
@@ -28774,7 +28951,7 @@ function profileStatsHtml(userPosts, extra){
           sec.className='game-tasks-section show';
           sec.style.maxWidth='360px';
           sec.style.margin='16px auto 0';
-          sec.innerHTML='<h4>YOUR MATCH TASKS</h4><p class="gt-hint">Only tasks assigned to you after a match appear here.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
+          sec.innerHTML='<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4><p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active across Roulette, Dice, and Triki — delete a pending task to free a slot.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
           var playRoot=document.getElementById('challenges-play')||host.parentNode;
           if(playRoot) playRoot.appendChild(sec);
         }

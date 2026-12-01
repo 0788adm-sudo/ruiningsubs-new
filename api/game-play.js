@@ -1726,7 +1726,8 @@ function normalizePendingTask(raw, user) {
     status !== 'accepted' &&
     status !== 'pending_review' &&
     status !== 'assigned' &&
-    status !== 'skipped'
+    status !== 'skipped' &&
+    status !== 'deleted'
   ) {
     status = 'assigned';
   }
@@ -1795,7 +1796,11 @@ function normalizePendingTask(raw, user) {
     createdAt: Number(raw.createdAt || raw.created_at || Date.now()) || Date.now(),
     updatedAt: Number(raw.updatedAt || raw.updated_at || Date.now()) || Date.now(),
     acceptedAt: raw.acceptedAt || raw.accepted_at || null,
-    completedAt: raw.completedAt || raw.completed_at || null
+    completedAt: raw.completedAt || raw.completed_at || null,
+    deletedAt: raw.deletedAt || raw.deleted_at || null,
+    deleteReason: raw.deleteReason || raw.delete_reason || null,
+    skippedAt: raw.skippedAt || raw.skipped_at || null,
+    skipReason: raw.skipReason || raw.skip_reason || null
   };
 }
 
@@ -1815,11 +1820,15 @@ async function listPendingTasksForUser(user) {
     .sort(function (a, b) { return Number(b.updatedAt || 0) - Number(a.updatedAt || 0); });
 }
 
+function isInactivePendingStatus(status) {
+  var st = String(status || '');
+  return st === 'completed' || st === 'skipped' || st === 'deleted';
+}
+
 function countActivePendingTasks(tasks) {
   return (tasks || []).filter(function (t) {
     if (!t) return false;
-    var st = String(t.status || '');
-    return st !== 'completed' && st !== 'skipped';
+    return !isInactivePendingStatus(t.status);
   }).length;
 }
 
@@ -1834,8 +1843,7 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     if (
       String(existing[i].sessionId || '') === String(normalized.sessionId || '') &&
       String(existing[i].gameId || '') === String(normalized.gameId || '') &&
-      String(existing[i].status || '') !== 'completed' &&
-      String(existing[i].status || '') !== 'skipped'
+      !isInactivePendingStatus(existing[i].status)
     ) {
       prior = existing[i];
       break;
@@ -1851,11 +1859,11 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     return { ok: true, reused: true, task: normalized, pending_count: countActivePendingTasks(existing) };
   }
   var active = countActivePendingTasks(existing);
-  if (active >= MAX_PENDING_CHALLENGES && String(normalized.status) !== 'completed') {
+  if (active >= MAX_PENDING_CHALLENGES && !isInactivePendingStatus(normalized.status)) {
     return {
       ok: false,
       error: 'pending_cap',
-      message: 'You already have ' + MAX_PENDING_CHALLENGES + ' pending challenges — complete some before generating more.',
+      message: 'You already have ' + MAX_PENDING_CHALLENGES + ' pending challenges — complete or delete a pending task before receiving another mission.',
       max_pending: MAX_PENDING_CHALLENGES,
       pending_count: active
     };
@@ -1866,7 +1874,7 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     ok: true,
     reused: false,
     task: normalized,
-    pending_count: active + (String(normalized.status) !== 'completed' ? 1 : 0),
+    pending_count: active + (!isInactivePendingStatus(normalized.status) ? 1 : 0),
     max_pending: MAX_PENDING_CHALLENGES
   };
 }
@@ -2255,6 +2263,8 @@ module.exports = async function handler(req, res) {
       action === 'save_pending_task' ||
       action === 'complete_pending_task' ||
       action === 'skip_pending_task' ||
+      action === 'delete_pending_task' ||
+      action === 'remove_pending_task' ||
       action === 'grant_pin_publication_task' ||
       action === 'claim_pin_new'
     ) {
@@ -2266,7 +2276,8 @@ module.exports = async function handler(req, res) {
           ok: true,
           tasks: listed,
           pending_count: countActivePendingTasks(listed),
-          max_pending: MAX_PENDING_CHALLENGES
+          max_pending: MAX_PENDING_CHALLENGES,
+          capacity_label: countActivePendingTasks(listed) + '/' + MAX_PENDING_CHALLENGES
         });
       }
 
@@ -2289,11 +2300,19 @@ module.exports = async function handler(req, res) {
           if (String(allPend[pi].id) === completeId) { foundPend = allPend[pi]; break; }
         }
         if (!foundPend) return json(res, 404, { ok: false, error: 'task_not_found' });
+        // Ownership: only the authenticated owner's board rows are returned above.
+        if (normUser(foundPend.user || foundPend.username) !== user) {
+          return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can complete this task' });
+        }
         if (String(foundPend.status) === 'completed') {
           return json(res, 200, { ok: true, reused: true, task: foundPend });
         }
-        if (String(foundPend.status) === 'skipped') {
-          return json(res, 409, { ok: false, error: 'already_skipped', message: 'Skipped tasks cannot be completed for a reward' });
+        if (String(foundPend.status) === 'skipped' || String(foundPend.status) === 'deleted') {
+          return json(res, 409, {
+            ok: false,
+            error: String(foundPend.status) === 'deleted' ? 'already_deleted' : 'already_skipped',
+            message: 'Inactive tasks cannot be completed for a reward'
+          });
         }
         foundPend.status = 'completed';
         foundPend.postId = postId || foundPend.postId || null;
@@ -2312,8 +2331,20 @@ module.exports = async function handler(req, res) {
           if (String(allSkip[si].id) === skipId) { foundSkip = allSkip[si]; break; }
         }
         if (!foundSkip) return json(res, 404, { ok: false, error: 'task_not_found' });
+        if (normUser(foundSkip.user || foundSkip.username) !== user) {
+          return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can skip this task' });
+        }
         if (String(foundSkip.status) === 'completed') {
           return json(res, 409, { ok: false, error: 'already_completed', message: 'Completed tasks cannot be skipped' });
+        }
+        if (String(foundSkip.status) === 'deleted') {
+          return json(res, 200, {
+            ok: true,
+            reused: true,
+            task: foundSkip,
+            pending_count: countActivePendingTasks(allSkip),
+            message: 'Already deleted — no reward'
+          });
         }
         if (String(foundSkip.status) === 'skipped') {
           return json(res, 200, { ok: true, reused: true, task: foundSkip, message: 'Already skipped — no reward' });
@@ -2329,6 +2360,66 @@ module.exports = async function handler(req, res) {
           pending_count: countActivePendingTasks(allSkip) - 1,
           message: 'Challenge skipped — no reward'
         });
+      }
+
+      if (action === 'delete_pending_task' || action === 'remove_pending_task') {
+        var deleteId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
+        if (!deleteId) return json(res, 400, { ok: false, error: 'need_task_id' });
+        var deleteLock = 'delete_pending|' + user + '|' + deleteId;
+        if (locks.get(deleteLock)) {
+          return json(res, 409, { ok: false, error: 'in_progress', message: 'Delete already in progress' });
+        }
+        locks.set(deleteLock, Date.now());
+        try {
+          var allDel = await listPendingTasksForUser(user);
+          var foundDel = null;
+          for (var di = 0; di < allDel.length; di++) {
+            if (String(allDel[di].id) === deleteId) { foundDel = allDel[di]; break; }
+          }
+          if (!foundDel) return json(res, 404, { ok: false, error: 'task_not_found' });
+          // Server-side ownership: only the authenticated owner's tasks are listed.
+          if (normUser(foundDel.user || foundDel.username) !== user) {
+            return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can delete this task' });
+          }
+          if (String(foundDel.status) === 'completed') {
+            return json(res, 409, {
+              ok: false,
+              error: 'already_completed',
+              message: 'Completed tasks stay in history and cannot be deleted'
+            });
+          }
+          if (String(foundDel.status) === 'deleted') {
+            return json(res, 200, {
+              ok: true,
+              reused: true,
+              task: foundDel,
+              pending_count: countActivePendingTasks(allDel),
+              max_pending: MAX_PENDING_CHALLENGES,
+              capacity_label: countActivePendingTasks(allDel) + '/' + MAX_PENDING_CHALLENGES,
+              message: 'Already deleted — no reward'
+            });
+          }
+          var wasActive = !isInactivePendingStatus(foundDel.status);
+          foundDel.status = 'deleted';
+          foundDel.deletedAt = Date.now();
+          foundDel.deleteReason = String(body.reason || 'user_delete').slice(0, 80);
+          foundDel.updatedAt = Date.now();
+          // Soft-delete keeps the audit/history row; never awards XP/coins and never reverses game results.
+          await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_delete', foundDel.id, foundDel);
+          var pendingAfterDelete = countActivePendingTasks(allDel) - (wasActive ? 1 : 0);
+          var outDelete = {
+            ok: true,
+            task: foundDel,
+            pending_count: Math.max(0, pendingAfterDelete),
+            max_pending: MAX_PENDING_CHALLENGES,
+            capacity_label: Math.max(0, pendingAfterDelete) + '/' + MAX_PENDING_CHALLENGES,
+            message: 'Task deleted — slot freed · no reward'
+          };
+          recent.set(user + '|delete_pending|' + deleteId, { at: Date.now(), body: outDelete });
+          return json(res, 200, outDelete);
+        } finally {
+          locks.delete(deleteLock);
+        }
       }
 
       if (action === 'grant_pin_publication_task') {
@@ -2859,3 +2950,4 @@ module.exports.MAX_PENDING_CHALLENGES = MAX_PENDING_CHALLENGES;
 module.exports.BOARD_PENDING_TASKS = BOARD_PENDING_TASKS;
 module.exports.normalizePendingTask = normalizePendingTask;
 module.exports.countActivePendingTasks = countActivePendingTasks;
+module.exports.isInactivePendingStatus = isInactivePendingStatus;
