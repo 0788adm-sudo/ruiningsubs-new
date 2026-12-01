@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611302015"/>
+  <meta name="rs-app-build" content="202612010505"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611302015';
+  window.__RS_APP_BUILD='202612010505';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -867,6 +867,13 @@
     .back{width:36px;height:36px;border-radius:10px;background:var(--elev);border:1px solid var(--border);color:var(--text);font-size:16px;cursor:pointer}
     .notif-item{background:var(--elev);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:8px;font-size:13px}
     .notif-item .t{color:var(--muted);font-size:11px;margin-top:4px}
+    .notif-item .ni-av{width:40px;height:40px;border-radius:50%;overflow:hidden;flex:0 0 auto;background:#1a1a22;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--orange)}
+    .notif-item .ni-av img{width:100%;height:100%;object-fit:cover;display:block}
+    .notif-item .ni-thumb{width:48px;height:48px;border-radius:10px;overflow:hidden;flex:0 0 auto;background:#0b0b12;border:1px solid var(--border)}
+    .notif-item .ni-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+    .notif-item .ni-body{flex:1;min-width:0}
+    .notif-item .ni-user{font-weight:800;color:#fff}
+    .notif-item .ni-msg{color:var(--muted);margin-top:2px}
     .profile-card{text-align:center;margin-bottom:14px}
     .profile-card .av{width:80px;height:80px;font-size:28px;margin:0 auto 10px}
     .profile-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px 14px 4px;position:relative;z-index:1}
@@ -1389,8 +1396,11 @@
       box-shadow:none;
     }
     .entry-ico svg{width:20px;height:20px;display:block;filter:none}
-    .entry-ico.pin,.entry-ico.dares,.entry-ico.print,.entry-ico.roulette,.entry-ico.games,.entry-ico.idcard{
+    .entry-ico.pin,.entry-ico.dares,.entry-ico.roulette,.entry-ico.games,.entry-ico.idcard{
       background:#14141c;color:#b7a8d4;border:1px solid #3b3358;box-shadow:none;
+    }
+    .entry-ico.print{
+      background:#1a0a10;color:#ff2d55;border:1px solid rgba(255,45,85,.75);box-shadow:none;
     }
     .tasks-entry,.premium-entry{align-items:center}
     .tasks-entry .entry-body,.premium-entry .entry-body{flex:1;min-width:0}
@@ -1482,11 +1492,32 @@
     .entry-ico svg{width:24px;height:24px;filter:drop-shadow(0 0 8px currentColor) drop-shadow(0 0 14px currentColor)}
     .entry-ico.pin{/*premium*/box-shadow:0 0 22px rgba(139,92,246,.75),0 0 40px rgba(124,58,237,.25), inset 0 0 14px rgba(139,92,246,.18);border:1px solid rgba(139,92,246,.75)}
     .entry-ico.dares{box-shadow:0 0 22px rgba(255,159,26,.75),0 0 40px rgba(255,159,26,.25), inset 0 0 14px rgba(255,159,26,.18);border:1px solid rgba(255,159,26,.75)}
-    .entry-ico.print{box-shadow:0 0 22px rgba(255,77,109,.8),0 0 40px rgba(255,77,109,.28), inset 0 0 14px rgba(255,77,109,.2);border:1px solid rgba(255,77,109,.8)}
+    .entry-ico.print{
+      color:#ff2d55!important;
+      background:radial-gradient(circle at 30% 25%,rgba(255,45,85,.28),#14080c 68%)!important;
+      border:1px solid rgba(255,45,85,.9)!important;
+      box-shadow:0 0 22px rgba(255,45,85,.85),0 0 42px rgba(255,45,85,.32), inset 0 0 14px rgba(255,45,85,.22)!important;
+    }
     .entry-ico.roulette,.entry-ico.games{box-shadow:0 0 24px rgba(124,58,237,.85),0 0 44px rgba(217,70,239,.32), inset 0 0 14px rgba(124,58,237,.22);border:1px solid rgba(124,58,237,.85)}
     @keyframes neonPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
     .tasks-entry,.premium-entry{border-width:1.5px!important;box-shadow:0 0 18px rgba(217,70,239,.12)}
     .tasks-entry:active,.premium-entry:active{transform:scale(.985)}
+    .sm-item[data-sm="print"]{
+      border-color:rgba(255,45,85,.55)!important;
+      background:linear-gradient(180deg,rgba(255,45,85,.12),rgba(20,8,12,.92));
+      box-shadow:0 0 18px rgba(255,45,85,.22);
+    }
+    .sm-item[data-sm="print"]:active{
+      transform:scale(.97);
+      box-shadow:0 0 26px rgba(255,45,85,.45), inset 0 0 18px rgba(255,45,85,.12);
+      border-color:rgba(255,45,85,.85)!important;
+    }
+    .sm-item[data-sm="print"] strong{color:#ff4d6d}
+    #btn-explore-print:active .entry-ico.print,
+    .sm-item[data-sm="print"]:active .entry-ico.print{
+      filter:brightness(1.2);
+      box-shadow:0 0 28px rgba(255,45,85,.95),0 0 48px rgba(255,45,85,.4), inset 0 0 16px rgba(255,45,85,.28)!important;
+    }
 
     /* Go public aggressive */
     #btn-go-public{
@@ -5404,7 +5435,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611302015';
+    window.__RS_APP_BUILD='202612010505';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5459,8 +5490,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611302015';
-    var CHUNKS=["/app.202611302015.p0.js", "/app.202611302015.p1.js", "/app.202611302015.p2.js", "/app.202611302015.p3.js", "/app.202611302015.p4.js", "/app.202611302015.p5.js", "/app.202611302015.p6.js", "/app.202611302015.p7.js"];
+    var BUILD='202612010505';
+    var CHUNKS=["/app.202612010505.p0.js", "/app.202612010505.p1.js", "/app.202612010505.p2.js", "/app.202612010505.p3.js", "/app.202612010505.p4.js", "/app.202612010505.p5.js", "/app.202612010505.p6.js", "/app.202612010505.p7.js"];
 
     function paintEntered(){
       try{
@@ -5824,12 +5855,20 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <div><strong>Exposure Dice</strong><span class="sub">1 free roll a day · 10 Coins extra</span></div>
     </button>
     <button type="button" class="sm-item" data-sm="goontok">
-      <span class="entry-ico print" style="color:#ff2d55;border-color:rgba(255,45,85,.5);box-shadow:0 0 16px rgba(255,45,85,.3)">▶</span>
+      <span class="entry-ico" style="color:#ff2d55;border-color:rgba(255,45,85,.5);box-shadow:0 0 16px rgba(255,45,85,.3);background:#1a0a10">▶</span>
       <div><strong>GoonTok</strong><span class="sub">Same posts · TikTok swipe</span></div>
+    </button>
+    <button type="button" class="sm-item" data-sm="triki">
+      <span class="entry-ico games" style="color:#c4b5fd;border-color:rgba(167,139,250,.55);box-shadow:0 0 16px rgba(124,58,237,.35)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/><path d="M6.2 6.2l3.6 3.6M9.8 6.2l-3.6 3.6M15.5 7h3M17 5.5v3"/></svg></span>
+      <div><strong>Triki</strong><span class="sub">Play vs Ruiningsubs · 3 free</span></div>
+    </button>
+    <button type="button" class="sm-item" data-sm="confessions">
+      <span class="entry-ico dares" style="color:#ffb35c;border-color:rgba(255,179,92,.55);box-shadow:0 0 16px rgba(255,159,26,.3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v8A2.5 2.5 0 0 1 16.5 16H11l-4 3.2V16H7.5A2.5 2.5 0 0 1 5 13.5Z"/><path d="M8.5 8h7M8.5 11.5h5"/></svg></span>
+      <div><strong>Confessions</strong><span class="sub">Wall text posts · anonymous vibes</span></div>
     </button>
     <button type="button" class="sm-item" data-sm="print">
       <span class="entry-ico print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
-      <div><strong>Get printed</strong><span class="sub">$40 cash or 350 Coins</span></div>
+      <div><strong>Get Printed</strong><span class="sub">$40 cash or 350 Coins</span></div>
     </button>
     <button type="button" class="sm-item" data-sm="idcard">
       <span class="entry-ico idcard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.2"/><path d="M14 10.5h4M14 13.5h3"/><path d="M5 17h14"/></svg></span>
