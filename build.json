@@ -1,6 +1,6 @@
 {
-  "build": "202612010700",
+  "build": "202612010705",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Games/XP: fix comment/like/section tracking, hub redesign, remove RETO RAPIDO+MANANA"
+  "note": "Games/XP: fix tracking + hub redesign; native-share repost + live progress refresh"
 }

@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 7/8 build 202612010700 */
+/* Ruinexpose app chunk 7/8 build 202612010705 */
     async function createPost(){
       if(!requireConsent('consent-publish')) return;
       try{
@@ -5084,13 +5084,17 @@
       var pack=hook+'\n'+url+'\n@ruiningsubscom';
       var shareData={title:'Ruining Subs',text:pack};
       if(navigator.share){
-        try{await navigator.share(shareData);return;}
+        try{
+          await navigator.share(shareData);
+          // Native share success must count — previously returned before reportDailyActivity.
+          try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRepShare){}
+          return;
+        }
         catch(e){if(e&&e.name==='AbortError')return;}
       }
       try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep){}
       try{
         if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
-        try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep2){}
       }catch(e){}
       try{
         var ta=document.createElement('textarea');

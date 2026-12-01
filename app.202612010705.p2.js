@@ -1,4 +1,10 @@
-/* Ruinexpose app chunk 3/8 build 202612010700 */
+/* Ruinexpose app chunk 3/8 build 202612010705 */
+    function loadCoinPending(){
+      try{return JSON.parse(localStorage.getItem('rs_coin_pending')||'[]')||[]}catch(e){return []}
+    }
+    function saveCoinPending(arr){
+      try{localStorage.setItem('rs_coin_pending',JSON.stringify((arr||[]).slice(0,25)))}catch(e){}
+    }
     function pushCoinPending(row){
       var arr=loadCoinPending();
       arr.unshift(row);

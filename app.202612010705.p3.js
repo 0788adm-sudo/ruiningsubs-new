@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/8 build 202612010700 */
+/* Ruinexpose app chunk 4/8 build 202612010705 */
     function paintGlobalChat(rows){
       var box=document.getElementById('global-chat-msgs');
       if(!box)return;

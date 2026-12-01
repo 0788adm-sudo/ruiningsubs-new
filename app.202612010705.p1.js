@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/8 build 202612010700 */
+/* Ruinexpose app chunk 2/8 build 202612010705 */
     function nameWithVerified(name){
       var raw = String(name||'').replace(/^@/,'');
       var n = typeof shortDisplayUser==='function'?shortDisplayUser(raw):raw;
@@ -3558,7 +3558,8 @@
           delete __rsGames2Busy[key];
           if(j&&j.ok){
             __rsGames2Cache=Object.assign(__rsGames2Cache||{},{xp:j.balance!=null?j.balance:null,tasks:j.tasks,day_key:j.day_key,resets_in_ms:j.resets_in_ms,_at:Date.now()});
-            if(j.awarded&&j.awarded.length){
+            var awarded=j.awarded&&j.awarded.length;
+            if(awarded){
               try{
                 var gained=j.awarded.reduce(function(s,a){return s+(Number(a.xp)||0)},0);
                 if(gained>0){
@@ -3566,6 +3567,10 @@
                   toast('+'+gained+' XP · daily task');
                 }
               }catch(eT){}
+            }
+            // Repaint hub on progress too (not only on XP award) so bars stay live.
+            var progressed=!!(j.updated&&j.updated.some(function(u){return u&&!u.duplicate_ref}));
+            if(awarded||progressed){
               try{if(typeof renderChallengesHub==='function'&&__rsChallengeView==='hub') renderChallengesHub()}catch(eR){}
             }
           }
@@ -5091,9 +5096,3 @@ async function claimPayPalPack(p){
     }
     window.claimPayPalPack=claimPayPalPack;
 
-    function loadCoinPending(){
-      try{return JSON.parse(localStorage.getItem('rs_coin_pending')||'[]')||[]}catch(e){return []}
-    }
-    function saveCoinPending(arr){
-      try{localStorage.setItem('rs_coin_pending',JSON.stringify((arr||[]).slice(0,25)))}catch(e){}
-    }

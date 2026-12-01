@@ -35,6 +35,8 @@ ok(app.indexOf("gameOrder={roulette:0,dice:1,tic_tac_toe:2}") >= 0, 'main games 
 ok(/persistLikes[\s\S]{0,900}reportDailyActivity\('like'/.test(app), 'like XP after persistLikes ok');
 ok(app.indexOf("reportDailyActivity('comment'") >= 0, 'comment XP hook');
 ok(app.indexOf("reportDailyActivity('section_explore'") >= 0, 'section XP hook');
+ok(/navigator\.share[\s\S]{0,220}reportDailyActivity\('repost'/.test(app), 'native share reports repost XP');
+ok(/progressed=!!\(j\.updated&&j\.updated\.some/.test(app) || /awarded\|\|progressed/.test(app), 'hub refreshes on progress not only award');
 ok(app.indexOf('skipXpSection') >= 0 || app.indexOf('fromRecovery') >= 0, 'section visit skips recovery/quiet');
 ok(app.indexOf('ob_yes:1,dis_morning:1') >= 0, 'RETO RÁPIDO + MAÑANA removed from daily ids');
 ok(app.indexOf("RS_CHALLENGE_SET_VER='2026-12-01-xp-cleanup'") >= 0, 'daily set version bumped for cleanup');

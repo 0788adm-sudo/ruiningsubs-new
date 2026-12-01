@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010700 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010700';
+/* Ruinexpose app bundle build 202612010705 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010705';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9672,7 +9672,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010700';
           delete __rsGames2Busy[key];
           if(j&&j.ok){
             __rsGames2Cache=Object.assign(__rsGames2Cache||{},{xp:j.balance!=null?j.balance:null,tasks:j.tasks,day_key:j.day_key,resets_in_ms:j.resets_in_ms,_at:Date.now()});
-            if(j.awarded&&j.awarded.length){
+            var awarded=j.awarded&&j.awarded.length;
+            if(awarded){
               try{
                 var gained=j.awarded.reduce(function(s,a){return s+(Number(a.xp)||0)},0);
                 if(gained>0){
@@ -9680,6 +9681,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010700';
                   toast('+'+gained+' XP · daily task');
                 }
               }catch(eT){}
+            }
+            // Repaint hub on progress too (not only on XP award) so bars stay live.
+            var progressed=!!(j.updated&&j.updated.some(function(u){return u&&!u.duplicate_ref}));
+            if(awarded||progressed){
               try{if(typeof renderChallengesHub==='function'&&__rsChallengeView==='hub') renderChallengesHub()}catch(eR){}
             }
           }
@@ -37763,13 +37768,17 @@ async function onIdFace(e){
       var pack=hook+'\n'+url+'\n@ruiningsubscom';
       var shareData={title:'Ruining Subs',text:pack};
       if(navigator.share){
-        try{await navigator.share(shareData);return;}
+        try{
+          await navigator.share(shareData);
+          // Native share success must count — previously returned before reportDailyActivity.
+          try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRepShare){}
+          return;
+        }
         catch(e){if(e&&e.name==='AbortError')return;}
       }
       try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep){}
       try{
         if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(pack);toast('Hook + link copied');return;}
-        try{if(typeof reportDailyActivity==='function') reportDailyActivity('repost', String(id))}catch(eRep2){}
       }catch(e){}
       try{
         var ta=document.createElement('textarea');
