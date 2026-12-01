@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612011600 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011600';
+/* Ruinexpose app bundle build 202612011640 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011640';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -21637,12 +21637,94 @@ function pendingRouletteTasks(){
         localStorage.setItem('rs_hot_votes',JSON.stringify(m));
       }catch(e){}
     }
+    function clearIHotted(id){
+      try{
+        var u=(currentUser&&currentUser.name)||'guest';
+        var m=JSON.parse(localStorage.getItem('rs_hot_votes')||'{}')||{};
+        delete m[u+'|'+String(id)];
+        localStorage.setItem('rs_hot_votes',JSON.stringify(m));
+      }catch(e){}
+    }
+    function paintHotDom(id, next, mineOn){
+      id=String(id||'');
+      next=Math.max(0, Number(next)||0);
+      mineOn=!!mineOn;
+      var escId=id.replace(/"/g,'');
+      try{
+        document.querySelectorAll('[data-hot-id="'+escId+'"]').forEach(function(el){
+          el.textContent=String(next);
+        });
+      }catch(e){}
+      try{
+        document.querySelectorAll(
+          '.nf-compact-acts .btn-hot[data-nf-id="'+escId+'"],'+
+          '[data-pid="'+escId+'"] .nf-compact-acts .btn-hot,'+
+          '[data-normal-post-id="'+escId+'"] .nf-compact-acts .btn-hot'
+        ).forEach(function(b){
+          b.classList.toggle('on', mineOn);
+          b.disabled=false;
+          b.setAttribute('aria-pressed', mineOn?'true':'false');
+          b.innerHTML='🔥 <span data-hot-id="'+escId+'">'+next+'</span>';
+        });
+      }catch(e){}
+    }
     async function hotBumpWall(id, opts){
       opts=opts||{};
       id=String(id||'');
       if(!id)return;
-      // Guests and logged-in users can Hot — device key limits one tap / 12h.
-      if(iAlreadyHotted(id)){toast('Already marked Hot');return}
+      var nowHotLock=Date.now();
+      window.__hotLock=window.__hotLock||{};
+      if(window.__hotLock[id] && nowHotLock-window.__hotLock[id]<700) return;
+      window.__hotLock[id]=nowHotLock;
+      // Guests and logged-in users can Hot — device key limits one active vote / 12h.
+      // ALL POSTS compact row may pass allowToggle to deactivate the same user's Hot.
+      if(iAlreadyHotted(id)){
+        if(!opts.allowToggle){toast('Already marked Hot');return}
+        var pOff=null;
+        try{pOff=(normalFeedPosts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+        if(!pOff) try{pOff=(posts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+        if(!pOff) try{pOff=(window.__videoCache||[]).find(function(x){return String(x.id)===id})}catch(e){}
+        if(!pOff) try{pOff=typeof findPostAnywhere==='function'?findPostAnywhere(id):null}catch(e){}
+        if(!pOff){toast('Post not found');return}
+        var nextOff=Math.max(0, postHotCount(pOff)-1);
+        pOff.hotCount=nextOff;
+        pOff.tags=withHotTag(pOff.tags||[], nextOff);
+        var mapOff=loadWallHotMap();
+        if(nextOff>0) mapOff[id]={n:nextOff,at:Date.now()};
+        else delete mapOff[id];
+        saveWallHotMap(mapOff);
+        clearIHotted(id);
+        try{
+          (normalFeedPosts||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=nextOff;x.tags=withHotTag(x.tags||[],nextOff)}});
+          (posts||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=nextOff;x.tags=withHotTag(x.tags||[],nextOff)}});
+          (window.__videoCache||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=nextOff;x.tags=withHotTag(x.tags||[],nextOff)}});
+        }catch(e){}
+        try{writePostCache('rs_wall_cache',normalFeedPosts)}catch(e){}
+        try{paintHotDom(id, nextOff, false)}catch(e){}
+        try{
+          var escOff=id.replace(/"/g,'');
+          document.querySelectorAll('.btn-hot[data-nf-id="'+escOff+'"],[data-pid="'+escOff+'"] .btn-hot,[data-normal-post-id="'+escOff+'"] .btn-hot,.id-archive-card[data-pid="'+escOff+'"] .btn-hot').forEach(function(b){
+            if(b.closest && b.closest('.nf-compact-acts')) return;
+            b.classList.remove('on'); b.disabled=false;
+            b.innerHTML='🔥 HOT'+(nextOff?(' · '+nextOff):'');
+          });
+        }catch(e){}
+        try{
+          var dxHotOff=document.querySelector('#detail-content .btn-hot[data-pid="'+id.replace(/"/g,'')+'"],#panel-detail .btn-hot');
+          if(dxHotOff && String(currentDetailId)===id){
+            dxHotOff.classList.remove('on'); dxHotOff.disabled=false;
+            dxHotOff.innerHTML='🔥 HOT'+(nextOff?(' · '+nextOff):'')+'<i>boost wall interaction</i>';
+          }
+        }catch(e){}
+        toast('Hot removed');
+        try{
+          if(typeof sb!=='undefined' && sb){
+            await sb.from('posts').update({tags:pOff.tags}).eq('id', isFinite(Number(id))?Number(id):id);
+          }
+        }catch(e){}
+        try{await patchCfPost(id,{tags:pOff.tags})}catch(e){}
+        return;
+      }
       var p=null;
       try{p=(normalFeedPosts||[]).find(function(x){return String(x.id)===id})}catch(e){}
       if(!p) try{p=(posts||[]).find(function(x){return String(x.id)===id})}catch(e){}
@@ -21688,9 +21770,11 @@ function pendingRouletteTasks(){
         }catch(e){}
       }catch(e){}
       try{writePostCache('rs_wall_cache',normalFeedPosts)}catch(e){}
+      try{paintHotDom(id, next, true)}catch(e){}
       try{
         var escId=id.replace(/"/g,'');
         document.querySelectorAll('.btn-hot[data-nf-id="'+escId+'"],[data-pid="'+escId+'"] .btn-hot,[data-normal-post-id="'+escId+'"] .btn-hot,.id-archive-card[data-pid="'+escId+'"] .btn-hot').forEach(function(b){
+          if(b.closest && b.closest('.nf-compact-acts')) return;
           b.classList.add('on'); b.disabled=true;
           b.innerHTML='🔥 HOT · '+next;
         });
@@ -21699,8 +21783,18 @@ function pendingRouletteTasks(){
           gt.setAttribute('aria-label','Hot '+next);
         });
       }catch(e){}
-      try{if(!opts.fromGoonTok) renderNormalFeed()}catch(e){}
-      try{if(!opts.fromGoonTok && typeof renderPosts==='function')renderPosts()}catch(e){}
+      // Avoid full FEED re-render when toggled from compact ALL POSTS row.
+      if(!opts.fromGoonTok && !opts.allowToggle){
+        try{renderNormalFeed()}catch(e){}
+        try{if(typeof renderPosts==='function')renderPosts()}catch(e){}
+      }else if(!opts.fromGoonTok && opts.allowToggle){
+        try{
+          // Refresh foot hot chip without rebuilding EXTENDED.
+          document.querySelectorAll('[data-pid="'+id.replace(/"/g,'')+'"] .nf-stat-hot,[data-normal-post-id="'+id.replace(/"/g,'')+'"] .nf-stat-hot').forEach(function(el){
+            el.textContent='🔥 '+next;
+          });
+        }catch(e){}
+      }
       // Keep open detail HOT button in sync immediately.
       try{
         var dxHot=document.querySelector('#detail-content .btn-hot[data-pid="'+id.replace(/"/g,'')+'"],#panel-detail .btn-hot');
@@ -21724,8 +21818,15 @@ function pendingRouletteTasks(){
     }
     window.hotBumpWall=hotBumpWall;
     window.hotBumpGoonTok=hotBumpGoonTok;
+    function parseConfessionQuestion(title){
+      var t=String(title||'').replace(/\s+/g,' ').trim();
+      if(!t) return '';
+      var m=t.match(/^confession\s*[·•\-–—:]\s*(.+)$/i);
+      if(m && m[1]) return String(m[1]).trim();
+      return '';
+    }
     function normalFeedPostHtml(p){
-      // Compact clickable preview — full Hot/React/Save/Comments live in openDetail.
+      // Compact ALL POSTS card — confession Q+A + Like/Hot/Comment; FEED/EXTENDED unchanged.
       var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
       imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
       var isTextOnly=false;
@@ -21799,8 +21900,16 @@ function pendingRouletteTasks(){
       var titleLine='';
       var body='';
       if(isTextOnly){
-        var confText=previewClamp(safeDesc||safeTitle||'Confession', 180);
-        body='<div class="normal-feed-post-text nf-confession-text nf-compact-text">'+esc(confText)+'</div>';
+        var confQ=parseConfessionQuestion(safeTitle);
+        var confA=String(safeDesc||'').trim();
+        if(!confA && !confQ) confA=String(safeTitle||'Confession').trim();
+        body='<div class="nf-confession-block">'
+          +'<div class="nf-confession-label">CONFESSION</div>'
+          +(confQ?'<div class="nf-confession-q">'+esc(previewClamp(confQ, 140))+'</div>':'')
+          +'<div class="normal-feed-post-text nf-confession-text nf-confession-a nf-compact-text">'
+          +(confQ?'<span class="nf-confession-a-lab">Answer</span>':'')
+          +esc(previewClamp(confA||'…', confQ?160:200))
+          +'</div></div>';
       }else{
         if(safeTitle && String(safeTitle).toLowerCase()!=='photo' && String(safeTitle).toLowerCase()!=='status' && String(safeTitle).toLowerCase()!=='wall post'){
           titleLine='<div class="normal-feed-post-title nf-compact-title">'+esc(previewClamp(safeTitle, 72))+'</div>';
@@ -21824,6 +21933,8 @@ function pendingRouletteTasks(){
       }catch(e){}
       var timeless=isTimelessWallPost(p);
       var hotN=postHotCount(p);
+      var alreadyHot=false;
+      try{alreadyHot=typeof iAlreadyHotted==='function'&&iAlreadyHotted(p.id)}catch(e){}
       var timerChip='';
       if(!timeless){
         var rem=Number(p.expires||0)-Date.now();
@@ -21840,18 +21951,24 @@ function pendingRouletteTasks(){
         else if(tier==='locked') tierBadge='<span class="del-tier-badge nf-tier-compact" style="background:#7c2d12;color:#fdba74">Locked</span>';
         else if(tier==='permanent') tierBadge='<span class="del-tier-badge nf-tier-compact" style="background:#7f1d1d;color:#fecaca">Permanent</span>';
       }catch(e){}
-      var summary=reactionSummary(p)||{};
-      var reactBits=[];
-      ['❤️','😍','😂','🤏','👏'].forEach(function(e){
-        var n=Number(summary[e]||0)||0;
-        if(n>0) reactBits.push('<span class="nf-compact-react">'+e+' '+n+'</span>');
-      });
       var likesN=Number(p.likes||0)||0;
-      var foot='<div class="normal-feed-post-stats nf-compact-foot" aria-label="Post stats">'
-        +'<span class="nf-stat-views">👁 '+esc(String(viewLabel))+'</span>'
-        +'<span class="nf-stat-likes">❤ <span data-likes-id="'+pid+'">'+likesN+'</span></span>'
-        +(hotN?'<span class="nf-stat-hot">🔥 '+hotN+'</span>':'')
-        +(reactBits.length?'<span class="nf-compact-reacts">'+reactBits.slice(0,3).join('')+'</span>':'')
+      var cmtN=Number(p.commentCount||p.comments||p.comments_count||0)||0;
+      var likedMine=false;
+      try{likedMine=!!getMyReaction(p)}catch(e){}
+      // Text/confession cards keep a views foot; media thumbs already show the view badge.
+      // Like/Hot/Comment counts live only on the compact action row.
+      var foot=isTextOnly
+        ? ('<div class="normal-feed-post-stats nf-compact-foot" aria-label="Post stats">'
+          +'<span class="nf-stat-views">👁 '+esc(String(viewLabel))+'</span>'
+          +'</div>')
+        : '';
+      var acts='<div class="nf-compact-acts" role="group" aria-label="Post interactions">'
+        +'<button type="button" class="btn btn-like nf-compact-act'+(likedMine?' on liked':'')+'" data-pid="'+pid+'" aria-label="Like" aria-pressed="'+(likedMine?'true':'false')+'">'
+        +'❤️ <span data-likes-id="'+pid+'">'+likesN+'</span></button>'
+        +'<button type="button" class="btn btn-hot nf-compact-act'+(alreadyHot?' on':'')+'" data-nf-id="'+pid+'" data-nf-compact-hot="1" aria-label="Hot" aria-pressed="'+(alreadyHot?'true':'false')+'">'
+        +'🔥 <span data-hot-id="'+pid+'">'+hotN+'</span></button>'
+        +'<button type="button" class="btn nf-compact-act nf-feed-comment" data-nf-act="comment" data-nf-id="'+pid+'" aria-label="Comments">'
+        +'💬 <span data-comments-id="'+pid+'">'+cmtN+'</span></button>'
         +'</div>';
       var idPeaClass=' nf-compact-card';
       try{
@@ -21874,6 +21991,7 @@ function pendingRouletteTasks(){
         +(media||'')
         +'<div class="normal-feed-post-body">'+(titleLine||'')+(body||'')+'</div>'
         +foot
+        +acts
         +'</article>';
     }
 
@@ -24932,7 +25050,7 @@ function pendingRouletteTasks(){
             try{e.preventDefault();e.stopPropagation()}catch(err){}
             clearPress();
             if(hotHit.classList.contains('gt-hot')||hotHit.closest('.gt-slide')) hotBumpGoonTok(idH);
-            else hotBumpWall(idH,{allowAnon:true});
+            else hotBumpWall(idH,{allowAnon:true, allowToggle:hotHit.getAttribute('data-nf-compact-hot')==='1'});
             return true;
           }
         }
@@ -24965,8 +25083,8 @@ function pendingRouletteTasks(){
           var hid=homeStrip.getAttribute('data-pid')||(homeStrip.closest('[data-pid]')&&homeStrip.closest('[data-pid]').getAttribute('data-pid'));
           if(hid){try{e.preventDefault();e.stopPropagation()}catch(err){} clearPress(); openDetail(hid); return true;}
         }
-        if(el.closest('.post-actions button,.normal-feed-post-actions button,.normal-feed-reacts,.react-bar,.cmt-in,.id-archive-actions'))return false;
-        if(el.closest('button.btn-like,button.btn-extend,button.btn-secondary,button.btn-hot,button.btn-ghost,button.gt-act,[data-nf-act="extend"]'))return false;
+        if(el.closest('.post-actions button,.normal-feed-post-actions button,.nf-compact-acts button,.normal-feed-reacts,.react-bar,.cmt-in,.id-archive-actions'))return false;
+        if(el.closest('button.btn-like,button.btn-extend,button.btn-secondary,button.btn-hot,button.btn-ghost,button.gt-act,button.nf-compact-act,[data-nf-act="extend"],[data-nf-act="comment"],[data-nf-act="hot"]'))return false;
         if(window.__suppressDetailOpen && Date.now()<window.__suppressDetailOpen) return false;
         // Only real post cards — never bare [data-pid] (chips / counters / nested wrappers).
         var card=el.closest('article.post,article.normal-feed-post,article.id-archive-card,.home-strip-card,.normal-feed-post');
@@ -25029,12 +25147,12 @@ function pendingRouletteTasks(){
         }
         if(window.__suppressDetailOpen && Date.now()<window.__suppressDetailOpen){
           var ghostCard=el.closest('article.post,article.normal-feed-post,article.id-archive-card,.post-h,.post-b,.post-media,[data-nf-act="open"]');
-          if(ghostCard && !el.closest('button,.btn,.react-bar,.post-actions,.normal-feed-post-actions,.dx-actions,input,textarea,a,.bottom-nav,.nav-row,#extend-modal .modal,#btn-confirm-ext,#btn-cancel-ext')){
+          if(ghostCard && !el.closest('button,.btn,.react-bar,.post-actions,.normal-feed-post-actions,.nf-compact-acts,.dx-actions,input,textarea,a,.bottom-nav,.nav-row,#extend-modal .modal,#btn-confirm-ext,#btn-cancel-ext')){
             try{e.preventDefault();e.stopPropagation()}catch(err){}
             return;
           }
         }
-        if(el.closest('button,.btn,.react-bar,.post-actions,.normal-feed-post-actions,.dx-actions,input,textarea,a,.bottom-nav,.nav-row'))return;
+        if(el.closest('button,.btn,.react-bar,.post-actions,.normal-feed-post-actions,.nf-compact-acts,.dx-actions,input,textarea,a,.bottom-nav,.nav-row'))return;
         var card=el.closest('article.post,article.normal-feed-post,article.id-archive-card');
         if(!card)return;
         if(card.closest('.feat-carousel,#feat-carousel,.feat-slide') && window.__featSwipeUntil && Date.now()<window.__featSwipeUntil) return;
@@ -25128,7 +25246,8 @@ function pendingRouletteTasks(){
           });
         } else if(act==='hot'){
           // Guests + timed videos can Hot; hotBumpWall decides via isVideo / skipTimer.
-          hotBumpWall(id,{allowAnon:true});
+          // ALL POSTS compact row toggles Hot on/off for the same user.
+          hotBumpWall(id,{allowAnon:true, allowToggle:hit.getAttribute('data-nf-compact-hot')==='1'});
         }
       }, true);
     }
@@ -34515,10 +34634,13 @@ async function onIdFace(e){
           Array.prototype.forEach.call(likeBtns,function(b){
             b.classList.toggle('liked',!!mine);
             b.classList.toggle('on',!!mine);
+            try{b.setAttribute('aria-pressed', mine?'true':'false')}catch(eA){}
             if(b.getAttribute('data-nf-act')==='picker'){
               b.innerHTML='<span class="nf-action-icon">'+(mine||'❤️')+'</span>'+(mine?' Reacted':' React')+' · <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
             }else if(b.classList.contains('btn-like')){
-              if(b.closest && b.closest('.vid-acts')){
+              if(b.closest && b.closest('.nf-compact-acts')){
+                b.innerHTML='❤️ <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
+              }else if(b.closest && b.closest('.vid-acts')){
                 b.innerHTML=(mine?'♥':'♡')+' Like <span data-likes-id="'+id.replace(/"/g,'')+'">'+likes+'</span>';
               }else{
                 b.innerHTML=(mine||'❤️')+' Like';
@@ -34845,6 +34967,28 @@ async function onIdFace(e){
       if(post&&sb)try{await pushNotif(post.user,who,'comment',postId,'💬 @'+who+' commented on your post')}catch(e){}
       if(input)input.value='';
       toast('Comment posted');
+      try{
+        var cmtNext=1;
+        if(post){
+          cmtNext=(Number(post.commentCount||post.comments||post.comments_count)||0)+1;
+          post.commentCount=cmtNext;
+          post.comments=cmtNext;
+        }
+        (normalFeedPosts||[]).forEach(function(x){
+          if(String(x.id)===String(postId)){
+            var n=(Number(x.commentCount||x.comments||x.comments_count)||0)+1;
+            x.commentCount=n; x.comments=n; cmtNext=n;
+          }
+        });
+        (posts||[]).forEach(function(x){
+          if(String(x.id)===String(postId)){
+            var n2=(Number(x.commentCount||x.comments||x.comments_count)||0)+1;
+            x.commentCount=n2; x.comments=n2; cmtNext=Math.max(cmtNext,n2);
+          }
+        });
+        var cid=String(postId).replace(/"/g,'');
+        document.querySelectorAll('[data-comments-id="'+cid+'"]').forEach(function(el){el.textContent=String(cmtNext)});
+      }catch(eCmtPaint){}
       try{await onCommentSavedForLossTasks(postId, who)}catch(eLossCmt){}
       try{openDetail(postId,true)}catch(e){}
     }
