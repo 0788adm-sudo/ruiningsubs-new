@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010615 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
+/* Ruinexpose app bundle build 202612010636 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010636';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -920,6 +920,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
       var pageSize=Math.max(20, Math.min(200, Number(opts.pageSize)||100));
       var maxPages=Math.max(1, Math.min(50, Number(opts.maxPages)||30));
       var tagList=(Array.isArray(tags)?tags:[]).map(function(t){return String(t||'').trim()}).filter(Boolean);
+      // Stable de-dupe — keep caller order (callers put primary generated_* tags first).
+      var seenTag={};
+      tagList=tagList.filter(function(t){ if(seenTag[t]) return false; seenTag[t]=1; return true; });
       var seen={};
       var out=[];
       function pushRows(rows){
@@ -931,15 +934,20 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           out.push(r);
         });
       }
+      function tagCsFilter(tag){
+        // Encode braces. Raw `cs.{tag}` 400s on curl/some intermediaries
+        // ("malformed array literal") even though browser fetch often auto-encodes.
+        return 'tags=cs.%7B'+encodeURIComponent(tag)+'%7D';
+      }
       async function pageOneTag(tag){
         for(var page=0; page<maxPages; page++){
           var from=page*pageSize;
           var to=from+pageSize-1;
           var rows=[];
-          // Prefer anon REST (immune to poison JWT) with Range pagination.
+          // Prefer anon REST (immune to poison JWT) with offset pagination.
           try{
             if(typeof fetchPublicSbPosts==='function'){
-              var qs='tags=cs.{'+encodeURIComponent(tag)+'}&order=created_at.desc&offset='+from;
+              var qs=tagCsFilter(tag)+'&order=created_at.desc&offset='+from;
               // fetchPublicSbPosts appends &limit= — use pageSize as limit; offset via extraQs.
               rows=await fetchPublicSbPosts(qs, pageSize, cols);
             }
@@ -954,9 +962,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010615';
           if(!rows||rows.length<pageSize) break;
         }
       }
-      for(var i=0;i<tagList.length;i++){
-        try{await pageOneTag(tagList[i])}catch(eTag){}
-      }
+      // Parallel per-tag: sequential paging under a short Wall timeout starved
+      // generated_pea / pea after generated_id + idcard + id pages finished.
+      await Promise.all(tagList.map(function(tag){
+        return pageOneTag(tag).catch(function(){});
+      }));
       out.sort(function(a,b){
         var ta=new Date(a.created_at||a.created||0).getTime();
         var tb=new Date(b.created_at||b.created||0).getTime();
@@ -21542,7 +21552,8 @@ function pendingRouletteTasks(){
         try{if(wallFilter==='id_pea') renderNormalFeed({keepVisible:true})}catch(e){}
         return Promise.resolve(normalFeedPosts||[]);
       }
-      var tags=['generated_id','idcard','id','generated_pea','pea'];
+      // Primary generated_* first so PEA is not behind legacy id/idcard pages.
+      var tags=['generated_id','generated_pea','idcard','pea','id'];
       var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
       window.__idPeaCorpusLoading=Promise.resolve(
         typeof fetchSbPostsByTagsPaged==='function'
@@ -24613,14 +24624,15 @@ function pendingRouletteTasks(){
         }
         function mergeSbIdPeaInto(targetList){
           // Page through ALL ID/PEA tagged posts (was hard-capped per tag → incomplete archives).
-          var tags=['generated_id','idcard','id','generated_pea','pea'];
+          // Primary generated_* first; legacy idcard/id/pea still fetched in parallel.
+          var tags=['generated_id','generated_pea','idcard','pea','id'];
           return sbQueryTimeout(
             Promise.resolve(fetchSbPostsByTagsPaged(tags,{cols:WALL_SB_COLS,pageSize:100,maxPages:30})).then(function(rows){
               pushWallUnique(targetList, mapWallRows(rows||[]));
               try{window.__idPeaCorpusAt=Date.now()}catch(eMark){}
               return targetList;
             }),
-            20000,
+            45000,
             targetList
           ).catch(function(){return targetList});
         }
@@ -24658,7 +24670,17 @@ function pendingRouletteTasks(){
             normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), BRAND_NEW_MS);
           }
         }else{
+          // Preserve ID/PEA rows already merged by ensureIdPeaWallCorpus while this
+          // recent-window fetch was in flight — otherwise a late assign wipes PEAs.
+          var prevCorpus=normalFeedPosts||[];
           normalFeedPosts=list;
+          try{
+            if(prevCorpus.length && typeof isPeaOrIdPost==='function'){
+              pushWallUnique(normalFeedPosts, prevCorpus.filter(function(p){
+                return p && typeof isPeaOrIdPost==='function' && isPeaOrIdPost(p);
+              }));
+            }
+          }catch(eKeepIdPea){}
         }
         window.__wallFetchedAt=Date.now();
         window.__wallDone=list.length<pageSize;
@@ -32318,7 +32340,7 @@ async function onIdFace(e){
       }
       try{
         var isPea=(idRenderMode==='pea');
-        // pea → pea | id → id, idcard, generated_id (older used just "id")
+        // pea → generated_pea, pea | id → generated_id, idcard, id (older used just "id")
         var tagList=isPea?['generated_pea','pea']:['generated_id','idcard','id'];
         var rows=[];
         var seenIds={};
@@ -32333,8 +32355,11 @@ async function onIdFace(e){
           });
         }
         try{
-          var cfRows=await fetchCfFeed();
-          pushRows(cfRows||[]);
+          // CF /feed is often empty while Worker D1 is broken — never block archive on it.
+          if(!(typeof cfLikelyDown==='function' && cfLikelyDown())){
+            var cfRows=await fetchCfFeed();
+            pushRows(cfRows||[]);
+          }
         }catch(e0){console.warn('cf archive',e0)}
         // Supabase by tag — page through ALL matching rows (old hard cap truncated archives).
         try{
@@ -32342,7 +32367,7 @@ async function onIdFace(e){
           if(typeof fetchSbPostsByTagsPaged==='function'){
             var paged=await withTimeout(
               Promise.resolve(fetchSbPostsByTagsPaged(tagList,{cols:ARCH_COLS,pageSize:100,maxPages:30})),
-              20000
+              45000
             ).catch(function(){return []});
             pushRows(paged||[]);
           }else if(typeof sb!=='undefined' && sb){
