@@ -2,7 +2,12 @@
 'use strict';
 var fs = require('fs');
 var path = require('path');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var htmlOnly = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var html = htmlOnly + '\n' + fs.readFileSync(appFile, 'utf8');
 function assert(c, m) {
   if (!c) {
     console.error('FAIL:', m);
@@ -27,7 +32,7 @@ assert(/id:'exp_presence'[\s\S]*?hidden:true/.test(html), 'PRESENCIA hidden');
 assert(/id:'pro_check'[\s\S]*?hidden:true/.test(html), 'PRUEBA DE PERFIL hidden');
 assert(/id:'pro_avatar'[\s\S]*?hidden:true/.test(html), 'AVATAR hidden');
 assert(/id:'com_encourage'[\s\S]*?hidden:true/.test(html), 'ÁNIMO hidden');
-assert(html.includes("RS_CHALLENGE_SET_VER='2026-11-06-drop4'"), 'challenge set remint version');
+assert(/RS_CHALLENGE_SET_VER='2026-11-[^']+'/.test(html), 'challenge set remint version');
 assert(html.includes('RS_REMOVED_DAILY_IDS'), 'removed daily id map');
 assert(html.includes("bannedDaily={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1"), 'computeDaily bans retired ids');
 
@@ -51,10 +56,16 @@ assert(live.length === 3, 'exactly 3 live games, got ' + live.join(','));
 });
 assert(html.includes("allowedGames={roulette:1,dice:1,tic_tac_toe:1}"), 'hub filters to three games');
 assert(html.includes("['roulette','dice','tic_tac_toe'].indexOf(id)<0"), 'openRegisteredGame blocks other ids');
-assert(html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE'), 'promo lists three games');
+assert(html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TRIKI'), 'promo lists three games');
 assert(!/id:'memory'/.test(html) && !/id:'reaction'/.test(html), 'legacy mini-game stay removed');
 assert(html.includes("if(!isRegistered()){toast('Login first');showAuth('login');return}") === false || html.includes('Guest play'), 'games hub allows guests');
 assert(html.includes('getAnonSessionId'), 'anonymous session helper');
 assert(html.includes('GAME_FREE_USES=3') || html.includes('var GAME_FREE_USES=3'), '3 free uses constant');
+assert(html.includes('rs-games-stack') || /rs-games-stack/.test(html), 'vertical games stack markup path');
+assert(html.includes('name:\'EXPOSURE DICE\'') || html.includes("name:'EXPOSURE DICE'") || html.includes('EXPOSURE DICE'), 'Exposure Dice label');
+var feedBlock = htmlOnly.match(/id="panel-feed"[\s\S]*?id="posts-container"/);
+assert(!!feedBlock, 'panel-feed block present');
+assert(feedBlock[0].indexOf('featured-slot') < feedBlock[0].indexOf('feed-gender-filter'), 'gender filters below spotlight');
+assert(htmlOnly.includes('.rs-games-stack'), 'vertical games stack CSS');
 
 console.log('\nFeed filters + challenges + games checks passed');

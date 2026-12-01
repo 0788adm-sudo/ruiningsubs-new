@@ -121,7 +121,14 @@ assert(src.includes('claim_extend') || src.includes('extend_10d'), 'api extend +
 assert(src.includes("game === 'word_challenge'") === false || src.includes('game_disabled'), 'word scramble not playable');
 assert(src.includes('LIVE_GAMES'), 'live games gate');
 
-var html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+var path = require('path');
+var fs = require('fs');
+var root = path.join(__dirname, '..');
+var htmlOnly = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var html = htmlOnly + '\n' + fs.readFileSync(appFile, 'utf8');
 assert(html.includes('PLAY VS RUININGSUBS'), 'TTT only vs Ruiningsubs');
 assert(!/data-ttt="ai"/.test(html) || html.indexOf('PLAY · VS AI') < 0, 'no PLAY VS AI');
 assert(html.indexOf('btn-explore-roulette') < 0 || html.indexOf('id="btn-explore-roulette"') < 0, 'explore roulette tile removed');

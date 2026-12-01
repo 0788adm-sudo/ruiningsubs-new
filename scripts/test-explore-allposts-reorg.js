@@ -93,7 +93,7 @@ assert(feedChrome.indexOf('Generate ID') < 0 && feedChrome.indexOf('Get printed'
 assert(feedChrome.indexOf('exposure-videos-entry') < 0, 'Feed Exposure Videos chrome removed');
 assert(html.includes('explore-games-card') && html.includes('openChallengesHub'), 'Games card');
 assert(!html.includes('btn-explore-roulette') && !html.includes('btn-explore-dice') && !html.includes('btn-explore-triki'), 'Explore PLAY quick chips removed');
-assert(html.includes('rs-games-nav') && html.includes('data-games-nav'), 'Games hub internal selector');
+assert(html.includes('rs-games-stack') && html.includes('data-open-game='), 'Games hub vertical stack with PLAY');
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'ID/PEA tools');
 assert(html.includes('btn-explore-print') && html.includes('btn-explore-randomcam'), 'Print + RandomCam');
 assert(html.includes('btn-explore-goontok') && html.includes('btn-explore-videos'), 'GoonTok + Videos tools');
