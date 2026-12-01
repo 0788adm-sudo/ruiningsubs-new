@@ -42,9 +42,12 @@ ok(!!vercel.functions['api/game-xp.js'], 'vercel maxDuration registered');
 
 ok(app.indexOf('function apiGameXp(') >= 0, 'client apiGameXp');
 ok(app.indexOf('function reportDailyActivity(') >= 0, 'client reportDailyActivity');
-ok(app.indexOf('REDEEM XP') >= 0, 'REDEEM XP section');
-ok(app.indexOf('DAILY TASKS') >= 0, 'DAILY TASKS section');
+ok(app.indexOf('XP REWARDS') >= 0 || app.indexOf('REDEEM XP') >= 0, 'XP REWARDS section');
+ok(app.indexOf('DAILY XP TASKS') >= 0 || app.indexOf('DAILY TASKS') >= 0, 'DAILY XP TASKS section');
+ok(app.indexOf('MAIN GAMES') >= 0 && app.indexOf('PENDING GAME TASKS') >= 0, 'MAIN GAMES + PENDING sections');
 ok(app.indexOf('XP HISTORY') >= 0, 'XP HISTORY section');
+ok(app.indexOf('html+=games2MainGamesHtml') < app.indexOf('html+=games2DailyTasksHtml'), 'hub: games before daily XP');
+ok(app.indexOf('ob_yes:1,dis_morning:1') >= 0, 'RETO RÁPIDO + MAÑANA removed');
 ok(app.indexOf('500 XP — PIN') >= 0 && app.indexOf('3,000 XP — PRINT IN PUBLIC') >= 0, 'exact reward labels');
 ok(app.indexOf("reportDailyActivity('like'") >= 0, 'like hooked');
 ok(app.indexOf("reportDailyActivity('comment'") >= 0, 'comment hooked');

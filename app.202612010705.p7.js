@@ -1,0 +1,2980 @@
+/* Ruinexpose app chunk 8/8 build 202612010705 */
+    function markRecoveryVerified(){
+      window.__rs_recovery=true;
+      window.__rs_recovery_session_ok=true;
+      window.__rs_recovery_ui_ready=true;
+      try{window.__rsBootPainted=1}catch(e){}
+      try{document.body.classList.add('rs-recovery-mode')}catch(e){}
+      setAuthStatus('');
+      setRecoverySessionStatus('Link verified. Choose a new password and tap Save.','ok');
+      ensureRecoveryFormInteractive();
+      if(!window.__rs_recovery_toast_shown){
+        window.__rs_recovery_toast_shown=true;
+        toast('Set your new password now');
+      }
+      if(!window.__rs_recovery_focused){
+        window.__rs_recovery_focused=true;
+        setTimeout(function(){
+          try{
+            var inp=document.getElementById('new-password');
+            if(!inp) return;
+            // Focus without scrolling the page (iOS keyboard stays usable).
+            if(typeof inp.focus==='function'){
+              try{inp.focus({preventScroll:true})}catch(e1){inp.focus()}
+            }
+          }catch(e2){}
+        },60);
+      }
+    }
+    function bindPasswordToggles(){
+      function wire(btnId, inputId){
+        var btn=document.getElementById(btnId);
+        var inp=document.getElementById(inputId);
+        if(!btn||!inp||btn.__rsPwBound) return;
+        btn.__rsPwBound=true;
+        btn.onclick=function(ev){
+          try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+          var show=inp.type==='password';
+          inp.type=show?'text':'password';
+          btn.textContent=show?'Hide':'Show';
+          btn.setAttribute('aria-label', show?'Hide password':'Show password');
+          try{inp.focus({preventScroll:true})}catch(e2){try{inp.focus()}catch(e3){}}
+        };
+      }
+      wire('btn-toggle-new-pass','new-password');
+      wire('btn-toggle-new-pass2','new-password2');
+    }
+    async function doSaveNewPassword(){
+      if(window.__rs_saving_pass) return;
+      var p1=((document.getElementById('new-password')||{}).value||'');
+      var p2=((document.getElementById('new-password2')||{}).value||'');
+      if(!p1||p1.length<6){setAuthStatus('');setRecoverySessionStatus('Password must be at least 6 characters.','err');toast('Password min 6');return}
+      if(p1!==p2){setAuthStatus('');setRecoverySessionStatus('Passwords do not match.','err');toast('Passwords do not match');return}
+      if(!sb){setAuthStatus('Database offline','err');toast('DB offline');return}
+      var btn=document.getElementById('btn-save-pass');
+      window.__rs_saving_pass=true;
+      if(btn){btn.disabled=true;btn.textContent='Saving…'}
+      setAuthStatus('Step 1/2 — Updating password…');
+      setRecoverySessionStatus('Saving new password…','warn');
+      try{
+        // Prefer the already-verified recovery session — avoid a long re-poll that
+        // blocks the Save button while the user waits on mobile networks.
+        var gate=null;
+        if(window.__rs_recovery_session_ok){
+          var quick=await sbAuthTimeout(sb.auth.getSession(),6000);
+          var qs=quick&&quick.data&&quick.data.session;
+          if(qs&&qs.user) gate={ok:true,session:qs};
+        }
+        if(!(gate&&gate.ok)){
+          setRecoverySessionStatus('Verifying recovery session…','warn');
+          gate=await ensureRecoverySession({maxWait:8000});
+        }
+        if(!(gate&&gate.ok&&gate.session)){
+          var em=(gate&&gate.error)||'Recovery link expired or already used. Request a new one.';
+          setAuthStatus(em,'err');
+          setRecoverySessionStatus(em,'err');
+          toast(em);
+          return;
+        }
+        setRecoverySessionStatus('Updating password…','ok');
+        var res=await sbAuthTimeout(sb.auth.updateUser({password:p1}),20000);
+        if(res.error)throw res.error;
+        if(!(res.data&&res.data.user)){
+          throw {message:'Server did not confirm the password change. Try again.'};
+        }
+        clearRecoveryModeFlags();
+        try{document.getElementById('new-password').value='';document.getElementById('new-password2').value=''}catch(e){}
+        setAuthStatus('Password updated. Sign in with your new password.','ok');
+        setRecoverySessionStatus('Password updated. Sign in with the new password.','ok');
+        toast('Password updated. Login with the new one.');
+        try{await sbAuthTimeout(sb.auth.signOut(),8000)}catch(e){}
+        try{clearRecoveryUrlArtifacts()}catch(e){}
+        // Only leave the form after a confirmed updateUser success.
+        applySignedOutLocal({quiet:true,force:true});
+        showAuth('login',{noScroll:true});
+        showPanel('profile',{keepScroll:true});
+        syncAuthShell();
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
+      }catch(e){
+        var msg=(e&&e.message)||'Could not update password';
+        if(/timed out/i.test(msg)) msg='Update timed out. Do not retry endlessly — request a new link if this keeps failing.';
+        if(/session|jwt|expired|invalid|Auth session/i.test(msg)) msg='Recovery session expired. Request a new reset link.';
+        setAuthStatus(msg,'err');
+        setRecoverySessionStatus(msg,'err');
+        toast(msg);
+      }finally{
+        window.__rs_saving_pass=false;
+        if(btn){btn.disabled=false;btn.textContent='Save new password'}
+        try{ensureRecoveryFormInteractive()}catch(eFin){}
+        try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel2){}
+      }
+    }
+    function openRecoveryUI(opts){
+      try{
+        opts=opts||{};
+        // Idempotent: once the verified form is up, ignore repeat PASSWORD_RECOVERY /
+        // checkRecoveryHash / updateProfilePanel calls that would forceTop + steal focus.
+        if(window.__rs_recovery_ui_ready && opts.sessionOk!==false && !opts.force){
+          ensureRecoveryFormInteractive();
+          return;
+        }
+        window.__rs_recovery=true;
+        try{window.__rsBootPainted=1}catch(ePaint){}
+        try{document.body.classList.add('rs-recovery-mode')}catch(eBody){}
+        try{
+          var tg=document.getElementById('modal-tg');
+          if(tg) tg.classList.remove('show');
+          var tgg=document.getElementById('modal-tg-group');
+          if(tgg){tgg.classList.remove('show');tgg.classList.remove('hiding');tgg.setAttribute('aria-hidden','true')}
+        }catch(eTg){}
+        showPanel('profile',{keepScroll:true,fromRecovery:true});
+        showAuth('newpass',{noScroll:true});
+        var aw=document.getElementById('auth-wrap');
+        if(aw)aw.style.display='block';
+        var lw=document.getElementById('logged-wrap');
+        if(lw)lw.style.display='none';
+        var box=document.getElementById('auth-newpass');
+        if(box)box.style.display='block';
+        try{bindPasswordToggles()}catch(eBind){}
+        var btn=document.getElementById('btn-save-pass');
+        if(opts.sessionOk===false){
+          window.__rs_recovery_session_ok=false;
+          window.__rs_recovery_ui_ready=false;
+          setAuthStatus('');
+          setRecoverySessionStatus(opts.error||'This reset link is expired, invalid, or already used. Request a new one.','err');
+          if(btn){btn.disabled=true}
+          try{
+            setTimeout(function(){
+              var target=document.getElementById('btn-recovery-resend')||btn||box;
+              if(target&&target.scrollIntoView) target.scrollIntoView({block:'nearest',behavior:'smooth'});
+            },80);
+          }catch(eScroll){}
+        } else if(opts.sessionOk===true || window.__rs_recovery_session_ok){
+          markRecoveryVerified();
+          try{clearRecoveryUrlArtifacts()}catch(eClr){}
+        } else {
+          if(window.__rs_recovery_verify_busy){
+            setRecoverySessionStatus('Checking recovery link…','warn');
+            return;
+          }
+          window.__rs_recovery_verify_busy=true;
+          setAuthStatus('');
+          setRecoverySessionStatus('Checking recovery link…','warn');
+          if(btn){btn.disabled=true}
+          ensureRecoverySession({maxWait:10000}).then(function(out){
+            window.__rs_recovery_verify_busy=false;
+            if(out&&out.ok){
+              markRecoveryVerified();
+              try{clearRecoveryUrlArtifacts()}catch(e){}
+            } else {
+              window.__rs_recovery_session_ok=false;
+              window.__rs_recovery_ui_ready=false;
+              setRecoverySessionStatus((out&&out.error)||'Recovery link expired or already used. Request a new one.','err');
+              if(btn){btn.disabled=true}
+            }
+          }).catch(function(){
+            window.__rs_recovery_verify_busy=false;
+            window.__rs_recovery_ui_ready=false;
+            setRecoverySessionStatus('Could not verify recovery link. Request a new one.','err');
+            if(btn){btn.disabled=true}
+          });
+        }
+      }catch(e){console.error(e);toast('Open Profile to set new password')}
+    }
+    var adminUsersCache=[];
+    var adminUsersTotal=0;
+    var adminUsersFiltered=0;
+    var ADMIN_USERS_PAGE_SIZE=50;
+    window.__adminUsersPage=1;
+    function adminIsUnlocked(){try{return typeof isSiteAdmin==='function'?isSiteAdmin():(sessionStorage.getItem('rs_admin')==='1'&&!!sessionStorage.getItem('rs_cf_admin_token'))}catch(e){return false}}
+    function toggleAdminUsers(){
+      var panel=document.getElementById('admin-users-panel');
+      var chev=document.getElementById('admin-users-chevron');
+      if(!panel)return;
+      var open=panel.style.display!=='none';
+      if(open){
+        panel.style.display='none';
+        if(chev)chev.textContent='▼';
+      } else {
+        panel.style.display='block';
+        if(chev)chev.textContent='▲';
+        try{loadAdminUsers(1)}catch(e){}
+      }
+    }
+    function adminEsc(v){return esc(v==null?'':String(v))}
+    function adminStatus(u){
+      if(u.banned===true || String(u.status||'').toLowerCase()==='banned')return 'banned';
+      if(u.suspended===true || String(u.status||'').toLowerCase()==='suspended')return 'suspended';
+      return 'active';
+    }
+    function adminStatusLabel(st){return st==='banned'?'BANNED':(st==='suspended'?'SUSPENDED':'ACTIVE')}
+    function adminStatusStyle(st){
+      if(st==='banned')return 'color:#ff453a;background:rgba(255,59,48,.12);border-color:rgba(255,59,48,.35)';
+      if(st==='suspended')return 'color:#7c6ab5;background:rgba(217,70,239,.12);border-color:rgba(124,58,237,.35)';
+      return 'color:#34c759;background:rgba(52,199,89,.10);border-color:rgba(52,199,89,.3)';
+    }
+    function adminUsersSearchQ(){
+      return ((document.getElementById('admin-user-search')||{}).value||'').trim();
+    }
+    /** Lean profiles fetch via anon key (avoids 14MB select(*) + user-JWT RLS empty lists). */
+    async function adminFetchProfilesPage(page, q){
+      page=Math.max(1, Number(page)||1);
+      var limit=ADMIN_USERS_PAGE_SIZE;
+      var from=(page-1)*limit;
+      var to=from+limit-1;
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      // Prefer server API (exact DB totals + auth) when admin token exists.
+      if(token){
+        try{
+          var url='/api/admin-users?page='+page+'&limit='+limit+(q?('&q='+encodeURIComponent(q)):'');
+          var r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+          if(r.status===401){
+            try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
+            token=await cfAdminLogin();
+            r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+          }
+          if(r.ok){
+            var j=await r.json().catch(function(){return{}});
+            if(j&&j.ok){
+              return {
+                users:j.users||[],
+                total:Number(j.total||0)||0,
+                filtered:Number(j.filtered!=null?j.filtered:j.total)||0,
+                page:Number(j.page||page)||page,
+                pages:Number(j.pages||1)||1
+              };
+            }
+          }
+        }catch(e){console.warn('admin-users api',e)}
+      }
+      if(!SUPABASE_URL||!SUPABASE_KEY) throw new Error('Database offline');
+      var headers={
+        apikey:SUPABASE_KEY,
+        Authorization:'Bearer '+SUPABASE_KEY,
+        Accept:'application/json',
+        Prefer:'count=exact'
+      };
+      // Total registered accounts (unfiltered).
+      var total=0;
+      try{
+        var tr=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=username',{
+          method:'HEAD',
+          headers:Object.assign({},headers,{'Range-Unit':'items','Range':'0-0'}),
+          cache:'no-store'
+        });
+        var cr=tr.headers.get('content-range')||'';
+        var m=cr.match(/\/(\d+|\*)/);
+        if(m&&m[1]!=='*') total=parseInt(m[1],10)||0;
+      }catch(e){}
+      if(!total){
+        try{
+          var tc=await fetch(SUPABASE_URL+'/rest/v1/profiles?select=username',{
+            headers:Object.assign({},headers,{'Range-Unit':'items','Range':'0-0',Prefer:'count=exact'}),
+            cache:'no-store'
+          });
+          var cr2=tc.headers.get('content-range')||'';
+          var m2=cr2.match(/\/(\d+|\*)/);
+          if(m2&&m2[1]!=='*') total=parseInt(m2[1],10)||0;
+        }catch(e){}
+      }
+      var cols='username,avatar_url,status,banned,suspended,ip_banned,ip_address,xp,updated_at';
+      var path='/rest/v1/profiles?select='+encodeURIComponent(cols)+'&order=username.asc';
+      if(q){
+        var like='*'+String(q).replace(/[*,]/g,'')+'*';
+        path+='&or='+encodeURIComponent('(username.ilike.'+like+',ip_address.ilike.'+like+')');
+      }
+      var lr=await fetch(SUPABASE_URL+path,{
+        headers:Object.assign({},headers,{'Range-Unit':'items','Range':from+'-'+to}),
+        cache:'no-store'
+      });
+      if(!lr.ok){
+        var errTxt=await lr.text().catch(function(){return''});
+        throw new Error(errTxt.slice(0,120)||('profiles HTTP '+lr.status));
+      }
+      var rows=await lr.json().catch(function(){return[]});
+      var filtered=total;
+      var cr3=lr.headers.get('content-range')||'';
+      var m3=cr3.match(/\/(\d+|\*)/);
+      if(m3&&m3[1]!=='*') filtered=parseInt(m3[1],10)||filtered;
+      if(!q) filtered=total||filtered;
+      return {
+        users:Array.isArray(rows)?rows:[],
+        total:total||filtered,
+        filtered:filtered,
+        page:page,
+        pages:Math.max(1, Math.ceil((filtered||1)/limit)||1)
+      };
+    }
+    async function runEmergencySessionReset(dryRun){
+      var st=document.getElementById('admin-session-reset-status');
+      if(!adminIsUnlocked()){
+        if(st) st.textContent='Unlock admin first.';
+        toast('Unlock admin first');
+        return;
+      }
+      dryRun=!!dryRun;
+      if(!dryRun){
+        var okConfirm=confirm('EMERGENCY: revoke ALL Supabase auth sessions?\n\nAccounts, profiles, posts, coins and XP are NOT deleted.\nEveryone must sign in again.');
+        if(!okConfirm) return;
+      }
+      if(st) st.textContent=dryRun?'Dry run…':'Revoking sessions…';
+      try{
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(!token){ throw new Error('admin token missing'); }
+        var r=await fetchWithTimeout('/api/session-reset',{
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json',
+            Authorization:'Bearer '+token
+          },
+          body:JSON.stringify({confirm:'RESET_ALL_SESSIONS', dry_run:dryRun}),
+          cache:'no-store'
+        },55000);
+        var j=await r.json().catch(function(){return {}});
+        if(!r.ok || j.ok===false){
+          var err=(j&&(j.error||j.detail))||('HTTP '+r.status);
+          if(st) st.textContent='Failed: '+err;
+          toast('Session reset failed: '+err);
+          return;
+        }
+        var msg=dryRun
+          ?('Dry run OK — would process '+(j.users_seen||0)+' users')
+          :('Reset OK — users '+(j.users_seen||0)+', succeeded '+(j.succeeded!=null?j.succeeded:(j.rpc?'rpc':0))+', failed '+(j.failed||0));
+        if(st) st.textContent=msg+(j.strategy?' · '+j.strategy:'');
+        toast(msg);
+        console.log('[session-reset]', j);
+      }catch(e){
+        var m=(e&&e.message)||'error';
+        if(st) st.textContent='Failed: '+m;
+        toast('Session reset failed');
+        console.warn('session-reset', e);
+      }
+    }
+    window.runEmergencySessionReset=runEmergencySessionReset;
+    async function loadAdminUsers(page){
+      var box=document.getElementById('admin-users-list');
+      if(!box)return;
+      if(!adminIsUnlocked()){box.innerHTML='<div style="color:var(--muted);font-size:13px">Unlock admin first.</div>';return}
+      page=Math.max(1, Number(page)||window.__adminUsersPage||1);
+      window.__adminUsersPage=page;
+      box.innerHTML='<div style="color:var(--muted);font-size:13px">Loading users…</div>';
+      try{
+        var q=adminUsersSearchQ();
+        var data=await adminFetchProfilesPage(page, q);
+        adminUsersCache=data.users||[];
+        adminUsersTotal=Number(data.total||0)||0;
+        adminUsersFiltered=Number(data.filtered||0)||0;
+        window.__adminUsersPage=Number(data.page||page)||page;
+        window.__adminUsersPages=Number(data.pages||1)||1;
+        renderAdminUsers();
+      }catch(e){
+        console.error('admin users',e);
+        box.innerHTML='<div style="color:#ff6b6b;font-size:13px;line-height:1.45">Could not load profiles. '+(esc((e&&e.message)||'error'))+'</div>';
+        var c=document.getElementById('admin-users-count');if(c)c.textContent='Load failed';
+      }
+    }
+    function renderAdminUsers(){
+      var box=document.getElementById('admin-users-list');if(!box)return;
+      var list=adminUsersCache||[];
+      var visible=list.length;
+      var total=adminUsersTotal||0;
+      var filtered=adminUsersFiltered||total;
+      var q=adminUsersSearchQ();
+      var c=document.getElementById('admin-users-count');
+      if(c){
+        if(q) c.textContent=visible+' visible · '+filtered+' filtered · '+total+' total registered';
+        else c.textContent=visible+' visible · '+total+' total registered';
+      }
+      var page=window.__adminUsersPage||1;
+      var pages=window.__adminUsersPages||1;
+      var lab=document.getElementById('admin-users-page-label');
+      if(lab) lab.textContent='Page '+page+' / '+pages;
+      var prev=document.getElementById('admin-users-prev');
+      var next=document.getElementById('admin-users-next');
+      if(prev) prev.disabled=page<=1;
+      if(next) next.disabled=page>=pages;
+      if(!list.length){box.innerHTML='<div style="color:var(--muted);font-size:13px;padding:10px 2px">'+(total===0?'No registered accounts found.':'No users match this search.')+'</div>';return}
+      box.innerHTML=list.map(function(u){
+        var st=adminStatus(u), ip=u.ip_address||u.ip||'Not recorded';
+        var ipBanned=u.ip_banned===true;
+        var created=u.created_at?ago(new Date(u.created_at).getTime()):(u.updated_at?ago(new Date(u.updated_at).getTime()):'');
+        var avatar=u.avatar_url?'<img src="'+adminEsc(u.avatar_url)+'" style="width:34px;height:34px;border-radius:50%;object-fit:cover"/>':'<div class="av" style="width:34px;height:34px;font-size:13px">'+adminEsc(String(u.username||'?').charAt(0).toUpperCase())+'</div>';
+        var actions='';
+        if(st==='active') actions+='<button class="btn btn-secondary btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'suspended\')">Suspend</button><button class="btn btn-danger btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'banned\')">Ban</button>';
+        else actions+='<button class="btn btn-primary btn-sm" type="button" onclick="adminSetUserStatus(\''+adminEsc(u.username).replace(/'/g,"\\'")+'\',\'active\')">Unblock</button>';
+        if(ip!=='Not recorded') actions+='<button class="btn '+(ipBanned?'btn-primary':'btn-ghost')+' btn-sm" type="button" onclick="adminSetIpBan(\''+adminEsc(ip).replace(/'/g,"\\'")+'\','+(!ipBanned)+')">'+(ipBanned?'Unban IP':'Ban IP')+'</button>';
+        return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">'
+          +'<div style="display:flex;gap:9px;align-items:flex-start">'+avatar+'<div style="flex:1;min-width:0">'
+          +'<div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><strong style="font-size:14px">@'+adminEsc(u.username||'unknown')+'</strong><span style="font-size:10px;font-weight:800;padding:3px 7px;border-radius:999px;border:1px solid;'+adminStatusStyle(st)+'">'+adminStatusLabel(st)+'</span></div>'
+          +'<div style="font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all">'+adminEsc(u.email||'No email on profile')+'</div>'
+          +'<div style="font-size:11px;color:var(--muted);margin-top:2px">IP: '+adminEsc(ip)+(ipBanned?' · IP BANNED':'')+(created?' · '+adminEsc(created):'')+'</div>'
+          +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px">'+actions+'</div>'
+          +'</div></div></div>';
+      }).join('');
+    }
+    window.loadAdminUsers=loadAdminUsers;
+    window.renderAdminUsers=renderAdminUsers;
+    async function adminSetUserStatus(username,status){
+      if(!adminIsUnlocked()||!sb)return;
+      var action=status==='banned'?'ban':(status==='suspended'?'suspend':'unblock');
+      if(!confirm((action==='ban'?'Ban':action==='suspend'?'Suspend':'Unblock')+' @'+username+'?'))return;
+      try{
+        var patch={status:status,banned:status==='banned',suspended:status==='suspended'};
+        var r=await sb.from('profiles').update(patch).eq('username',username);
+        if(r.error){
+          // retry with only status field (some schemas don't have banned/suspended columns)
+          var r2=await sb.from('profiles').update({status:status}).eq('username',username);
+          if(r2.error)throw r2.error;
+        }
+        var u=adminUsersCache.find(function(x){return String(x.username)===String(username)});
+        if(u){u.status=status;u.banned=status==='banned';u.suspended=status==='suspended'}
+        // hide/show their posts immediately
+        if(status==='banned'||status==='suspended'){
+          bannedUsers[String(username).toLowerCase()]=true;
+        } else {
+          delete bannedUsers[String(username).toLowerCase()];
+        }
+        renderAdminUsers();
+        try{await loadPosts()}catch(e){}
+        toast('@'+username+' → '+status+(status==='banned'||status==='suspended'?' (posts hidden)':''));
+      }catch(e){
+        console.error(e);
+        var msg=(e&&e.message)?String(e.message):'unknown';
+        toast('Ban failed: '+msg.slice(0,80)+'. Check Supabase RLS on profiles (allow UPDATE).');
+      }
+    }
+    async function adminSetIpBan(ip,ban){
+      if(!adminIsUnlocked()||!sb||!ip)return;
+      if(!confirm((ban?'Ban':'Unban')+' IP '+ip+'?'))return;
+      try{
+        var r=await sb.from('profiles').update({ip_banned:!!ban}).eq('ip_address',ip);
+        if(r.error)throw r.error;
+        adminUsersCache.forEach(function(u){if(String(u.ip_address||u.ip||'')===String(ip))u.ip_banned=!!ban});
+        renderAdminUsers();
+        toast((ban?'IP banned: ':'IP unbanned: ')+ip);
+      }catch(e){
+        console.error(e);
+        toast('Could not change IP ban. Add ip_banned + RLS policy.');
+      }
+    }
+    async function enforceCurrentAccount(){
+      if(!sb||!isRegistered())return true;
+      try{
+        var authId='';
+        try{authId=String((currentUser&&currentUser.auth_user_id)||getAuthUserId()||'')}catch(e){}
+        if(isPermanentlyDeletedAccount(currentUser&&currentUser.name, authId)){
+          try{await sb.auth.signOut()}catch(e){}
+          var aid0='';
+          try{aid0=getAnonSessionId()}catch(e){aid0='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+          currentUser={name:'anon_'+aid0,role:'guest',account_type:'anonymous',anonymous_user_id:aid0};
+          localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest');localStorage.removeItem('rs_email');
+          try{ensureAnonIdentity(false)}catch(e){}
+          refreshProfileUI();updateProfilePanel();
+          toast('This account was permanently deleted');
+          return false;
+        }
+        var r=await sb.from('profiles').select('status,banned,suspended,ip_banned,ip_address').eq('username',currentUser.name).maybeSingle();
+        if(r.error||!r.data)return true;
+        var u=r.data;
+        var st=String(u.status||'').toLowerCase();
+        if(u.banned===true||u.suspended===true||st==='banned'||st==='suspended'||st==='deleted'){
+          try{await sb.auth.signOut()}catch(e){}
+          var aid='';
+          try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+          currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
+          localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest');localStorage.removeItem('rs_email');
+          try{ensureAnonIdentity(false)}catch(e){}
+          refreshProfileUI();updateProfilePanel();
+          toast(st==='deleted'?'This account was permanently deleted':'This account is blocked by admin');
+          return false;
+        }
+      }catch(e){console.warn('account status',e)}
+      return true;
+    }
+
+
+    async function renderAdminPostsOnly(){
+      var list=document.getElementById('admin-list');
+      if(!list)return;
+      list.innerHTML='<div class="empty">Loading posts…</div>';
+      try{await loadPosts()}catch(e){}
+      if(!posts.length){list.innerHTML='<div class="empty">No posts</div>';return}
+      list.innerHTML=posts.slice(0,80).map(function(p){
+        var fu=postFeaturedUntil(p);var isF=fu>Date.now();
+        var isH=typeof isAdminHot==='function'&&isAdminHot(p);
+        return '<div style="background:var(--elev);border:1px solid '+(isH?'#f5c518':(isF?'var(--orange)':'var(--border)'))+';border-radius:12px;padding:12px;margin-bottom:8px"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><strong style="font-size:14px">'+(isH?'🔥 ':'')+(isF?'⭐ ':'')+esc(p.title)+'</strong><br><small style="color:var(--muted)">@'+esc(p.user)+' · ID '+p.id+(isH?' · HOT':'')+'</small><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn '+(isH?'btn-ghost':'btn-primary')+' btn-sm" type="button" onclick="adminToggleHot('+jsId(p.id)+','+(!isH)+')">'+(isH?'Un-HOT':'Mark HOT')+'</button><button class="btn '+(isF?'btn-ghost':'btn-primary')+' btn-sm" type="button" onclick="adminPin('+jsId(p.id)+','+(!isF)+')">'+(isF?'Unpin':'Pin 48h')+'</button><button class="btn btn-danger btn-sm" type="button" onclick="deletePost('+jsId(p.id)+')">Delete</button></div></div></div></div>';
+      }).join('');
+    }
+    async function adminToggleHot(id, on){
+      id=String(id||'');
+      if(!id)return;
+      var p=null;
+      try{p=(posts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+      try{if(!p&&typeof findPostAnywhere==='function')p=findPostAnywhere(id)}catch(e){}
+      var tags=(p&&p.tags)?(Array.isArray(p.tags)?p.tags.slice():[]):[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      tags=(tags||[]).filter(function(t){var s=String(t||'').toLowerCase();return s!=='admin_hot'&&s!=='hot_admin'&&s!=='is_hot'&&s!=='hot_flag'});
+      if(on) tags.push('admin_hot');
+      try{
+        (posts||[]).forEach(function(x){if(String(x.id)===id){x.tags=tags;x.adminHot=!!on}});
+        (normalFeedPosts||[]).forEach(function(x){if(String(x.id)===id){x.tags=tags;x.adminHot=!!on}});
+      }catch(e){}
+      var ok=false;
+      try{
+        var r=await patchCfPost(id,{tags:tags});
+        if(r&&r.ok!==false) ok=true;
+      }catch(e){}
+      try{
+        if(window.sb){
+          var up=await sb.from('posts').update({tags:tags}).eq('id',id);
+          if(up&&!up.error) ok=true;
+        }
+      }catch(e){}
+      toast(ok?(on?'🔥 HOT enabled — feed priority':'HOT removed'):'Could not update HOT');
+      try{renderPosts()}catch(e){}
+      try{await renderAdminPostsOnly()}catch(e){}
+    }
+    window.adminToggleHot=adminToggleHot;
+    async function renderAdminReqTab(kind){
+      kind=kind||window.__adminReqTab||'pin';
+      window.__adminReqTab=kind;
+      var box=document.getElementById('admin-req-'+kind);
+      if(!box){try{await renderAdmin()}catch(e){}return}
+      box.innerHTML='<div class="empty">Loading '+kind+'…</div>';
+      if(kind==='print') return renderAdminPrints(box);
+      if(kind==='roulette') return renderAdminRouletteBox(box);
+      if(kind==='taskpack') return renderAdminTaskPacks(box);
+      if(kind==='remove') return renderAdminRemoves(box);
+      if(kind==='pays') return renderAdminPays(box);
+      return renderAdminPins(box);
+    }
+    async function renderAdminPays(box){
+      box=box||document.getElementById('admin-req-pays'); if(!box)return;
+      box.innerHTML='<div class="empty">Loading coin requests…</div>';
+      try{
+        var rows=await cfAdminRequests('pending','coins');
+        if(!rows.length){box.innerHTML='<div class="empty">No pending coin requests</div>';return}
+        box.innerHTML='<div style="background:rgba(245,197,24,.08);border:1px solid rgba(245,197,24,.3);border-radius:14px;padding:12px"><strong style="color:#f5c518">💰 Coin requests ('+rows.length+')</strong><p style="font-size:12px;color:var(--muted)">Verify payment, choose the Coins amount, then approve.</p>'+rows.map(function(r){
+          var iid='coin-credit-'+String(r.id).replace(/[^a-zA-Z0-9_-]/g,'_');
+          // Per-request created_at from D1 — independent of when admin opens/refreshes the panel.
+          var when=formatAdminBogotaDateTime(r.created_at||r.created||r.at);
+          var whenHtml=when
+            ?'<div style="font-size:12px;color:#f5c518;margin:2px 0 6px">Solicitud: '+esc(when)+'</div>'
+            :'<div style="font-size:12px;color:var(--muted);margin:2px 0 6px">Solicitud: hora no registrada</div>';
+          return '<div style="border-top:1px solid rgba(255,255,255,.09);padding:12px 0"><strong>@'+esc(r.user_id||'')+'</strong> · '+esc(r.amount||'')+'<div style="font-size:12px;color:var(--muted);margin:4px 0 2px">Requested '+Number(r.coins||0)+' Coins · '+esc(r.id)+'</div>'+whenHtml+'<input id="'+iid+'" type="number" min="1" value="'+Number(r.coins||0)+'" style="width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px;border-radius:10px;background:#09090b;color:#fff;border:1px solid var(--border)"><div style="display:flex;gap:7px"><button class="btn btn-primary btn-sm" style="flex:1" type="button" data-admin="coin-approve" data-id="'+esc(String(r.id))+'" data-input="'+esc(iid)+'">✓ Accept & add Coins</button><button class="btn btn-ghost btn-sm" type="button" data-admin="coin-reject" data-id="'+esc(String(r.id))+'">Reject</button></div></div>';
+        }).join('')+'</div>';
+      }catch(e){box.innerHTML='<div class="empty">Could not load coin requests: '+esc((e&&e.message)||'error')+'</div>'}
+    }
+    async function approveCoinRequestCustom(id,inputId){try{var el=document.getElementById(inputId),coins=Math.max(0,Math.floor(Number(el&&el.value||0)));if(!coins){toast('Enter Coins amount');return}if(!confirm('Credit '+coins+' Coins?'))return;await cfAdminApproveRequest(id,coins);toast('✓ '+coins+' Coins added');await renderAdminReqTab('pays')}catch(e){toast((e&&e.message)||'Could not approve')}}
+    async function rejectCoinRequestAdmin(id){try{if(!confirm('Reject this request?'))return;await cfAdminRejectRequest(id,'Payment not approved');toast('Rejected');await renderAdminReqTab('pays')}catch(e){toast((e&&e.message)||'Could not reject')}}
+    window.approveCoinRequestCustom=approveCoinRequestCustom; window.rejectCoinRequestAdmin=rejectCoinRequestAdmin;
+    function dismissedSet(key){
+      try{
+        return (JSON.parse(localStorage.getItem(key)||'[]')||[])
+          .map(function(x){return normalizeAdminPostId(x)||String(x||'')})
+          .filter(Boolean);
+      }catch(e){return []}
+    }
+    function markDismissed(key,id){
+      id=normalizeAdminPostId(id)||String(id||'');
+      if(!id) return;
+      try{
+        var d=dismissedSet(key).map(function(x){return normalizeAdminPostId(x)||String(x)});
+        if(d.indexOf(id)<0)d.push(id);
+        localStorage.setItem(key,JSON.stringify(d.slice(-200)));
+      }catch(e){}
+    }
+    function normalizeAdminPostId(id){
+      if(id==null || id==='') return '';
+      // CF/SB sometimes store numeric ids as 2762.0 — that breaks .eq/.in lookups.
+      if(typeof id==='number' && isFinite(id)) return String(Math.trunc(id));
+      var s=String(id).trim();
+      if(!s) return '';
+      if(/^\d+\.0+$/.test(s)) return String(parseInt(s,10));
+      if(/^\d+$/.test(s)) return s;
+      var m=s.match(/post\s*#([A-Za-z0-9_-]+)/i);
+      if(m) return normalizeAdminPostId(m[1]);
+      return s;
+    }
+    function adminParseImageField(raw){
+      if(raw==null || raw==='') return [];
+      if(Array.isArray(raw)) return raw.filter(Boolean);
+      if(typeof parseImages==='function'){
+        try{return parseImages(raw)||[]}catch(e){}
+      }
+      var s=String(raw).trim();
+      if(!s) return [];
+      if(s.charAt(0)==='[' || s.charAt(0)==='{'){
+        try{
+          var j=JSON.parse(s);
+          if(Array.isArray(j)) return j.filter(Boolean);
+          if(j && typeof j==='object'){
+            return [j.url||j.src||j.image||j.thumb||''].filter(Boolean);
+          }
+        }catch(e){}
+      }
+      return [s];
+    }
+    function adminFirstImageFromRow(row){
+      if(!row) return '';
+      var pool=[];
+      try{
+        if(Array.isArray(row.images)) pool=pool.concat(row.images);
+      }catch(e){}
+      try{pool=pool.concat(adminParseImageField(row.image_url||row.image||''))}catch(e){}
+      try{if(row.media_url) pool.push(row.media_url)}catch(e){}
+      try{if(row.thumb_url) pool.push(row.thumb_url)}catch(e){}
+      try{if(row.poster) pool.push(row.poster)}catch(e){}
+      try{
+        var vt=typeof parseVthumbTag==='function'?parseVthumbTag(row.tags||[]):'';
+        if(vt) pool.unshift(vt);
+      }catch(e){}
+      // Albums / picN tags often hold the only usable preview URL.
+      try{
+        if(typeof unpackAlbumTags==='function') pool=pool.concat(unpackAlbumTags(row.tags||[])||[]);
+      }catch(e){}
+      try{
+        var tags=row.tags;
+        if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e2){tags=String(tags).split(',')}}
+        if(Array.isArray(tags)){
+          tags.forEach(function(t){
+            t=String(t||'');
+            if(/^https?:\/\//i.test(t)) pool.push(t);
+            else if(/^pic\d+:https?:/i.test(t)) pool.push(t.replace(/^pic\d+:/i,''));
+            else if(/^vthumb:/i.test(t)) pool.unshift(t.slice(7));
+          });
+        }
+      }catch(e){}
+      var img='', vid='';
+      for(var i=0;i<pool.length;i++){
+        var u=String(pool[i]||'').trim();
+        if(!u || u.indexOf('data:')===0) continue;
+        // Skip leftover JSON blobs that failed parsing.
+        if(u.charAt(0)==='[' || u.charAt(0)==='{') continue;
+        u=typeof publicMediaUrl==='function'?publicMediaUrl(u):u;
+        if(!u) continue;
+        var isVid=false;
+        try{isVid=typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(u)}catch(e){}
+        if(isVid){ if(!vid) vid=u; continue; }
+        if(!img) img=u;
+      }
+      return img || '';
+    }
+    function adminPostPermalink(postId){
+      postId=normalizeAdminPostId(postId);
+      if(!postId) return '';
+      try{
+        if(typeof postUrl==='function') return postUrl(postId);
+        if(typeof postPath==='function') return postPath(postId);
+      }catch(e){}
+      return '/post/'+encodeURIComponent(String(postId));
+    }
+    function adminThumbHtml(src, postId){
+      var pid=normalizeAdminPostId(postId)||'';
+      var open=pid?(' onclick="event.stopPropagation();openDetail('+JSON.stringify(String(pid))+')" title="Open post #'+esc(String(pid))+'"'):'';
+      if(src){
+        var thumb=typeof feedThumb==='function'?feedThumb(src,220):src;
+        return '<div class="admin-thumb"'+open+'><img src="'+esc(thumb)+'" data-orig="'+esc(src)+'" loading="lazy" decoding="async" alt="Post #'+esc(String(pid))+'" onerror="this.onerror=null;if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig;else{this.style.display=\'none\';var f=this.nextElementSibling;if(f)f.style.display=\'flex\'}"/><div class="admin-thumb-fallback" style="display:none">📷<span>#'+esc(String(pid||''))+'</span></div></div>';
+      }
+      return '<div class="admin-thumb"'+open+'><div class="admin-thumb-fallback">📷<span>#'+esc(String(pid||''))+'</span><span style="font-size:10px;font-weight:700;color:#93c5fd">Open</span></div></div>';
+    }
+    function adminPostLinkHtml(postId){
+      var pid=normalizeAdminPostId(postId)||'';
+      if(!pid) return '';
+      var href=adminPostPermalink(pid);
+      return '<a class="admin-post-link" href="'+esc(href)+'" onclick="event.preventDefault();event.stopPropagation();openDetail('+JSON.stringify(String(pid))+')">Open post #'+esc(String(pid))+' →</a>';
+    }
+    async function fetchAdminPostThumb(postId){
+      postId=normalizeAdminPostId(postId);
+      if(!postId) return {src:'',user:'',title:'',created:0,id:''};
+      try{
+        var live=typeof findPostAnywhere==='function'?findPostAnywhere(postId):null;
+        if(live){
+          var src=adminFirstImageFromRow(live);
+          if(src) return {src:src,user:live.user||'',title:live.title||'',created:Number(live.created||0)||0,id:postId};
+        }
+      }catch(e){}
+      try{
+        if(window.sb){
+          // IMPORTANT: do NOT select media_url/thumb_url — those columns are CF-only and
+          // make the whole Supabase query 400, which left admin thumbs blank.
+          var tr=await sb.from('posts').select('id,image_url,username,title,created_at,tags').eq('id', /^\d+$/.test(postId)?Number(postId):postId).maybeSingle();
+          var row=tr&&tr.data;
+          if(row){
+            return {
+              src:adminFirstImageFromRow(row)||'',
+              user:row.username||'',
+              title:row.title||'',
+              created:row.created_at?new Date(row.created_at).getTime():0,
+              id:normalizeAdminPostId(row.id)
+            };
+          }
+        }
+      }catch(e){console.warn('fetchAdminPostThumb sb',e)}
+      try{
+        var pr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(postId),{cache:'no-store'},2500);
+        if(pr.ok){
+          var pj=await pr.json().catch(function(){return{}});
+          var post=pj.post||pj;
+          var mapped=null;
+          try{if(typeof cfRowToFeed==='function') mapped=cfRowToFeed(post)}catch(e){}
+          var src2=adminFirstImageFromRow(mapped||post)||'';
+          return {src:src2,user:(mapped&&mapped.user)||(post&&post.username)||'',title:(mapped&&mapped.title)||(post&&post.title)||'',created:0,id:postId};
+        }
+      }catch(e){}
+      return {src:'',user:'',title:'',created:0,id:postId};
+    }
+    async function batchFetchAdminThumbs(ids){
+      var map={};
+      var uniq=[];
+      var seen={};
+      (ids||[]).forEach(function(id){
+        var n=normalizeAdminPostId(id);
+        if(!n || seen[n]) return;
+        seen[n]=1; uniq.push(n);
+      });
+      if(!uniq.length) return map;
+      // Prefer one SB round-trip for numeric ids.
+      var nums=uniq.filter(function(id){return /^\d+$/.test(id)}).map(Number);
+      if(window.sb && nums.length){
+        try{
+          var tr=await sb.from('posts').select('id,image_url,username,title,created_at,tags').in('id', nums.slice(0,80));
+          (tr.data||[]).forEach(function(row){
+            var id=normalizeAdminPostId(row.id);
+            map[id]={
+              src:adminFirstImageFromRow(row)||'',
+              user:row.username||'',
+              title:row.title||'',
+              created:row.created_at?new Date(row.created_at).getTime():0,
+              id:id
+            };
+          });
+        }catch(e){console.warn('batchFetchAdminThumbs',e)}
+      }
+      // Fill gaps individually (uuid / missing).
+      for(var i=0;i<uniq.length;i++){
+        if(map[uniq[i]] && map[uniq[i]].src) continue;
+        try{
+          var one=await fetchAdminPostThumb(uniq[i]);
+          if(one && (one.src || !map[uniq[i]])) map[uniq[i]]=one;
+        }catch(e){}
+      }
+      return map;
+    }
+    function dedupeAdminRequests(list){
+      var out=[], seen={};
+      (list||[]).forEach(function(r){
+        if(!r) return;
+        var pid=normalizeAdminPostId(r.id||r.post_id);
+        var key=pid || ('nid:'+String(r.nid||r.notifId||r.cfId||r.requestId||Math.random()));
+        if(seen[key]){
+          // Merge without wiping CF requestId / nids from an earlier richer row.
+          var prev=seen[key];
+          var newer=(r.at||0)>(prev.at||0);
+          if(newer){
+            prev.title=r.title||prev.title;
+            prev.user=r.user||prev.user;
+            prev.amount=r.amount||prev.amount;
+            prev.message=r.message||prev.message;
+            prev.at=r.at||prev.at;
+            prev.thumb=r.thumb||prev.thumb;
+            prev.source=r.source||prev.source;
+          }else{
+            if(!prev.user && r.user) prev.user=r.user;
+            if(!prev.title && r.title) prev.title=r.title;
+            if(!prev.thumb && r.thumb) prev.thumb=r.thumb;
+          }
+          if(!prev.requestId && r.requestId) prev.requestId=r.requestId;
+          if(!prev.nid && r.nid) prev.nid=r.nid;
+          var nids=[].concat(prev.nids||[], prev.nid?[prev.nid]:[], r.nids||[], r.nid?[r.nid]:[]);
+          var uniq=[];
+          nids.forEach(function(n){if(n!=null && uniq.indexOf(n)<0)uniq.push(n)});
+          prev.nids=uniq;
+          if(uniq.length && !prev.nid) prev.nid=uniq[0];
+          prev.id=pid||prev.id;
+          return;
+        }
+        var copy=Object.assign({}, r, {id:pid||r.id});
+        seen[key]=copy;
+        out.push(copy);
+      });
+      return out;
+    }
+    async function permanentlyDeleteAdminRequests(kind, items){
+      kind=String(kind||'');
+      items=(items||[]).filter(Boolean);
+      if(!items.length){toast('Nothing selected');return {ok:false}}
+      if(!confirm('Permanently clear '+items.length+' '+kind+' request(s)?\nThis removes request records only — posts stay online.\nNo Coins charge or refund.')) return {ok:false};
+      var deleted=0, errors=0;
+      for(var i=0;i<items.length;i++){
+        var it=items[i]||{};
+        var pid=normalizeAdminPostId(it.id||it.post_id);
+        var dismissKey=kind==='pin'?'rs_feature_dismissed':'rs_remove_dismissed';
+        var rid=String(it.requestId||'');
+        var sid=String(it.sbRequestId||'');
+        var nids=[].concat(it.nids||[], it.nid?[it.nid]:[], it.notifId?[it.notifId]:[]);
+        // Dismiss by request identities — never forever-ban the post id for future $5 claims.
+        if(rid) markDismissed(dismissKey, rid);
+        if(sid) markDismissed(dismissKey, sid);
+        nids.forEach(function(n){if(n!=null&&String(n)) markDismissed(dismissKey, String(n))});
+        if(kind==='pin' && pid) markDismissed(dismissKey, pid);
+        try{
+          if(kind==='pin'){
+            var a=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
+            localStorage.setItem('rs_feature_req', JSON.stringify(a.filter(function(x){return normalizeAdminPostId(x.id)!==pid})));
+          }else{
+            var b=JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[];
+            localStorage.setItem('rs_remove_req', JSON.stringify(b.filter(function(x){return normalizeAdminPostId(x.id)!==pid})));
+          }
+        }catch(e){}
+        // Mark durable SB deletion claims cleared (never deletes the publication).
+        if(kind==='remove' && window.sb && pid){
+          try{
+            await sb.from('deletion_payment_requests').update({
+              status:'cleared',
+              updated_at:new Date().toISOString(),
+              resolved_at:new Date().toISOString(),
+              resolved_by:String((currentUser&&currentUser.name)||'admin')
+            }).eq('post_id',pid).eq('status','pending');
+          }catch(e){errors++}
+          if(sid && /^\d+$/.test(sid)){
+            try{
+              await sb.from('deletion_payment_requests').update({
+                status:'cleared',
+                updated_at:new Date().toISOString(),
+                resolved_at:new Date().toISOString(),
+                resolved_by:String((currentUser&&currentUser.name)||'admin')
+              }).eq('id',Number(sid));
+            }catch(e){}
+          }
+        }
+        // Delete Supabase notification rows for this post (request only, never the post).
+        if(window.sb && pid){
+          var types=kind==='pin'?['feature_request','pin_payment_request']:['remove_request','remove'];
+          var pidVariants=[pid];
+          if(/^\d+$/.test(pid)){
+            pidVariants.push(Number(pid));
+            pidVariants.push(pid+'.0');
+            pidVariants.push(Number(pid+'.0'));
+          }
+          for(var t=0;t<types.length;t++){
+            for(var pv=0;pv<pidVariants.length;pv++){
+              try{await sb.from('notifications').delete().eq('type',types[t]).eq('post_id',pidVariants[pv])}catch(e){errors++}
+            }
+            if(nids.length){
+              for(var di=0;di<nids.length;di++){
+                try{await sb.from('notifications').delete().eq('id',nids[di])}catch(e){}
+              }
+            }
+          }
+        }
+        // Delete known CF notification ids.
+        for(var n=0;n<nids.length;n++){
+          try{await fetch(CF_API+'/notifs/'+encodeURIComponent(String(nids[n])),{method:'DELETE'})}catch(e){errors++}
+        }
+        // Reject CF request rows for this post (by explicit id AND by post_id scan).
+        if(rid && String(rid)!==String(pid) && rid.indexOf('sb-del-')!==0){
+          try{await cfAdminRejectRequest(String(rid),'Cleared admin request — post kept')}catch(e){errors++}
+        }
+        if(pid && typeof cfAdminRequests==='function'){
+          try{
+            var pending=await cfAdminRequests('pending', kind==='pin'?'pin_payment_request':'remove_request');
+            for(var pr=0;pr<(pending||[]).length;pr++){
+              if(normalizeAdminPostId(pending[pr].post_id)===pid && pending[pr].id){
+                try{await cfAdminRejectRequest(String(pending[pr].id),'Cleared admin request — post kept')}catch(e){errors++}
+                try{markDismissed(dismissKey, String(pending[pr].id))}catch(e2){}
+              }
+            }
+          }catch(e){}
+        }
+        // Request records do not own post media — never delete posts or post image_url files here.
+        deleted++;
+      }
+      toast('Cleared '+deleted+' request'+(errors?' · some cleanup warnings':'')+' · posts unchanged');
+      return {ok:true,deleted:deleted,errors:errors};
+    }
+    function encodeAdminItem(obj){
+      try{return encodeURIComponent(JSON.stringify(obj||{}))}catch(e){return ''}
+    }
+    function decodeAdminItem(raw){
+      try{return JSON.parse(decodeURIComponent(String(raw||'')))||{}}catch(e){
+        try{return JSON.parse(String(raw||'{}'))||{}}catch(e2){return {}}
+      }
+    }
+    function collectCheckedAdminRequests(box){
+      if(!box) return [];
+      var out=[];
+      box.querySelectorAll('input.admin-req-check:checked').forEach(function(el){
+        out.push(decodeAdminItem(el.getAttribute('data-item')));
+      });
+      return out;
+    }
+    async function purgeSelectedAdminRequests(kind){
+      var box=document.getElementById(kind==='pin'?'admin-req-pin':'admin-req-remove');
+      var items=collectCheckedAdminRequests(box);
+      var res=await permanentlyDeleteAdminRequests(kind, items);
+      if(res&&res.ok){
+        if(kind==='pin') await renderAdminReqTab('pin');
+        else await renderAdminReqTab('remove');
+        try{refreshAdminBadges()}catch(e){}
+      }
+    }
+    async function purgeOldAdminRequests(kind, olderThanMs){
+      olderThanMs=Number(olderThanMs)||(7*24*3600*1000);
+      var box=document.getElementById(kind==='pin'?'admin-req-pin':'admin-req-remove');
+      if(!box) return;
+      var items=[];
+      box.querySelectorAll('input.admin-req-check').forEach(function(el){
+        try{
+          var it=decodeAdminItem(el.getAttribute('data-item'));
+          if((it.at||0) && (Date.now()-Number(it.at))>=olderThanMs) items.push(it);
+        }catch(e){}
+      });
+      if(!items.length){toast('No requests older than 7 days');return}
+      var res=await permanentlyDeleteAdminRequests(kind, items);
+      if(res&&res.ok){
+        if(kind==='pin') await renderAdminReqTab('pin');
+        else await renderAdminReqTab('remove');
+        try{refreshAdminBadges()}catch(e){}
+      }
+    }
+    window.normalizeAdminPostId=normalizeAdminPostId;
+    window.fetchAdminPostThumb=fetchAdminPostThumb;
+    window.batchFetchAdminThumbs=batchFetchAdminThumbs;
+    window.purgeSelectedAdminRequests=purgeSelectedAdminRequests;
+    window.purgeOldAdminRequests=purgeOldAdminRequests;
+    window.permanentlyDeleteAdminRequests=permanentlyDeleteAdminRequests;
+
+    async function renderAdminPins(box){
+      box=box||document.getElementById('admin-req-pin');if(!box)return;
+      box.innerHTML='<div class="empty">Loading pin requests…</div>';
+      try{
+        var rows=[];
+        try{rows=await cfAdminRequests('pending','pin_payment_request')}catch(e){rows=[]}
+        var featDismissed=dismissedSet('rs_feature_dismissed');
+        var list=[];
+        (rows||[]).forEach(function(r){
+          var pid=normalizeAdminPostId(r.post_id);
+          if(!pid || featDismissed.indexOf(pid)>=0) return;
+          var payload={};try{payload=(typeof r.payload==='object'&&r.payload)?r.payload:(JSON.parse(r.payload||'{}')||{})}catch(e){payload={}}
+          list.push({
+            id:pid,
+            requestId:String(r.id||''),
+            user:r.user_id||'',
+            title:r.label||payload.message||'Premium Pin',
+            amount:r.amount||'10 Coins',
+            coins:Number(r.coins||50)||50,
+            at:Number(r.created_at||Date.now())||Date.now(),
+            message:payload.message||'',
+            thumb:payload.thumb_url||payload.thumb||'',
+            source:'cf'
+          });
+        });
+        // Local pending
+        try{
+          var localReq=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
+          localReq.forEach(function(lr){
+            var pid=normalizeAdminPostId(lr.id);
+            if(!pid || featDismissed.indexOf(pid)>=0) return;
+            list.push({id:pid,user:lr.user||'',title:lr.title||'',amount:lr.amount||'$5',at:Number(lr.at||Date.now()),thumb:lr.thumb||'',source:'local'});
+          });
+        }catch(e){}
+        // Supabase feature/pin notifications (source of many live requests)
+        if(window.sb){
+          try{
+            var frDb=await sb.from('notifications').select('id,type,from_username,post_id,message,created_at').in('type',['feature_request','pin_payment_request']).order('created_at',{ascending:false}).limit(80);
+            (frDb.data||[]).forEach(function(n){
+              var pid=normalizeAdminPostId(n.post_id);
+              if(!pid){
+                var mm=String(n.message||'').match(/post\s*#([A-Za-z0-9_-]+)/i);
+                if(mm) pid=normalizeAdminPostId(mm[1]);
+              }
+              if(!pid || featDismissed.indexOf(pid)>=0) return;
+              list.push({
+                id:pid,
+                user:n.from_username||'',
+                title:(n.message||'').slice(0,60),
+                amount:'$5',
+                at:n.created_at?new Date(n.created_at).getTime():Date.now(),
+                nid:n.id,
+                nids:[n.id],
+                source:'sb'
+              });
+            });
+          }catch(e){console.warn('load sb pin reqs',e)}
+        }
+        list=dedupeAdminRequests(list).filter(function(x){return featDismissed.indexOf(normalizeAdminPostId(x.id))<0});
+        list.sort(function(a,b){return (b.at||0)-(a.at||0)});
+        if(!list.length){
+          box.innerHTML='<div class="empty">No pending Pin requests</div>';
+          try{refreshAdminBadges()}catch(e){}
+          return;
+        }
+        var thumbMap=await batchFetchAdminThumbs(list.map(function(x){return x.id}));
+        var toolbar='<div class="admin-toolbar">'
+          +'<button class="btn btn-danger btn-sm" type="button" onclick="purgeSelectedAdminRequests(\'pin\')">Delete selected</button>'
+          +'<button class="btn btn-ghost btn-sm" type="button" onclick="purgeOldAdminRequests(\'pin\')">Purge &gt;7d</button>'
+          +'<span style="font-size:11px;color:var(--muted)">'+list.length+' unique</span></div>';
+        box.innerHTML=toolbar+list.slice(0,40).map(function(r){
+          var meta=thumbMap[normalizeAdminPostId(r.id)]||{};
+          var src=r.thumb||meta.src||'';
+          var when=r.at?ago(r.at):'';
+          var item=encodeAdminItem({id:r.id,requestId:r.requestId||'',nid:r.nid||'',nids:r.nids||[],at:r.at||0});
+          return '<div class="admin-card" data-post="'+esc(String(r.id))+'">'
+            +'<div class="admin-card-row">'
+            +'<input class="admin-check admin-req-check" type="checkbox" data-item="'+item+'"/>'
+            +adminThumbHtml(src,r.id)
+            +'<div style="flex:1;min-width:0">'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#c4b5fd;font-weight:900">PIN REQUEST</div>'
+            +'<div style="font-weight:900;margin-top:2px">#'+esc(String(r.id))+' · @'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(r.user||meta.user||''):(r.user||meta.user||''))+'</div>'
+            +'<div style="font-size:12px;color:var(--muted);margin-top:2px">'+esc((meta.title||r.title||'Premium Pin').slice(0,55))+(when?' · '+when:'')+'</div>'
+            +adminPostLinkHtml(r.id)
+            +'<span class="admin-status pending">PENDING · '+esc(r.amount||('$5 / '+(r.coins||50)+' Coins'))+'</span>'
+            +'</div></div>'
+            +'<div class="admin-actions">'
+            +(r.requestId
+              ?('<button class="btn btn-primary btn-sm" type="button" data-admin="cf-pin-approve" data-id="'+esc(String(r.requestId))+'">Approve & Pin</button><button class="btn btn-ghost btn-sm" type="button" data-admin="cf-pin-reject" data-id="'+esc(String(r.requestId))+'">Reject</button>')
+              :('<button class="btn btn-primary btn-sm" type="button" data-admin="pin" data-id="'+esc(String(r.id))+'">Approve & Pin</button><button class="btn btn-ghost btn-sm" type="button" data-admin="unpin-dismiss" data-id="'+esc(String(r.id))+'">Reject</button>'))
+            +'<button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(r.id))+')">Open post</button>'
+            +'</div></div>';
+        }).join('');
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){box.innerHTML='<div class="empty">Could not load Pin requests: '+esc((e&&e.message)||'error')+'</div>'}
+    }
+
+    async function renderAdminPinnedList(){
+      var box=document.getElementById('admin-pinned-list');
+      if(!box)return;
+      box.innerHTML='<div class="empty">Loading pinned posts…</div>';
+      try{await loadPublicPins()}catch(e){}
+      var list=[];
+      var seen={};
+      function add(p, until){
+        if(!p||p.id==null)return;
+        var id=normalizeAdminPostId(p.id);
+        if(!id||seen[id])return;
+        until=Number(until||p.featuredUntil||0)||0;
+        if(until<=Date.now())return;
+        seen[id]=1;
+        list.push({p:Object.assign({},p,{id:id}),until:until});
+      }
+      try{(window.__pinBoard||[]).forEach(function(p){add(p,p.featuredUntil)})}catch(e){}
+      try{
+        if(window.sb){
+          var featQ=await sb.from('posts').select('id,username,title,image_url,created_at,featured_until,tags').gt('featured_until',new Date().toISOString()).order('featured_until',{ascending:false}).limit(30);
+          (featQ.data||[]).forEach(function(row){
+            add({
+              id:row.id,user:row.username,title:row.title||'',image:adminFirstImageFromRow(row),images:[adminFirstImageFromRow(row)].filter(Boolean),
+              created:row.created_at?new Date(row.created_at).getTime():0,
+              featuredUntil:row.featured_until?new Date(row.featured_until).getTime():0,
+              tags:row.tags||[]
+            }, row.featured_until?new Date(row.featured_until).getTime():0);
+          });
+        }
+      }catch(e){}
+      try{
+        (posts||[]).forEach(function(p){
+          var fu=typeof getPinUntil==='function'?getPinUntil(p):Number(p.featuredUntil||0);
+          add(p,fu);
+        });
+      }catch(e){}
+      list.sort(function(a,b){return b.until-a.until});
+      if(!list.length){
+        box.innerHTML='<div class="empty">No active pinned posts</div>';
+        try{refreshAdminBadges()}catch(e){}
+        return;
+      }
+      box.innerHTML=list.map(function(item){
+        var p=item.p;
+        var src=adminFirstImageFromRow(p)||'';
+        var created=p.created?new Date(p.created).toLocaleString():'';
+        var left=item.until-Date.now();
+        var userShown=typeof shortDisplayUser==='function'?shortDisplayUser(p.user||''):(p.user||'');
+        return '<div class="admin-card" id="admin-pin-'+esc(String(p.id))+'"><div class="admin-card-row">'
+          +adminThumbHtml(src,p.id)
+          +'<div style="flex:1;min-width:0"><div style="font-weight:900">#'+esc(String(p.id))+' · @'+esc(userShown)+'</div>'
+          +'<div style="font-size:12px;color:var(--muted);margin-top:2px">'+esc(String(p.title||'').slice(0,70))+'</div>'
+          +adminPostLinkHtml(p.id)
+          +'<span class="admin-status paid">PINNED · '+esc(typeof fmt==='function'?fmt(left):'')+' left</span>'
+          +'<div style="font-size:11px;color:var(--muted);margin-top:4px">'+(created?('Published '+esc(created)):'')+'</div>'
+          +'</div></div><div class="admin-actions"><button class="btn btn-danger btn-sm" type="button" data-admin="unpin" data-id="'+esc(String(p.id))+'">Unpin</button><button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(p.id))+')">Open post</button></div></div>';
+      }).join('');
+      try{refreshAdminBadges()}catch(e){}
+    }
+    async function adminUnpinFromPanel(id){
+      id=String(normalizeAdminPostId(id)||id||'');
+      if(!id){toast('Missing post id');return}
+      if(!isSiteAdmin()){toast('Admin login required to unpin');return}
+      var btn=null;
+      try{btn=document.querySelector('#admin-pin-'+CSS.escape(String(id))+' button.btn-danger')}catch(e){
+        try{btn=document.querySelector('#admin-pin-'+String(id).replace(/"/g,'')+' button.btn-danger')}catch(e2){}
+      }
+      if(!btn){
+        try{btn=document.querySelector('[data-admin="unpin"][data-id="'+String(id).replace(/"/g,'')+'"]')}catch(e){}
+      }
+      try{if(btn){btn.disabled=true;btn.textContent='Unpinning…'}}catch(e){}
+      try{
+        // Optimistic UI — remove card immediately so mobile/desktop feel responsive.
+        try{
+          clearFeaturedForPost(id);
+          var card=document.getElementById('admin-pin-'+id);
+          if(card) card.remove();
+        }catch(e){}
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(!token){
+          try{token=await cfAdminLogin()}catch(e){throw new Error('Admin login required to unpin')}
+        }
+        if(!token) throw new Error('Admin login required to unpin');
+        var r=await fetch('/api/admin-unpin',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+          body:JSON.stringify({postId:id}),
+          cache:'no-store'
+        });
+        var j=await r.json().catch(function(){return{}});
+        if(r.status===401){
+          try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
+          token=await cfAdminLogin();
+          r=await fetch('/api/admin-unpin',{
+            method:'POST',
+            headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+            body:JSON.stringify({postId:id}),
+            cache:'no-store'
+          });
+          j=await r.json().catch(function(){return{}});
+        }
+        // Always clear local + SB + CF pin state (API success OR fallback).
+        var apiOk=!!(r.ok && j && j.ok!==false);
+        if(!apiOk){
+          try{await adminPin(id, false)}catch(e2){console.warn('adminPin unpin fallback',e2)}
+        }
+        try{await retirePinBoardNotifs(id,{skipDb:true})}catch(e){}
+        try{clearFeaturedForPost(id)}catch(e){}
+        try{
+          var key=/^\d+$/.test(id)?Number(id):id;
+          if(sb){
+            var up=await sb.from('posts').update({featured_until:null, featured:false}).eq('id', key).select('id');
+            if(up&&!up.error&&(!up.data||!up.data.length)){
+              try{await adminSbAnonPatchPost(key,{featured_until:null, featured:false})}catch(e3){}
+            }
+          }else{
+            try{await adminSbAnonPatchPost(key,{featured_until:null, featured:false})}catch(e3){}
+          }
+        }catch(e){}
+        try{await patchCfPost(id,{featured_until:0})}catch(e){}
+        try{await loadPublicPins()}catch(e){}
+        try{await loadPosts()}catch(e){}
+        try{renderPosts()}catch(e){}
+        await renderAdminPinnedList();
+        try{refreshAdminBadges()}catch(e){}
+        toast('✓ Unpinned #'+id);
+      }catch(e){
+        try{if(btn){btn.disabled=false;btn.textContent='Unpin'}}catch(e2){}
+        try{await renderAdminPinnedList()}catch(e3){}
+        toast((e&&e.message)||'Could not unpin');
+      }
+    }
+    window.renderAdminPinnedList=renderAdminPinnedList;
+    window.adminUnpinFromPanel=adminUnpinFromPanel;
+    /** One-shot: clear every @LoserFagg pin (DB + board) without deleting posts. */
+    async function adminUnpinLoserFaggPins(){
+      if(!isSiteAdmin()){toast('Admin login required');return}
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      if(!token) token=await cfAdminLogin();
+      var r=await fetch('/api/admin-unpin',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+        body:JSON.stringify({username:'LoserFagg', allForUser:true}),
+        cache:'no-store'
+      });
+      var j=await r.json().catch(function(){return{}});
+      if(!r.ok||!j||j.ok===false) throw new Error((j&&(j.detail||j.error))||'unpin failed');
+      (j.unpinned||[]).forEach(function(pid){try{clearFeaturedForPost(String(pid))}catch(e){}});
+      try{await loadPublicPins()}catch(e){}
+      try{await renderAdminPinnedList()}catch(e){}
+      toast('✓ LoserFagg unpinned ('+((j.unpinned&&j.unpinned.length)||0)+')');
+      return j;
+    }
+    window.adminUnpinLoserFaggPins=adminUnpinLoserFaggPins;
+    async function resolvePinRequestPostId(requestId){
+      requestId=String(requestId||'');
+      if(!requestId) return '';
+      try{
+        var pending=await cfAdminRequests('pending','pin_payment_request');
+        for(var i=0;i<(pending||[]).length;i++){
+          if(String(pending[i].id)===requestId){
+            return normalizeAdminPostId(pending[i].post_id||'');
+          }
+        }
+      }catch(e){}
+      return '';
+    }
+    async function approveCloudflarePinRequest(id){
+      try{
+        id=String(id);
+        toast('Approving '+id+'…');
+        var res=null;
+        var approveErr=null;
+        try{
+          res=await cfAdminApproveRequest(id,50);
+          if(!res||res.ok===false){
+            approveErr=new Error((res&&res.error)||'Approval failed');
+          }
+        }catch(e){
+          approveErr=e;
+          res=null;
+        }
+        var until=Number(res&&res.featured_until)||0;
+        var pid=normalizeAdminPostId((res&&res.post_id)||'');
+        // CF Worker approve looks up D1 /posts — many Wall posts exist only in Supabase.
+        // On "post not found: N", resolve the request's post_id and pin via Supabase + pin board.
+        if(!pid){
+          try{pid=await resolvePinRequestPostId(id)}catch(e){pid=''}
+        }
+        if(!pid && approveErr){
+          var m=String((approveErr&&approveErr.message)||'').match(/post not found:\s*([A-Za-z0-9_-]+)/i);
+          if(m) pid=normalizeAdminPostId(m[1]);
+        }
+        if(!pid){
+          throw approveErr||new Error('Approval failed — missing post id');
+        }
+        if(!until) until=Date.now()+48*60*60*1000;
+        try{authorizePinGrant(pid, 120000)}catch(e){}
+        try{
+          var meta=await fetchAdminPostThumb(pid);
+          var mapped={id:pid,user:meta.user,title:meta.title,image:meta.src,images:meta.src?[meta.src]:[],featuredUntil:until};
+          var i=(posts||[]).findIndex(function(x){return normalizeAdminPostId(x.id)===pid});
+          if(i>=0)posts[i]=Object.assign({},posts[i],mapped,{featuredUntil:Math.max(Number(posts[i].featuredUntil)||0,until)});
+          else {posts=posts||[];posts.unshift(mapped);}
+          try{setLocalFeatured(pid,until)}catch(e){}
+          try{saveFeaturedSnap(mapped,until)}catch(e){}
+          // Always persist through adminPin (Supabase featured_until + public __PIN_BOARD__).
+          await adminPin(pid,true);
+        }catch(e){
+          throw e;
+        }
+        if(approveErr){
+          // Clear the pending CF request after a successful Supabase pin so Approve does not loop.
+          try{await cfAdminRejectRequest(String(id),'Approved via Supabase pin (CF post missing)')}catch(e){}
+        }
+        try{await loadPublicPins()}catch(e){}
+        try{await loadPosts()}catch(e){}
+        try{renderPosts()}catch(e){}
+        toast('✓ Pin approved — post #'+pid+' is now at the top for 48h');
+        await renderAdminReqTab('pin');
+        try{await renderAdminPinnedList()}catch(e){}
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Could not approve Pin request')}
+    }
+    async function rejectCloudflareRequest(id){
+      try{
+        if(!confirm('Reject this request?'))return;
+        id=String(id);
+        var postId='';
+        try{
+          var pending=await cfAdminRequests('pending','pin_payment_request');
+          for(var i=0;i<(pending||[]).length;i++){
+            if(String(pending[i].id)===id){postId=normalizeAdminPostId(pending[i].post_id);break}
+          }
+        }catch(e){}
+        await cfAdminRejectRequest(id,'Rejected by admin');
+        if(postId){
+          markDismissed('rs_feature_dismissed', postId);
+          try{
+            var a=JSON.parse(localStorage.getItem('rs_feature_req')||'[]')||[];
+            localStorage.setItem('rs_feature_req', JSON.stringify(a.filter(function(x){return normalizeAdminPostId(x.id)!==postId})));
+          }catch(e){}
+          if(window.sb){
+            try{await sb.from('notifications').delete().eq('type','feature_request').eq('post_id', /^\d+$/.test(postId)?Number(postId):postId)}catch(e){}
+            try{await sb.from('notifications').delete().eq('type','pin_payment_request').eq('post_id', /^\d+$/.test(postId)?Number(postId):postId)}catch(e){}
+          }
+        }
+        toast('Request rejected');
+        await renderAdminReqTab('pin');
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Could not reject request')}
+    }
+    window.approveCloudflarePinRequest=approveCloudflarePinRequest;window.rejectCloudflareRequest=rejectCloudflareRequest;
+
+    async function renderAdminRemoves(box){
+      box=box||document.getElementById('admin-req-remove');
+      if(!box)return;
+      box.innerHTML='<div class="empty">Loading DELETE REQUESTS…</div>';
+      var remDismissed=dismissedSet('rs_remove_dismissed');
+      var rreq=[];
+      try{
+        (JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[]).forEach(function(x){
+          var pid=normalizeAdminPostId(x.id);
+          if(!pid) return;
+          rreq.push({
+            id:pid,
+            title:x.title||'',
+            user:x.user||'',
+            publisher:x.publisher||'',
+            at:adminRequestTimestamp(x.at)||adminRequestTimestamp(x.created_at)||0,
+            amount:x.amount||'',
+            coins:Number(x.coins||0)||0,
+            paidWithFc:!!x.paidWithFc || /(?:FC|Coins)/i.test(String(x.amount||'')),
+            provider:x.provider||(/(?:FC|Coins)/i.test(String(x.amount||''))?'FC':'PayPal/Throne'),
+            requestId:x.requestId||'',
+            sbRequestId:x.sbRequestId||'',
+            status:x.status||'pending',
+            thumb:x.thumb||x.thumb_url||'',
+            source:'local'
+          });
+        });
+      }catch(e){}
+      // Official CF /admin/requests queue — only if we already have a bearer.
+      // Never prompt for password while loading this tab (that made requests look "empty").
+      try{
+        var haveTok='';
+        try{haveTok=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        var cfRows=haveTok?(await cfAdminRequests('pending','remove_request')):[];
+        (cfRows||[]).forEach(function(row){
+          var payload=row.payload;
+          if(typeof payload==='string'){try{payload=JSON.parse(payload)||{}}catch(e){payload={}}}
+          if(!payload||typeof payload!=='object') payload={};
+          var pid=normalizeAdminPostId(row.post_id||payload.post_id);
+          if(!pid) return;
+          var coins=Number(row.coins||payload.coins||0)||0;
+          var paidFc=!!payload.paidWithFc || coins>=50 || /(?:FC|Coins)/i.test(String(row.amount||''));
+          rreq.push({
+            id:pid,
+            title:payload.title||row.label||'',
+            user:row.user_id||payload.requester||'',
+            publisher:payload.publisher||'',
+            at:adminRequestTimestamp(row.created_at)||adminRequestTimestamp(row.created)||0,
+            amount:row.amount||payload.payment||(paidFc?(coins||50)+' Coins':'$5'),
+            coins:coins||(paidFc?50:0),
+            paidWithFc:paidFc,
+            provider:row.provider||payload.provider||(paidFc?'FC':'PayPal/Throne'),
+            requestId:row.id||'',
+            thumb:payload.thumb_url||'',
+            postCreatedAt:payload.post_created_at||'',
+            status:row.status||'PENDING',
+            source:'cf-request'
+          });
+        });
+      }catch(e){console.warn('load CF remove_request queue',e)}
+      // Durable Supabase deletion_payment_requests (survives CF /requests timeouts + refresh).
+      // Prefer this source's created_at for newest-first ordering.
+      if(sb){
+        try{
+          var dpr=await sb.from('deletion_payment_requests').select('*').eq('status','pending').order('created_at',{ascending:false}).limit(80);
+          (dpr.data||[]).forEach(function(row){
+            var pid=normalizeAdminPostId(row.post_id);
+            if(!pid) return;
+            var payload=row.payload&&typeof row.payload==='object'?row.payload:{};
+            rreq.push({
+              id:pid,
+              title:payload.title||row.message||'DELETE',
+              user:row.requester||payload.requester||'',
+              publisher:row.publisher||payload.publisher||'',
+              at:adminRequestTimestamp(row.created_at)||0,
+              amount:row.amount||'$5',
+              coins:0,
+              paidWithFc:false,
+              provider:row.provider||'PayPal/Throne',
+              requestId:row.cf_request_id||('sb-del-'+row.id),
+              sbRequestId:row.id,
+              thumb:row.thumb_url||payload.thumb_url||'',
+              status:row.status||'pending',
+              source:'sb-request',
+              preferAt:true
+            });
+          });
+        }catch(e){console.warn('load SB deletion_payment_requests',e)}
+      }
+      try{
+        var cfR=[];
+        var cfRemoveTargets=['admin','MasterSan','mastersan'];
+        for(var cri=0;cri<cfRemoveTargets.length;cri++){
+          try{
+            var rpart=await fetchCfNotifs(cfRemoveTargets[cri],'remove_request');
+            cfR=cfR.concat(rpart||[]);
+          }catch(e){console.warn('CF remove target '+cfRemoveTargets[cri],e)}
+        }
+        (cfR||[]).forEach(function(n){
+          var pid=normalizeAdminPostId(n.post_id);
+          if(!pid){var mm=String(n.message||'').match(/post\s*#([A-Za-z0-9_-]+)/i);if(mm)pid=normalizeAdminPostId(mm[1]);}
+          if(!pid) return;
+          var msg=String(n.message||'');
+          var paidFc=/(?:FC|Coins) charged|DELETE (?:FC|Coins)|paidWithFc/i.test(msg);
+          rreq.push({
+            id:pid,
+            title:msg.slice(0,80),
+            user:n.from_username||'',
+            at:adminRequestTimestamp(n.created_at)||0,
+            nid:n.id,
+            nids:[n.id],
+            paidWithFc:paidFc,
+            amount:paidFc?'10 Coins':'$5',
+            coins:paidFc?50:0,
+            cf:true,
+            source:'cf'
+          });
+        });
+      }catch(e){console.warn('load CF remove requests',e)}
+      if(sb){
+        try{
+          var nr=await sb.from('notifications').select('id,type,from_username,post_id,message,created_at').or('type.eq.remove_request,type.eq.remove').order('created_at',{ascending:false}).limit(120);
+          (nr.data||[]).forEach(function(n){
+            var pid=normalizeAdminPostId(n.post_id);
+            if(!pid){
+              var mm=String(n.message||'').match(/post\s*#([A-Za-z0-9_-]+)/i);
+              if(mm)pid=normalizeAdminPostId(mm[1]);
+            }
+            if(!pid) return;
+            var msg=String(n.message||'');
+            var paidFc=/(?:FC|Coins) charged|DELETE (?:FC|Coins)|paidWithFc/i.test(msg);
+            rreq.push({
+              id:pid,
+              title:msg.slice(0,80),
+              user:n.from_username||'',
+              at:adminRequestTimestamp(n.created_at)||0,
+              nid:n.id,
+              nids:[n.id],
+              paidWithFc:paidFc,
+              amount:paidFc?'10 Coins':'$5',
+              coins:paidFc?50:0,
+              source:'sb'
+            });
+          });
+        }catch(e){}
+      }
+      // Merge nids / FC flags for same post before dedupe loss.
+      // Prefer durable SB created_at; never inflate with Date.now() fallbacks.
+      var nidBag={};
+      var mergeMap={};
+      var sourceRank={ 'sb-request':4, 'cf-request':3, 'sb':2, 'cf':1, 'local':0 };
+      rreq.forEach(function(r){
+        var pid=normalizeAdminPostId(r.id);
+        if(!pid) return;
+        r.at=Number(r.at||0)||0;
+        nidBag[pid]=nidBag[pid]||[];
+        (r.nids||[]).concat(r.nid?[r.nid]:[]).forEach(function(n){if(nidBag[pid].indexOf(n)<0)nidBag[pid].push(n)});
+        var prev=mergeMap[pid];
+        if(!prev){mergeMap[pid]=r;return}
+        if(r.paidWithFc) prev.paidWithFc=true;
+        if(r.coins && !prev.coins) prev.coins=r.coins;
+        if(r.amount && (!prev.amount || prev.amount==='$5') && /(?:FC|Coins)/i.test(r.amount)) prev.amount=r.amount;
+        if(r.requestId && !prev.requestId) prev.requestId=r.requestId;
+        if(r.sbRequestId && !prev.sbRequestId) prev.sbRequestId=r.sbRequestId;
+        if(r.publisher && !prev.publisher) prev.publisher=r.publisher;
+        if(r.thumb && !prev.thumb) prev.thumb=r.thumb;
+        if(r.user && !prev.user) prev.user=r.user;
+        // Prefer authoritative request creation time (SB deletion_payment_requests).
+        if(r.preferAt && r.at){
+          prev.at=r.at;
+          prev.preferAt=true;
+          prev.source=r.source||prev.source;
+        }else if(!prev.preferAt){
+          if((r.at||0)>(prev.at||0)) prev.at=r.at;
+          if((sourceRank[r.source]||0)>(sourceRank[prev.source]||0)) prev.source=r.source;
+        }
+      });
+      // Dismiss by requestId / nid — NEVER hide a fresh pending claim just because
+      // the same post id was rejected earlier (that made PayPal/Throne "vanish").
+      function isRemoveRowDismissed(x){
+        if(!x) return false;
+        var rid=String(x.requestId||'');
+        var sid=String(x.sbRequestId||'');
+        var nid=String(x.nid||'');
+        if(rid && remDismissed.indexOf(rid)>=0) return true;
+        if(sid && remDismissed.indexOf(sid)>=0) return true;
+        if(nid && remDismissed.indexOf(String(nid))>=0) return true;
+        if((x.nids||[]).some(function(n){return remDismissed.indexOf(String(n))>=0})) return true;
+        // Legacy post-id dismiss only for local-only rows with no server ids.
+        if(!rid && !sid && !nid && !(x.nids&&x.nids.length) && remDismissed.indexOf(normalizeAdminPostId(x.id))>=0) return true;
+        return false;
+      }
+      rreq=dedupeAdminRequests(Object.keys(mergeMap).map(function(k){return mergeMap[k]})).filter(function(x){return !isRemoveRowDismissed(x)});
+      rreq.forEach(function(r){r.nids=nidBag[normalizeAdminPostId(r.id)]||r.nids||[]});
+      // Newest request creation timestamp first; tie-break by numeric post id desc.
+      rreq.sort(function(a,b){
+        var ta=Number(a.at||0)||0, tb=Number(b.at||0)||0;
+        if(tb!==ta) return tb-ta;
+        var ia=Number(a.id), ib=Number(b.id);
+        if(isFinite(ia)&&isFinite(ib)&&ia!==ib) return ib-ia;
+        return String(b.requestId||b.sbRequestId||'').localeCompare(String(a.requestId||a.sbRequestId||''));
+      });
+      if(!rreq.length){box.innerHTML='<div class="empty">No DELETE REQUESTS<br><span style="font-size:12px">PayPal / Throne / Bitcoin “I paid $5” claims appear here. Coins deletes are automatic and never queue.</span></div>';try{renderAdminRemoveHistory()}catch(e){}try{refreshAdminBadges()}catch(e){}return}
+      var thumbMap=await batchFetchAdminThumbs(rreq.map(function(r){return r.id}));
+      // Mark rows whose post is already gone so APPROVE still clears the request.
+      try{
+        for(var gi=0;gi<rreq.length && gi<40;gi++){
+          try{rreq[gi].alreadyGone=await postMissingInDb(rreq[gi].id)}catch(e){rreq[gi].alreadyGone=false}
+        }
+      }catch(e){}
+      var toolbar='<div class="admin-toolbar">'
+        +'<button class="btn btn-danger btn-sm" type="button" onclick="purgeSelectedAdminRequests(\'remove\')">Delete selected</button>'
+        +'<button class="btn btn-ghost btn-sm" type="button" onclick="purgeOldAdminRequests(\'remove\')">Purge &gt;7d</button>'
+        +'<button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminReqTab(\'remove\')">↻ Refresh</button>'
+        +'<span style="font-size:11px;color:var(--muted)">'+rreq.length+' unique</span></div>';
+      box.innerHTML=toolbar+rreq.slice(0,40).map(function(r){
+        var meta=thumbMap[normalizeAdminPostId(r.id)]||{};
+        var src=r.thumb||meta.src||'';
+        var msg=String(r.title||'');
+        var isRights=/RIGHTS|NON-CONSENSUAL|FREE REVIEW/i.test(msg);
+        var requester=r.user||'';
+        try{
+          var rm=msg.match(/requester\s*@([A-Za-z0-9._-]+)/i); if(rm) requester=rm[1];
+          else {var rm2=msg.match(/@([A-Za-z0-9._-]+)/); if(rm2) requester=rm2[1];}
+        }catch(e){}
+        var publisher=r.publisher||meta.user||'';
+        try{var pm=msg.match(/publisher\s*@([A-Za-z0-9._-]+)/i); if(pm) publisher=pm[1]}catch(e){}
+        var paidFc=!!r.paidWithFc || Number(r.coins||0)>=50 || /(?:FC|Coins)/i.test(String(r.amount||''));
+        var method=r.provider||(paidFc?'Coins':(isRights?'none':'PayPal/Throne'));
+        if(String(method).toLowerCase()==='fc') method='Coins';
+        var payLabel=isRights?'NO PAYMENT · rights':(paidFc?('PAID · '+(r.amount||((r.coins||50)+' Coins'))):('PAYMENT CLAIMED · '+(r.amount||'$5')));
+        var alreadyGone=!!r.alreadyGone;
+        var statusLabel=alreadyGone?'POST ALREADY GONE · CLEAR REQUEST':(isRights?'RIGHTS REVIEW · PENDING':'DELETE REQUEST · PENDING');
+        var whenLabel=r.at?ago(r.at):'';
+        var reqAt=r.at?new Date(r.at).toLocaleString():'';
+        var item=encodeAdminItem({id:r.id,nid:r.nid||'',nids:r.nids||[],at:r.at||0,requestId:r.requestId||'',sbRequestId:r.sbRequestId||'',user:requester,paidWithFc:paidFc,coins:r.coins||0});
+        var ownerShown=typeof shortDisplayUser==='function'?shortDisplayUser(publisher||meta.user||'?'):(publisher||meta.user||'?');
+        var reqShown=typeof shortDisplayUser==='function'?shortDisplayUser(requester||'?'):(requester||'?');
+        var nidsAttr=esc(String((r.nids||[]).concat(r.nid?[r.nid]:[]).filter(Boolean).join(',')));
+        var commonData=' data-id="'+esc(String(r.id))+'" data-user="'+esc(String(requester||''))+'" data-request-id="'+esc(String(r.requestId||''))+'" data-sb-request-id="'+esc(String(r.sbRequestId||''))+'" data-nids="'+nidsAttr+'"';
+        return '<div class="admin-card" data-post="'+esc(String(r.id))+'"><div class="admin-card-row">'
+          +'<input class="admin-check admin-req-check" type="checkbox" data-item="'+item+'"/>'
+          +adminThumbHtml(src,r.id)
+          +'<div style="flex:1;min-width:0"><div style="font-weight:900">Post #'+esc(String(r.id))+' · owner @'+esc(ownerShown)+'</div>'
+          +'<div style="font-size:12px;color:var(--muted)">Requester @'+esc(reqShown)+' · '+esc((meta.title||r.title||'').slice(0,50))+(whenLabel?' · '+whenLabel:'')+'</div>'
+          +adminPostLinkHtml(r.id)
+          +'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+esc(payLabel)+' · Method: '+esc(String(method))+' · Status: '+(alreadyGone?'GONE':('PENDING'+(reqAt?' · Requested '+esc(reqAt):'')))+'</div>'
+          +'<span class="admin-status '+(alreadyGone?'ok':'pending')+'">'+esc(statusLabel)+'</span></div></div>'
+          +'<div class="admin-actions">'
+          +(alreadyGone
+            ?'<button class="btn btn-danger btn-sm" type="button" data-admin="remove-clear"'+commonData+'>CLEAR REQUEST</button>'
+            :'<button class="btn btn-danger btn-sm" type="button" data-admin="delete"'+commonData+'>APPROVE &amp; DELETE</button>')
+          +'<button class="btn btn-secondary btn-sm" type="button" data-admin="remove-remind" data-id="'+esc(String(r.id))+'" data-user="'+esc(String(requester||''))+'">Remind</button>'
+          +'<button class="btn btn-ghost btn-sm" type="button" data-admin="remove-dismiss"'+commonData+' data-fc="'+(paidFc?'1':'0')+'">REJECT</button>'
+          +(!alreadyGone?'<button class="btn btn-secondary btn-sm" type="button" data-admin="remove-clear"'+commonData+'>CLEAR REQUEST</button>':'')
+          +(paidFc?'<button class="btn btn-secondary btn-sm" type="button" data-admin="remove-refund" data-id="'+esc(String(r.id))+'" data-user="'+esc(String(requester||''))+'">Refund 10 Coins</button>':'')
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(r.id))+')">Open post</button>'
+          +'</div></div>';
+      }).join('');
+      try{renderAdminRemoveHistory()}catch(e){}
+      try{refreshAdminBadges()}catch(e){}
+    }
+
+    function inferGameFromPackRequest(type, meta){
+      meta=meta||{};
+      var g=String(meta.game||meta.pack_game||'').toLowerCase();
+      if(g==='triki') g='tic_tac_toe';
+      if(g==='roulette'||g==='dice'||g==='tic_tac_toe') return g;
+      var t=String(type||'').toLowerCase();
+      if(t.indexOf('dice')>=0) return 'dice';
+      if(t.indexOf('tic_tac')>=0||t.indexOf('triki')>=0) return 'tic_tac_toe';
+      var prod=String(meta.product||'').toLowerCase();
+      if(prod.indexOf('dice')>=0) return 'dice';
+      if(prod.indexOf('tic')>=0||prod.indexOf('triki')>=0) return 'tic_tac_toe';
+      return 'roulette';
+    }
+    async function renderAdminRouletteBox(box){
+      box=box||document.getElementById('admin-req-roulette');
+      if(!box)return;
+      var rouDismissed=dismissedSet('rs_roulette_dismissed').concat(dismissedSet('rs_game_pack_dismissed'));
+      var seen={};
+      var rrq=[];
+      function pushReq(row){
+        if(!row) return;
+        var id=String(row.id||row.request_id||'');
+        var key=id||(String(row.from_username||row.user||'')+'|'+(row.created_at||row.at||'')+'|'+(row.type||''));
+        if(seen[key]) return;
+        if(id && rouDismissed.indexOf(id)>=0) return;
+        seen[key]=1;
+        rrq.push(row);
+      }
+      var packTypes=['roulette_pack_request','dice_pack_request','tic_tac_toe_pack_request','triki_pack_request','game_pack_request'];
+      if(sb){
+        for(var ti=0;ti<packTypes.length;ti++){
+          try{
+            var rn=await sb.from('notifications').select('*').eq('type',packTypes[ti]).order('created_at',{ascending:false}).limit(40);
+            (rn.data||[]).forEach(function(r){ pushReq(r); });
+          }catch(e){}
+        }
+      }
+      // CF admin notifs fallback (covers claims that never hit Supabase).
+      try{
+        var cfN=await fetchCfNotifs('admin');
+        (cfN||[]).forEach(function(n){
+          var t=String(n.type||'');
+          if(packTypes.indexOf(t)<0 && t.indexOf('_pack_request')<0) return;
+          pushReq({
+            id:n.id||n.post_id||'',
+            from_username:n.from_username||n.user||'',
+            type:t,
+            message:n.message||'',
+            created_at:n.created_at||n.created||null,
+            post_id:n.post_id||null
+          });
+        });
+      }catch(e){}
+      // CF /requests queue for pack kinds
+      try{
+        for(var qi=0;qi<packTypes.length;qi++){
+          var rows=await cfAdminRequests('pending', packTypes[qi]);
+          (rows||[]).forEach(function(r){
+            var payload=r.payload||{};
+            pushReq({
+              id:r.id||payload.request_id||'',
+              from_username:r.user_id||r.user||payload.user||'',
+              type:r.kind||packTypes[qi],
+              message:JSON.stringify({
+                user:r.user_id||r.user,
+                game:payload.game||'',
+                provider:r.provider||payload.provider||'',
+                amount:r.amount||'$5',
+                package:payload.package||('10 '+(payload.spins||10)),
+                request_id:payload.request_id||r.id,
+                at:r.created_at||r.created||Date.now(),
+                requested_at:payload.requested_at||r.created_at
+              }),
+              created_at:r.created_at||r.created||null,
+              _cf_request:true
+            });
+          });
+        }
+      }catch(e){}
+      rrq.sort(function(a,b){
+        var ta=new Date(a.created_at||0).getTime()||Number((function(){try{return JSON.parse(a.message||'{}').at}catch(e){return 0}})())||0;
+        var tb=new Date(b.created_at||0).getTime()||Number((function(){try{return JSON.parse(b.message||'{}').at}catch(e){return 0}})())||0;
+        return tb-ta;
+      });
+      if(!rrq.length){box.innerHTML='<div class="empty">No game pack requests</div>';return}
+      box.innerHTML='<div style="background:rgba(124,58,237,.10);border:1px solid rgba(124,58,237,.4);border-radius:12px;padding:10px"><strong style="color:var(--orange)">Game pack claims ('+rrq.length+')</strong><p style="font-size:12px;color:var(--muted);margin:6px 0 0">PayPal / Throne $5 → 10 plays. Approve credits immediately. Delete removes the request.</p>'+rrq.map(function(r){
+        var u=r.from_username||'?';
+        var meta={};
+        try{meta=typeof r.message==='object'&&r.message?r.message:(JSON.parse(r.message||'{}')||{})}catch(e){meta={}}
+        if(!u||u==='?') u=meta.user||u;
+        var game=inferGameFromPackRequest(r.type, meta);
+        var gMeta=gamePackLabel(game);
+        var acct=meta.account_type||(/^anon_/i.test(String(u))?'anonymous':'registered');
+        var provider=meta.provider||'external';
+        var amount=meta.amount||'$5';
+        var pack=meta.package||('10 '+gMeta.unit);
+        var reqId=meta.request_id||r.post_id||r.id||'';
+        var atMs=Number(meta.requested_at||meta.at)||0;
+        if(!atMs && r.created_at) atMs=new Date(r.created_at).getTime()||0;
+        var whenBogota=(typeof formatAdminBogotaDateTime==='function'&&atMs)?formatAdminBogotaDateTime(atMs):(atMs?new Date(atMs).toLocaleString():'');
+        var whenRel=atMs?ago(atMs):(r.created_at?ago(new Date(r.created_at).getTime()):'');
+        var safeReq=String(reqId||r.id||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        var safeId=String(r.id||reqId||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        var safeUser=String(u).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        var safeGame=String(game).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        return '<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(124,58,237,.18)">'
+          +'<div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c4b5fd;font-weight:900;margin-bottom:4px">'+esc(gMeta.name)+'</div>'
+          +'<strong>@'+esc(u)+'</strong> <span style="font-size:11px;color:var(--muted)">· '+esc(acct)+(whenRel?' · '+whenRel:'')+'</span>'
+          +'<div style="font-size:12px;color:#f5c518;font-weight:800;margin:4px 0">Solicitud: '+esc(whenBogota||'hora no registrada')+'</div>'
+          +'<div style="font-size:11px;color:var(--muted);margin:4px 0">Juego: '+esc(gMeta.name)+' · Method: '+esc(provider)+' · Amount: '+esc(amount)+' · Package: '+esc(pack)+' · PENDING</div>'
+          +'<div style="font-size:11px;color:var(--muted);margin:0 0 8px;word-break:break-word">'+esc(meta.message||(typeof r.message==='string'?r.message:JSON.stringify(meta)))+'</div>'
+          +'<div style="display:flex;gap:5px;flex-wrap:wrap">'
+          +'<button class="btn btn-primary btn-sm" type="button" onclick="approveGamePack(\''+safeReq+'\',\''+safeUser+'\',\''+safeGame+'\')">APROBAR</button>'
+          +'<button class="btn btn-danger btn-sm" type="button" onclick="dismissGamePack(\''+safeId+'\',\''+safeUser+'\',\''+safeGame+'\')">ELIMINAR</button>'
+          +'</div></div>';
+      }).join('')+'</div>';
+    }
+    async function loadPrintFulfilledIds(){
+      var ids={};
+      try{
+        dismissedSet('rs_print_fulfilled').forEach(function(id){ids[String(id)]=1});
+      }catch(e){}
+      try{
+        dismissedSet('rs_pe_dismissed').forEach(function(id){ids[String(id)]=1});
+      }catch(e){}
+      try{
+        var r=await fetch(CF_API+'/notifs?to=__PRINT_FULFILLED__',{cache:'no-store'});
+        var j=await r.json().catch(function(){return{}});
+        ((j&&j.notifs)||[]).forEach(function(n){
+          var pid=String(n.post_id||'');
+          if(pid) ids[pid]=1;
+          try{
+            var m=JSON.parse(n.message||'{}')||{};
+            if(m.id) ids[String(m.id)]=1;
+          }catch(e){}
+        });
+      }catch(e){}
+      return Object.keys(ids);
+    }
+    async function recordPrintFulfilled(id, status, extra){
+      id=String(id||'');
+      if(!id) throw new Error('Missing print request id');
+      var payload=Object.assign({
+        id:id,
+        status:String(status||'sent'),
+        at:Date.now(),
+        by:(currentUser&&currentUser.name)||'admin'
+      }, extra||{});
+      markDismissed('rs_print_fulfilled', id);
+      var r=await fetch(CF_API+'/notifs',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({
+          to_username:'__PRINT_FULFILLED__',
+          from_username:payload.by,
+          type:'print_'+payload.status,
+          post_id:id,
+          message:JSON.stringify(payload),
+          created_at:new Date().toISOString(),
+          read:false
+        })
+      });
+      var j=await r.json().catch(function(){return{}});
+      if(!r.ok || j.ok===false) throw new Error((j&&j.error)||('Could not save print status ('+r.status+')'));
+      return j;
+    }
+    function printStatusMeta(r){
+      var via=String(r.paid_via||'');
+      var secure=r.submitted_via==='api/print-submit'||via==='fc'||(via==='throne_proof'&&r.payment_proof);
+      var paid=secure || String(r.payment_status||'').toLowerCase()==='paid';
+      var label=paid?'paid':(via?'pending payment':'pending payment');
+      var cls=paid?'paid':'pending';
+      var viaLabel=via==='fc'?'Coins (350)':(via==='throne_proof'?'Throne + screenshot':(via==='manual'?'Manual / unverified':(via||'unverified')));
+      return {paid:paid,secure:secure,label:label,cls:cls,viaLabel:viaLabel};
+    }
+    async function renderAdminPrints(box){
+      box=box||document.getElementById('admin-req-print');
+      if(!box)return;
+      box.innerHTML='<div class="empty">Loading Print requests…</div>';
+      try{
+        var fulfilled=await loadPrintFulfilledIds();
+        var rows=await cfAdminRequests('pending','print_request');
+        var requests=(rows||[]).map(function(row){
+          var q={};
+          try{q=JSON.parse(row.payload||'{}')||{}}catch(e){}
+          return {
+            id:String(row.id||''),
+            name:q.name||row.label||'Print request',
+            age:q.age||'',
+            city:q.city||'',
+            socials:q.socials||'',
+            photos:Array.isArray(q.photos)?q.photos:[],
+            payment_proof:q.payment_proof||'',
+            order_code:q.order_code||'',
+            paid_via:q.paid_via||row.provider||'',
+            payment_status:q.payment_status||'',
+            photo_count:q.photo_count||(Array.isArray(q.photos)?q.photos.length:0),
+            amount:row.amount||'',
+            author:q.author||q.user_id||row.user_id||'',
+            user_id:q.user_id||row.user_id||q.author||'',
+            submitted_via:q.submitted_via||'',
+            at:Number(row.created_at||Date.now()),
+            cfRequest:true
+          };
+        }).filter(function(r){return r.id && fulfilled.indexOf(String(r.id))<0});
+        requests.sort(function(a,b){return (b.at||0)-(a.at||0)});
+        window.__peAdminCache=requests;
+        if(!requests.length){
+          box.innerHTML='<div class="empty">No active Print requests.<br><span style="font-size:12px">Rejected / sent orders stay out of this tray.</span></div>';
+          try{refreshAdminBadges()}catch(e){}
+          return;
+        }
+        box.innerHTML=requests.slice(0,40).map(function(r){
+          var st=printStatusMeta(r);
+          var sid=String(r.id).replace(/[^a-zA-Z0-9_-]/g,'_');
+          var photosHtml=(r.photos||[]).slice(0,6).map(function(src){
+            return '<a href="'+esc(src)+'" target="_blank" rel="noopener"><img src="'+esc(src)+'" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--border)"/></a>';
+          }).join('');
+          var when='';
+          try{when=r.at?new Date(r.at).toLocaleString():''}catch(e){when=r.at?ago(r.at):''}
+          var proofHtml=r.payment_proof
+            ?('<div style="margin:8px 0;padding:8px;border:1px solid #f5c518;border-radius:10px;background:rgba(245,197,24,.08)"><div style="font-size:11px;font-weight:800;color:#f5c518;margin-bottom:6px">Payment screenshot</div><a href="'+esc(r.payment_proof)+'" target="_blank" rel="noopener"><img src="'+esc(r.payment_proof)+'" loading="lazy" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000"/></a></div>')
+            :(st.paid&&String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
+          var actions=st.paid
+            ?('<button class="btn btn-primary btn-sm" type="button" id="btn-print-sent-'+sid+'" data-admin="print-sent" data-id="'+esc(String(r.id))+'">Enviar / Mark sent</button>'
+              +'<button class="btn btn-secondary btn-sm" type="button" data-admin="print-approve" data-id="'+esc(String(r.id))+'">Publish</button>'
+              +'<button class="btn btn-ghost btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="1">Reject</button>')
+            :('<button class="btn btn-danger btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="0">Reject unpaid</button>');
+          return '<div class="admin-card" id="print-req-'+esc(String(r.id))+'">'
+            +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">'
+            +'<div><div style="font-weight:900">'+esc(r.name||'Request')+(r.order_code?' · <code style="color:#f5c518">'+esc(r.order_code)+'</code>':'')+'</div>'
+            +'<div style="font-size:12px;color:var(--muted);margin-top:3px">@'+esc(r.author||'')+' · '+esc(r.id)+(when?' · '+esc(when):'')+'</div>'
+            +'<span class="admin-status '+st.cls+'">'+esc(st.label)+' · '+esc(st.viaLabel)+(r.amount?' · '+esc(String(r.amount)):'')+'</span></div></div>'
+            +(r.socials?'<div style="font-size:12px;margin-top:8px;white-space:pre-wrap">'+esc(r.socials)+'</div>':'')
+            +proofHtml
+            +(photosHtml?'<div style="font-size:11px;color:var(--muted);margin:8px 0 4px">Flyer photos ('+(r.photo_count||((r.photos&&r.photos.length)||0))+')</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">'+photosHtml+'</div>':'<div style="font-size:12px;color:var(--muted);margin:8px 0">No photos attached.</div>')
+            +(st.paid?'<textarea id="print-sent-note-'+sid+'" placeholder="Optional note / chat proof text…" style="width:100%;min-height:54px;margin-top:10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea>':'')
+            +'<div class="admin-actions">'+actions+'</div></div>';
+        }).join('');
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){
+        console.warn('renderAdminPrints',e);
+        window.__peAdminCache=[];
+        box.innerHTML='<div class="admin-card" style="border-color:rgba(239,68,68,.45)"><strong>Could not load Print requests.</strong><div style="font-size:12px;color:var(--muted);margin-top:6px">Check Admin login, then Refresh.</div><button class="btn btn-secondary btn-sm" type="button" style="margin-top:10px" onclick="renderAdminReqTab(\'print\')">↻ Retry</button></div>';
+      }
+    }
+
+    async function markPrintRequestSent(id){
+      id=String(id||'');
+      if(!id){toast('Missing print id');return}
+      if(window.__printMarkLocks && window.__printMarkLocks[id]){toast('Already sending…');return}
+      window.__printMarkLocks=window.__printMarkLocks||{};
+      window.__printMarkLocks[id]=true;
+      var sid=id.replace(/[^a-zA-Z0-9_-]/g,'_');
+      var btn=document.getElementById('btn-print-sent-'+sid);
+      if(btn){btn.disabled=true;btn.textContent='Sending…'}
+      try{
+        var note='';
+        try{note=((document.getElementById('print-sent-note-'+sid)||{}).value||'').trim()}catch(e){}
+        // Only confirm after the fulfillment board write succeeds.
+        await recordPrintFulfilled(id,'sent',{note:note});
+        // Clear from CF pending queue without destroying wallet/ledger audit.
+        try{await cfAdminRejectRequest(id,'completed_sent')}catch(e){console.warn('print clear pending',e)}
+        toast('✓ Print marked sent');
+        await renderAdminPrints();
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){
+        toast((e&&e.message)||'Could not mark as sent');
+        if(btn){btn.disabled=false;btn.textContent='Enviar / Mark sent'}
+      }finally{
+        try{delete window.__printMarkLocks[id]}catch(e){}
+      }
+    }
+    async function approveCloudflarePrintRequest(id){
+      try{
+        if(!confirm('Publish these photos publicly?'))return;
+        var out=await cfAdminApproveRequest(String(id),0);
+        if(!out||out.ok===false)throw new Error((out&&out.error)||'Approval failed');
+        try{await recordPrintFulfilled(id,'sent',{published:true})}catch(e){console.warn(e)}
+        toast('✓ Print approved and published');
+        try{await loadPosts()}catch(e){}
+        await renderAdminReqTab('print');
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Could not publish')}
+    }
+    async function rejectCloudflarePrintRequest(id, wasPaid){
+      try{
+        var msg=wasPaid?'Reject this paid print request?':'Reject this unpaid print request? It will leave the active tray and stay rejected.';
+        if(!confirm(msg))return;
+        await cfAdminRejectRequest(String(id), wasPaid?'Print not approved':'unpaid_rejected');
+        try{await recordPrintFulfilled(id,'rejected',{unpaid:!wasPaid})}catch(e){console.warn(e)}
+        markDismissed('rs_pe_dismissed', String(id));
+        toast(wasPaid?'Print rejected':'Unpaid print rejected · removed from tray');
+        // Drop card immediately even before reload.
+        try{var el=document.getElementById('print-req-'+String(id));if(el)el.remove()}catch(e){}
+        await renderAdminReqTab('print');
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){toast((e&&e.message)||'Could not reject')}
+    }
+    window.markPrintRequestSent=markPrintRequestSent;
+    window.approveCloudflarePrintRequest=approveCloudflarePrintRequest;
+    window.rejectCloudflarePrintRequest=rejectCloudflarePrintRequest;
+    window.loadPrintFulfilledIds=loadPrintFulfilledIds;
+
+    async function renderAdmin(){
+      // Lazy: only refresh badges + the active section. Do not load every admin bag at once.
+      try{await refreshAdminBadges()}catch(e){}
+      try{await openAdminSection(window.__adminSec||'pinned')}catch(e){
+        console.warn('renderAdmin',e);
+      }
+    }
+
+    async function dismissPublicExposureReq(id, silent){
+      id=String(id||'');
+      var isCfPrint=false;
+      try{
+        isCfPrint=String(id).indexOf('PRINT-')===0 || !!(window.__peAdminCache||[]).some(function(x){return String(x.id)===id && x.cfRequest});
+      }catch(e){isCfPrint=String(id).indexOf('PRINT-')===0}
+      if(isCfPrint){
+        try{
+          await cfAdminRejectRequest(id,'Rejected by admin');
+          try{await recordPrintFulfilled(id,'rejected',{legacy:true})}catch(e2){}
+          markDismissed('rs_print_fulfilled', id);
+          markDismissed('rs_pe_dismissed', id);
+          if(!silent) toast('Print rejected');
+          await renderAdminPrints();
+          try{refreshAdminBadges()}catch(e){}
+          return;
+        }catch(e){toast((e&&e.message)||'Could not reject');return}
+      }
+      id=String(id);
+      // mark dismissed so it doesn't reappear from notifications
+      try{
+        var dismissed=JSON.parse(localStorage.getItem('rs_pe_dismissed')||'[]')||[];
+        if(dismissed.indexOf(id)<0)dismissed.push(id);
+        localStorage.setItem('rs_pe_dismissed',JSON.stringify(dismissed.slice(-80)));
+      }catch(e){}
+      try{
+        var a=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]').filter(function(x){return String(x.id)!==id});
+        localStorage.setItem('rs_public_exposure_req',JSON.stringify(a));
+      }catch(e){}
+      if(sb){
+        try{
+          await sb.from('notifications').delete().eq('id',id);
+        }catch(e){console.warn('dismiss pe notif',e)}
+        try{
+          await sb.from('notifications').delete().eq('type','public_exposure_request').eq('id',id);
+        }catch(e){}
+      }
+      if(!silent)toast('Dismissed');
+      try{await renderAdminReqTab('print')}catch(e){try{renderAdmin()}catch(e2){}}
+    }
+    async function dismissFeatureReq(id){
+      id=normalizeAdminPostId(id)||String(id);
+      markDismissed('rs_feature_dismissed', id);
+      try{
+        var a=JSON.parse(localStorage.getItem('rs_feature_req')||'[]').filter(function(x){return normalizeAdminPostId(x.id)!==id});
+        localStorage.setItem('rs_feature_req',JSON.stringify(a));
+      }catch(e){}
+      if(sb){
+        try{await sb.from('notifications').delete().eq('type','feature_request').eq('post_id',id)}catch(e){}
+        try{await sb.from('notifications').delete().eq('type','pin_payment_request').eq('post_id',id)}catch(e){}
+        try{await sb.from('notifications').delete().eq('type','feature_request').eq('post_id',Number(id)||id)}catch(e){}
+        try{await sb.from('notifications').delete().eq('type','feature_request').eq('id',id)}catch(e){}
+      }
+      try{
+        var cfReqs=await fetchCfNotifs('admin','feature_request');
+        cfReqs=(cfReqs||[]).concat(await fetchCfNotifs('admin','pin_payment_request').catch(function(){return []}));
+        for(var ci=0;ci<(cfReqs||[]).length;ci++){
+          var cn=cfReqs[ci];
+          var cpid=normalizeAdminPostId(cn.post_id)||'';
+          if(!cpid){
+            var cmm=String(cn.message||'').match(/post\s*#([A-Za-z0-9_-]+)/i);
+            if(cmm)cpid=normalizeAdminPostId(cmm[1]);
+          }
+          if(cpid===id || String(cn.id||'')===id){
+            try{await fetch(CF_API+'/notifs/'+encodeURIComponent(String(cn.id)),{method:'DELETE'})}catch(e){}
+          }
+        }
+      }catch(e){}
+      // Also reject pending CF pin_payment_request rows for this post so they stay gone.
+      try{
+        var pending=await cfAdminRequests('pending','pin_payment_request');
+        for(var pi=0;pi<(pending||[]).length;pi++){
+          if(normalizeAdminPostId(pending[pi].post_id)===id && pending[pi].id){
+            try{await cfAdminRejectRequest(String(pending[pi].id),'Rejected by admin')}catch(e){}
+          }
+        }
+      }catch(e){}
+      toast('Rejected');
+      try{await renderAdminReqTab('pin')}catch(e){try{renderAdmin()}catch(e2){}}
+      try{refreshAdminBadges()}catch(e){}
+    }
+    function recordRemoveHistory(entry){
+      try{
+        var h=JSON.parse(localStorage.getItem('rs_remove_history')||'[]')||[];
+        if(!Array.isArray(h)) h=[];
+        h.unshift({
+          id:String(entry&&entry.id||''),
+          status:String(entry&&entry.status||'pending'),
+          requester:String(entry&&entry.requester||''),
+          publisher:String(entry&&entry.publisher||''),
+          kind:String(entry&&entry.kind||'paid'),
+          paidWithFc:!!(entry&&entry.paidWithFc),
+          amount:String(entry&&entry.amount||''),
+          at:Number(entry&&entry.at)||Date.now(),
+          by:String((entry&&entry.by)||(currentUser&&currentUser.name)||'admin')
+        });
+        localStorage.setItem('rs_remove_history',JSON.stringify(h.slice(0,80)));
+      }catch(e){}
+    }
+    function renderAdminRemoveHistory(box){
+      box=box||document.getElementById('admin-req-remove-hist');
+      if(!box)return;
+      var h=[];
+      try{h=JSON.parse(localStorage.getItem('rs_remove_history')||'[]')||[]}catch(e){h=[]}
+      if(!Array.isArray(h)||!h.length){box.innerHTML='<div class="empty">No history yet</div>';return}
+      box.innerHTML=h.slice(0,30).map(function(row){
+        var st=String(row.status||'').toLowerCase();
+        var label=st==='completed'||st==='approved'?'COMPLETED':(st==='rejected'?'REJECTED':'PENDING');
+        var cls=st==='completed'||st==='approved'?'ok':(st==='rejected'?'bad':'pending');
+        var payBits=row.kind==='rights'?'rights':(row.paidWithFc?'10 Coins':(row.amount||'paid $5'));
+        return '<div class="admin-card" style="margin-bottom:8px"><div style="font-weight:800">Post #'+esc(String(row.id))+' · <span class="admin-status '+cls+'">'+esc(label)+'</span></div>'
+          +'<div style="font-size:12px;color:var(--muted)">Requester @'+esc(row.requester||'?')+' · Publisher @'+esc(row.publisher||'?')+' · '+esc(payBits)+(row.at?' · '+ago(row.at):'')+' · by @'+esc(row.by||'admin')+'</div>'
+          +'<div class="admin-actions" style="margin-top:6px"><button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.id))+')">View post</button></div></div>';
+      }).join('');
+    }
+    function removeRefundDoneKey(postId, requester){
+      return 'rs_remove_refunded:'+String(postId||'')+':'+String(requester||'').toLowerCase();
+    }
+    /** True when the post row is gone from Supabase (canonical truth). */
+    async function postMissingInDb(postId){
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      if(!postId) return true;
+      try{
+        if(window.sb){
+          var key=/^\d+$/.test(postId)?Number(postId):postId;
+          var chk=await sb.from('posts').select('id').eq('id',key).maybeSingle();
+          return !(chk&&chk.data&&chk.data.id);
+        }
+      }catch(e){}
+      try{
+        if(typeof SUPABASE_URL!=='undefined' && typeof SUPABASE_KEY!=='undefined'){
+          var fr=await fetch(SUPABASE_URL+'/rest/v1/posts?select=id&id=eq.'+encodeURIComponent(postId)+'&limit=1',{
+            headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY},
+            cache:'no-store'
+          });
+          var fj=await fr.json().catch(function(){return[]});
+          return !(Array.isArray(fj)&&fj.length);
+        }
+      }catch(e){}
+      return false;
+    }
+    /**
+     * Admin hard-delete: server moderation first, then (only if admin unlocked)
+     * direct SB+CF delete so APPROVE & DELETE never hangs on auth flakes.
+     * Never touches unrelated media hosts / GoonTok playback code paths.
+     */
+    async function adminDirectDeletePost(postId){
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      if(!postId || !window.sb) return {ok:false,error:'no_sb'};
+      try{
+        var key=/^\d+$/.test(postId)?Number(postId):postId;
+        var del=await Promise.race([
+          sb.from('posts').delete().eq('id',key).select('id'),
+          new Promise(function(resolve){setTimeout(function(){resolve({error:{message:'sb_delete_timeout'}})}, 10000)})
+        ]);
+        if(del&&del.error) return {ok:false,error:del.error.message||'sb_delete_failed'};
+        try{
+          await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(String(postId)),{
+            method:'DELETE',headers:{Origin:location.origin},cache:'no-store'
+          }, 6000);
+        }catch(e){}
+        try{purgePostEverywhere(postId)}catch(e){}
+        var gone=false;
+        try{gone=await postMissingInDb(postId)}catch(e){gone=false}
+        return gone ? {ok:true,via:'admin_direct'} : {ok:false,error:'delete_not_verified'};
+      }catch(e){
+        return {ok:false,error:String((e&&e.message)||e||'admin_direct_failed')};
+      }
+    }
+    async function adminHardDeletePost(postId){
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      if(!postId) return {ok:false,error:'missing_post_id'};
+      if(typeof isSiteAdmin==='function' && !isSiteAdmin()){
+        return {ok:false,error:'admin_required'};
+      }
+      // Fast path first: unlocked admin deletes the row in Supabase directly.
+      // The old path waited on CF bearer verify + /api/delete-post (45–110s) and hung the UI.
+      try{
+        var already=await postMissingInDb(postId);
+        if(already){
+          try{purgePostEverywhere(postId)}catch(e){}
+          return {ok:true,via:'already_gone'};
+        }
+      }catch(e){}
+      var direct=await adminDirectDeletePost(postId);
+      if(direct&&direct.ok) return direct;
+
+      // Optional API path — never prompt for password mid-approve (that blocked mobile for minutes).
+      var tok0='';
+      try{tok0=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      if(tok0){
+        try{
+          var ok=!!(await secureDeletePost(postId,{
+            reason:'moderation',
+            allowLocalFallback:false,
+            treatMissingAsDeleted:true,
+            noPromptLogin:true,
+            timeoutMs:18000,
+            quietSuccess:true,
+            skipHeavyCleanup:true
+          }));
+          if(ok) return {ok:true,via:'api'};
+        }catch(e){}
+      }
+      try{
+        var gone2=await postMissingInDb(postId);
+        if(gone2){
+          try{purgePostEverywhere(postId)}catch(e){}
+          return {ok:true,via:'already_gone'};
+        }
+      }catch(e){}
+      // One more direct attempt after API failure.
+      direct=await adminDirectDeletePost(postId);
+      if(direct&&direct.ok) return direct;
+      return {ok:false,error:(direct&&direct.error)||'delete_failed'};
+    }
+    async function clearRemoveRequestArtifacts(postId, opts){
+      opts=opts||{};
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      var requestId=String(opts.requestId||'');
+      // Local + SB first (fast, reliable). CF cleanup is best-effort and must never hang APPROVE.
+      if(requestId){
+        try{markDismissed('rs_remove_dismissed', requestId)}catch(e){}
+      }
+      try{
+        var a2=JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[];
+        a2=a2.filter(function(x){return normalizeAdminPostId(x.id)!==postId});
+        localStorage.setItem('rs_remove_req',JSON.stringify(a2));
+      }catch(e){}
+      try{await resolveDeletionPaymentRequest(postId,'approved',{requester:opts.requester||'',sbRequestId:opts.sbRequestId||''})}catch(e){}
+      if(sb){
+        try{await sb.from('notifications').delete().eq('type','remove_request').eq('post_id',postId)}catch(e){}
+        try{await sb.from('notifications').delete().eq('type','remove_request').eq('post_id',Number(postId)||postId)}catch(e){}
+      }
+      // CF reject / notif wipe — timed, never prompts for password.
+      async function cfCleanupQuiet(){
+        var tok='';
+        try{tok=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(requestId && requestId.indexOf('sb-del-')!==0 && tok){
+          try{
+            await fetchWithTimeout(CF_API+'/requests/'+encodeURIComponent(String(requestId))+'/reject',{
+              method:'POST',
+              headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},
+              body:JSON.stringify({admin_user:'admin',reason:'Approved — post #'+postId+' deleted'}),
+              cache:'no-store'
+            }, 8000);
+          }catch(e){}
+        }
+        if(!tok) return;
+        try{
+          var pendingRes=await fetchWithTimeout(CF_API+'/admin/requests?limit=80&status=pending&kind=remove_request',{
+            headers:{Authorization:'Bearer '+tok},cache:'no-store'
+          }, 8000);
+          var pendingJ=await pendingRes.json().catch(function(){return{}});
+          var pending=pendingJ.requests||[];
+          for(var pi=0;pi<(pending||[]).length;pi++){
+            if(normalizeAdminPostId(pending[pi].post_id)===postId && pending[pi].id){
+              try{
+                await fetchWithTimeout(CF_API+'/requests/'+encodeURIComponent(String(pending[pi].id))+'/reject',{
+                  method:'POST',
+                  headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},
+                  body:JSON.stringify({admin_user:'admin',reason:'Approved — post #'+postId+' deleted'}),
+                  cache:'no-store'
+                }, 6000);
+              }catch(e){}
+              try{markDismissed('rs_remove_dismissed', String(pending[pi].id))}catch(e2){}
+            }
+          }
+        }catch(e){}
+      }
+      try{
+        await Promise.race([
+          cfCleanupQuiet(),
+          new Promise(function(resolve){setTimeout(resolve, 10000)})
+        ]);
+      }catch(e){}
+    }
+    window.adminHardDeletePost=adminHardDeletePost;
+    window.clearRemoveRequestArtifacts=clearRemoveRequestArtifacts;
+    async function adminRequestDeleteAction(action, postId, opts){
+      opts=opts||{};
+      action=String(action||'').toLowerCase();
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      if(action==='approve'){
+        if(!postId){
+          return {ok:false, error:'missing_post_id', detail:'This delete request has no post ID — cannot APPROVE & DELETE.'};
+        }
+        // Delete first; caller verifies DB then clears the request (never mark completed early).
+        var hard=await adminHardDeletePost(postId);
+        return {ok:!!(hard&&hard.ok), status:(hard&&hard.ok)?'DELETED':'FAILED', action:'approve', postId:postId, via:hard&&hard.via, error:(hard&&hard.ok)?null:(hard&&hard.error)||'delete_failed', detail:hard&&hard.detail};
+      }
+      if(action==='refund' || (action==='reject' && opts.refund)){
+        var requester=String(opts.requester||'').replace(/^@/,'').trim();
+        if(!requester) return {ok:false, error:'missing_requester_for_refund'};
+        var key=removeRefundDoneKey(postId, requester);
+        try{
+          if(localStorage.getItem(key)==='1'){
+            return {ok:true, refund_reused:true, status:'REJECTED', action:action};
+          }
+        }catch(e){}
+        try{
+          await adminAcceptCoins(requester, 50, 'remove-refund:'+postId);
+          try{localStorage.setItem(key,'1')}catch(e){}
+          return {ok:true, refund_reused:false, status:'REJECTED', action:action};
+        }catch(e){
+          return {ok:false, error:(e&&e.message)||'refund_failed'};
+        }
+      }
+      if(action==='reject'){
+        return {ok:true, status:'REJECTED', action:'reject', postId:postId};
+      }
+      return {ok:false, error:'unknown_action'};
+    }
+    async function refundRemoveReqFc(id, requester){
+      id=normalizeAdminPostId(id)||String(id);
+      requester=String(requester||'').replace(/^@/,'').trim();
+      if(!requester){toast('Missing requester for refund');return false}
+      if(!confirm('Refund 10 Coins to @'+requester+' for post #'+id+'? This can only succeed once.')) return false;
+      toast('Refunding 10 Coins…');
+      var res=await adminRequestDeleteAction('refund', id, {requester:requester,refund:true});
+      if(res&&res.ok){
+        toast(res.refund_reused?'Already refunded (no double credit)':'10 Coins refunded to @'+requester);
+        try{await renderAdminReqTab('remove')}catch(e){}
+        return true;
+      }
+      toast((res&&(res.detail&&res.detail.error||res.error))||'Refund failed');
+      return false;
+    }
+    window.refundRemoveReqFc=refundRemoveReqFc;
+    async function resolveDeletionPaymentRequest(postId, status, opts){
+      opts=opts||{};
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      status=String(status||'rejected').toLowerCase();
+      if(!postId || !sb) return false;
+      try{
+        var patch={
+          status:status,
+          updated_at:new Date().toISOString(),
+          resolved_at:new Date().toISOString(),
+          resolved_by:String((currentUser&&currentUser.name)||'admin')
+        };
+        // Always clear ALL pending claims for this post (do not require requester match).
+        var q=sb.from('deletion_payment_requests').update(patch).eq('post_id',postId).eq('status','pending');
+        var res=await q;
+        if(opts.sbRequestId && /^\d+$/.test(String(opts.sbRequestId))){
+          try{
+            await sb.from('deletion_payment_requests').update(patch).eq('id',Number(opts.sbRequestId));
+          }catch(e){}
+        }
+        return !(res&&res.error);
+      }catch(e){return false}
+    }
+    var __adminRemoveActionLocks={};
+    var ADMIN_REMOVE_LOCK_TTL_MS=45000;
+    function adminRemoveLockHeld(key){
+      var ts=Number(__adminRemoveActionLocks[key]||0)||0;
+      if(!ts) return false;
+      if(Date.now()-ts > ADMIN_REMOVE_LOCK_TTL_MS){
+        try{delete __adminRemoveActionLocks[key]}catch(e){}
+        return false;
+      }
+      return true;
+    }
+    function adminRemoveLockSet(key){ __adminRemoveActionLocks[key]=Date.now(); }
+    function adminRemoveLockClear(key){ try{delete __adminRemoveActionLocks[key]}catch(e){} }
+    /** Clear request artifacts only — NEVER deletes the publication or media. */
+    async function clearPendingRemoveRequestEntities(postId, opts){
+      opts=opts||{};
+      postId=normalizeAdminPostId(postId)||String(postId||'');
+      var requestId=String(opts.requestId||'');
+      var sbRequestId=String(opts.sbRequestId||'');
+      var status=String(opts.status||'cleared').toLowerCase();
+      var nids=[];
+      try{
+        if(opts.nids){
+          if(Array.isArray(opts.nids)) nids=opts.nids.slice();
+          else nids=String(opts.nids).split(',').map(function(x){return x.trim()}).filter(Boolean);
+        }
+      }catch(e){}
+      try{
+        var a2=JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[];
+        a2=a2.filter(function(x){return normalizeAdminPostId(x.id)!==postId});
+        localStorage.setItem('rs_remove_req',JSON.stringify(a2));
+      }catch(e){}
+      if(requestId) markDismissed('rs_remove_dismissed', requestId);
+      if(sbRequestId) markDismissed('rs_remove_dismissed', sbRequestId);
+      nids.forEach(function(n){markDismissed('rs_remove_dismissed', String(n))});
+      try{await resolveDeletionPaymentRequest(postId, status, {requester:opts.requester||'',sbRequestId:sbRequestId})}catch(e){}
+      if(sb){
+        try{await sb.from('notifications').delete().eq('type','remove_request').eq('post_id',postId)}catch(e){}
+        try{await sb.from('notifications').delete().eq('type','remove').eq('post_id',postId)}catch(e){}
+        try{await sb.from('notifications').delete().eq('type','remove_request').eq('post_id',Number(postId)||postId)}catch(e){}
+        for(var di=0;di<nids.length;di++){
+          try{await sb.from('notifications').delete().eq('id',nids[di])}catch(e){}
+        }
+      }
+      // CF cleanup is best-effort, timed, and never prompts for password (that hung REJECT/CLEAR).
+      async function quietCfRejectCleanup(){
+        var tok='';
+        try{tok=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+        if(!tok) return;
+        var reason=(opts.reason||'Cleared')+' — post #'+postId+' kept';
+        if(requestId && requestId.indexOf('sb-del-')!==0 && requestId!==postId){
+          try{
+            await fetchWithTimeout(CF_API+'/requests/'+encodeURIComponent(String(requestId))+'/reject',{
+              method:'POST',
+              headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},
+              body:JSON.stringify({admin_user:'admin',reason:reason}),
+              cache:'no-store'
+            }, 7000);
+          }catch(e){}
+        }
+        try{
+          var pendingRes=await fetchWithTimeout(CF_API+'/admin/requests?limit=80&status=pending&kind=remove_request',{
+            headers:{Authorization:'Bearer '+tok},cache:'no-store'
+          }, 7000);
+          var pendingJ=await pendingRes.json().catch(function(){return{}});
+          var pending=pendingJ.requests||[];
+          for(var pi=0;pi<(pending||[]).length;pi++){
+            if(normalizeAdminPostId(pending[pi].post_id)===postId && pending[pi].id){
+              try{
+                await fetchWithTimeout(CF_API+'/requests/'+encodeURIComponent(String(pending[pi].id))+'/reject',{
+                  method:'POST',
+                  headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},
+                  body:JSON.stringify({admin_user:'admin',reason:reason}),
+                  cache:'no-store'
+                }, 6000);
+              }catch(e){}
+              try{markDismissed('rs_remove_dismissed', String(pending[pi].id))}catch(e2){}
+            }
+          }
+        }catch(e){}
+      }
+      try{
+        await Promise.race([
+          quietCfRejectCleanup(),
+          new Promise(function(resolve){setTimeout(resolve, 9000)})
+        ]);
+      }catch(e){}
+      return true;
+    }
+    async function clearRemoveReqOnly(id, opts){
+      opts=opts||{};
+      id=normalizeAdminPostId(id)||String(id||'');
+      if(!id){toast('Missing post ID');return false}
+      var lockKey='clear|'+id;
+      if(adminRemoveLockHeld(lockKey)){toast('Clear already in progress');return false}
+      if(!confirm('CLEAR REQUEST for post #'+id+'?\nRemoves it from the admin queue only.\nThe publication and media stay online.')) return false;
+      adminRemoveLockSet(lockKey);
+      try{
+        toast('Clearing request…');
+        await clearPendingRemoveRequestEntities(id, {
+          requestId:opts.requestId||'',
+          sbRequestId:opts.sbRequestId||'',
+          nids:opts.nids||'',
+          requester:opts.requester||'',
+          status:'cleared',
+          reason:'Cleared by admin'
+        });
+        try{recordRemoveHistory({id:id,status:'cleared',requester:opts.requester||'',kind:'paid',requestId:opts.requestId||''})}catch(e){}
+        toast('Request cleared — post #'+id+' kept');
+        try{await renderAdminReqTab('remove')}catch(e){}
+        try{refreshAdminBadges()}catch(e){}
+        return true;
+      }catch(e){
+        toast((e&&e.message)||'Could not clear request');
+        return false;
+      }finally{
+        adminRemoveLockClear(lockKey);
+      }
+    }
+    window.clearRemoveReqOnly=clearRemoveReqOnly;
+    async function dismissRemoveReq(id, opts){
+      opts=opts||{};
+      id=normalizeAdminPostId(id)||String(id);
+      var requestId=String(opts.requestId||'');
+      var sbRequestId=String(opts.sbRequestId||'');
+      var lockKey='reject|'+id+'|'+requestId+'|'+sbRequestId;
+      if(adminRemoveLockHeld(lockKey)){toast('Reject already in progress');return false}
+      var histMeta={id:id,status:'rejected',requester:opts.requester||'',publisher:'',kind:'paid',paidWithFc:!!opts.paidWithFc,requestId:requestId,sbRequestId:sbRequestId};
+      try{
+        var a=JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[];
+        var hit=a.find(function(x){return normalizeAdminPostId(x.id)===id});
+        if(hit){
+          histMeta.requester=histMeta.requester||hit.user||hit.requester||'';
+          histMeta.publisher=hit.publisher||'';
+          histMeta.kind=hit.kind||'paid';
+          histMeta.paidWithFc=histMeta.paidWithFc||!!hit.paidWithFc||Number(hit.coins||0)>=50;
+          if(!requestId && hit.requestId) requestId=String(hit.requestId);
+          if(!sbRequestId && hit.sbRequestId) sbRequestId=String(hit.sbRequestId);
+        }
+      }catch(e){}
+      if(!confirm('REJECT delete request for post #'+id+'?\nClears the request only.\nPost stays public — images/videos are NOT deleted.')) return false;
+      var doRefund=false;
+      if(histMeta.paidWithFc && histMeta.requester){
+        doRefund=!!confirm('Also refund 10 Coins to @'+histMeta.requester+'? (refund is idempotent — cannot double-credit)');
+      }
+      adminRemoveLockSet(lockKey);
+      try{
+        toast('Rejecting request…');
+        try{
+          await adminRequestDeleteAction('reject', id, {
+            requester:histMeta.requester,
+            refund:doRefund,
+            requestId:requestId
+          });
+        }catch(e){}
+        await clearPendingRemoveRequestEntities(id, {
+          requestId:requestId,
+          sbRequestId:sbRequestId,
+          nids:opts.nids||'',
+          requester:histMeta.requester,
+          status:'rejected',
+          reason:'Rejected by admin'
+        });
+        try{recordRemoveHistory(histMeta)}catch(e){}
+        toast(doRefund?'Rejected · refund processed · post kept':'Rejected — request cleared, post kept');
+        try{await renderAdminReqTab('remove')}catch(e){}
+        try{refreshAdminBadges()}catch(e){}
+        return true;
+      }catch(e){
+        toast((e&&e.message)||'Reject failed');
+        return false;
+      }finally{
+        adminRemoveLockClear(lockKey);
+      }
+    }
+    async function approveRemoveReq(id, opts){
+      opts=opts||{};
+      id=normalizeAdminPostId(id)||String(id||'');
+      var requestId=String(opts.requestId||'');
+      var sbRequestId=String(opts.sbRequestId||'');
+      if(!id){
+        toast('Missing post ID on this delete request — cannot APPROVE & DELETE');
+        return false;
+      }
+      var lockKey='approve|'+id;
+      if(adminRemoveLockHeld(lockKey)){toast('Approve already in progress — wait a few seconds or refresh');return false}
+      if(!confirm('APPROVE & DELETE post #'+id+'? This permanently removes it from the database, feed, wall, search, and pins.')) return false;
+      adminRemoveLockSet(lockKey);
+      toast('Deleting #'+id+'…');
+      var histMeta={id:id,status:'approved',requester:opts.requester||'',publisher:'',kind:'paid',by:(currentUser&&currentUser.name)||'admin',requestId:requestId,sbRequestId:sbRequestId};
+      try{
+        var a=JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[];
+        var hit=a.find(function(x){return normalizeAdminPostId(x.id)===id});
+        if(hit){
+          histMeta.requester=histMeta.requester||hit.user||hit.requester||'';
+          histMeta.publisher=hit.publisher||'';
+          histMeta.kind=hit.kind||'paid';
+          if(!requestId && hit.requestId) requestId=String(hit.requestId);
+          if(!sbRequestId && hit.sbRequestId) sbRequestId=String(hit.sbRequestId);
+        }
+      }catch(e){}
+      try{
+        var apiRes=null;
+        try{
+          apiRes=await adminRequestDeleteAction('approve', id, {requester:histMeta.requester,requestId:requestId});
+        }catch(e){apiRes={ok:false,error:(e&&e.message)||'delete_failed'}}
+        if(!(apiRes&&apiRes.ok)){
+          // Verify before reporting failure — delete may have succeeded despite client error.
+          var gone=false;
+          try{gone=await postMissingInDb(id)}catch(e){gone=false}
+          if(!gone){
+            toast((apiRes&&(apiRes.detail||apiRes.error))||'Could not delete post — unlock admin and retry');
+            return false;
+          }
+        }
+        // Only mark completed after the publication is actually gone.
+        var verified=false;
+        try{verified=await postMissingInDb(id)}catch(e){verified=false}
+        if(!verified){
+          toast('Delete did not verify — request left pending');
+          return false;
+        }
+        histMeta.status='completed';
+        try{purgePostEverywhere(id)}catch(e){}
+        try{recordRemoveHistory(histMeta)}catch(e){}
+        // Persist SB status + local dismiss immediately, then confirm UI — CF cleanup must not block success.
+        try{await resolveDeletionPaymentRequest(id,'approved',{requester:histMeta.requester,sbRequestId:sbRequestId})}catch(e){}
+        try{
+          var localReq=JSON.parse(localStorage.getItem('rs_remove_req')||'[]')||[];
+          localStorage.setItem('rs_remove_req',JSON.stringify(localReq.filter(function(x){return normalizeAdminPostId(x.id)!==id})));
+        }catch(e){}
+        if(requestId) try{markDismissed('rs_remove_dismissed', requestId)}catch(e){}
+        if(sbRequestId) try{markDismissed('rs_remove_dismissed', sbRequestId)}catch(e){}
+        toast('COMPLETED · post #'+id+' deleted');
+        adminRemoveLockClear(lockKey);
+        try{await renderAdminReqTab('remove')}catch(e){}
+        try{refreshAdminBadges()}catch(e){}
+        // Background CF request cleanup (timed inside helper).
+        try{
+          clearRemoveRequestArtifacts(id,{requestId:requestId,requester:histMeta.requester,sbRequestId:sbRequestId});
+        }catch(e){}
+        return true;
+      }finally{
+        adminRemoveLockClear(lockKey);
+      }
+    }
+
+    function approveFeature(id){
+      if(typeof isSiteAdmin==='function' && !isSiteAdmin()){
+        toast('Admin login required');
+        return Promise.resolve({ok:false,error:'unauthorized'});
+      }
+      id=normalizeAdminPostId(id)||String(id);
+      toast('Pinning #'+id+'…');
+      try{
+        var a=JSON.parse(localStorage.getItem('rs_feature_req')||'[]').filter(function(x){return normalizeAdminPostId(x.id)!==id});
+        localStorage.setItem('rs_feature_req',JSON.stringify(a));
+      }catch(e){}
+      markDismissed('rs_feature_dismissed', id);
+      try{authorizePinGrant(id, 120000)}catch(e){}
+      return Promise.resolve(adminPin(id,true)).then(async function(res){
+        // Clear matching CF pin payment requests so Approve does not leave orphans.
+        try{
+          var pending=await cfAdminRequests('pending','pin_payment_request');
+          for(var pi=0;pi<(pending||[]).length;pi++){
+            if(normalizeAdminPostId(pending[pi].post_id)===id && pending[pi].id){
+              try{await cfAdminRejectRequest(String(pending[pi].id),'Approved via admin pin')}catch(e){}
+            }
+          }
+        }catch(e){}
+        try{await renderAdminPinnedList()}catch(e){}
+        try{await renderAdminReqTab('pin')}catch(e){}
+        try{refreshAdminBadges()}catch(e){}
+        return res;
+      }).catch(function(e){
+        toast((e&&e.message)||'Could not approve pin');
+      });
+    }
+    // One-shot grants after FC spend / verified Triki / admin approve — stops casual console forging.
+    var __pinAuthGrants={};
+    function authorizePinGrant(id, ms){
+      id=String(id||'');
+      if(!id)return;
+      __pinAuthGrants[id]=Date.now()+(Number(ms)||90000);
+    }
+    function consumePinGrant(id){
+      id=String(id||'');
+      var t=__pinAuthGrants[id];
+      if(t && Date.now()<Number(t)){ delete __pinAuthGrants[id]; return true; }
+      return false;
+    }
+    function canAuthorizePin(id){
+      try{if(typeof isSiteAdmin==='function' && isSiteAdmin()) return true}catch(e){}
+      return consumePinGrant(id);
+    }
+    async function adminPin(id, pin){
+      id=String(normalizeAdminPostId(id)||id||'');
+      var until=pin?(Date.now()+48*60*60*1000):0;
+      // Global Spotlight writes require admin session or a fresh payment/game grant.
+      if(pin && !canAuthorizePin(id)){
+        try{toast('Pin not authorized')}catch(e){}
+        return {ok:false,error:'unauthorized'};
+      }
+      if(!pin){
+        var adminOk=false;
+        try{adminOk=typeof isSiteAdmin==='function'&&isSiteAdmin()}catch(e){}
+        if(!adminOk){
+          try{toast('Admin login required to unpin')}catch(e){}
+          return {ok:false,error:'unauthorized'};
+        }
+      }
+      try{setLocalFeatured(id, until)}catch(e){}
+      var src=null;
+      try{src=(posts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      try{if(!src)src=(normalFeedPosts||[]).find(function(p){return String(p.id)===String(id)})}catch(e){}
+      try{if(!src && typeof findPostAnywhere==='function') src=findPostAnywhere(id)}catch(e){}
+      // Wall posts often live only in Supabase (CF /posts/:id → not found). Hydrate from SB.
+      if(!src && window.sb){
+        try{
+          var keyLookup=/^\d+$/.test(String(id))?Number(id):id;
+          var sbRow=await sb.from('posts').select('id,username,title,description,tags,image_url,created_at,expires_at,views,likes_count,extensions_count,extend_amount,featured_until').eq('id',keyLookup).maybeSingle();
+          if(sbRow&&sbRow.data){
+            var d=sbRow.data;
+            var imgs=[];
+            try{imgs=(typeof parseImages==='function'?parseImages(d.image_url):[])||[]}catch(e){imgs=[]}
+            src={
+              id:d.id,user:d.username||'anon',title:d.title||'',desc:d.description||'',tags:d.tags||[],
+              image:imgs[0]||'',images:imgs,created:d.created_at?new Date(d.created_at).getTime():Date.now(),
+              expires:d.expires_at?new Date(d.expires_at).getTime():0,
+              views:Number(d.views)||0,likes:Number(d.likes_count)||0,
+              extensions:Number(d.extensions_count)||0,extendAmount:(function(){var n=0;try{n=resolveExtendAmountMinutes(d,d.tags)}catch(e){n=Number(d.extend_amount)||0}return n>0?n:360})(),
+              featuredUntil:d.featured_until?new Date(d.featured_until).getTime():0
+            };
+            try{rememberFeedPost(src)}catch(e){}
+          }
+        }catch(e){}
+      }
+      try{if(src && typeof hydratePinnedPost==='function') src=hydratePinnedPost(src)}catch(e){}
+      try{
+        (posts||[]).forEach(function(p){if(String(p.id)===String(id))p.featuredUntil=until});
+        (normalFeedPosts||[]).forEach(function(p){if(String(p.id)===String(id))p.featuredUntil=until});
+      }catch(e){}
+      // Persist snap with live expires so Spotlight cards keep a real timer.
+      try{
+        if(pin && src){
+          src.featuredUntil=until;
+          saveFeaturedSnap(src, until);
+        }else if(!pin){
+          clearFeaturedForPost(id);
+        }
+      }catch(e){}
+      var ok=false, err='', sbOk=false, cfMissing=false;
+      var key=/^\d+$/.test(String(id))?Number(id):id;
+      var iso=until?new Date(until).toISOString():null;
+      try{
+        var pinRes=await patchCfPost(id,{featured_until:until||0});
+        if(pinRes&&pinRes.ok) ok=true;
+        else {
+          err=(pinRes&&pinRes.error)||'not found';
+          if(/not found/i.test(String(err))) cfMissing=true;
+        }
+      }catch(e){err=(e&&e.message)||err; if(/not found/i.test(String(err))) cfMissing=true}
+      try{
+        if(window.sb){
+          // Prefer return=representation so RLS "0 rows updated" is not mistaken for success.
+          var up=await sb.from('posts').update({featured_until:iso, featured:!!pin}).eq('id',key).select('id');
+          if(up&&!up.error && up.data && up.data.length){ ok=true; sbOk=true; }
+          else if(up&&!up.error && (!up.data || !up.data.length)){
+            // Authenticated JWT RLS often silently no-ops — fall back to anon REST.
+            try{
+              var anonOk=await adminSbAnonPatchPost(key,{featured_until:iso, featured:!!pin});
+              if(anonOk){ ok=true; sbOk=true; }
+              else err=err||'db_pin_no_row';
+            }catch(e2){err=(e2&&e2.message)||err||'db_pin_no_row'}
+          }else if(up&&up.error) err=up.error.message||err;
+        }else{
+          try{
+            var anonOnly=await adminSbAnonPatchPost(key,{featured_until:iso, featured:!!pin});
+            if(anonOnly){ ok=true; sbOk=true; }
+          }catch(e){}
+        }
+      }catch(e){err=(e&&e.message)||err}
+      // Never create a CF duplicate for an existing Supabase post (keeps #2472 identity intact).
+      // Only invent a CF mirror when the row is missing from BOTH stores.
+      if(!ok && !sbOk && src && typeof createCfPost==='function'){
+        var sbExists=false;
+        try{
+          if(window.sb){
+            var chk=await sb.from('posts').select('id').eq('id',key).maybeSingle();
+            sbExists=!!(chk&&chk.data);
+          }
+        }catch(e){}
+        if(sbExists){
+          try{
+            var retry=await adminSbAnonPatchPost(key,{featured_until:iso, featured:!!pin});
+            if(retry){ ok=true; sbOk=true; err=''; }
+          }catch(e){}
+        }else{
+          try{
+            var created=await createCfPost({
+              username:src.user||src.username||'anon',
+              title:src.title||'Pinned',
+              description:src.desc||src.description||'',
+              tags:src.tags||['exposed'],
+              media_url:(src.images&&src.images[0])||src.image||src.media_url||'',
+              thumb_url:(src.images&&src.images[0])||src.image||'',
+              media_type:src.video?'video':'image',
+              expires_at:src.expires||null,
+              featured_until:until||0
+            });
+            var row=(created&&(created.post||created.data))||created||{};
+            var newId=row.id||created.id;
+            if(newId){
+              var oldId=id;
+              id=String(newId);
+              src.id=newId;
+              try{setLocalFeatured(oldId, until)}catch(e){}
+              try{setLocalFeatured(id, until)}catch(e){}
+              try{saveFeaturedSnap(src, until)}catch(e){}
+              var again=await patchCfPost(id,{featured_until:until||0});
+              if(again&&again.ok) ok=true;
+            }
+          }catch(e){err=(e&&e.message)||err}
+        }
+      }
+      var boardOk=false;
+      try{
+        if(pin){
+          var snap=src||{};
+          var snapExp=Number(snap.expires)||0;
+          // Only persist a live exposure timer. Expired hourglasses become pin-only stubs (0)
+          // so Spotlight keeps showing the paid pin for the full 48h window.
+          if(snapExp && snapExp<=Date.now()) snapExp=0;
+          var pinSrc='';
+          try{
+            if(isRouletteWonPin(snap)||isRouletteWonPin({id:id})) pinSrc='roulette';
+            else if(snap&&snap.pinSource) pinSrc=String(snap.pinSource);
+          }catch(e){}
+          var boardRes=await fetch(CF_API+'/notifs',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({
+              to_username:'__PIN_BOARD__',
+              from_username:(currentUser&&currentUser.name)||'system',
+              type:'pin',
+              post_id:String(id),
+              message:JSON.stringify({
+                id:String(id),
+                until:until,
+                expires:snapExp,
+                user:snap.user||snap.username||'',
+                title:snap.title||'',
+                desc:snap.desc||snap.description||'',
+                image:(snap.images&&snap.images[0])||snap.image||snap.media_url||'',
+                images:snap.images||[],
+                tags:snap.tags||[],
+                extensions:snap.extensions||0,
+                extendAmount:snap.extendAmount||360,
+                views:snap.views||0,
+                likes:snap.likes||0,
+                source:pinSrc||'admin',
+                rouletteWon:pinSrc==='roulette',
+                badge:pinSrc==='roulette'?'roulette_won':'',
+                label:pinSrc==='roulette'?'🏆 Fijada ganada en la ruleta':''
+              })
+            })
+          });
+          var boardJson=await boardRes.json().catch(function(){return{}});
+          boardOk=!!(boardRes.ok && boardJson && boardJson.ok!==false);
+          // Public visibility = Supabase featured_until and/or pin board (CF D1 optional).
+          if(sbOk || boardOk){ ok=true; if(cfMissing) err=''; }
+        }else{
+          try{clearFeaturedForPost(id)}catch(e){}
+          // Drop every __PIN_BOARD__ row for this id so Spotlight / admin list stay clean after refresh.
+          try{await retirePinBoardNotifs(id,{skipDb:true})}catch(e){}
+          if(sbOk) ok=true;
+        }
+      }catch(e){}
+      try{payProgress(false)}catch(e){}
+      if(ok) toast(pin?'Pinned 48h · everyone can see it':'Unpinned');
+      else toast((pin?'Pin failed':'Unpin failed')+(err?(' · '+err):''));
+      try{await loadPublicPins()}catch(e){}
+      try{await loadPosts()}catch(e){}
+      try{renderPosts()}catch(e){}
+      try{await renderAdminReqTab('pin')}catch(e){}
+      try{if(!pin && typeof renderAdminPinnedList==='function') await renderAdminPinnedList()}catch(e){}
+      if(!ok) throw new Error(err||(pin?'Pin failed':'Unpin failed'));
+      return {ok:ok,id:id,until:until,sbOk:sbOk,boardOk:boardOk,cfMissing:cfMissing};
+    }
+    async function deleteOwnProfilePost(id){
+      var post=posts.find(function(p){return String(p.id)===String(id)});
+      try{if(!post && typeof findPostAnywhere==='function') post=findPostAnywhere(id)}catch(e){}
+      if(!post||post.user!==currentUser.name||!isProfileOnly(post)){toast('You can only delete your own profile photos');return}
+      if(typeof deletionRequiresFc==='function' && deletionRequiresFc(post)){
+        window.__removePostId=id;
+        return openRemove(id);
+      }
+      if(!confirm('Delete this photo from your profile?'))return;
+      try{
+        var ok=await secureDeletePost(id,{reason:'owner',allowLocalFallback:true});
+        if(!ok){
+          var r=await deleteCfPost(id);
+          if(r&&r.ok===false) throw new Error('Could not delete');
+          markDeleted(id);
+          posts=posts.filter(function(p){return String(p.id)!==String(id)});
+          normalFeedPosts=(normalFeedPosts||[]).filter(function(p){return String(p.id)!==String(id)});
+        }
+        try{
+          ['rs_home_cache','rs_wall_cache','rs_videos','rs_home_cache_v2','rs_wall_cache_v2'].forEach(function(k){
+            var arr=JSON.parse(localStorage.getItem(k)||'[]')||[];
+            if(Array.isArray(arr)) localStorage.setItem(k,JSON.stringify(arr.filter(function(p){return String(p.id)!==String(id)})));
+          });
+        }catch(e){}
+        toast('Photo deleted from your profile');
+        if(currentDetailId===id)showPanel('profile');
+        loadMyGallery();
+        updateProfilePanel();
+      }catch(e){console.error(e);toast((e&&e.message)||'Could not delete photo')}
+    }
+
+    async function deletePost(id, opts){
+      opts=opts||{};
+      id=String(id);
+      var post=(posts||[]).find(function(p){return String(p.id)===id})
+        || (normalFeedPosts||[]).find(function(p){return String(p.id)===id});
+      try{if(!post && typeof findPostAnywhere==='function') post=findPostAnywhere(id)}catch(e){}
+      // Hard gate for local fallback — never wipe strangers' posts because a button was visible.
+      if(opts.requireOwner!==false){
+        var okOwner=false;
+        try{okOwner=typeof canDeletePostAsOwner==='function'?canDeletePostAsOwner(post):samePostOwner(post, currentUser&&currentUser.name)}catch(e){}
+        try{if(!okOwner && hasLocalOwnerToken(id)) okOwner=true}catch(e){}
+        if(!okOwner){
+          toast('Delete blocked — ownership not verified on server');
+          throw new Error('owner_required');
+        }
+      }
+      var cfOk=false, sbOk=false, err='';
+      try{
+        var cf=await deleteCfPost(id);
+        if(cf&&cf.ok) cfOk=true;
+      }catch(e){err=(e&&e.message)||err}
+      if(sb){
+        var ids=[id];
+        if(!isNaN(Number(id))) ids.push(Number(id));
+        for(var i=0;i<ids.length && !sbOk;i++){
+          try{
+            var r=await sb.from('posts').delete().eq('id',ids[i]);
+            if(r&&!r.error) sbOk=true;
+            else err=(r&&r.error&&r.error.message)||err;
+          }catch(e){err=(e&&e.message)||err}
+        }
+      }
+      try{await patchCfPost(id,{featured_until:0})}catch(e){}
+      try{purgePostEverywhere(id)}catch(e){try{markDeleted(id)}catch(e2){}}
+      toast('Post successfully deleted');
+      try{renderPosts()}catch(e){}
+      try{renderNormalFeed()}catch(e){}
+      try{syncExtendedPanel(window.__feedRest||posts)}catch(e){}
+      if(String(currentDetailId)===id)showPanel('feed');
+      return true;
+    }
+    function updateTimers(){
+      var now=Date.now();
+      var pinExpired=false;
+      // Chrome: avoid layout-forcing writes when the text has not changed.
+      document.querySelectorAll('.timer[data-exp]').forEach(function(el){
+        var exp=parseInt(el.getAttribute('data-exp'),10)||0;
+        var left=exp-now;
+        var txt=fmt(left);
+        var v=el.querySelector('.t-val');
+        if(v){
+          if(v.textContent!==txt) v.textContent=txt;
+        }else if(el.textContent!==txt){
+          el.textContent=txt;
+        }
+        if(left<=0 && el.getAttribute('data-pin-timer')==='1') pinExpired=true;
+      });
+      // Keep Spotlight "Pinned · Xm left" labels ticking from the same pin until.
+      var featSlides=null;
+      document.querySelectorAll('.featured-label[data-pin-exp]').forEach(function(lab){
+        var fu=parseInt(lab.getAttribute('data-pin-exp'),10)||0;
+        var left=fu-now;
+        if(left<=0){ pinExpired=true; return; }
+        var slide=lab.closest('.feat-slide');
+        var fi=slide?slide.getAttribute('data-fi'):'';
+        if(featSlides==null){
+          try{featSlides=document.querySelectorAll('#featured-slot .feat-slide').length}catch(e){featSlides=0}
+        }
+        var total=featSlides||0;
+        var suffix=(total>1 && fi!=null)?(' · '+(Number(fi)+1)+'/'+total):'';
+        var pid=slide&&slide.getAttribute('data-pid');
+        var roulette=false;
+        try{roulette=typeof isRouletteWonPin==='function'&&isRouletteWonPin({id:pid})}catch(e){}
+        var next=(roulette?'🏆 Fijada ganada en la ruleta · ':'Pinned · ')+fmt(left)+' left'+suffix;
+        if(lab.textContent!==next) lab.textContent=next;
+      });
+      // When a pin expires, drop Spotlight board rows (keep original post) and rebuild.
+      if(pinExpired && !window.__pinExpiryRefreshing){
+        window.__pinExpiryRefreshing=true;
+        var expiredIds={};
+        try{
+          document.querySelectorAll('[data-pin-until]').forEach(function(node){
+            var until=parseInt(node.getAttribute('data-pin-until'),10)||0;
+            if(until>now)return;
+            var pid=node.getAttribute('data-pid');
+            if(pid){ expiredIds[String(pid)]=1; try{clearFeaturedForPost(pid)}catch(e){} }
+          });
+          document.querySelectorAll('.featured-label[data-pin-exp]').forEach(function(lab){
+            var fu=parseInt(lab.getAttribute('data-pin-exp'),10)||0;
+            if(fu>now)return;
+            var slide=lab.closest('.feat-slide');
+            var pid=slide&&slide.getAttribute('data-pid');
+            if(pid){ expiredIds[String(pid)]=1; try{clearFeaturedForPost(pid)}catch(e){} }
+          });
+        }catch(e){}
+        try{
+          Object.keys(expiredIds).forEach(function(pid){
+            try{retirePinBoardNotifs(pid).catch(function(){})}catch(e){}
+          });
+        }catch(e){}
+        try{loadPublicPins()}catch(e){}
+        try{renderPosts()}catch(e){}
+        setTimeout(function(){window.__pinExpiryRefreshing=false},1500);
+      }
+    }
+    function fmt(ms){if(ms<=0)return'EXPIRED';var s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);if(d>0)return d+'d '+h+'h';if(h>0)return h+'h '+m+'m';return m+'m '+(s%60)+'s'}
+    function fmtMin(min){min=Number(min)||0;if(min<60)return min+'m';if(min<1440)return(min/60)+'h';if(min===1440)return'24h';if(min===4320)return'3 days';return(min/1440)+'d'}
+    function ago(ts){var m=Math.floor((Date.now()-ts)/60000);if(m<60)return m+'m ago';var h=Math.floor(m/60);if(h<24)return h+'h ago';return Math.floor(h/24)+'d ago'}
+    function esc(t){var d=document.createElement('div');d.textContent=t||'';return d.innerHTML}
+    
+    function setupPullRefresh(){
+      // scroll-top button
+      window.addEventListener('scroll',function(){
+        var b=document.getElementById('btn-scroll-top');
+        if(!b)return;
+        var y=window.pageYOffset||document.documentElement.scrollTop||0;
+        b.style.display=y>220?'flex':'none';
+        b.style.alignItems='center';
+        b.style.justifyContent='center';
+      },{passive:true});
+      // Soft pull-to-refresh (passive only — does not block iOS scroll)
+      var startY=0, pulling=false;
+      var hint=document.getElementById('pull-hint');
+      document.addEventListener('touchstart',function(e){
+        if((window.pageYOffset||0)<=2){startY=e.touches[0].clientY;pulling=true}
+        else pulling=false;
+      },{passive:true});
+      document.addEventListener('touchmove',function(e){
+        if(!pulling||!hint)return;
+        var dy=e.touches[0].clientY-startY;
+        if(dy>30&&(window.pageYOffset||0)<=2){hint.textContent='↓ Release to refresh';hint.style.opacity='1'}
+      },{passive:true});
+      document.addEventListener('touchend',function(e){
+        if(!pulling)return;
+        pulling=false;
+        var dy=e.changedTouches[0].clientY-startY;
+        if(dy>80&&(window.pageYOffset||0)<=8){
+          if(hint)hint.textContent='Refreshing…';
+          var act=document.querySelector('.panel.active');
+          var pid=act&&act.id||'';
+          var job=Promise.resolve();
+          if(pid==='panel-explore'){ try{renderExploreCommunities()}catch(e){} job=Promise.resolve(loadNormalFeed()); }
+          else if(pid==='panel-goontok') job=Promise.resolve(typeof fetchVideoPosts==='function'?fetchVideoPosts():null).then(function(){try{renderGoonTok()}catch(e){}});
+          else if(pid==='panel-videos') job=Promise.resolve(fetchVideoPosts()).then(function(){try{renderVideos()}catch(e){}});
+          else job=Promise.resolve(loadPosts());
+          job.then(function(){
+            if(hint){hint.textContent='✓ Updated';setTimeout(function(){hint.textContent='↓ Pull to refresh';hint.style.opacity='.85'},1000)}
+          }).catch(function(){if(hint)hint.textContent='↓ Pull to refresh'});
+        } else if(hint){hint.textContent='↓ Pull to refresh'}
+      },{passive:true});
+      document.addEventListener('visibilitychange',function(){
+        if(document.hidden){try{stopAllMedia()}catch(e){}}
+        else{
+          try{
+            // Resume only the active GoonTok slide if it paused — do not restart Loading.
+            if(document.body.classList.contains('gt-on')){
+              var sc=document.getElementById('gt-scroller');
+              var slides=sc?[].slice.call(sc.querySelectorAll('.gt-slide')):[];
+              var i=typeof window.__gtActiveIndex==='function'?window.__gtActiveIndex():0;
+              var v=slides[i]&&slides[i].querySelector('video[data-gt-vid]');
+              if(v && !v.__gtFailed && v.paused){
+                try{v.muted=true;v.play().catch(function(){})}catch(e){}
+              }
+            }
+          }catch(e){}
+          // Returning from another app: re-confirm Supabase session without forcing Login flicker.
+          try{revalidateAuthSession({timeout:6000,keepLocalWithoutSession:true})}catch(eAuth){}
+          // Returning to the tab: quiet refresh — never wipe visible cards with a full remount.
+          try{
+            window.__loadPostsAt=0;
+            var act=document.querySelector('.panel.active');
+            var pid=act&&act.id||'';
+            if(pid==='panel-feed'||pid==='panel-extended'||pid==='') loadPosts();
+            if(pid==='panel-wall'||pid==='panel-explore'){
+              try{refreshWallSection({force:false,quiet:true})}catch(eW){loadNormalFeed(false,{quiet:true})}
+            }
+          }catch(e){}
+        }
+      });
+      window.addEventListener('pagehide',function(){try{stopAllMedia()}catch(e){}});
+      window.addEventListener('pageshow',function(ev){
+        try{
+          if(document.body.classList.contains('gt-on')){
+            var sc=document.getElementById('gt-scroller');
+            var slides=sc?[].slice.call(sc.querySelectorAll('.gt-slide')):[];
+            var i=typeof window.__gtActiveIndex==='function'?window.__gtActiveIndex():0;
+            var v=slides[i]&&slides[i].querySelector('video[data-gt-vid]');
+            if(v && !v.__gtFailed && v.paused){
+              try{v.muted=true;v.play().catch(function(){})}catch(e){}
+            }
+          }
+        }catch(e){}
+        // bfcache restore (Safari/Telegram): re-sync auth shell from persisted session.
+        try{
+          if(ev&&ev.persisted) revalidateAuthSession({timeout:6000,keepLocalWithoutSession:true,heavy:false});
+          else syncAuthShell();
+        }catch(eAuth2){}
+      });
+    }
+
+    function toast(msg){try{var t=document.getElementById('toast');if(t){t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2800);return}}catch(e){}try{alert(msg)}catch(e2){}}
+  
+    try{
+      window.approveFeature=approveFeature;window.adminPin=adminPin;window.approveRemoveReq=approveRemoveReq;window.dismissFeatureReq=dismissFeatureReq;window.dismissRemoveReq=dismissRemoveReq;window.clearRemoveReqOnly=clearRemoveReqOnly;window.confirmRemovePaid=confirmRemovePaid;window.remindRemovePayment=remindRemovePayment;window.remindPinPayment=remindPinPayment;window.remindRoulettePayment=remindRoulettePayment;window.remindPrintPayment=remindPrintPayment;window.toggleAdminUsers=toggleAdminUsers;window.adminSetUserStatus=adminSetUserStatus;window.likeTask=likeTask;window.openDeleteTask=openDeleteTask;window.confirmDeleteTaskPaid=confirmDeleteTaskPaid;window.openDeleteTaskResp=openDeleteTaskResp;window.confirmDeleteTaskRespPaid=confirmDeleteTaskRespPaid;window.openPrintDirty=openPrintDirty;window.dismissPublicExposureReq=dismissPublicExposureReq;window.compressOldPosts=compressOldPosts;window.doForgot=doForgot;
+      window.approveCloudflarePinRequest=approveCloudflarePinRequest;
+      window.rejectCloudflareRequest=rejectCloudflareRequest;
+      window.approveCloudflarePrintRequest=approveCloudflarePrintRequest;
+      window.rejectCloudflarePrintRequest=rejectCloudflarePrintRequest;
+      window.markPrintRequestSent=markPrintRequestSent;
+      window.approveCoinRequestCustom=approveCoinRequestCustom;
+      window.rejectCoinRequestAdmin=rejectCoinRequestAdmin;
+      window.setupAdminSections=setupAdminSections;
+      window.bindAdminClicks=bindAdminClicks;
+      window.doSaveNewPassword=doSaveNewPassword;
+      window.doLogout=doLogout;
+      window.doLogin=doLogin;
+      window.syncAuthShell=syncAuthShell;
+      window.openRecoveryUI=openRecoveryUI;
+      window.showAuth=showAuth;
+    }catch(e){}
+
+/* —— chunk complete: mark app ready and start if light entry already happened —— */
+try{
+  window.__rsAppChunksReady=1;
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010705';
+  if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
+    setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
+  }
+  try{window.__rsTrace && window.__rsTrace('app-chunks-ready', 8)}catch(e){}
+}catch(e){}

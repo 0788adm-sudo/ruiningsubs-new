@@ -11,13 +11,16 @@ const SB_URL =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
   'https://snlpdolzhzcbbdyxqlnb.supabase.co';
+// Prefer service role when available; fall back to the public anon key already
+ // shipped in the client. Without a key, fetchPost() always fails → comment/like
+ // daily tasks stay stuck at 0/N (production regression).
 const SB_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.SUPABASE_SERVICE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
-  '';
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 
 const BOARD_LEDGER = '__GAME_XP_LEDGER__';
 const BOARD_DAILY = '__GAME_DAILY_PROGRESS__';
@@ -170,7 +173,9 @@ async function cfFetch(path, opts) {
 }
 
 async function fetchBoard(board) {
-  var res = await cfFetch('/notifs?board=' + encodeURIComponent(board) + '&limit=800', { cache: 'no-store' });
+  // CF Worker ignores `board=` and returns the default admin inbox — use `to=`
+  // (to_username), same as api/game-play.js / api/extend.js / api/admin-unpin.js.
+  var res = await cfFetch('/notifs?to=' + encodeURIComponent(board) + '&limit=800', { cache: 'no-store' });
   return (res.json && (res.json.notifications || res.json.notifs || res.json.data)) || [];
 }
 
@@ -313,6 +318,9 @@ function configFromBoard(rows) {
 }
 
 function progressRows(rows, user, day) {
+  // Union unique_refs across all progress messages for the same task/day.
+  // The broken board= fetch used to write many single-ref rows; merging recovers
+  // real progress (e.g. section visits that each saved as progress_count:1).
   var byTask = {};
   (rows || []).forEach(function (n) {
     var msg = parseMsg(n && n.message);
@@ -321,8 +329,31 @@ function progressRows(rows, user, day) {
     if (day && String(msg.day_key || '') !== String(day)) return;
     var tid = String(msg.task_id || '');
     if (!tid) return;
+    var refs = Array.isArray(msg.unique_refs) ? msg.unique_refs.map(String) : [];
     var prev = byTask[tid];
-    if (!prev || Number(msg.updated_at || 0) >= Number(prev.updated_at || 0)) byTask[tid] = msg;
+    if (!prev) {
+      byTask[tid] = Object.assign({}, msg, {
+        unique_refs: refs.slice(),
+        progress_count: Math.max(Number(msg.progress_count) || 0, refs.length)
+      });
+      return;
+    }
+    var merged = Array.isArray(prev.unique_refs) ? prev.unique_refs.slice() : [];
+    refs.forEach(function (r) {
+      if (r && merged.indexOf(r) < 0) merged.push(r);
+    });
+    var newer = Number(msg.updated_at || 0) >= Number(prev.updated_at || 0);
+    byTask[tid] = Object.assign({}, newer ? msg : prev, {
+      unique_refs: merged,
+      progress_count: Math.max(
+        Number(prev.progress_count) || 0,
+        Number(msg.progress_count) || 0,
+        merged.length
+      ),
+      completed: !!(prev.completed || msg.completed),
+      xp_awarded: Math.max(Number(prev.xp_awarded) || 0, Number(msg.xp_awarded) || 0),
+      updated_at: Math.max(Number(prev.updated_at) || 0, Number(msg.updated_at) || 0)
+    });
   });
   return byTask;
 }
@@ -752,8 +783,14 @@ async function applyActivity(user, activity, refId, meta, boards) {
   }
   if (!refId) return { ok: false, error: 'need_ref_id' };
 
-  if (activity === 'section_explore' && !SECTION_ALLOW[String(refId).toLowerCase()]) {
-    return { ok: false, error: 'invalid_section' };
+  if (activity === 'section_explore') {
+    refId = String(refId || '').toLowerCase().trim();
+    // Normalize aliases so Games / Challenges don't double-count the same UI.
+    if (refId === 'challenges') refId = 'games';
+    if (refId === 'idcard' || refId === 'id' || refId === 'pea') refId = 'explore';
+    if (!SECTION_ALLOW[refId]) {
+      return { ok: false, error: 'invalid_section' };
+    }
   }
   if (activity === 'profile_visit') {
     var visited = normUser(refId);
@@ -827,8 +864,46 @@ async function applyActivity(user, activity, refId, meta, boards) {
       updated_at: 0
     };
     var refs = Array.isArray(cur.unique_refs) ? cur.unique_refs.map(String) : [];
+    // Heal recovered multi-ref progress that never got XP (board= fetch bug).
+    async function maybeCompleteAndGrant() {
+      if (cur.completed) return false;
+      if (refs.length < taskDef.target_count) return false;
+      cur.unique_refs = refs.slice(0, taskDef.target_count);
+      cur.progress_count = cur.unique_refs.length;
+      cur.completed = true;
+      cur.completed_at = cur.completed_at || Date.now();
+      cur.updated_at = Date.now();
+      var eventId = 'daily:' + user + ':' + taskId + ':' + day;
+      var grant = await grantXpServer(
+        boards.ledgerRows,
+        user,
+        'daily_' + taskId,
+        taskDef.xp_reward,
+        eventId,
+        { ref_id: refId, task_id: taskId, day_key: day, healed: true }
+      );
+      if (grant.ok) {
+        cur.xp_awarded = taskDef.xp_reward;
+        if (!grant.reused) awarded.push({ task_id: taskId, xp: taskDef.xp_reward, event_id: eventId });
+      }
+      return true;
+    }
+
     if (refs.indexOf(refId) >= 0) {
-      updated.push({ task_id: taskId, progress_count: refs.length, completed: !!cur.completed, duplicate_ref: true });
+      var healedDup = await maybeCompleteAndGrant();
+      if (healedDup) {
+        await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
+        progressMap[taskId] = cur;
+        boards.dailyRows.push({ message: JSON.stringify(cur), from_username: user });
+      }
+      updated.push({
+        task_id: taskId,
+        progress_count: Math.max(refs.length, Number(cur.progress_count) || 0),
+        completed: !!cur.completed,
+        duplicate_ref: true,
+        healed: !!healedDup,
+        xp_awarded: cur.xp_awarded || 0
+      });
       continue;
     }
     if (cur.completed) {
@@ -843,23 +918,7 @@ async function applyActivity(user, activity, refId, meta, boards) {
     cur.updated_at = Date.now();
     var justCompleted = refs.length >= taskDef.target_count;
     if (justCompleted) {
-      cur.completed = true;
-      cur.completed_at = Date.now();
-      var eventId = 'daily:' + user + ':' + taskId + ':' + day;
-      var grant = await grantXpServer(
-        boards.ledgerRows,
-        user,
-        'daily_' + taskId,
-        taskDef.xp_reward,
-        eventId,
-        { ref_id: refId, task_id: taskId, day_key: day }
-      );
-      if (grant.ok && !grant.reused) {
-        cur.xp_awarded = taskDef.xp_reward;
-        awarded.push({ task_id: taskId, xp: taskDef.xp_reward, event_id: eventId });
-      } else if (grant.ok && grant.reused) {
-        cur.xp_awarded = taskDef.xp_reward;
-      }
+      await maybeCompleteAndGrant();
     }
     await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
     progressMap[taskId] = cur;

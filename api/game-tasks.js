@@ -169,7 +169,8 @@ async function cfFetch(path, opts) {
 }
 
 async function fetchBoard(board) {
-  var res = await cfFetch('/notifs?board=' + encodeURIComponent(board) + '&limit=500', { cache: 'no-store' });
+  // CF ignores board= — use to= (to_username), matching game-play / extend / game-xp.
+  var res = await cfFetch('/notifs?to=' + encodeURIComponent(board) + '&limit=500', { cache: 'no-store' });
   return (res.json && (res.json.notifications || res.json.notifs || res.json.data)) || [];
 }
 

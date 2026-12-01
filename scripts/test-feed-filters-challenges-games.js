@@ -32,9 +32,10 @@ assert(/id:'exp_presence'[\s\S]*?hidden:true/.test(html), 'PRESENCIA hidden');
 assert(/id:'pro_check'[\s\S]*?hidden:true/.test(html), 'PRUEBA DE PERFIL hidden');
 assert(/id:'pro_avatar'[\s\S]*?hidden:true/.test(html), 'AVATAR hidden');
 assert(/id:'com_encourage'[\s\S]*?hidden:true/.test(html), 'ÁNIMO hidden');
-assert(/RS_CHALLENGE_SET_VER='2026-11-[^']+'/.test(html), 'challenge set remint version');
+assert(/RS_CHALLENGE_SET_VER='2026-1[12]-[^']+'/.test(html), 'challenge set remint version');
 assert(html.includes('RS_REMOVED_DAILY_IDS'), 'removed daily id map');
-assert(html.includes("bannedDaily={exp_presence:1,pro_check:1,pro_avatar:1,com_encourage:1"), 'computeDaily bans retired ids');
+assert(html.includes('ob_yes:1,dis_morning:1'), 'RETO RÁPIDO + MAÑANA banned');
+assert(/RS_REMOVED_DAILY_IDS\[c\.id\]/.test(html), 'computeDaily bans retired ids via RS_REMOVED_DAILY_IDS');
 
 // --- Exactly three live games (word scramble kept disabled for history) ---
 var reg = html.match(/var RS_GAME_REGISTRY=\[([\s\S]*?)\];/);
@@ -56,7 +57,13 @@ assert(live.length === 3, 'exactly 3 live games, got ' + live.join(','));
 });
 assert(html.includes("allowedGames={roulette:1,dice:1,tic_tac_toe:1}"), 'hub filters to three games');
 assert(html.includes("['roulette','dice','tic_tac_toe'].indexOf(id)<0"), 'openRegisteredGame blocks other ids');
-assert(html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TRIKI'), 'promo lists three games');
+assert(
+  html.includes('TRIKI · DADOS · RUIN ROULETTE') ||
+  html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE') ||
+  html.includes('RUIN ROULETTE · EXPOSURE DICE · TRIKI') ||
+  (html.includes('MAIN GAMES') && html.includes('Ruin Roulette · Dados · Triki')),
+  'promo/main games lists three games'
+);
 assert(!/id:'memory'/.test(html) && !/id:'reaction'/.test(html), 'legacy mini-game stay removed');
 assert(html.includes("if(!isRegistered()){toast('Login first');showAuth('login');return}") === false || html.includes('Guest play'), 'games hub allows guests');
 assert(html.includes('getAnonSessionId'), 'anonymous session helper');

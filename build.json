@@ -1,6 +1,6 @@
 {
-  "build": "202612010650",
+  "build": "202612010710",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Pending task delete + 15 capacity control across Roulette/Dice/Triki"
+  "note": "Pending task delete + 15 capacity; merge Games/XP hub redesign"
 }
