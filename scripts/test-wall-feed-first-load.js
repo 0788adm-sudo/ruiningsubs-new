@@ -35,10 +35,12 @@ assert(app.indexOf('var FIRST_CF=48') >= 0 && app.indexOf('FIRST_TIMED=40') >= 0
 assert(app.indexOf('paintIncoming') >= 0, 'progressive paintIncoming');
 assert(app.indexOf('__feedEnriching') >= 0, 'background feed enrich');
 
-// —— Wall races CF + SB ——
+// —— Wall races CF + SB (offset-paged; CF empty must not end the feed) ——
 var wallLoad = app.slice(app.indexOf('async function loadNormalFeed'), app.indexOf('function applyPendingComposerPrefill'));
 assert(wallLoad.indexOf('fetchWallSbRecent') >= 0, 'Wall SB recent helper');
-assert(wallLoad.indexOf('Promise.all([cfP, sbFirstP])') >= 0, 'Wall races CF + SB');
+assert(wallLoad.indexOf('fetchWallSbPage') >= 0, 'Wall SB offset page helper');
+assert(wallLoad.indexOf('Promise.all([cfP, sbPageP])') >= 0 || wallLoad.indexOf('Promise.all([cfP, sbFirstP])') >= 0, 'Wall races CF + SB');
+assert(wallLoad.indexOf('__wallSbOffset') >= 0, 'Wall SB offset cursor');
 assert(wallLoad.indexOf('mergeSbIdPeaInto') >= 0, 'ID/PEA deferred after first paint');
 
 // —— No giant black empty cards ——

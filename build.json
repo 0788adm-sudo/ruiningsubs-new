@@ -1,6 +1,6 @@
 {
-  "build": "202612011450",
+  "build": "202612011520",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "All Posts confession/photo layout + Print Public Throne copy/dedupe merge"
+  "note": "Compact clickable All Posts feed + SB offset paging restore for missing Wall/ID/PEA/confessions"
 }
