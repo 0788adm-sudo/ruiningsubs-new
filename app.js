@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010540 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010540';
+/* Ruinexpose app bundle build 202612010548 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010548';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -909,6 +909,62 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010540';
       }
     }
     window.fetchPublicSbPosts=fetchPublicSbPosts;
+    /**
+     * Page through every Supabase post matching any of the given tags.
+     * Replaces hard per-tag caps that truncated ID archives (~124 rows) and Wall ID/PEA.
+     * Dedupes by id across tags. Does not touch other tables.
+     */
+    async function fetchSbPostsByTagsPaged(tags, opts){
+      opts=opts||{};
+      var cols=opts.cols||SB_FEED_COLS;
+      var pageSize=Math.max(20, Math.min(200, Number(opts.pageSize)||100));
+      var maxPages=Math.max(1, Math.min(50, Number(opts.maxPages)||30));
+      var tagList=(Array.isArray(tags)?tags:[]).map(function(t){return String(t||'').trim()}).filter(Boolean);
+      var seen={};
+      var out=[];
+      function pushRows(rows){
+        (rows||[]).forEach(function(r){
+          if(!r||r.id==null)return;
+          var k=String(r.id);
+          if(seen[k])return;
+          seen[k]=1;
+          out.push(r);
+        });
+      }
+      async function pageOneTag(tag){
+        for(var page=0; page<maxPages; page++){
+          var from=page*pageSize;
+          var to=from+pageSize-1;
+          var rows=[];
+          // Prefer anon REST (immune to poison JWT) with Range pagination.
+          try{
+            if(typeof fetchPublicSbPosts==='function'){
+              var qs='tags=cs.{'+encodeURIComponent(tag)+'}&order=created_at.desc&offset='+from;
+              // fetchPublicSbPosts appends &limit= — use pageSize as limit; offset via extraQs.
+              rows=await fetchPublicSbPosts(qs, pageSize, cols);
+            }
+          }catch(eAnon){rows=[]}
+          if((!rows||!rows.length) && typeof sb!=='undefined' && sb){
+            try{
+              var res=await sb.from('posts').select(cols).contains('tags',[tag]).order('created_at',{ascending:false}).range(from, to);
+              if(res&&!res.error) rows=res.data||[];
+            }catch(eSb){rows=[]}
+          }
+          pushRows(rows||[]);
+          if(!rows||rows.length<pageSize) break;
+        }
+      }
+      for(var i=0;i<tagList.length;i++){
+        try{await pageOneTag(tagList[i])}catch(eTag){}
+      }
+      out.sort(function(a,b){
+        var ta=new Date(a.created_at||a.created||0).getTime();
+        var tb=new Date(b.created_at||b.created||0).getTime();
+        return tb-ta;
+      });
+      return out;
+    }
+    window.fetchSbPostsByTagsPaged=fetchSbPostsByTagsPaged;
     function parseExtendMins(tags, fallback){
       // fallback may be 0 (caller wants "no tag → 0"). Do not coerce 0→360.
       var def=fallback==null?360:Number(fallback);
@@ -20438,14 +20494,95 @@ function pendingRouletteTasks(){
       window.__wallPaintIds='';
       try{cancelFeedScrollRestore()}catch(e){}
       renderNormalFeed({force:true});
-      // Soft top-up in background if this slice looks thin — always refresh ID/PEA
-      // so tagged rows outside the latest CF/SB window still land in All Posts.
+      // ID / PEA: always pull the full tagged corpus (paginated). loadNormalFeed(true)
+      // only pages CF and previously skipped rows beyond the old per-tag hard cap.
       try{
-        var n=(window.__lastWallListLen||0);
-        if((f==='id_pea'||n<8) && typeof loadNormalFeed==='function') loadNormalFeed(true);
+        if(f==='id_pea' && typeof ensureIdPeaWallCorpus==='function'){
+          ensureIdPeaWallCorpus({force:true});
+        }else{
+          var n=(window.__lastWallListLen||0);
+          if(n<8 && typeof loadNormalFeed==='function') loadNormalFeed(true);
+        }
       }catch(e){}
     }
     window.setWallFilter=setWallFilter;
+    /**
+     * Ensure Wall has the full ID/PEA tagged corpus before/while viewing that filter.
+     * loadNormalFeed only pulls a recent window + previously capped tag queries;
+     * this pages every tag so infinite scroll can reach all records without dupes.
+     */
+    function ensureIdPeaWallCorpus(opts){
+      opts=opts||{};
+      var force=!!opts.force;
+      if(window.__idPeaCorpusLoading) return window.__idPeaCorpusLoading;
+      if(!force && window.__idPeaCorpusAt && (Date.now()-window.__idPeaCorpusAt)<60000){
+        try{if(wallFilter==='id_pea') renderNormalFeed({keepVisible:true})}catch(e){}
+        return Promise.resolve(normalFeedPosts||[]);
+      }
+      var tags=['generated_id','idcard','id','generated_pea','pea'];
+      var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+      window.__idPeaCorpusLoading=Promise.resolve(
+        typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:100,maxPages:30})
+          : []
+      ).then(function(rows){
+        var mapped=[];
+        try{
+          mapped=(rows||[]).map(function(r){
+            if(typeof cfRowToFeed==='function') return cfRowToFeed(r);
+            return r;
+          }).filter(Boolean);
+        }catch(eMap){mapped=[]}
+        if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
+        var before=normalFeedPosts.length;
+        var seen={};
+        normalFeedPosts.forEach(function(p){if(p&&p.id!=null)seen[String(p.id)]=1});
+        var added=0;
+        mapped.forEach(function(p){
+          if(!p||p.id==null)return;
+          var k=String(p.id);
+          if(seen[k]){
+            try{
+              var hit=normalFeedPosts.find(function(x){return String(x.id)===k});
+              if(hit){
+                hit.likes=Math.max(Number(hit.likes)||0, Number(p.likes)||0);
+                hit.views=Math.max(Number(hit.views)||0, Number(p.views)||0);
+                hit.hotCount=Math.max(Number(hit.hotCount)||0, Number(p.hotCount)||0);
+                if(p.tags&&p.tags.length) hit.tags=p.tags;
+              }
+            }catch(eHit){}
+            return;
+          }
+          seen[k]=1;
+          normalFeedPosts.push(p);
+          added++;
+        });
+        window.__idPeaCorpusAt=Date.now();
+        if(added>0 || force){
+          try{
+            if(typeof pinBrandNewFirst==='function' && typeof wallRankScore==='function'){
+              normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), typeof BRAND_NEW_MS!=='undefined'?BRAND_NEW_MS:0);
+            }
+          }catch(eSort){}
+          try{if(typeof writePostCache==='function') writePostCache('rs_wall_cache',normalFeedPosts)}catch(eC){}
+          try{
+            if(wallFilter==='id_pea'){
+              // Keep current window if user already scrolled; otherwise show first page.
+              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12;
+              if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
+              renderNormalFeed({force:!!force && !keep, keepVisible:keep});
+            }
+          }catch(eRen){}
+        }
+        return normalFeedPosts;
+      }).catch(function(){
+        return normalFeedPosts||[];
+      }).finally(function(){
+        window.__idPeaCorpusLoading=null;
+      });
+      return window.__idPeaCorpusLoading;
+    }
+    window.ensureIdPeaWallCorpus=ensureIdPeaWallCorpus;
     function syncWallDominantsMode(){
       var on=wallFilter==='dominants';
       var wrap=document.getElementById('explore-normal-wrap');
@@ -20904,6 +21041,17 @@ function pendingRouletteTasks(){
       window.__wallRest=list;
       var shown=Number(window.__wallVisible)||12;
       if(shown>=list.length){
+        // ID/PEA corpus may still be paging in — refresh once before treating as end.
+        if(wallFilter==='id_pea' && typeof ensureIdPeaWallCorpus==='function' && !window.__idPeaCorpusAt){
+          ensureIdPeaWallCorpus({force:true,keepVisible:true}).then(function(){
+            try{
+              window.__wallRest=null;
+              var nextList=buildWallFilteredList();
+              if(nextList.length>shown) appendWallPage();
+            }catch(e){}
+          });
+          return;
+        }
         if(!window.__wallDone && !window.__wallLoading) loadNormalFeed(true);
         return;
       }
@@ -23441,23 +23589,15 @@ function pendingRouletteTasks(){
           ).catch(function(){return []});
         }
         function mergeSbIdPeaInto(targetList){
-          if(typeof sb==='undefined' || !sb) return Promise.resolve(targetList);
-          var idQs=[
-            sb.from('posts').select(WALL_SB_COLS).contains('tags',['generated_id']).order('created_at',{ascending:false}).limit(40),
-            sb.from('posts').select(WALL_SB_COLS).contains('tags',['idcard']).order('created_at',{ascending:false}).limit(40),
-            sb.from('posts').select(WALL_SB_COLS).contains('tags',['id']).order('created_at',{ascending:false}).limit(40),
-            sb.from('posts').select(WALL_SB_COLS).contains('tags',['generated_pea']).order('created_at',{ascending:false}).limit(40),
-            sb.from('posts').select(WALL_SB_COLS).contains('tags',['pea']).order('created_at',{ascending:false}).limit(40)
-          ];
+          // Page through ALL ID/PEA tagged posts (was hard-capped per tag → incomplete archives).
+          var tags=['generated_id','idcard','id','generated_pea','pea'];
           return sbQueryTimeout(
-            Promise.all(idQs).then(function(results){
-              (results||[]).forEach(function(res){
-                if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return; }
-                pushWallUnique(targetList, mapWallRows((res&&res.data)||[]));
-              });
+            Promise.resolve(fetchSbPostsByTagsPaged(tags,{cols:WALL_SB_COLS,pageSize:100,maxPages:30})).then(function(rows){
+              pushWallUnique(targetList, mapWallRows(rows||[]));
+              try{window.__idPeaCorpusAt=Date.now()}catch(eMark){}
               return targetList;
             }),
-            9000,
+            20000,
             targetList
           ).catch(function(){return targetList});
         }
@@ -31079,9 +31219,10 @@ async function onIdFace(e){
         var title=String(r.title||'').toLowerCase();
         var desc=String(r.description||r.desc||'').toLowerCase();
         if(idRenderMode==='pea'){
-          return tags.indexOf('generated_pea')>=0||tags.indexOf('pea')>=0
-            ||title.indexOf('pea')>=0||title.indexOf('published pea')>=0
-            ||desc.indexOf('pea')>=0;
+          // Prefer tags; title/desc only match explicit PEA wording (avoid "appear"/substring false hits).
+          if(tags.indexOf('generated_pea')>=0||tags.indexOf('pea')>=0) return true;
+          return title.indexOf('published pea')>=0||title==='pea'||title.indexOf('pea ')===0
+            ||desc.indexOf('published pea')>=0;
         }
         // id / idcard / generated_id — older posts often used just "id"
         return tags.indexOf('generated_id')>=0||tags.indexOf('idcard')>=0||tags.indexOf('id')>=0
@@ -31157,14 +31298,21 @@ async function onIdFace(e){
           var cfRows=await fetchCfFeed();
           pushRows(cfRows||[]);
         }catch(e0){console.warn('cf archive',e0)}
-        // Supabase by tag — CF /feed is often empty; do not leave the archive blank.
+        // Supabase by tag — page through ALL matching rows (old hard cap truncated archives).
         try{
-          if(typeof sb!=='undefined' && sb){
-            var ARCH_COLS='id,username,title,description,tags,image_url,created_at,views,likes_count';
+          var ARCH_COLS='id,username,title,description,tags,image_url,created_at,views,likes_count';
+          if(typeof fetchSbPostsByTagsPaged==='function'){
+            var paged=await withTimeout(
+              Promise.resolve(fetchSbPostsByTagsPaged(tagList,{cols:ARCH_COLS,pageSize:100,maxPages:30})),
+              20000
+            ).catch(function(){return []});
+            pushRows(paged||[]);
+          }else if(typeof sb!=='undefined' && sb){
+            // Legacy fallback if paged helper is unavailable.
             var archQs=tagList.map(function(tag){
-              return sb.from('posts').select(ARCH_COLS).contains('tags',[tag]).order('created_at',{ascending:false}).limit(40);
+              return sb.from('posts').select(ARCH_COLS).contains('tags',[tag]).order('created_at',{ascending:false}).limit(200);
             });
-            var archRes=await withTimeout(Promise.all(archQs),8000).catch(function(){return []});
+            var archRes=await withTimeout(Promise.all(archQs),12000).catch(function(){return []});
             (archRes||[]).forEach(function(res){
               if(res&&res.error) return;
               pushRows((res&&res.data)||[]);
