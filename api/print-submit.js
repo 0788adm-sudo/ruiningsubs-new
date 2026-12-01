@@ -199,16 +199,51 @@ async function saveIdempotentPrint(orderCode, out) {
   }, 10000).catch(function () { return null; });
 }
 
-async function createCfPrintRequest(payload) {
-  var res = await cfFetch('/requests', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: SITE },
-    body: JSON.stringify(payload)
-  }, 20000);
-  if (!res.ok || res.json.ok === false) {
-    throw new Error((res.json && (res.json.error || res.json.message)) || ('CF request HTTP ' + res.status));
+function parseRequestPayload(req) {
+  if (!req) return {};
+  var raw = req.payload;
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw === 'string') {
+    try { return JSON.parse(raw || '{}') || {}; } catch (e) { return {}; }
   }
-  return res.json.request || res.json;
+  return {};
+}
+
+function cfQueueUserId(user, orderCode) {
+  // Live Worker collapses pending print_request rows by user_id and returns
+  // duplicate:true with the OLD payload. Namespace by order code so each
+  // submission creates a real Admin row. Real identity stays in payload.author.
+  return String(user || 'anon').slice(0, 24) + '#' + String(orderCode || '').slice(0, 16);
+}
+
+async function createCfPrintRequest(payload, expectedOrderCode) {
+  var attemptPayload = Object.assign({}, payload || {});
+  var attempts = 0;
+  while (attempts < 3) {
+    attempts += 1;
+    var res = await cfFetch('/requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: SITE },
+      body: JSON.stringify(attemptPayload)
+    }, 20000);
+    if (!res.ok || res.json.ok === false) {
+      throw new Error((res.json && (res.json.error || res.json.message)) || ('CF request HTTP ' + res.status));
+    }
+    var req = res.json.request || res.json;
+    var gotCode = String((parseRequestPayload(req).order_code) || '');
+    var wantCode = String(expectedOrderCode || (attemptPayload.payload && attemptPayload.payload.order_code) || '');
+    var isDup = !!res.json.duplicate;
+    if (!isDup && (!wantCode || gotCode === wantCode)) {
+      return { request: req, duplicate: false, attempts: attempts };
+    }
+    // Worker reused an older pending row for this user — retry with a fresher unique key.
+    attemptPayload.user_id = cfQueueUserId(
+      String(attemptPayload.user_id || 'print').split('#')[0],
+      wantCode + 'X' + attempts + Date.now().toString(36).slice(-3).toUpperCase()
+    );
+    attemptPayload.label = String(attemptPayload.label || 'PRINT') + ' ·' + attempts;
+  }
+  throw new Error('cf_print_duplicate_collapsed');
 }
 
 async function notifyMastersan(order) {
@@ -400,17 +435,20 @@ module.exports = async function handler(req, res) {
     };
 
     // 1) Persist the order BEFORE charging Coins so a failed create never drains the wallet.
-    var cfReq = await createCfPrintRequest({
+    // CF queue user_id is namespaced by order code to bypass Worker pending-row dedupe by user.
+    var created = await createCfPrintRequest({
       kind: 'print_request',
-      user_id: user,
+      user_id: cfQueueUserId(user, orderCode),
       amount: amountLabel,
       coins: wantFc ? PRINT_FC_COST : 0,
       provider: paidVia,
       label: 'PRINT ' + orderCode + (String(name).indexOf('TEST') === 0 ? ' TEST' : ''),
       payload: requestPayload
-    });
+    }, orderCode);
 
+    var cfReq = created && created.request ? created.request : created;
     var requestId = cfReq && cfReq.id ? String(cfReq.id) : '';
+    if (!requestId) throw new Error('cf_print_missing_id');
 
     // 2) Charge Coins only after the Admin row exists.
     if (wantFc) {
