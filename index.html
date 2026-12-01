@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202611302015"/>
+  <meta name="rs-app-build" content="202612010515"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202611302015';
+  window.__RS_APP_BUILD='202612010515';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1140,9 +1140,11 @@
     .wall-posts-intro.is-on{display:block}
     .wall-posts-intro-title{font-size:13px;font-weight:900;letter-spacing:.2px;color:#f5f5f7;margin:0 0 4px}
     .wall-posts-intro-desc{font-size:12px;font-weight:600;color:#9a9aa3;margin:0;line-height:1.4}
-    .wall-confessions-composer{display:none;margin:0 8px 12px;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(160deg,rgba(124,58,237,.16),rgba(255,106,0,.08) 55%,#101016);border:1px solid rgba(167,139,250,.35);box-shadow:0 0 24px rgba(124,58,237,.12)}
+    .wall-confessions-composer{display:none;margin:0 8px 12px;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(160deg,rgba(124,58,237,.16),rgba(255,106,0,.08) 55%,#101016);border:1px solid rgba(167,139,250,.35);box-shadow:0 0 24px rgba(124,58,237,.12);position:relative}
     .wall-confessions-composer.is-on{display:block}
-    .wall-confessions-prompt{font-size:15px;font-weight:900;letter-spacing:-.2px;color:#f3e8ff;margin:0 0 10px}
+    .wall-confessions-prompt{font-size:15px;font-weight:900;letter-spacing:-.2px;color:#f3e8ff;margin:0 0 6px}
+    .wall-confessions-guest-note{font-size:11px;font-weight:700;color:#c4b5fd;margin:0 0 10px;opacity:.9}
+    body.rs-auth-logged .wall-confessions-guest-note{display:none}
     .wall-confessions-start{width:100%;text-align:left;border:1px solid rgba(167,139,250,.28);background:rgba(8,8,12,.72);color:#9a9aa3;border-radius:14px;padding:14px 16px;font-size:14px;font-weight:700;cursor:pointer;min-height:48px}
     .wall-confessions-start:hover,.wall-confessions-start:focus{border-color:rgba(255,106,0,.45);color:#e8e8ef}
     .wall-confessions-expanded textarea{width:100%;min-height:88px;max-height:320px;resize:none;border-radius:14px;border:1px solid rgba(167,139,250,.35);background:#0a0a10;color:#f5f5f7;padding:14px 14px;font-size:15px;line-height:1.45;font-family:inherit;box-sizing:border-box}
@@ -1248,24 +1250,20 @@
     .rs-game-xp{font-size:12px;font-weight:800;color:#ffb35c}
     .rs-game-done{font-size:11px;font-weight:900;color:#6ee7b7;letter-spacing:.04em}
     .rs-game-btn{flex:0 0 auto;min-height:44px;padding:10px 14px;font-weight:900;border-radius:12px}
-    .rs-games-nav{
-      display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
-      margin:0 0 12px;padding:4px;border-radius:14px;background:#0c0c10;
-      border:1px solid #2a2a32;box-sizing:border-box;
+    .rs-games-nav{display:none!important}
+    .rs-games-stack{display:flex;flex-direction:column;gap:12px;margin:0 0 14px;width:100%}
+    .rs-game-panel{display:block;width:100%}
+    .rs-game-panel[hidden]{display:block!important}
+    .rs-game-card.rs-game-live{
+      width:100%;box-sizing:border-box;
+      background:linear-gradient(165deg,rgba(16,16,22,.98),rgba(10,10,14,.98));
     }
-    .rs-games-nav-btn{
-      min-height:42px;border:0;border-radius:10px;padding:8px 6px;cursor:pointer;
-      background:transparent;color:#9a9aa3;font:inherit;font-size:12px;font-weight:900;
-      letter-spacing:.04em;text-transform:uppercase;-webkit-tap-highlight-color:transparent;
-      transition:background .15s ease,color .15s ease,box-shadow .15s ease;
-    }
-    .rs-games-nav-btn:active{transform:scale(.97)}
-    .rs-games-nav-btn.on{
-      background:linear-gradient(135deg,rgba(124,58,237,.35),rgba(168,85,247,.22));
-      color:#ede9fe;box-shadow:inset 0 0 0 1px rgba(167,139,250,.55);
-    }
-    .rs-game-panel{display:none}
-    .rs-game-panel.on{display:block}
+    .rs-game-card.rs-game-roulette{border-color:rgba(255,106,0,.5);box-shadow:0 0 0 1px rgba(255,106,0,.12),inset 0 1px 0 rgba(255,255,255,.04)}
+    .rs-game-card.rs-game-dice{border-color:rgba(245,197,24,.45);box-shadow:0 0 0 1px rgba(245,197,24,.1),inset 0 1px 0 rgba(255,255,255,.04)}
+    .rs-game-card.rs-game-triki{border-color:rgba(124,58,237,.55);box-shadow:0 0 0 1px rgba(124,58,237,.14),inset 0 1px 0 rgba(255,255,255,.04)}
+    .rs-game-card .rs-game-ico{font-size:30px;line-height:1;margin:0 0 8px}
+    .rs-game-meta-row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;font-size:11px;font-weight:800;color:#9a9aa3}
+    .rs-game-meta-row span{padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
     .rs-game-play-title{font-size:22px;font-weight:900;margin:12px 0 4px}
     .rs-game-play-sub{font-size:13px;color:#9a9aa3;margin:0 0 14px}
     .rs-quiz-q{font-size:16px;font-weight:800;margin:0 0 12px;line-height:1.35}
@@ -2598,17 +2596,22 @@ body.feed-float-on #btn-scroll-top{
 
 
     .gender-grid,.gender-filter{display:flex;gap:8px;flex-wrap:wrap}
-    .gender-filter{padding:0 2px 10px;flex-direction:column;align-items:stretch;position:relative;z-index:2;pointer-events:auto}
+    .gender-filter{padding:6px 2px 8px;flex-direction:column;align-items:stretch;position:relative;z-index:2;pointer-events:auto}
     #btn-gender-toggle{display:none!important}
     #feed-gender-row{
-      display:flex!important;width:100%;gap:8px;flex-wrap:wrap;margin:0;
+      display:flex!important;width:100%;gap:8px;flex-wrap:nowrap;margin:0;
+      overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;
       position:relative;z-index:2;pointer-events:auto;-webkit-tap-highlight-color:rgba(124,58,237,.28);
     }
+    #feed-gender-row::-webkit-scrollbar{display:none;height:0}
     #posts-container{min-height:120px;position:relative;z-index:1}
     .gender-btn{
       flex:1;min-width:64px;border:1px solid #1c1c24;background:#0a0a0c;color:#a1a1aa;
       border-radius:12px;padding:10px 8px;font-weight:700;font-size:13px;cursor:pointer;
       touch-action:manipulation;-webkit-user-select:none;user-select:none;pointer-events:auto;
+    }
+    #feed-gender-row .gender-btn[data-gf]{
+      flex:0 0 auto;min-width:68px;padding:8px 12px;font-size:12px;white-space:nowrap;
     }
     .gender-btn.sel{background:#3b0764;color:#ede9fe;border-color:#5b21b6;box-shadow:0 0 12px rgba(124,58,237,.35)}
     #feed-gender-row .gender-btn[data-gf].sel{
@@ -3886,9 +3889,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           <span class="fs-ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg></span>
           <input type="search" id="feed-search" placeholder="Search posts, @users, #tags..." autocomplete="off"/>
         </div>
+        <div id="featured-slot"></div>
         <div class="gender-filter" id="feed-gender-filter" role="tablist" aria-label="Category filters">
           <button type="button" class="gender-btn sel" id="btn-gender-toggle" aria-hidden="true" tabindex="-1">Filter: All</button>
-          <div id="feed-gender-row" style="display:flex;width:100%;gap:8px;flex-wrap:wrap">
+          <div id="feed-gender-row" style="display:flex;width:100%;gap:8px;flex-wrap:nowrap">
             <button type="button" class="gender-btn sel" data-gf="all" role="tab" aria-selected="true">All</button>
             <button type="button" class="gender-btn" data-gf="man" role="tab" aria-selected="false">Men</button>
             <button type="button" class="gender-btn" data-gf="woman" role="tab" aria-selected="false">Women</button>
@@ -3911,7 +3915,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <span class="sort-ico">⏳</span><span>Ending Soon</span>
           </button>
         </div>
-        <div id="featured-slot"></div>
         <div id="posts-container"><div class="empty">Loading...</div></div>
         <div style="text-align:center;padding:18px 12px 8px;opacity:.75">
           <div style="font-size:11px;color:var(--muted);margin-bottom:8px">Donate to the site</div>
@@ -4088,7 +4091,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           <button type="button" class="explore-games-card" id="btn-explore-games" onclick="openChallengesHub({from:'explore'})">
             <div>
               <strong>GAMES</strong>
-              <div class="explore-card-sub">Roulette · Dice · Triki</div>
+              <div class="explore-card-sub">Ruin Roulette · Exposure Dice · Triki</div>
             </div>
             <span class="explore-card-arrow">›</span>
           </button>
@@ -4269,14 +4272,18 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             </div>
             <div id="wall-confessions-composer" class="wall-confessions-composer" aria-label="Write a confession" hidden>
               <div class="wall-confessions-prompt">What’s on your mind?</div>
+              <div class="wall-confessions-guest-note" id="wall-confessions-guest-note">Guests can publish anonymously · no account required</div>
               <div id="wall-confessions-collapsed" class="wall-confessions-collapsed">
                 <button type="button" class="wall-confessions-start" id="btn-wall-confession-start">Write something…</button>
               </div>
               <div id="wall-confessions-expanded" class="wall-confessions-expanded" hidden>
+                <label class="wall-confessions-hp" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">
+                  Website <input type="text" id="wall-confession-hp" name="website" tabindex="-1" autocomplete="off"/>
+                </label>
                 <textarea id="wall-confession-status" maxlength="4000" rows="3" placeholder="Write something…"></textarea>
                 <div class="wall-confessions-meta">
                   <span id="wall-confession-count">0 / 4000</span>
-                  <span class="wall-confessions-hint">Text only · no expiration</span>
+                  <span class="wall-confessions-hint">Anonymous · text only · no expiration</span>
                 </div>
                 <div class="wall-confessions-tiers" role="radiogroup" aria-label="Publication management">
                   <button type="button" class="wall-conf-tier on" data-tier="deletable" aria-pressed="true">
@@ -5404,7 +5411,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202611302015';
+    window.__RS_APP_BUILD='202612010515';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -5459,8 +5466,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202611302015';
-    var CHUNKS=["/app.202611302015.p0.js", "/app.202611302015.p1.js", "/app.202611302015.p2.js", "/app.202611302015.p3.js", "/app.202611302015.p4.js", "/app.202611302015.p5.js", "/app.202611302015.p6.js", "/app.202611302015.p7.js"];
+    var BUILD='202612010515';
+    var CHUNKS=["/app.202612010515.p0.js", "/app.202612010515.p1.js", "/app.202612010515.p2.js", "/app.202612010515.p3.js", "/app.202612010515.p4.js", "/app.202612010515.p5.js", "/app.202612010515.p6.js", "/app.202612010515.p7.js"];
 
     function paintEntered(){
       try{

@@ -46,12 +46,13 @@ assert(html.includes("name:'TRIKI'") || html.includes('TIC-TAC-TOE') || html.inc
 assert(html.includes("name:'DADOS'") || html.includes('EXPOSURE DICE'), 'Dados / Exposure Dice label');
 assert(html.includes('backFromDiceGame'), 'dice back returns to games');
 assert(html.includes("__gamesToolReturn='challenges'"), 'roulette/dice remember games hub');
-assert(html.includes('ROULETTE · DICE · TRIKI') || html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE'), 'promo lists three games');
+assert(html.includes('ROULETTE · DICE · TRIKI') || html.includes('TRIKI · DADOS · RUIN ROULETTE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TIC-TAC-TOE') || html.includes('RUIN ROULETTE · EXPOSURE DICE · TRIKI'), 'promo lists three games');
 assert(html.includes("allowedGames={roulette:1,dice:1,tic_tac_toe:1}"), 'hub filters to three games');
 assert(htmlOnly.includes('id="btn-open-games"'), 'legacy Feed Games hook retained');
 assert(htmlOnly.includes('id="btn-explore-games"'), 'Explore Games entry card');
 assert(!htmlOnly.includes('id="btn-explore-roulette"') && !htmlOnly.includes('id="btn-explore-dice"'), 'Explore PLAY chips moved into Games hub');
-assert(htmlOnly.includes('rs-games-nav') && html.includes('data-games-nav'), 'Games hub internal selector');
+assert(html.includes('rs-games-stack') && html.includes('data-game-panel'), 'Games hub vertical stack');
+assert(html.includes("data-open-game=") && html.includes('>PLAY<'), 'each game has PLAY');
 assert(!/id="btn-open-roulette"/.test(htmlOnly), 'Ruin Roulette no longer a standalone Feed card');
 
 console.log('\nExtend + Games checks passed');

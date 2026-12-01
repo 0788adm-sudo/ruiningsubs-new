@@ -7,7 +7,11 @@
 var fs = require('fs');
 var path = require('path');
 var root = path.join(__dirname, '..');
-var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var htmlOnly = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var html = htmlOnly + '\n' + fs.readFileSync(appFile, 'utf8');
 var adminReq = fs.readFileSync(path.join(root, 'api', 'admin-request.js'), 'utf8');
 
 function assert(cond, msg) {
@@ -57,7 +61,7 @@ assert(html.indexOf('asec-pinreq') >= 0 || html.indexOf('renderAdminPins') >= 0,
 assert(html.indexOf('asec-removereq') >= 0 || html.indexOf('renderAdminRemoves') >= 0, 'admin delete requests panel retained');
 
 // —— 6) Feed panel: content-first EXTENDED (Phase 1 — tools moved to Explore) ——
-var feedPanel = html.match(/id="panel-feed"[\s\S]*?id="posts-container"/);
+var feedPanel = htmlOnly.match(/id="panel-feed"[\s\S]*?id="posts-container"/);
 assert(!!feedPanel, 'panel-feed block extractable');
 var block = feedPanel[0];
 var iBanner = block.indexOf('class="banner"');
@@ -79,12 +83,13 @@ assert(block.indexOf('exposure-videos-entry') < 0, 'Exposure Videos chrome remov
 assert(block.indexOf('Generate ID') < 0 && block.indexOf('Get printed') < 0, 'ID/Print chrome removed from Feed');
 assert(iRouletteCard < 0, 'no standalone Ruin Roulette Feed card');
 assert(block.indexOf('feed-mode-tabs') < 0 && block.indexOf('data-feed-tab') < 0, 'no inline feed tabs inside panel-feed');
-assert(iSearch < iFilters && iFilters < iSort && iSort < iPosts, 'search → filters → sort → posts');
+var iFeatured = block.indexOf('featured-slot');
+assert(iSearch < iFeatured && iFeatured < iFilters && iFilters < iSort && iSort < iPosts, 'search → spotlight → filters → sort → posts');
 assert(html.indexOf('id="feed-float-switch"') >= 0, 'floating feed switch present');
 assert(html.indexOf('feed-float-switch') >= 0 && html.indexOf('data-feed-tab="extended"') >= 0 && html.indexOf('data-feed-tab="all"') >= 0, 'both feed tabs on floating switch');
 assert((html.match(/id="feed-float-switch"/g) || []).length === 1, 'exactly one floating feed switch');
 assert(/linear-gradient\(90deg,#7c3aed,#ff6a00\)/.test(html), 'feed tab active gradient retained');
-assert(html.indexOf('btn-explore-games') >= 0 && html.indexOf('Triki · Dados · Ruin Roulette') >= 0, 'Games live in Explore PLAY');
+assert(html.indexOf('btn-explore-games') >= 0 && (html.indexOf('Triki · Dados · Ruin Roulette') >= 0 || html.indexOf('Roulette · Dice · Triki') >= 0 || html.indexOf('Ruin Roulette · Exposure Dice · Triki') >= 0), 'Games live in Explore PLAY');
 
 // —— 7) Extended vs All Posts independence retained ——
 assert(html.indexOf('function openFeedExtended') >= 0 && html.indexOf('function openFeedAllPosts') >= 0, 'tab switch helpers retained');

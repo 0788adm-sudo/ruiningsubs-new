@@ -36,6 +36,11 @@ assert(!/No photo required/.test(html), 'composer hint does not say No photo');
 assert(app.includes('function publishConfessionStatus') && app.includes('function setupWallConfessionsComposer'), 'status publish + wire helpers');
 assert(app.includes('syncWallConfessionsComposer'), 'composer visibility sync');
 assert(app.includes("expires_at:null") && app.includes('isConfessionWrite'), 'confessions force no expiration on write');
+assert(app.includes('ensureConfessionPublisherIdentity') && app.includes('validateConfessionText'), 'guest identity + content validation');
+assert(app.includes('confessionRateGuard') && app.includes('CONFESSION_HOURLY_LIMIT'), 'confession rate limits');
+assert(html.includes('wall-confession-hp') || app.includes('wall-confession-hp'), 'honeypot anti-bot field');
+assert(html.includes('Guests can publish anonymously') || html.includes('wall-confessions-guest-note'), 'guest publish note on composer');
+assert(!/Sign in or continue as guest to publish/.test(app), 'no login-required toast for wall confessions');
 
 // —— No "No photo" placeholder for empty media ——
 assert(!/if\(!images\.length\)return '<div class="photo-grid[^']*No photo/.test(app), 'mediaHtml no longer returns No photo block');

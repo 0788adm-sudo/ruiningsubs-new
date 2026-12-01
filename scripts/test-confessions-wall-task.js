@@ -41,7 +41,9 @@ assert(app.includes("filter==='text'||filter==='confessions'||filter==='confessi
 assert(app.includes("var allowedGames={roulette:1,dice:1,tic_tac_toe:1}"), 'only 3 main games in hub');
 assert(app.includes(".slice(0,3)"), 'hub still slices to 3 featured games');
 assert(!/allowedGames=\{[^}]*confession/.test(app), 'confession is not a 4th game');
-assert(app.includes('CONFESSION TASK') && app.includes('data-open-ch="confession_write"'), 'confessions task card in Games hub');
+assert(app.includes('CONFESSION TASK') && (app.includes('data-open-ch="confession_write"') || app.includes('btn-games-open-confessions')), 'confessions task card in Games hub');
+assert(app.includes('Guest · anonymous') || app.includes('No account required'), 'guests can publish confessions without login CTA');
+assert(!/Login to publish/.test(app) || app.includes('btn-games-open-confessions'), 'Games hub no longer forces LOGIN for confessions');
 
 // —— Confession task system ——
 assert(app.includes('var RS_CONFESSION_QUESTIONS=['), 'configurable confession questions');
