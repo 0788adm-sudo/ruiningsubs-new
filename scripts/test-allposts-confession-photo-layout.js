@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * ALL POSTS visual layout: confessions as full-width status posts,
- * photo posts as internal 2-column grids — without breaking ID/PEA/Games.
+ * ALL POSTS compact preview layout:
+ * confessions + photos share the 2-col discovery grid;
+ * full content / actions open in detail — without breaking ID/PEA/Games.
  */
 var fs = require('fs');
 var path = require('path');
@@ -24,28 +25,25 @@ function assert(c, m) {
 
 assert(app.includes('function normalFeedPostHtml'), 'card renderer present in app bundle');
 assert(app.includes('nf-confession-card'), 'confession card class retained');
-assert(app.includes('nf-photo-card'), 'photo card class added');
-assert(app.includes('nf-wall-photo-grid'), 'wall photo grid markup');
-assert(app.includes("nf-photos-1") && app.includes('nf-photos-many'), 'single vs many photo grid modes');
-assert(app.includes("data-nf-act=\"lb\""), 'per-image lightbox action');
-assert(app.includes("data-nf-act=\"expand-text\""), 'confession expand action');
-assert(app.includes('nf-confession-more'), 'see more control for long confessions');
-assert(app.includes('keepLegacyThumb') || /isPeaOrIdPost[\s\S]{0,200}isGameTaskWallPost/.test(app), 'ID/PEA/Games keep legacy thumbs');
+assert(app.includes('nf-photo-card'), 'photo card class retained');
+assert(app.includes('nf-compact-card') && app.includes('nf-compact-media'), 'compact preview markup');
+assert(app.includes('previewClamp') || app.includes('Preview-only truncation'), 'description truncated in preview only');
+assert(!/data-nf-act="lb"/.test(app.slice(app.indexOf('function normalFeedPostHtml'), app.indexOf('function interactionScore'))), 'preview does not open per-image lightbox');
+assert(!/data-nf-act="expand-text"/.test(app.slice(app.indexOf('function normalFeedPostHtml'), app.indexOf('function interactionScore'))), 'preview does not inline-expand confessions');
 
-assert(html.includes('grid-column:1/-1') && html.includes('article.nf-confession-card'), 'confessions span full feed width');
-assert(html.includes('article.nf-photo-card') && /nf-photo-card\{[\s\S]*?grid-column:\s*1\/-1/.test(html), 'photo cards span full feed width');
-assert(html.includes('.nf-wall-photo-grid') && html.includes('repeat(2,minmax(0,1fr))'), 'photo grid is two columns');
-assert(html.includes('.nf-wall-photo-grid.nf-photos-1'), 'single photo avoids empty column');
-assert(html.includes('object-fit:cover'), 'uniform cover fit for photo cells');
-assert(html.includes('.nf-confession-text.is-clamped') && html.includes('.nf-confession-text.is-expanded'), 'clamp + expand confession text');
-assert(html.includes('article.nf-confession-card .normal-feed-reacts'), 'confession reactions stay visible');
+assert(html.includes('article.nf-confession-card'), 'confession styles retained');
+assert(html.includes('article.nf-photo-card') || html.includes('nf-compact-media'), 'photo/media preview styles present');
+assert(!/#explore-normal-posts > article\.nf-confession-card\{\s*grid-column:1\/-1/.test(html), 'confessions are not full-bleed');
+assert(!/#explore-normal-posts > article\.nf-photo-card\{\s*grid-column:1\/-1/.test(html), 'photos are not full-bleed');
+assert(/#explore-normal-posts\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), '2-column All Posts grid');
+assert(html.includes('object-fit:cover'), 'uniform cover fit for thumbs');
 assert(html.includes('article.nf-id-card') && html.includes('article.nf-pea-card'), 'ID/PEA card styles retained');
 
-// Functionality anchors
-assert(src.includes("data-nf-act=\"picker\"") && src.includes("data-nf-act=\"comment\"") && src.includes("data-nf-act=\"save\""), 'react/comment/pin actions retained');
-assert(src.includes('data-nf-act="hot"') || src.includes("data-nf-act=\"hot\""), 'hot action retained');
+// Functionality anchors — live in detail / global handlers, not only on feed cards
+assert(src.includes('openDetail') && (src.includes("data-nf-act=\"picker\"") || src.includes("act==='picker'") || src.includes('setReaction')) && (src.includes("data-nf-act=\"save\"") || src.includes("act==='save'") || src.includes('toggleSave')), 'react/save/detail retained in app');
+assert(src.includes('hotBumpWall') || src.includes("data-nf-act=\"hot\"") || src.includes("act==='hot'"), 'hot action retained');
 assert(html.includes('data-wall-filter="all"') && html.includes('data-wall-filter="text"') && html.includes('data-wall-filter="normal"'), 'wall filters retained');
 assert(html.includes('id="feed-float-switch"') && html.includes('id="posts-container"'), 'EXTENDED + switch retained');
-assert(app.includes('.photo-grid, .nf-wall-photo-grid') || app.includes(".photo-grid, .nf-wall-photo-grid"), 'lightbox discovers wall photo grid');
+assert(app.includes('function interleaveWallConfessions'), 'confession distribution helper');
 
 console.log('\nOK · allposts-confession-photo-layout');
