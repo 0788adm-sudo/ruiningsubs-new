@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612010636 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010636';
+/* Ruinexpose app bundle build 202612010650 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612010650';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -32278,12 +32278,15 @@ async function onIdFace(e){
         tags=tags.map(function(t){return String(t||'').toLowerCase().trim()});
         var title=String(r.title||'').toLowerCase();
         var desc=String(r.description||r.desc||'').toLowerCase();
+        var titleIsPea=title.indexOf('published pea')>=0||title==='pea'||title.indexOf('pea ')===0;
         if(idRenderMode==='pea'){
           // Prefer tags; title/desc only match explicit PEA wording (avoid "appear"/substring false hits).
+          // Also recover legacy mis-tags (title Published PEA + generated_id/profile_only).
           if(tags.indexOf('generated_pea')>=0||tags.indexOf('pea')>=0) return true;
-          return title.indexOf('published pea')>=0||title==='pea'||title.indexOf('pea ')===0
-            ||desc.indexOf('published pea')>=0;
+          return titleIsPea || desc.indexOf('published pea')>=0;
         }
+        // Never list clear PEA titles under Published IDs (even if mis-tagged generated_id).
+        if(titleIsPea || tags.indexOf('generated_pea')>=0||tags.indexOf('pea')>=0) return false;
         // id / idcard / generated_id — older posts often used just "id"
         return tags.indexOf('generated_id')>=0||tags.indexOf('idcard')>=0||tags.indexOf('id')>=0
           ||title.indexOf('published id')>=0||title==='id'||title.indexOf('id card')>=0
@@ -32380,6 +32383,17 @@ async function onIdFace(e){
               if(res&&res.error) return;
               pushRows((res&&res.data)||[]);
             });
+          }
+          // Recover legacy PEAs titled "Published PEA" but tagged generated_id/profile_only
+          // (tag queries alone never return them in PEA mode). Read-only — do not rewrite tags.
+          if(isPea && typeof fetchPublicSbPosts==='function'){
+            try{
+              var titleRows=await withTimeout(
+                Promise.resolve(fetchPublicSbPosts('title=eq.'+encodeURIComponent('Published PEA')+'&order=created_at.desc', 100, ARCH_COLS)),
+                8000
+              ).catch(function(){return []});
+              pushRows(titleRows||[]);
+            }catch(eTitlePea){}
           }
         }catch(eSbArch){console.warn('sb archive',eSbArch)}
         // Memory posts already in the app
