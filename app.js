@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612011835 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011835';
+/* Ruinexpose app bundle build 202612020516 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020516';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -5177,6 +5177,20 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011835';
         localStorage.removeItem('rs_email');
       }catch(e){}
       try{clearAdminSession()}catch(e){}
+      // Drop cached wallet identity so the next login re-reads DB truth.
+      try{
+        window.__fcLast=0;
+        window.__fcBalOk=false;
+        window.__fcBalAt=0;
+        window.__fcWalletUser='';
+        window.__fcSpendLocks={};
+        localStorage.removeItem('rs_fc_wallet_user');
+        if(typeof paintFcBalanceUi==='function') paintFcBalanceUi(0);
+        else{
+          var hn=document.getElementById('hdr-fc-n');
+          if(hn) hn.textContent='0 Coins';
+        }
+      }catch(e){}
       syncAuthShell();
       try{refreshProfileUI()}catch(e){}
       try{updateProfilePanel()}catch(e){}
@@ -11642,15 +11656,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011835';
       // CF miss/cold paths intermittently hang ~8–9s (same class as /avatars 404).
       // Never await bare fetch — post-login loadFagBalance probed MasterSan + mastersan
       // sequentially and froze navigation until both returned.
+      // CRITICAL: failures must return null — never invent balance 0 from timeouts/empty/errors.
       try{
+        if(!user) return null;
         if(typeof cfLikelyDown==='function' && cfLikelyDown()) return null;
         var r=await (typeof cfFetch==='function'
           ? cfFetch('/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500)
           : fetchWithTimeout(CF_API+'/wallet?user='+encodeURIComponent(user),{cache:'no-store'},2500));
-        if(!r || !r.ok) return 0;
-        var j=await r.json().catch(function(){return{}});
-        return Number(j.balance)||0;
-      }catch(e){ return 0; }
+        if(!r || !r.ok) return null;
+        var j=await r.json().catch(function(){return null});
+        if(!j || typeof j!=='object') return null;
+        if(j.ok===false) return null;
+        if(j.balance==null && j.coins==null) return null;
+        var bal=Number(j.balance!=null?j.balance:j.coins);
+        if(bal!==bal || bal<0) return null;
+        return bal;
+      }catch(e){ return null; }
     }
     async function cfWalletAdd(user, coins){
       var body=JSON.stringify({user:user,add:Number(coins)||0,action:'admin_credit'});
@@ -11991,22 +12012,46 @@ async function claimPayPalPack(p){
     window.confirmCoinPackPaid=confirmCoinPackPaid;
 
     var __fcBalInflight=null;
+    window.__fcBalOk=window.__fcBalOk||false;
+    window.__fcBalAt=window.__fcBalAt||0;
+    function paintFcBalanceUi(n){
+      n=Number(n);
+      if(n!==n || n<0) return;
+      try{
+        var el=document.getElementById('coin-balance');
+        var nEl=document.getElementById('coin-balance-n');
+        if(nEl) nEl.textContent=String(n);
+        else if(el) el.textContent='Balance: '+n+' Coins';
+        var h=document.getElementById('hdr-fc');
+        var hn=document.getElementById('hdr-fc-n');
+        if(hn)hn.textContent=n+' Coins';
+        else if(h)h.textContent=n+' Coins';
+      }catch(e){}
+    }
     async function loadFagBalance(){
       // Coalesce — boot + login + intervals used to stack 4× sequential CF wallet
       // probes (exact + lowercase + aliases). A single hung miss froze the shell.
+      // Never overwrite a known-good balance with 0 from failed/empty wallet probes.
       if(__fcBalInflight) return __fcBalInflight;
       __fcBalInflight=(async function(){
-      var el=document.getElementById('coin-balance');
       var uid=coinUserId();
       var n=0;
-      var bestWallet=String(uid||'');
+      var reliable=false;
+      var bestWallet=String(window.__fcWalletUser||uid||'');
+      var prevKnown=Number(window.__fcLast||0)||0;
       // Same numeric truth as /api/delete-post: highest of CF (exact/lowercase/aliases) and Supabase.
       // CF wallets are case-sensitive (MasterSan ≠ mastersan) — remember the funded key.
       function consider(v, walletKey){
-        v=Number(v)||0;
+        // null/undefined = probe failed or empty — NEVER treat as balance 0.
+        if(v==null || v!==v) return;
+        v=Number(v);
+        if(v!==v || v<0) return;
+        reliable=true;
         if(v>n){
           n=v;
           if(walletKey) bestWallet=String(walletKey);
+        }else if(walletKey && v===n && !bestWallet){
+          bestWallet=String(walletKey);
         }
       }
       try{
@@ -12021,48 +12066,58 @@ async function claimPayPalPack(p){
         var low=String(uid||'').toLowerCase();
         // Skip casefold probe when exact wallet already funded — CF miss on
         // "mastersan" while "MasterSan" hits used to hang ~8s after every login.
-        if(low && low!==String(uid||'') && n<=0) consider(await cfWalletGet(low), low);
+        if(low && low!==String(uid||'') && (!reliable || n<=0)) consider(await cfWalletGet(low), low);
       }catch(e){}
       try{
         var aliases=JSON.parse(localStorage.getItem('rs_wallet_alias')||'{}')||{};
-        var olds=Object.keys(aliases).filter(function(k){return aliases[k]===uid});
+        var olds=Object.keys(aliases).filter(function(k){return aliases[k]===uid || aliases[k]===String(uid||'').toLowerCase()});
         // Cap alias probes — never walk a long rename chain on the login path.
         for(var ai=0;ai<olds.length && ai<4;ai++){
           try{
             var ab=await cfWalletGet(olds[ai]);
-            if(ab){consider(ab, olds[ai]); try{await migrateCoinsOnRename(olds[ai],uid)}catch(e){}}
+            if(ab!=null){consider(ab, olds[ai]); if(ab>0){try{await migrateCoinsOnRename(olds[ai],uid)}catch(e){}}}
           }catch(e){}
-          if(n>0) break;
+          if(reliable && n>0) break;
         }
       }catch(e){}
       if(window.sb){
         try{
-          var r=await sbQueryTimeout(sb.from('coin_wallets').select('balance').eq('user_id',uid).maybeSingle(),4000,{data:null,error:null});
-          if(r&&r.data&&r.data.balance!=null) consider(r.data.balance, uid);
+          var r=await sbQueryTimeout(sb.from('coin_wallets').select('user_id,balance').eq('user_id',uid).maybeSingle(),4000,{data:null,error:null});
+          if(r&&r.data&&r.data.balance!=null) consider(r.data.balance, r.data.user_id||uid);
         }catch(e){}
         try{
           var low2=String(uid||'').toLowerCase();
-          if(low2 && low2!==String(uid||'') && n<=0){
-            var r2=await sbQueryTimeout(sb.from('coin_wallets').select('balance').eq('user_id',low2).maybeSingle(),4000,{data:null,error:null});
-            if(r2&&r2.data&&r2.data.balance!=null) consider(r2.data.balance, low2);
+          if(low2 && low2!==String(uid||'') && (!reliable || n<=0)){
+            var r2=await sbQueryTimeout(sb.from('coin_wallets').select('user_id,balance').eq('user_id',low2).maybeSingle(),4000,{data:null,error:null});
+            if(r2&&r2.data&&r2.data.balance!=null) consider(r2.data.balance, r2.data.user_id||low2);
           }
         }catch(e){}
+        // Case-insensitive DB fallback — source of truth when CF is degraded.
+        try{
+          if(uid && (!reliable || n<=0) && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
+            var r3=await sbQueryTimeout(sb.from('coin_wallets').select('user_id,balance').ilike('user_id',uid).order('balance',{ascending:false}).limit(5),4000,{data:null,error:null});
+            var rows3=(r3&&r3.data)?(Array.isArray(r3.data)?r3.data:[r3.data]):[];
+            for(var ri=0;ri<rows3.length;ri++){
+              if(rows3[ri]&&rows3[ri].balance!=null) consider(rows3[ri].balance, rows3[ri].user_id||uid);
+            }
+          }
+        }catch(e){}
+      }
+      if(!reliable){
+        // Keep last known good balance. Empty/failed responses must never become "0 Coins".
+        paintFcBalanceUi(prevKnown);
+        try{renderCoinPending()}catch(e){}
+        return prevKnown;
       }
       try{
         if(bestWallet && n>0) localStorage.setItem('rs_fc_wallet_user', bestWallet);
       }catch(e){}
       window.__fcWalletUser=bestWallet||uid;
+      window.__fcBalOk=true;
+      window.__fcBalAt=Date.now();
+      paintFcBalanceUi(n);
       try{
-        var nEl=document.getElementById('coin-balance-n');
-        if(nEl) nEl.textContent=String(n);
-        else if(el) el.textContent='Balance: '+n+' Coins';
-        var h=document.getElementById('hdr-fc');
-        var hn=document.getElementById('hdr-fc-n');
-        if(hn)hn.textContent=n+' Coins';
-        else if(h)h.textContent=n+' Coins';
-      }catch(e){}
-      try{
-        var prev=Number(window.__fcLast||0);
+        var prev=prevKnown;
         if(n>prev){
           var arr=loadCoinPending();
           var gained=n-prev;
@@ -12119,22 +12174,50 @@ async function claimPayPalPack(p){
         try{showAuth('login')}catch(e){}
         return false;
       }
+      // Prefer exact funded CF casing (MasterSan ≠ mastersan).
+      var walletUser=uid;
+      try{walletUser=String(window.__fcWalletUser||localStorage.getItem('rs_fc_wallet_user')||uid||'').replace(/^@/,'').trim()||uid}catch(e){walletUser=uid}
+      var walletUsers=[];
+      try{walletUsers=(typeof walletAliasListFor==='function'?walletAliasListFor(walletUser):[])||[]}catch(e){walletUsers=[]}
+      if(walletUsers.indexOf(uid)<0) walletUsers.push(uid);
       refId=String(refId||(action+'_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7)));
-      var lockKey=uid+'|'+action+'|'+refId;
-      if(window.__fcSpendLocks[lockKey]) return false;
+      var lockKey=String(walletUser||uid)+'|'+action+'|'+refId;
+      var userLock='user:'+String(walletUser||uid).toLowerCase();
+      if(window.__fcSpendLocks[lockKey] || window.__fcSpendLocks[userLock]){
+        toast('Another Coin spend is in progress. Please wait.');
+        return false;
+      }
       window.__fcSpendLocks[lockKey]=Date.now();
+      window.__fcSpendLocks[userLock]=Date.now();
       try{
-        // Preferred: atomic /api/fc-spend (idempotent ledger)
+        // Preferred: atomic /api/fc-spend (idempotent ledger + server balance truth)
         try{
           var apiR=await fetch('/api/fc-spend',{
             method:'POST',
             headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({user:uid,action:action,ref:refId,coins:cost}),
+            body:JSON.stringify({
+              user:walletUser||uid,
+              walletUser:walletUser||uid,
+              walletUsers:walletUsers,
+              action:action,
+              ref:refId,
+              coins:cost
+            }),
             cache:'no-store'
           });
           var apiJ=await apiR.json().catch(function(){return{}});
           if(apiJ&&apiJ.ok){
-            if(apiJ.balance!=null) window.__fcLast=Number(apiJ.balance)||window.__fcLast;
+            if(apiJ.balance!=null){
+              window.__fcLast=Number(apiJ.balance);
+              window.__fcBalOk=true;
+              paintFcBalanceUi(window.__fcLast);
+            }
+            if(apiJ.wallet_user||apiJ.user){
+              try{
+                var wu=String(apiJ.wallet_user||apiJ.user||'');
+                if(wu){window.__fcWalletUser=wu;localStorage.setItem('rs_fc_wallet_user',wu)}
+              }catch(eW){}
+            }
             if(apiJ.reused){
               toast('Already paid · '+action+' (no extra charge)');
             }else{
@@ -12143,21 +12226,44 @@ async function claimPayPalPack(p){
             try{await loadFagBalance()}catch(e){}
             return true;
           }
+          if(apiJ&&apiJ.error==='in_progress'){
+            toast('Another Coin spend is in progress. Please wait.');
+            return false;
+          }
           if(apiJ&&apiJ.error==='insufficient'){
+            // Only trust server-reported balance — never invent 0 from a blank response.
+            if(apiJ.balance!=null || apiJ.have!=null){
+              var have=Number(apiJ.balance!=null?apiJ.balance:apiJ.have);
+              if(have===have && have>=0){
+                window.__fcLast=have;
+                window.__fcBalOk=true;
+                paintFcBalanceUi(have);
+              }
+            }
             toast('Insufficient Coins — need '+cost+' Coins');
             try{openNeedCoins({cost:cost,why:action,action:action})}catch(e){}
             return false;
           }
         }catch(e){}
-        // Fallback: CF wallet direct
+        // Fallback: CF wallet direct (funded casing first)
         try{
-          var cf=await cfWalletSpend(uid,cost,action,refId);
+          var cf=await cfWalletSpend(walletUser||uid,cost,action,refId);
           if(cf&&cf.ok){
+            if(cf.balance!=null){
+              window.__fcLast=Number(cf.balance)||window.__fcLast;
+              window.__fcBalOk=true;
+              paintFcBalanceUi(window.__fcLast);
+            }
             toast('-'+cost+' Coins · '+action);
             try{await loadFagBalance()}catch(e){}
             return true;
           }
           if(cf&&cf.error==='insufficient'){
+            if(cf.balance!=null){
+              window.__fcLast=Number(cf.balance)||0;
+              window.__fcBalOk=true;
+              paintFcBalanceUi(window.__fcLast);
+            }
             toast('Insufficient Coins — need '+cost+' Coins');
             try{openNeedCoins({cost:cost,why:action,action:action})}catch(e){}
             return false;
@@ -12165,25 +12271,40 @@ async function claimPayPalPack(p){
         }catch(e){}
         if(window.sb){
           try{
-            var w=await sb.from('coin_wallets').select('balance').eq('user_id',uid).maybeSingle();
-            var bal=(w.data&&w.data.balance)||0;
-            if(bal<cost){
-              toast('Insufficient Coins — need '+cost+' Coins');
-              try{openNeedCoins({cost:cost,why:action})}catch(e){}
-              return false;
+            // Conditional gte update — prevents two concurrent spends racing the same row.
+            var spendUsers=[walletUser||uid].concat(walletUsers||[]);
+            var seenSpend={};
+            for(var si=0;si<spendUsers.length;si++){
+              var su=String(spendUsers[si]||'').replace(/^@/,'').trim();
+              if(!su || seenSpend[su]) continue;
+              seenSpend[su]=1;
+              var w=await sb.from('coin_wallets').select('user_id,balance').eq('user_id',su).maybeSingle();
+              var bal=Number(w&&w.data&&w.data.balance);
+              if(bal!==bal) continue;
+              if(bal<cost) continue;
+              var next=bal-cost;
+              var patched=await sb.from('coin_wallets').update({balance:next}).eq('user_id',su).gte('balance',cost).select('balance').maybeSingle();
+              if(patched&&patched.data&&patched.data.balance!=null){
+                window.__fcLast=Number(patched.data.balance)||next;
+                window.__fcBalOk=true;
+                window.__fcWalletUser=su;
+                try{localStorage.setItem('rs_fc_wallet_user',su)}catch(eS){}
+                paintFcBalanceUi(window.__fcLast);
+                toast('-'+cost+' Coins · '+action);
+                try{await loadFagBalance()}catch(e){}
+                try{await sb.from('coin_ledger').insert({user_id:su,kind:'spend',action:action,coins:cost,ref:refId||null})}catch(e2){}
+                return true;
+              }
             }
-            await sb.from('coin_wallets').update({balance:bal-cost}).eq('user_id',uid);
-            toast('-'+cost+' Coins · '+action);
-            try{await loadFagBalance()}catch(e){}
-            try{await sb.from('coin_ledger').insert({user_id:uid,kind:'spend',action:action,coins:cost,ref:refId||null})}catch(e2){}
-            return true;
           }catch(e){}
         }
-        toast('Insufficient Coins — need '+cost+' Coins');
-        try{openNeedCoins({cost:cost,why:action})}catch(e){}
+        // Network/backend failure — do NOT claim insufficient / invent balance 0.
+        toast('Could not verify Coins balance. Try again.');
+        try{await loadFagBalance()}catch(e){}
         return false;
       }finally{
-        setTimeout(function(){try{delete window.__fcSpendLocks[lockKey]}catch(e){}},2500);
+        try{delete window.__fcSpendLocks[lockKey]}catch(e){}
+        try{delete window.__fcSpendLocks[userLock]}catch(e){}
       }
     }
     async function apiGamePlay(payload){
@@ -12744,9 +12865,17 @@ async function claimPayPalPack(p){
       var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
       if(!name){toast('Fill Name / @ / Telegram before paying with Coins');return}
       if(!requireConsent('consent-pe')) return;
-      var bal=0;
-      try{bal=await cfWalletGet(coinUserId())}catch(e){bal=-1}
-      if(bal<0){
+      var bal=null;
+      try{bal=await cfWalletGet(coinUserId())}catch(e){bal=null}
+      if(bal==null){
+        try{bal=await loadFagBalance()}catch(e){bal=null}
+      }
+      if(bal==null || bal!==bal || !window.__fcBalOk){
+        // Prefer last known good when CF probe failed but we already synced.
+        var kept=Number(window.__fcLast||0);
+        if(window.__fcBalOk && kept===kept && kept>=0) bal=kept;
+      }
+      if(bal==null || bal!==bal){
         toast('Could not read Coins balance — try again');
         return;
       }
@@ -20119,6 +20248,17 @@ function pendingRouletteTasks(){
         setTimeout(forceTop,0);
         setTimeout(forceTop,50);
       }
+      // Soft-refresh Coins from DB truth on every real section enter (throttled).
+      // Buys must not be the only place that re-syncs the wallet.
+      try{
+        if(!opts.quiet && !opts.prefetch && typeof loadFagBalance==='function'){
+          var nowBal=Date.now();
+          if(!window.__fcBalNavAt || (nowBal-Number(window.__fcBalNavAt||0))>2000){
+            window.__fcBalNavAt=nowBal;
+            Promise.resolve().then(function(){ return loadFagBalance(); }).catch(function(){});
+          }
+        }
+      }catch(eBalNav){}
     }
     var gtTab='feed';
     var GT_TARGET=80;
@@ -36553,15 +36693,26 @@ async function onIdFace(e){
               || !(typeof isRegistered==='function'&&isRegistered());
           }catch(e){isAnon=true}
           var bal=Number(window.__fcLast||0)||0;
+          var balOk=!!window.__fcBalOk;
           if(!isAnon){
-            try{bal=Number(await loadFagBalance())||0}catch(e){}
+            try{
+              var loaded=await loadFagBalance();
+              if(loaded!=null && Number(loaded)===Number(loaded)){
+                bal=Number(loaded)||0;
+                balOk=!!window.__fcBalOk || bal>0 || balOk;
+              }
+            }catch(e){}
           }else{
             bal=0;
+            balOk=true;
           }
           if(balLab){
             if(isAnon){
               balLab.style.display='block';
               balLab.textContent='Guest session · pay $5 directly (no account required). Coins require a registered account.';
+            }else if(!balOk && bal<=0){
+              balLab.style.display='block';
+              balLab.innerHTML='Checking your Coins balance…';
             }else{
               balLab.style.display='block';
               balLab.innerHTML='Your balance: <strong style="color:#fff">'+bal+' Coins</strong>'+(bal>=delCost?' · enough to delete now.':' · need '+delCost+' Coins, or pay $5 below.');
@@ -36570,7 +36721,7 @@ async function onIdFace(e){
           paintRemoveCoinsPayButton(fc, delCost);
           if(isAnon){
             if(buy) buy.style.display='none';
-          }else if(bal>=delCost){
+          }else if(!balOk || bal>=delCost){
             if(buy) buy.style.display='none';
           }else{
             // Registered, low balance: keep $5 delete pay AND separate Recharge Coins entry.
@@ -36729,11 +36880,27 @@ async function onIdFace(e){
         }
         if(j && (j.error==='insufficient'||j.error==='insufficient_fc'||r.status===402)){
           window.__lastDeleteStatus='insufficient';
-          try{if(j.balance!=null) window.__fcLast=Number(j.balance)||0}catch(e){}
+          // Only trust an explicit server-reported balance — never invent 0.
+          try{
+            if(j.balance!=null || j.have!=null){
+              var srvHave=Number(j.balance!=null?j.balance:j.have);
+              if(srvHave===srvHave && srvHave>=0){
+                window.__fcLast=srvHave;
+                window.__fcBalOk=true;
+                paintFcBalanceUi(srvHave);
+              }
+            }
+          }catch(e){}
           try{await loadFagBalance()}catch(e){}
           var have=j.have!=null?j.have:(j.balance!=null?j.balance:window.__fcLast);
           toast('Insufficient Coins — need '+(j.need||j.cost||((typeof FC_COSTS!=='undefined'&&FC_COSTS.delete)||10))+' Coins'+(have!=null?(' · have '+have):''));
           try{openNeedCoins({cost:j.need||j.cost||((typeof FC_COSTS!=='undefined'&&FC_COSTS.delete)||10),why:'delete',action:'delete'})}catch(e){try{openCoinShop()}catch(err){}}
+          return false;
+        }
+        if(j && (j.error==='balance_unavailable' || j.error==='sb_unavailable')){
+          window.__lastDeleteStatus='balance_unavailable';
+          toast('Could not verify Coins balance. Try again — no charge yet.');
+          try{await loadFagBalance()}catch(e){}
           return false;
         }
         if(j && (j.error==='spend_timeout' || j.error==='awaiting_spend_verify' || j.error==='spend_not_found' || j.error==='delete_in_progress' || r.status===409 || r.status===503)){
@@ -37127,16 +37294,27 @@ async function onIdFace(e){
       var txnId=String(txnRow.transactionId||'');
       try{
         deleteRequestProgress(true,'checking_balance',{txn:txnId});
-        var bal=0;
-        try{bal=Number(await loadFagBalance())||0}catch(e){bal=Number(window.__fcLast||0)||0}
+        var bal=Number(window.__fcLast||0)||0;
+        var balReliable=!!window.__fcBalOk;
+        try{
+          var loadedBal=await loadFagBalance();
+          if(loadedBal!=null && Number(loadedBal)===Number(loadedBal)){
+            bal=Number(loadedBal)||0;
+            balReliable=!!window.__fcBalOk || bal>0 || balReliable;
+          }
+        }catch(e){bal=Number(window.__fcLast||0)||0}
         var aliases=walletAliasListFor(uid);
         // Prefer the exact CF wallet key that holds the header balance (case-sensitive).
         var fundedUser=String(window.__fcWalletUser||uid);
         try{
           for(var ai=0;ai<aliases.length;ai++){
-            var probe=0;
-            try{probe=Number(await cfWalletGet(aliases[ai]))||0}catch(e){probe=0}
+            var probeRaw=null;
+            try{probeRaw=await cfWalletGet(aliases[ai])}catch(e){probeRaw=null}
+            if(probeRaw==null) continue;
+            var probe=Number(probeRaw)||0;
+            balReliable=true;
             if(probe>=cost){fundedUser=aliases[ai];bal=Math.max(bal,probe);break}
+            if(probe>bal){bal=probe;fundedUser=aliases[ai]}
           }
         }catch(e){}
         try{localStorage.setItem('rs_fc_wallet_user', fundedUser)}catch(e){}
@@ -37171,7 +37349,9 @@ async function onIdFace(e){
           }
         }catch(e){}
 
-        if(!charged && bal<cost){
+        // Only block locally when we have a RELIABLE balance reading below cost.
+        // Failed/empty wallet loads must never invent "have 0" — backend verifies DB truth.
+        if(!charged && balReliable && bal<cost){
           deleteRequestProgress(true,'failed_no_charge',{detail:'Need '+cost+' Coins · have '+bal,txn:txnId});
           toast('Insufficient Coins — need '+cost+' Coins · have '+bal);
           try{
@@ -37229,8 +37409,14 @@ async function onIdFace(e){
               }
             }catch(e){}
             if(!charged){
-              try{bal=Number(await loadFagBalance())||0}catch(e){}
-              if(bal<cost){
+              try{
+                var reBal=await loadFagBalance();
+                if(reBal!=null && Number(reBal)===Number(reBal)){
+                  bal=Number(reBal)||0;
+                  balReliable=!!window.__fcBalOk || bal>0 || balReliable;
+                }
+              }catch(e){}
+              if(balReliable && bal<cost){
                 deleteRequestProgress(true,'failed_no_charge',{detail:'Need '+cost+' Coins · have '+bal,txn:txnId});
                 toast('Insufficient Coins — need '+cost+' Coins · have '+bal);
                 patchDeleteTxn(id,uid,{status:'failed_no_charge'});
@@ -38346,15 +38532,26 @@ async function onIdFace(e){
             || !(typeof isRegistered==='function'&&isRegistered());
         }catch(e){isAnon=true}
         var bal=Number(window.__fcLast||0)||0;
+        var balOk=!!window.__fcBalOk;
         if(!isAnon){
-          try{bal=Number(await loadFagBalance())||0}catch(e){}
+          try{
+            var loaded=await loadFagBalance();
+            if(loaded!=null && Number(loaded)===Number(loaded)){
+              bal=Number(loaded)||0;
+              balOk=!!window.__fcBalOk || bal>0 || balOk;
+            }
+          }catch(e){}
         }else{
           bal=0;
+          balOk=true;
         }
         if(balLab){
           if(isAnon){
             balLab.style.display='block';
             balLab.textContent='Guest session · pay $5 directly (no account required). Coins require a registered account.';
+          }else if(!balOk && bal<=0){
+            balLab.style.display='block';
+            balLab.innerHTML='Checking your Coins balance…';
           }else{
             balLab.style.display='block';
             balLab.innerHTML='Your balance: <strong style="color:#fff">'+bal+' Coins</strong>'+(bal>=pinCost?' · enough to pin now.':' · need '+pinCost+' Coins, or pay $5 below.');
@@ -38363,7 +38560,7 @@ async function onIdFace(e){
         paintPinCoinsPayButton(fc, pinCost);
         if(isAnon){
           if(buy) buy.style.display='none';
-        }else if(bal>=pinCost){
+        }else if(!balOk || bal>=pinCost){
           if(buy) buy.style.display='none';
         }else{
           if(buy) buy.style.display='block';
@@ -38405,14 +38602,22 @@ async function onIdFace(e){
         return false;
       }
       var balPre=Number(window.__fcLast||0)||0;
-      try{balPre=Number(await loadFagBalance())||balPre}catch(e){}
-      if(balPre<cost){
+      var balReliable=!!window.__fcBalOk;
+      try{
+        var loadedPin=await loadFagBalance();
+        if(loadedPin!=null && Number(loadedPin)===Number(loadedPin)){
+          balPre=Number(loadedPin)||0;
+          balReliable=!!window.__fcBalOk || balPre>0 || balReliable;
+        }
+      }catch(e){}
+      // Only block locally on a reliable low reading — backend verifies DB truth before reject.
+      if(balReliable && balPre<cost){
         try{openNeedCoins({cost:cost,why:'pin',action:'pin'})}catch(e){try{openCoinShop()}catch(err){}}
         return false;
       }
       payProgress(true,'Pin · '+cost+' Coins','Charging coins…',25);
       var ok=await spendFagCoins('pin', String(id));
-      if(!ok){payProgress(false);try{openNeedCoins({cost:cost,why:'pin',action:'pin'})}catch(e){try{openCoinShop()}catch(err){}}return false}
+      if(!ok){payProgress(false);return false}
       payProgress(true,'Pin · '+cost+' Coins','Pinning on the site…',70);
       var pinDone=false;
       setTimeout(function(){if(!pinDone){payProgress(true,'Pinned','Closing…',100);setTimeout(function(){payProgress(false)},600)}},8000);

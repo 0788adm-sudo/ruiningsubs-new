@@ -378,57 +378,86 @@ function deleteRefundRef(user, postId) {
   return String(`delete-refund:${postId}:${user}`).slice(0, 120);
 }
 
+/** null = probe failed/empty — never invent balance 0 from transport errors. */
 async function cfWalletBalance(user, timeoutMs) {
-  const res = await cfFetch(
-    '/wallet?user=' + encodeURIComponent(user),
-    null,
-    timeoutMs == null ? 12000 : Number(timeoutMs) || 12000
-  );
-  if (!(res.json && res.json.ok !== false) && !res.ok) return 0;
-  return Number((res.json && res.json.balance) || 0) || 0;
+  try {
+    const res = await cfFetch(
+      '/wallet?user=' + encodeURIComponent(user),
+      null,
+      timeoutMs == null ? 12000 : Number(timeoutMs) || 12000
+    );
+    if (!(res.json && res.json.ok !== false) && !res.ok) return null;
+    if (!res.json || res.json.balance == null) return null;
+    const bal = Number(res.json.balance);
+    return bal === bal && bal >= 0 ? bal : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 async function sbWalletBalance(user) {
-  const client = sbClient();
-  if (client) {
-    const q = await client.from('coin_wallets').select('balance').eq('user_id', user).maybeSingle();
-    if (q.error) return 0;
-    return Number((q.data && q.data.balance) || 0) || 0;
+  try {
+    const client = sbClient();
+    if (client) {
+      const q = await client.from('coin_wallets').select('balance').eq('user_id', user).maybeSingle();
+      if (q.error) return null;
+      if (!q.data || q.data.balance == null) return null;
+      const bal = Number(q.data.balance);
+      return bal === bal && bal >= 0 ? bal : null;
+    }
+    const rest = await sbRest(
+      '/rest/v1/coin_wallets?select=balance&user_id=eq.' + encodeURIComponent(user) + '&limit=1'
+    );
+    if (!rest.ok) return null;
+    const rows = Array.isArray(rest.data) ? rest.data : [];
+    if (!rows.length || rows[0].balance == null) return null;
+    const bal = Number(rows[0].balance);
+    return bal === bal && bal >= 0 ? bal : null;
+  } catch (_) {
+    return null;
   }
-  const rest = await sbRest(
-    '/rest/v1/coin_wallets?select=balance&user_id=eq.' + encodeURIComponent(user) + '&limit=1'
-  );
-  if (!rest.ok) return 0;
-  const rows = Array.isArray(rest.data) ? rest.data : [];
-  return Number((rows[0] && rows[0].balance) || 0) || 0;
 }
 
 /**
  * Same numeric FC the header should show: pick the highest available wallet
  * across CF case variants, optional aliases, and Supabase coin_wallets (never
  * hide SB coins behind a near-empty CF key). Parallel short lookups.
+ * reliable=false → every probe failed; callers must NOT treat as have:0.
  */
 async function resolveFcBalance(rawUser, extraUsers) {
   const candidates = walletUserCandidates(rawUser, extraUsers);
-  let best = { user: candidates[0] || walletUser(rawUser), balance: 0, source: 'cf' };
+  let best = {
+    user: candidates[0] || walletUser(rawUser),
+    balance: 0,
+    source: 'none',
+    reliable: false
+  };
   const jobs = [];
   for (let i = 0; i < candidates.length; i++) {
     const u = candidates[i];
     jobs.push(
       cfWalletBalance(u, 12000)
-        .then((bal) => ({ user: u, balance: Number(bal) || 0, source: 'cf' }))
-        .catch(() => ({ user: u, balance: 0, source: 'cf' }))
+        .then((bal) => ({ user: u, balance: bal, source: 'cf' }))
+        .catch(() => ({ user: u, balance: null, source: 'cf' }))
     );
     jobs.push(
       sbWalletBalance(u)
-        .then((bal) => ({ user: u, balance: Number(bal) || 0, source: 'supabase' }))
-        .catch(() => ({ user: u, balance: 0, source: 'supabase' }))
+        .then((bal) => ({ user: u, balance: bal, source: 'supabase' }))
+        .catch(() => ({ user: u, balance: null, source: 'supabase' }))
     );
   }
   const results = await Promise.all(jobs);
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
-    if (r.balance > best.balance) best = r;
+    if (r.balance == null) continue;
+    if (!best.reliable || r.balance > best.balance) {
+      best = {
+        user: r.user,
+        balance: Number(r.balance) || 0,
+        source: r.source,
+        reliable: true
+      };
+    }
   }
   return best;
 }
@@ -491,6 +520,13 @@ async function spendSupabaseFc(user, cost, ref) {
   // Balance check BEFORE claiming the idempotency slot — never leave a
   // ledger row that blocks a later real spend after an insufficient attempt.
   bal = await sbWalletBalance(user);
+  if (bal == null) {
+    const priorMiss = ref ? await findSbDeleteSpend(user, ref, cost) : null;
+    if (priorMiss) {
+      return { ok: true, reused: true, balance: null, source: 'supabase', user, coins: cost };
+    }
+    return { ok: false, error: 'sb_unavailable', balance: null, need: cost };
+  }
   if (bal < cost) {
     // Still honor an existing successful claim (double-click after real spend).
     const prior = ref ? await findSbDeleteSpend(user, ref, cost) : null;
@@ -537,6 +573,7 @@ async function spendSupabaseFc(user, cost, ref) {
   }
 
   bal = await sbWalletBalance(user);
+  if (bal == null) return { ok: false, error: 'sb_unavailable', balance: null, need: cost };
   if (bal < cost) return { ok: false, error: 'insufficient', balance: bal, need: cost };
   const next = bal - cost;
   const rest = await sbRest('/rest/v1/coin_wallets?user_id=eq.' + encodeURIComponent(user) + '&balance=gte.' + cost, {
@@ -612,6 +649,19 @@ async function spendDeleteFc(rawUser, postId, idemRef, extraUsers) {
 
   // --- Authoritative balance (same truth as header) ---
   const resolved = await resolveFcBalance(rawUser, extraUsers);
+  if (!resolved.reliable) {
+    // Never report "insufficient · have 0" when every wallet probe failed.
+    return {
+      ok: false,
+      error: 'balance_unavailable',
+      need: cost,
+      balance: null,
+      have: null,
+      ref,
+      user: resolved.user || primary,
+      source: null
+    };
+  }
   if ((Number(resolved.balance) || 0) < cost) {
     return {
       ok: false,
@@ -630,7 +680,8 @@ async function spendDeleteFc(rawUser, postId, idemRef, extraUsers) {
   const sbBalances = await Promise.all(
     candidates.map(async (u) => {
       try {
-        return { user: u, balance: await sbWalletBalance(u) };
+        const bal = await sbWalletBalance(u);
+        return { user: u, balance: bal == null ? 0 : Number(bal) || 0 };
       } catch (_) {
         return { user: u, balance: 0 };
       }
@@ -726,11 +777,12 @@ async function spendDeleteFc(rawUser, postId, idemRef, extraUsers) {
   // Re-resolve after failures — never claim have:0 when the header wallet still has FC.
   const again = await resolveFcBalance(rawUser, extraUsers);
   const have = Math.max(
-    Number(again.balance) || 0,
-    Number(resolved.balance) || 0,
+    again.reliable ? Number(again.balance) || 0 : 0,
+    resolved.reliable ? Number(resolved.balance) || 0 : 0,
     bestSb.balance,
     bestCfHave
   );
+  const anyReliable = !!(again.reliable || resolved.reliable || bestSb.balance > 0 || bestCfHave > 0);
 
   if (have >= cost && (sawTimeout || lastCfError === 'spend_timeout')) {
     return {
@@ -743,6 +795,19 @@ async function spendDeleteFc(rawUser, postId, idemRef, extraUsers) {
       ref,
       user: again.user || bestCfUser || primary,
       source: again.source || 'cf'
+    };
+  }
+
+  if (!anyReliable && lastCfError !== 'insufficient') {
+    return {
+      ok: false,
+      error: lastCfError === 'spend_timeout' ? 'spend_timeout' : 'balance_unavailable',
+      need: cost,
+      balance: null,
+      have: null,
+      ref,
+      user: again.user || bestCfUser || primary,
+      source: again.source || null
     };
   }
 
@@ -1173,8 +1238,8 @@ async function statusForDeleteTxn(rawUser, postId, spendIdem, walletExtras) {
     ok: true,
     status: 'pending',
     postId: canonicalId,
-    have: Number(resolved.balance) || 0,
-    balance: Number(resolved.balance) || 0,
+    have: resolved.reliable ? Number(resolved.balance) || 0 : null,
+    balance: resolved.reliable ? Number(resolved.balance) || 0 : null,
     wallet_user: resolved.user || candidates[0] || rawUser,
     transactionId: spendIdem,
     detail: 'No completed spend for this transaction yet.'
@@ -1471,10 +1536,18 @@ async function handleDeletePost(req, res, ctx) {
       if (!spend.ok) {
         const code = spend.error || 'spend_failed';
         const status =
-          code === 'insufficient' ? 402 : code === 'spend_timeout' ? 503 : spend.status || 400;
+          code === 'insufficient'
+            ? 402
+            : code === 'spend_timeout' || code === 'balance_unavailable' || code === 'sb_unavailable'
+              ? 503
+              : spend.status || 400;
         return json(res, status, {
           error: code,
-          detail: spend.detail || null,
+          detail:
+            spend.detail ||
+            (code === 'balance_unavailable' || code === 'sb_unavailable'
+              ? 'Could not verify Coins balance. Try again — no charge yet.'
+              : null),
           need: spend.need ?? cost,
           have: spend.have != null ? spend.have : spend.balance,
           balance: spend.balance,

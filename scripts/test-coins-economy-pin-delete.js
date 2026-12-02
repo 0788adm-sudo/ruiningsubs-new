@@ -9,6 +9,9 @@ var fs = require('fs');
 var path = require('path');
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var appPath = path.join(root, 'app.js');
+var app = fs.existsSync(appPath) ? fs.readFileSync(appPath, 'utf8') : '';
+html = html + '\n' + app;
 var spend = fs.readFileSync(path.join(root, 'api', 'fc-spend.js'), 'utf8');
 
 function assert(cond, msg) {

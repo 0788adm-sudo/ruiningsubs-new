@@ -1,5 +1,5 @@
 {
-  "build": "202612011835",
+  "build": "202612020516",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
   "note": "DM persistence: in-memory cache, no empty wipe, realtime ingest, optimistic send/retry"
