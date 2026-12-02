@@ -1,5 +1,6 @@
 // Reliable DM proxy — case-insensitive Supabase reads/writes with hard timeouts.
-// Keeps Cloudflare comments as an optional mirror; never blocks the thread paint.
+// Source of truth: public.messages (from_user, to_user, body, created_at, id).
+// Cloudflare comments are an optional mirror only when Supabase returns nothing.
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://snlpdolzhzcbbdyxqlnb.supabase.co';
 const SUPABASE_ANON =
@@ -34,6 +35,10 @@ function dmThreadId(a, b) {
       .sort()
       .join('__')
   );
+}
+
+function sameUser(a, b) {
+  return cleanUser(a).toLowerCase() === cleanUser(b).toLowerCase();
 }
 
 function readBody(req) {
@@ -94,6 +99,105 @@ async function sbFetch(path, opts, ms) {
   }
 }
 
+function normalizeRow(m, fallbackTo) {
+  if (!m) return null;
+  var body = String(m.body || m.text || '').trim();
+  if (!body) return null;
+  return {
+    id: m.id != null ? m.id : null,
+    from_user: m.from_user || m.username || '',
+    to_user: m.to_user || fallbackTo || '',
+    body: body,
+    image_url: m.image_url || null,
+    created_at: m.created_at || new Date().toISOString(),
+    read: !!m.read,
+    client_id: m.client_id || null,
+  };
+}
+
+function dedupeMessages(rows) {
+  var byId = {};
+  var bySoft = {};
+  var out = [];
+  (rows || []).forEach(function (raw) {
+    var m = normalizeRow(raw);
+    if (!m) return;
+    if (m.id != null && m.id !== '') {
+      var idKey = String(m.id);
+      if (byId[idKey]) return;
+      byId[idKey] = 1;
+      out.push(m);
+      return;
+    }
+    var soft =
+      String(m.from_user || '').toLowerCase() +
+      '|' +
+      String(m.body || '') +
+      '|' +
+      String(m.created_at || '');
+    if (bySoft[soft]) return;
+    // Also collapse exact same body+sender within 2s (SB + CF mirror duplicates).
+    var ts = new Date(m.created_at || 0).getTime() || 0;
+    var soft2 =
+      String(m.from_user || '').toLowerCase() +
+      '|' +
+      String(m.body || '') +
+      '|' +
+      Math.floor(ts / 2000);
+    if (bySoft[soft2]) return;
+    bySoft[soft] = 1;
+    bySoft[soft2] = 1;
+    out.push(m);
+  });
+  out.sort(function (a, b) {
+    return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+  });
+  return out;
+}
+
+async function fetchCfMirror(me, other) {
+  var threadKey = dmThreadId(me, other);
+  try {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var to = ctrl
+      ? setTimeout(function () {
+          try {
+            ctrl.abort();
+          } catch (e) {}
+        }, 2000)
+      : null;
+    var cr = await fetch(CF_API + '/posts/' + encodeURIComponent(threadKey) + '/comments', {
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+    if (to) clearTimeout(to);
+    if (!cr.ok) return [];
+    var cj = await cr.json().catch(function () {
+      return {};
+    });
+    var extra = (cj && (cj.comments || cj.data || cj)) || [];
+    if (!Array.isArray(extra)) return [];
+    return extra
+      .map(function (m) {
+        var from = m.username || m.from_user || '';
+        // Infer peer correctly for both directions instead of forcing to_user=other.
+        var to = sameUser(from, me) ? other : me;
+        return normalizeRow(
+          {
+            from_user: from,
+            to_user: to,
+            body: m.text || m.body || '',
+            created_at: m.created_at,
+          },
+          to
+        );
+      })
+      .filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
 async function fetchThread(me, other) {
   me = cleanUser(me);
   other = cleanUser(other);
@@ -105,71 +209,34 @@ async function fetchThread(me, other) {
     encodeURIComponent(me) +
     '&to_user=ilike.' +
     encodeURIComponent(other) +
-    '&order=created_at.asc&limit=200';
+    '&order=created_at.asc&limit=500';
   var q2 =
     '/rest/v1/messages?select=id,from_user,to_user,body,image_url,created_at,read' +
     '&from_user=ilike.' +
     encodeURIComponent(other) +
     '&to_user=ilike.' +
     encodeURIComponent(me) +
-    '&order=created_at.asc&limit=200';
+    '&order=created_at.asc&limit=500';
 
-  var pair = await Promise.all([sbFetch(q1, {}, 7000), sbFetch(q2, {}, 7000)]);
+  var pair = await Promise.all([sbFetch(q1, {}, 8000), sbFetch(q2, {}, 8000)]);
+  var sbOk = !!(pair[0].ok || pair[1].ok);
   var rows = []
     .concat((pair[0].ok && Array.isArray(pair[0].data) ? pair[0].data : []) || [])
     .concat((pair[1].ok && Array.isArray(pair[1].data) ? pair[1].data : []) || []);
 
-  // Optional CF mirror (short timeout — never required)
-  var threadKey = dmThreadId(me, other);
-  try {
-    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var to = ctrl
-      ? setTimeout(function () {
-          try {
-            ctrl.abort();
-          } catch (e) {}
-        }, 2500)
-      : null;
-    var cr = await fetch(CF_API + '/posts/' + encodeURIComponent(threadKey) + '/comments', {
-      cache: 'no-store',
-      signal: ctrl ? ctrl.signal : undefined,
-    });
-    if (to) clearTimeout(to);
-    if (cr.ok) {
-      var cj = await cr.json().catch(function () {
-        return {};
-      });
-      var extra = (cj && (cj.comments || cj.data || cj)) || [];
-      if (Array.isArray(extra)) {
-        extra.forEach(function (m) {
-          rows.push({
-            from_user: m.username,
-            to_user: other,
-            body: m.text || m.body || '',
-            created_at: m.created_at,
-          });
-        });
-      }
-    }
-  } catch (e) {}
+  // Only consult CF when Supabase returned nothing (avoid wrong-sided / duplicate rows).
+  if (!rows.length) {
+    var cfRows = await fetchCfMirror(me, other);
+    rows = rows.concat(cfRows);
+  }
 
-  var seen = {};
-  rows = rows
-    .filter(function (m) {
-      return m && (m.body || m.text);
-    })
-    .sort(function (a, b) {
-      return new Date(a.created_at || 0) - new Date(b.created_at || 0);
-    })
-    .filter(function (m) {
-      var body = String(m.body || m.text || '');
-      var k = String(m.from_user || m.username || '') + '|' + body + '|' + String(m.created_at || '');
-      if (seen[k]) return false;
-      seen[k] = 1;
-      return true;
-    });
-
-  return { messages: rows, thread: threadKey, count: rows.length };
+  var messages = dedupeMessages(rows);
+  return {
+    messages: messages,
+    thread: dmThreadId(me, other),
+    count: messages.length,
+    source: rows.length && sbOk ? 'supabase' : rows.length ? 'cf' : 'empty',
+  };
 }
 
 async function fetchInbox(me) {
@@ -179,13 +246,13 @@ async function fetchInbox(me) {
     '/rest/v1/messages?select=id,from_user,to_user,body,created_at' +
     '&from_user=ilike.' +
     encodeURIComponent(me) +
-    '&order=created_at.desc&limit=80';
+    '&order=created_at.desc&limit=200';
   var q2 =
     '/rest/v1/messages?select=id,from_user,to_user,body,created_at' +
     '&to_user=ilike.' +
     encodeURIComponent(me) +
-    '&order=created_at.desc&limit=80';
-  var pair = await Promise.all([sbFetch(q1, {}, 7000), sbFetch(q2, {}, 7000)]);
+    '&order=created_at.desc&limit=200';
+  var pair = await Promise.all([sbFetch(q1, {}, 8000), sbFetch(q2, {}, 8000)]);
   var rows = []
     .concat((pair[0].ok && Array.isArray(pair[0].data) ? pair[0].data : []) || [])
     .concat((pair[1].ok && Array.isArray(pair[1].data) ? pair[1].data : []) || []);
@@ -209,23 +276,26 @@ async function fetchInbox(me) {
   };
 }
 
-async function sendMessage(me, other, body) {
+async function sendMessage(me, other, body, clientId) {
   me = cleanUser(me);
   other = cleanUser(other);
   body = String(body || '').trim();
+  clientId = clientId ? String(clientId).slice(0, 64) : null;
   if (!me || !other || !body) return { ok: false, error: 'missing_fields' };
   if (body.length > 2000) return { ok: false, error: 'too_long' };
+
+  var payload = {
+    from_user: me,
+    to_user: other,
+    body: body,
+    image_url: null,
+  };
 
   var ins = await sbFetch(
     '/rest/v1/messages',
     {
       method: 'POST',
-      body: JSON.stringify({
-        from_user: me,
-        to_user: other,
-        body: body,
-        image_url: null,
-      }),
+      body: JSON.stringify(payload),
     },
     8000
   );
@@ -254,7 +324,8 @@ async function sendMessage(me, other, body) {
     return { ok: false, error: 'insert_failed', status: ins.status, detail: ins.data };
   }
   var row = Array.isArray(ins.data) ? ins.data[0] : ins.data;
-  return { ok: true, message: row };
+  if (row && clientId) row.client_id = clientId;
+  return { ok: true, message: row, client_id: clientId };
 }
 
 module.exports = async function handler(req, res) {
@@ -277,7 +348,12 @@ module.exports = async function handler(req, res) {
       var body = await readBody(req);
       var action = String(body.action || 'send');
       if (action === 'send') {
-        var out = await sendMessage(body.from || body.me, body.to || body.with, body.body || body.text);
+        var out = await sendMessage(
+          body.from || body.me,
+          body.to || body.with,
+          body.body || body.text,
+          body.client_id || body.clientId || null
+        );
         return json(res, out.ok ? 200 : 400, out);
       }
       if (action === 'thread') {

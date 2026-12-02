@@ -1,6 +1,6 @@
 {
-  "build": "202612011640",
+  "build": "202612011835",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "ALL POSTS confession questions + compact Like/Hot/Comment interactions"
+  "note": "DM persistence: in-memory cache, no empty wipe, realtime ingest, optimistic send/retry"
 }

@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612011640 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011640';
+/* Ruinexpose app bundle build 202612011835 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612011835';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -17084,41 +17084,168 @@ function pendingRouletteTasks(){
     function sameChatUser(a,b){
       return String(a||'').replace(/^@/,'').toLowerCase()===String(b||'').replace(/^@/,'').toLowerCase();
     }
-    function mergeChatRows(rows){
-      rows=(rows||[]).filter(function(m){return m && (m.body||m.text)});
-      rows.sort(function(a,b){return new Date(a.created_at||0)-new Date(b.created_at||0)});
-      var seen={};
-      return rows.filter(function(m){
-        var body=String(m.body||m.text||'');
-        // Dedup ignoring timestamp jitter between SB ISO and CF ms epoch for same body.
-        var k=String(m.from_user||m.username||'').toLowerCase()+'|'+body;
-        var ts=new Date(m.created_at||0).getTime()||0;
-        var bucket=Math.floor(ts/60000);
-        var k2=k+'|'+bucket;
-        if(seen[k2]||seen[k+'|'+ts])return false;
-        seen[k2]=1;seen[k+'|'+ts]=1;return true;
-      });
+    // Durable in-memory DM cache — survives open/close while the SPA stays mounted.
+    if(!window.__dmThreadCache) window.__dmThreadCache={};
+    function dmNormalizeRow(m, fallbackTo){
+      if(!m)return null;
+      var body=String(m.body||m.text||'').trim();
+      if(!body)return null;
+      return {
+        id:m.id!=null?m.id:null,
+        client_id:m.client_id||m.clientId||null,
+        from_user:m.from_user||m.username||'',
+        to_user:m.to_user||fallbackTo||'',
+        body:body,
+        image_url:m.image_url||null,
+        created_at:m.created_at||new Date().toISOString(),
+        pending:!!m.pending,
+        failed:!!m.failed
+      };
     }
-    function paintChatMsgs(box, rows, who){
+    function mergeChatRows(rows){
+      var byId={}, byClient={}, bySoft={}, out=[];
+      (rows||[]).forEach(function(raw){
+        var m=dmNormalizeRow(raw);
+        if(!m)return;
+        if(m.id!=null && m.id!==''){
+          var idKey=String(m.id);
+          if(byId[idKey]){
+            // Prefer non-pending / non-failed when consolidating.
+            var prev=byId[idKey];
+            if((prev.pending||prev.failed) && !(m.pending||m.failed)){
+              var idx=out.indexOf(prev);
+              if(idx>=0) out[idx]=m;
+              byId[idKey]=m;
+            }
+            return;
+          }
+          byId[idKey]=m;
+          out.push(m);
+          return;
+        }
+        if(m.client_id){
+          var ck=String(m.client_id);
+          if(byClient[ck]){
+            var prevC=byClient[ck];
+            if((prevC.pending||prevC.failed) && !(m.pending||m.failed)){
+              var i2=out.indexOf(prevC);
+              if(i2>=0) out[i2]=m;
+              byClient[ck]=m;
+            }
+            return;
+          }
+          byClient[ck]=m;
+        }
+        var soft=String(m.from_user||'').toLowerCase()+'|'+m.body+'|'+String(m.created_at||'');
+        if(bySoft[soft])return;
+        // Collapse SB↔CF mirror twins within 2s, but keep legitimate repeats minutes apart.
+        var ts=new Date(m.created_at||0).getTime()||0;
+        var soft2=String(m.from_user||'').toLowerCase()+'|'+m.body+'|'+Math.floor(ts/2000);
+        if(bySoft[soft2] && !m.pending && !m.failed && !m.client_id)return;
+        bySoft[soft]=1;bySoft[soft2]=1;
+        out.push(m);
+      });
+      out.sort(function(a,b){return new Date(a.created_at||0)-new Date(b.created_at||0)});
+      return out;
+    }
+    function getDmMemCache(threadKey){
+      try{
+        var hit=window.__dmThreadCache&&window.__dmThreadCache[threadKey];
+        return hit&&Array.isArray(hit.messages)?hit.messages.slice():[];
+      }catch(e){return []}
+    }
+    function setDmMemCache(threadKey, rows){
+      try{
+        if(!window.__dmThreadCache) window.__dmThreadCache={};
+        window.__dmThreadCache[threadKey]={messages:mergeChatRows(rows||[]), updatedAt:Date.now()};
+      }catch(e){}
+    }
+    function upsertDmMemCache(threadKey, list){
+      var cur=getDmMemCache(threadKey);
+      setDmMemCache(threadKey, cur.concat(list||[]));
+      return getDmMemCache(threadKey);
+    }
+    function persistDmLocal(threadKey, rows){
+      try{
+        var slim=(rows||[]).slice(-200).map(function(m){
+          return {
+            id:m.id||null,
+            client_id:m.client_id||null,
+            username:m.from_user||m.username||'',
+            to_user:m.to_user||'',
+            text:m.body||m.text||'',
+            created_at:m.created_at,
+            pending:!!m.pending,
+            failed:!!m.failed
+          };
+        });
+        localStorage.setItem('rs_cmt_'+threadKey, JSON.stringify(slim));
+      }catch(e){}
+    }
+    function readDmLocal(threadKey, who){
+      try{
+        var loc=JSON.parse(localStorage.getItem('rs_cmt_'+threadKey)||'[]')||[];
+        return (loc||[]).map(function(m){
+          return dmNormalizeRow({
+            id:m.id,
+            client_id:m.client_id,
+            from_user:m.username||m.from_user,
+            to_user:m.to_user||who,
+            body:m.text||m.body||'',
+            created_at:m.created_at,
+            pending:m.pending,
+            failed:m.failed
+          }, who);
+        }).filter(Boolean);
+      }catch(e){return []}
+    }
+    function bubbleHtmlForMsg(m, meName){
+      var from=m.from_user||m.username||'';
+      var body=m.body||m.text||'';
+      var mine=sameChatUser(from, meName);
+      var status='';
+      if(m.failed){
+        status='<div class="wa-time-in" style="color:#f87171">Not sent · <button type="button" data-dm-retry="'
+          +esc(String(m.client_id||''))+'" style="all:unset;color:#f87171;text-decoration:underline;cursor:pointer">Retry</button></div>';
+      }else if(m.pending){
+        status='<div class="wa-time-in" style="opacity:.7">Sending…</div>';
+      }else{
+        status='<div class="wa-time-in">'+ago(new Date(m.created_at||Date.now()).getTime())+'</div>';
+      }
+      return '<div style="display:flex;justify-content:'+(mine?'flex-end':'flex-start')+';margin:0 6px 8px" data-dm-id="'
+        +esc(String(m.id||m.client_id||''))+'">'
+        +'<div class="wa-bubble '+(mine?'wa-me':'wa-them')+(m.failed?' wa-failed':'')+'" style="'+(m.pending?'opacity:.85':'')+(m.failed?'outline:1px solid #f87171':'')+'">'
+        +linkifyChat(body)+status+'</div></div>';
+    }
+    function paintChatMsgs(box, rows, who, opts){
       if(!box)return;
+      opts=opts||{};
       if(who && box.getAttribute('data-who') && box.getAttribute('data-who')!==String(who))return;
       rows=mergeChatRows(rows);
+      var hadBubbles=!!box.querySelector('.wa-bubble');
+      // Never wipe a painted thread with an empty result unless explicitly allowed.
       if(!rows.length){
+        if(hadBubbles && !opts.allowEmpty) return;
         box.innerHTML='<div class="empty">Say hi<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="loadChat({force:true})">Refresh</button></div>';
         try{window.__lastChatCount=0}catch(e){}
         return;
       }
       var meName=currentUser&&currentUser.name;
-      box.innerHTML=rows.map(function(m){
-        var from=m.from_user||m.username||'';
-        var body=m.body||m.text||'';
-        var mine=sameChatUser(from, meName);
-        return '<div style="display:flex;justify-content:'+(mine?'flex-end':'flex-start')+';margin:0 6px 8px">'
-          +'<div class="wa-bubble '+(mine?'wa-me':'wa-them')+'">'+linkifyChat(body)
-          +'<div class="wa-time-in">'+ago(new Date(m.created_at||Date.now()).getTime())+'</div></div></div>';
-      }).join('');
-      box.scrollTop=box.scrollHeight;
+      var nearBottom=true;
+      try{nearBottom=(box.scrollHeight-box.scrollTop-box.clientHeight)<80}catch(e){}
+      box.innerHTML=rows.map(function(m){return bubbleHtmlForMsg(m, meName)}).join('');
+      if(opts.forceScroll || nearBottom) box.scrollTop=box.scrollHeight;
       try{window.__lastChatCount=rows.length}catch(e){}
+      try{
+        box.querySelectorAll('[data-dm-retry]').forEach(function(btn){
+          btn.onclick=function(e){
+            e.preventDefault();
+            e.stopPropagation();
+            var cid=btn.getAttribute('data-dm-retry');
+            if(cid) retryFailedDm(cid);
+          };
+        });
+      }catch(e){}
     }
     function chatLoadingHtml(){
       return '<div class="empty" data-chat-loading="1">Loading…</div>';
@@ -17151,7 +17278,18 @@ function pendingRouletteTasks(){
       markMessagesRead(chatWith);
       var pn=document.getElementById('msg-photo-name');if(pn)pn.textContent='';
       var box=document.getElementById('chat-msgs');
-      if(box){box.setAttribute('data-who',chatWith);box.innerHTML=chatLoadingHtml();}
+      var threadKey=dmThreadId(currentUser&&currentUser.name, chatWith);
+      var cached=mergeChatRows(getDmMemCache(threadKey).concat(readDmLocal(threadKey, chatWith)));
+      if(box){
+        box.setAttribute('data-who',chatWith);
+        // Instant paint from cache — never blank the thread while refetching.
+        if(cached.length){
+          setDmMemCache(threadKey, cached);
+          paintChatMsgs(box, cached, chatWith, {forceScroll:true});
+        }else if(!box.querySelector('.wa-bubble')){
+          box.innerHTML=chatLoadingHtml();
+        }
+      }
       var cw=document.getElementById('chat-with');
       cw.innerHTML='';
       var a=document.createElement('span');
@@ -17169,9 +17307,23 @@ function pendingRouletteTasks(){
       var gb=document.getElementById('global-chat-box');if(gb)gb.style.display='none';
       var ob=document.getElementById('btn-open-ruined');if(ob)ob.style.display='none';
       try{subscribeDmRealtime(chatWith)}catch(e){}
-      await loadChat({force:true});
+      // Background history sync — do not clear painted bubbles.
+      await loadChat({force:false, background:true});
     }
     window.openChat=openChat;
+    // Test/diagnostic hook: force a registered session identity without touching coins/profiles UI flows.
+    window.__rsSetTestUser=function(name){
+      name=String(name||'').replace(/^@/,'').replace(/[^a-zA-Z0-9_]/g,'').slice(0,24);
+      if(!name)return false;
+      currentUser={name:name,role:'user',email:name+'@test.local',account_type:'registered',anonymous_user_id:null};
+      try{
+        localStorage.setItem('rs_uid',name);
+        localStorage.setItem('rs_role','user');
+        localStorage.setItem('rs_email',name+'@test.local');
+      }catch(e){}
+      try{syncAuthShell()}catch(e){}
+      return true;
+    };
     async function loadConversations(){
       var box=document.getElementById('conv-list');
       if(!box)return;
@@ -17209,8 +17361,8 @@ function pendingRouletteTasks(){
         }catch(e){}
         // 2) Direct Supabase fallback with ilike (case-insensitive).
         if(!Object.keys(map).length && sb){
-          var r1=await chatPromiseTimeout(sb.from('messages').select('*').ilike('from_user',me).order('created_at',{ascending:false}).limit(50),7000,{data:[],error:{message:'timeout'}});
-          var r2=await chatPromiseTimeout(sb.from('messages').select('*').ilike('to_user',me).order('created_at',{ascending:false}).limit(50),7000,{data:[],error:{message:'timeout'}});
+          var r1=await chatPromiseTimeout(sb.from('messages').select('*').ilike('from_user',me).order('created_at',{ascending:false}).limit(200),7000,{data:[],error:{message:'timeout'}});
+          var r2=await chatPromiseTimeout(sb.from('messages').select('*').ilike('to_user',me).order('created_at',{ascending:false}).limit(200),7000,{data:[],error:{message:'timeout'}});
           var rows=(r1&&r1.data||[]).concat(r2&&r2.data||[]);
           rows.sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at)});
           rows.forEach(function(m){
@@ -17237,7 +17389,7 @@ function pendingRouletteTasks(){
       }catch(e){console.error(e);box.innerHTML='<div class="empty">Error loading messages<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="loadConversations()">Retry</button></div>'}
     }
     function dmThreadId(a,b){
-      return '__dm_'+[String(a||''),String(b||'')].map(function(x){return x.toLowerCase()}).sort().join('__');
+      return '__dm_'+[String(a||'').replace(/^@/,''),String(b||'').replace(/^@/,'')].map(function(x){return x.toLowerCase()}).sort().join('__');
     }
     function stopDmRealtime(){
       try{
@@ -17247,6 +17399,24 @@ function pendingRouletteTasks(){
       }catch(e){}
       window.__dmChannel=null;
       window.__dmChannelWho=null;
+    }
+    function ingestDmRow(who, row, opts){
+      opts=opts||{};
+      if(!row||!who||!currentUser||!currentUser.name)return;
+      var me=currentUser.name;
+      var norm=dmNormalizeRow(row, who);
+      if(!norm)return;
+      var a=norm.from_user,b=norm.to_user;
+      var involves=(sameChatUser(a,me)&&sameChatUser(b,who))||(sameChatUser(a,who)&&sameChatUser(b,me));
+      if(!involves)return;
+      var threadKey=dmThreadId(me,who);
+      var merged=upsertDmMemCache(threadKey, [norm]);
+      persistDmLocal(threadKey, merged);
+      var box=document.getElementById('chat-msgs');
+      if(box && chatWith && sameChatUser(chatWith,who) && box.getAttribute('data-who')===String(who)){
+        paintChatMsgs(box, merged, who, {forceScroll:!!opts.forceScroll});
+        clearChatWatchdog();
+      }
     }
     function subscribeDmRealtime(who){
       who=String(who||'');
@@ -17260,16 +17430,18 @@ function pendingRouletteTasks(){
         var bump=function(row){
           try{
             if(!row||!chatWith||!sameChatUser(chatWith,who))return;
-            var a=row.from_user,b=row.to_user;
-            var involves=(sameChatUser(a,me)&&sameChatUser(b,who))||(sameChatUser(a,who)&&sameChatUser(b,me));
-            if(!involves)return;
-            loadChat({force:false});
+            ingestDmRow(who, row, {forceScroll:true});
           }catch(e){}
         };
         ch.on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},function(payload){
           bump(payload&&payload.new);
         });
-        ch.subscribe();
+        ch.subscribe(function(status){
+          // On reconnect, soft-sync any messages missed while offline.
+          if(String(status||'')==='SUBSCRIBED'){
+            try{loadChat({force:false, background:true})}catch(e){}
+          }
+        });
         window.__dmChannel=ch;
       }catch(e){window.__dmChannel=null}
     }
@@ -17278,9 +17450,9 @@ function pendingRouletteTasks(){
       var box=document.getElementById('chat-msgs');
       if(!chatWith||!box)return;
       var who=String(chatWith);
-      // Soft poll refreshes reuse the open token so they never cancel the first paint.
+      // Soft / background refreshes reuse the open token so they never cancel the first paint.
       var tok;
-      if(opts.force){
+      if(opts.force && !opts.background){
         tok=++window.__chatLoadTok;
         window.__chatLoadWho=who;
       }else if(window.__chatLoadWho===who && window.__chatLoadTok){
@@ -17291,85 +17463,114 @@ function pendingRouletteTasks(){
       }
       var stillMine=function(){return tok===window.__chatLoadTok && String(chatWith)===who && box.getAttribute('data-who')===who};
       box.setAttribute('data-who',who);
-      var showingMsgs=!!box.querySelector('.wa-bubble');
-      if(opts.force || !showingMsgs) box.innerHTML=chatLoadingHtml();
-      armChatWatchdog(box, who, tok);
-      var rows=[];
       var threadKey=dmThreadId(currentUser&&currentUser.name,who);
       var me=currentUser&&currentUser.name;
+      var rows=mergeChatRows(getDmMemCache(threadKey).concat(readDmLocal(threadKey, who)));
+      var showingMsgs=!!box.querySelector('.wa-bubble');
+      // Instant local cache so the thread never sits on Loading forever.
+      if(rows.length){
+        setDmMemCache(threadKey, rows);
+        paintChatMsgs(box, rows, who, {forceScroll:!showingMsgs});
+        clearChatWatchdog();
+      }else if(opts.force && !showingMsgs){
+        box.innerHTML=chatLoadingHtml();
+        armChatWatchdog(box, who, tok);
+      }else if(!showingMsgs){
+        armChatWatchdog(box, who, tok);
+      }
+      var remoteHit=false;
       function assimilate(list){
         (list||[]).forEach(function(m){
-          if(!m)return;
-          rows.push({
-            from_user:m.from_user||m.username,
-            to_user:m.to_user||who,
-            body:m.body||m.text||'',
-            created_at:m.created_at
-          });
+          var n=dmNormalizeRow(m, who);
+          if(n) rows.push(n);
         });
       }
-      function paintNow(){
+      function paintNow(allowEmpty){
         if(!stillMine())return;
-        try{paintChatMsgs(box, rows, who); if(box.querySelector('.wa-bubble')) clearChatWatchdog()}catch(e){}
+        rows=mergeChatRows(rows);
+        setDmMemCache(threadKey, rows);
+        if(rows.length){
+          persistDmLocal(threadKey, rows);
+          paintChatMsgs(box, rows, who);
+          clearChatWatchdog();
+        }else if(allowEmpty){
+          paintChatMsgs(box, rows, who, {allowEmpty:true});
+        }
       }
-      // 1) Instant local cache so the thread never sits on Loading forever.
-      try{
-        var loc0=JSON.parse(localStorage.getItem('rs_cmt_'+threadKey)||'[]')||[];
-        assimilate(loc0.map(function(m){return {from_user:m.username,to_user:who,body:m.text||m.body||'',created_at:m.created_at}}));
-        if(rows.length) paintNow();
-      }catch(e){}
-      // 2) Prefer same-origin /api/dm (case-insensitive + CF mirror, hard timeout).
+      // Prefer same-origin /api/dm (case-insensitive both directions).
       try{
         if(me){
-          var apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},6500)
+          var apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},8000)
             .then(function(r){return r.json().catch(function(){return{}})})
             .catch(function(){return{}});
-          var apiJ=await chatPromiseTimeout(apiP, 6500, {});
+          var apiJ=await chatPromiseTimeout(apiP, 8000, {});
           if(!stillMine())return;
-          if(apiJ && Array.isArray(apiJ.messages) && apiJ.messages.length){
-            assimilate(apiJ.messages);
-            paintNow();
+          if(apiJ && Array.isArray(apiJ.messages)){
+            if(apiJ.messages.length){
+              assimilate(apiJ.messages);
+              remoteHit=true;
+              paintNow(false);
+            }else if(apiJ.ok){
+              remoteHit=true; // authoritative empty thread
+            }
           }
         }
       }catch(e){}
-      // 3) Direct Supabase with ilike (survives casing drift between login + stored rows).
+      // Direct Supabase with ilike (both directions) — fill gaps / survive API outage.
       try{
         if(sb && me){
           var pair=await chatPromiseTimeout(Promise.all([
-            sb.from('messages').select('*').ilike('from_user',me).ilike('to_user',who).order('created_at',{ascending:true}).limit(120),
-            sb.from('messages').select('*').ilike('from_user',who).ilike('to_user',me).order('created_at',{ascending:true}).limit(120)
-          ]),5500,[{data:[]},{data:[]}]);
+            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',me).ilike('to_user',who).order('created_at',{ascending:true}).limit(500),
+            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',who).ilike('to_user',me).order('created_at',{ascending:true}).limit(500)
+          ]),7000,[{data:[]},{data:[]}]);
           if(!stillMine())return;
-          assimilate(pair&&pair[0]&&pair[0].data);
-          assimilate(pair&&pair[1]&&pair[1].data);
-          paintNow();
+          var d0=(pair&&pair[0]&&pair[0].data)||[];
+          var d1=(pair&&pair[1]&&pair[1].data)||[];
+          if(d0.length||d1.length){
+            assimilate(d0);assimilate(d1);
+            remoteHit=true;
+            paintNow(false);
+          }else if(pair && pair[0] && !pair[0].error && pair[1] && !pair[1].error){
+            remoteHit=true;
+          }
         }
       }catch(e){}
       if(!stillMine())return;
-      // 4) CF mirror as last resort (flaky — short timeout).
-      if(!box.querySelector('.wa-bubble')){
+      // CF mirror only if still empty after SB/API.
+      if(!rows.length){
         try{
-          var cr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(threadKey)+'/comments',{cache:'no-store'},3500);
+          var cr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(threadKey)+'/comments',{cache:'no-store'},2500);
           var cj=await cr.json().catch(function(){return{}});
           var extra=(cj&&(cj.comments||cj.data||cj))||[];
-          if(Array.isArray(extra)) assimilate(extra);
+          if(Array.isArray(extra) && extra.length){
+            assimilate(extra.map(function(m){
+              var from=m.username||m.from_user||'';
+              return {from_user:from,to_user:sameChatUser(from,me)?who:me,body:m.text||m.body||'',created_at:m.created_at};
+            }));
+            paintNow(false);
+          }
         }catch(e){}
       }
       if(!stillMine())return;
+      // Keep pending/failed optimistic rows that have not landed remotely yet.
       try{
-        var loc=JSON.parse(localStorage.getItem('rs_cmt_'+threadKey)||'[]')||[];
-        assimilate(loc.map(function(m){return {from_user:m.username,to_user:who,body:m.text||m.body||'',created_at:m.created_at}}));
+        var pendingKeep=readDmLocal(threadKey, who).filter(function(m){return m && (m.pending||m.failed)});
+        assimilate(pendingKeep);
       }catch(e){}
-      if(!stillMine())return;
       try{
-        paintChatMsgs(box, rows, who);
+        paintNow(!!remoteHit && !box.querySelector('.wa-bubble'));
         clearChatWatchdog();
+        if(stillMine() && !box.querySelector('.wa-bubble') && !rows.length && opts.force){
+          // Only show fail if we never got an authoritative empty/remote response.
+          if(!remoteHit) box.innerHTML=chatFailHtml();
+        }
       }catch(e){
         console.error(e);
-        if(stillMine() && !box.querySelector('.wa-bubble')) box.innerHTML=chatFailHtml();
+        if(stillMine() && !box.querySelector('.wa-bubble') && !rows.length) box.innerHTML=chatFailHtml();
         clearChatWatchdog();
       }
     }
+    window.loadChat=loadChat;
     function showMsgToast(from, text){
       var el=document.getElementById('msg-toast');
       if(!el)return;
@@ -17386,7 +17587,7 @@ function pendingRouletteTasks(){
       var open=pan&&pan.classList.contains('active');
       if(open && chatWith){
         // Soft refresh — keep visible bubbles while fetching; never reset to Loading.
-        try{await loadChat({force:false});markMessagesRead(chatWith)}catch(e){}
+        try{await loadChat({force:false, background:true});markMessagesRead(chatWith)}catch(e){}
         return;
       }
       if(open && !chatWith){
@@ -17395,7 +17596,7 @@ function pendingRouletteTasks(){
       if(!sb)return;
       try{
         var r=await chatPromiseTimeout(
-          sb.from('messages').select('from_user,body,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(1),
+          sb.from('messages').select('from_user,body,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(1),
           5000,
           {data:[]}
         );
@@ -17404,7 +17605,7 @@ function pendingRouletteTasks(){
         var ts=new Date(last.created_at).getTime();
         var prev=Number(window.__lastInboxTs||0)||0;
         if(!prev){window.__lastInboxTs=ts;return;}
-        if(ts>prev && last.from_user!==currentUser.name && !(open && chatWith===last.from_user)){
+        if(ts>prev && !sameChatUser(last.from_user,currentUser.name) && !(open && sameChatUser(chatWith,last.from_user))){
           showMsgToast(last.from_user, last.body||'New message');
         }
         window.__lastInboxTs=Math.max(prev,ts);
@@ -17684,74 +17885,140 @@ function pendingRouletteTasks(){
       toast('Leads. Not paid.');
     }
     window.openDomStaff=openDomStaff;
-    async function sendMessage(){
-      if(!isRegistered()||!chatWith){toast('Login required');return}
-      var body=(document.getElementById('msg-text').value||'').trim();
-      if(!body){toast('Text only');return}
-      if(chatBlocked(body)){toast('That message is not allowed');return;}
-      var who=String(chatWith);
-      var created=new Date().toISOString();
+    function newDmClientId(){
+      return 'c_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+    }
+    function markDmClientStatus(threadKey, clientId, patch){
+      var rows=getDmMemCache(threadKey).map(function(m){
+        if(m && String(m.client_id||'')===String(clientId)) return Object.assign({}, m, patch||{});
+        return m;
+      });
+      setDmMemCache(threadKey, rows);
+      persistDmLocal(threadKey, rows);
+      return rows;
+    }
+    async function persistDmSend(who, body, clientId){
       var ok=false;
-      // Optimistic local + paint first so Send never feels stuck behind CF/Supabase.
-      try{
-        var key='rs_cmt_'+dmThreadId(currentUser.name,who);
-        var arr=JSON.parse(localStorage.getItem(key)||'[]')||[];
-        arr.push({username:currentUser.name,text:body,created_at:created});
-        localStorage.setItem(key,JSON.stringify(arr.slice(-80)));
-        ok=true;
-      }catch(e){}
-      try{
-        var box=document.getElementById('chat-msgs');
-        if(box && box.getAttribute('data-who')===who){
-          var optimistic=[{from_user:currentUser.name,to_user:who,body:body,created_at:created}];
-          try{
-            if(box.querySelector('.empty')) paintChatMsgs(box, optimistic, who);
-            else{
-              box.insertAdjacentHTML('beforeend',
-                '<div style="display:flex;justify-content:flex-end;margin:0 6px 8px">'
-                +'<div class="wa-bubble wa-me">'+linkifyChat(body)
-                +'<div class="wa-time-in">just now</div></div></div>');
-              box.scrollTop=box.scrollHeight;
-            }
-          }catch(e2){}
-        }
-      }catch(e){}
-      document.getElementById('msg-text').value='';
-      // Prefer same-origin /api/dm (writes SB + mirrors CF with timeouts).
+      var saved=null;
       try{
         var pr=await fetchWithTimeout('/api/dm',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({action:'send',from:currentUser.name,to:who,body:body})
-        },7000);
+          body:JSON.stringify({action:'send',from:currentUser.name,to:who,body:body,client_id:clientId})
+        },8000);
         var pj=await pr.json().catch(function(){return{}});
-        if(pj&&pj.ok) ok=true;
+        if(pj&&pj.ok){
+          ok=true;
+          saved=pj.message||null;
+        }
       }catch(e){}
       if(!ok){
         try{
           if(sb){
             var ins=await chatPromiseTimeout(
-              sb.from('messages').insert({from_user:currentUser.name,to_user:who,body:body,image_url:null}),
-              6000,
-              {error:{message:'timeout'}}
+              sb.from('messages').insert({from_user:currentUser.name,to_user:who,body:body,image_url:null}).select('id,from_user,to_user,body,created_at,image_url,read'),
+              7000,
+              {error:{message:'timeout'},data:null}
             );
-            if(ins && !ins.error)ok=true;
+            if(ins && !ins.error){
+              ok=true;
+              saved=Array.isArray(ins.data)?ins.data[0]:ins.data;
+            }
           }
         }catch(e){}
       }
-      if(!ok){
-        try{
-          var cr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(dmThreadId(currentUser.name,who))+'/comments',{
-            method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({username:currentUser.name,text:body})
-          },3500);
-          var cj=await cr.json().catch(function(){return{}});
-          if(cj&&(cj.ok||cj.comment||cj.id))ok=true;
-        }catch(e){}
-      }
-      try{await loadChat({force:false})}catch(e){}
-      if(!ok)toast('Error sending');
+      return {ok:ok, message:saved};
     }
+    async function retryFailedDm(clientId){
+      if(!isRegistered()||!chatWith||!clientId)return;
+      var who=String(chatWith);
+      var threadKey=dmThreadId(currentUser.name,who);
+      var rows=getDmMemCache(threadKey);
+      var hit=null;
+      for(var i=0;i<rows.length;i++){
+        if(rows[i] && String(rows[i].client_id||'')===String(clientId)){hit=rows[i];break;}
+      }
+      if(!hit||!hit.body)return;
+      rows=markDmClientStatus(threadKey, clientId, {pending:true, failed:false});
+      var box=document.getElementById('chat-msgs');
+      if(box && box.getAttribute('data-who')===who) paintChatMsgs(box, rows, who, {forceScroll:true});
+      var res=await persistDmSend(who, hit.body, clientId);
+      if(res.ok){
+        var confirmed=dmNormalizeRow(Object.assign({}, res.message||hit, {
+          id:(res.message&&res.message.id)!=null?res.message.id:hit.id,
+          client_id:clientId,
+          from_user:currentUser.name,
+          to_user:who,
+          body:hit.body,
+          pending:false,
+          failed:false,
+          created_at:(res.message&&res.message.created_at)||hit.created_at
+        }), who);
+        rows=markDmClientStatus(threadKey, clientId, confirmed);
+        upsertDmMemCache(threadKey, [confirmed]);
+        rows=getDmMemCache(threadKey);
+        persistDmLocal(threadKey, rows);
+        if(box && box.getAttribute('data-who')===who) paintChatMsgs(box, rows, who, {forceScroll:true});
+      }else{
+        rows=markDmClientStatus(threadKey, clientId, {pending:false, failed:true});
+        if(box && box.getAttribute('data-who')===who) paintChatMsgs(box, rows, who, {forceScroll:true});
+        toast('Could not send. Tap Retry.');
+      }
+    }
+    window.retryFailedDm=retryFailedDm;
+    async function sendMessage(){
+      if(!isRegistered()||!chatWith){toast('Login required');return}
+      var input=document.getElementById('msg-text');
+      var body=(input&&input.value||'').trim();
+      if(!body){toast('Text only');return}
+      if(chatBlocked(body)){toast('That message is not allowed');return;}
+      var who=String(chatWith);
+      var created=new Date().toISOString();
+      var clientId=newDmClientId();
+      var threadKey=dmThreadId(currentUser.name,who);
+      // Optimistic local + paint first so Send never feels stuck behind CF/Supabase.
+      var optimistic=dmNormalizeRow({
+        client_id:clientId,
+        from_user:currentUser.name,
+        to_user:who,
+        body:body,
+        created_at:created,
+        pending:true
+      }, who);
+      var rows=upsertDmMemCache(threadKey, [optimistic]);
+      persistDmLocal(threadKey, rows);
+      var box=document.getElementById('chat-msgs');
+      if(box && box.getAttribute('data-who')===who){
+        paintChatMsgs(box, rows, who, {forceScroll:true});
+      }
+      if(input) input.value='';
+      var res=await persistDmSend(who, body, clientId);
+      if(res.ok){
+        var confirmed=dmNormalizeRow(Object.assign({}, res.message||{}, {
+          id:(res.message&&res.message.id)!=null?res.message.id:null,
+          client_id:clientId,
+          from_user:currentUser.name,
+          to_user:who,
+          body:body,
+          pending:false,
+          failed:false,
+          created_at:(res.message&&res.message.created_at)||created
+        }), who);
+        // Drop the pending twin, keep the confirmed row.
+        rows=getDmMemCache(threadKey).filter(function(m){
+          return !(m && String(m.client_id||'')===String(clientId) && m.pending);
+        });
+        setDmMemCache(threadKey, rows.concat([confirmed]));
+        rows=getDmMemCache(threadKey);
+        persistDmLocal(threadKey, rows);
+        if(box && box.getAttribute('data-who')===who) paintChatMsgs(box, rows, who, {forceScroll:true});
+      }else{
+        rows=markDmClientStatus(threadKey, clientId, {pending:false, failed:true});
+        if(box && box.getAttribute('data-who')===who) paintChatMsgs(box, rows, who, {forceScroll:true});
+        toast('Could not send. Tap Retry.');
+      }
+    }
+    window.sendMessage=sendMessage;
     function forceTop(){
       try{cancelFeedScrollRestore()}catch(e){}
       window.__forceTopGen=(Number(window.__forceTopGen)||0)+1;
@@ -35170,18 +35437,19 @@ async function onIdFace(e){
       }
       try{
         var r=await (typeof chatPromiseTimeout==='function'
-          ? chatPromiseTimeout(sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80),4500,{data:[]})
-          : sbQueryTimeout(sb.from('messages').select('from_user,created_at').eq('to_user',currentUser.name).order('created_at',{ascending:false}).limit(80),4500,{data:[]}));
+          ? chatPromiseTimeout(sb.from('messages').select('from_user,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(120),4500,{data:[]})
+          : sbQueryTimeout(sb.from('messages').select('from_user,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(120),4500,{data:[]}));
         var rows=r.data||[];
         var map=getMsgReadMap();
         var count=0;
         var seen={};
         rows.forEach(function(m){
           var other=m.from_user;
-          if(!other||other===currentUser.name)return;
-          if(seen[other])return;
-          seen[other]=1;
-          var last=map[String(other)]||map.__all||0;
+          if(!other||sameChatUser(other,currentUser.name))return;
+          var key=String(other).toLowerCase();
+          if(seen[key])return;
+          seen[key]=1;
+          var last=map[String(other)]||map[key]||map.__all||0;
           var ts=new Date(m.created_at).getTime();
           if(ts>last)count++;
         });
