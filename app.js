@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612020516 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020516';
+/* Ruinexpose app bundle build 202612020545 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -17388,6 +17388,7 @@ function pendingRouletteTasks(){
     }
     function armChatWatchdog(box, who, tok){
       clearChatWatchdog();
+      // Match the longer first-open bidirectional sync budget (API 12s + SB legs).
       window.__chatWatchdog=setTimeout(function(){
         try{
           if(tok!==window.__chatLoadTok)return;
@@ -17395,7 +17396,7 @@ function pendingRouletteTasks(){
           if(box.querySelector('.wa-bubble'))return;
           if(box.querySelector('[data-chat-loading]')) box.innerHTML=chatFailHtml();
         }catch(e){}
-      }, 7000);
+      }, 14000);
     }
     async function openChat(user){
       user=user||viewingUser;
@@ -17608,15 +17609,35 @@ function pendingRouletteTasks(){
         armChatWatchdog(box, who, tok);
       }
       var remoteHit=false;
+      var remoteBothLegs=false;
+      var remotePartial=false;
       function assimilate(list){
         (list||[]).forEach(function(m){
           var n=dmNormalizeRow(m, who);
           if(n) rows.push(n);
         });
       }
+      function threadLooksOneSided(list){
+        // Own-only paint from optimistic local cache is the classic first-open bug.
+        var mine=0, theirs=0;
+        (list||[]).forEach(function(m){
+          if(!m)return;
+          if(sameChatUser(m.from_user||m.username, me)) mine++;
+          else theirs++;
+        });
+        return mine>0 && theirs===0;
+      }
       function paintNow(allowEmpty){
         if(!stillMine())return;
-        rows=mergeChatRows(rows);
+        // Always re-merge mem cache so a late/partial sync cannot shrink a fuller paint
+        // from a concurrent loadChat / realtime ingest.
+        rows=mergeChatRows(rows.concat(getDmMemCache(threadKey)));
+        var painted=Number(window.__lastChatCount)||0;
+        if(rows.length < painted && !allowEmpty){
+          // Incomplete response — keep the fuller cached set visible.
+          rows=mergeChatRows(getDmMemCache(threadKey).concat(rows));
+          if(rows.length < painted) return;
+        }
         setDmMemCache(threadKey, rows);
         if(rows.length){
           persistDmLocal(threadKey, rows);
@@ -17629,46 +17650,69 @@ function pendingRouletteTasks(){
       // Prefer same-origin /api/dm (case-insensitive both directions).
       try{
         if(me){
-          var apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},8000)
+          var apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},12000)
             .then(function(r){return r.json().catch(function(){return{}})})
             .catch(function(){return{}});
-          var apiJ=await chatPromiseTimeout(apiP, 8000, {});
+          var apiJ=await chatPromiseTimeout(apiP, 12000, {});
           if(!stillMine())return;
           if(apiJ && Array.isArray(apiJ.messages)){
             if(apiJ.messages.length){
               assimilate(apiJ.messages);
               remoteHit=true;
+              if(apiJ.legs && apiJ.legs.both) remoteBothLegs=true;
+              else if(apiJ.legs && (apiJ.legs.out===false || apiJ.legs.in===false)) remotePartial=true;
               paintNow(false);
+            }else if(apiJ.ok && apiJ.legs && apiJ.legs.both){
+              remoteHit=true; // authoritative empty only when both SB legs succeeded
+              remoteBothLegs=true;
             }else if(apiJ.ok){
-              remoteHit=true; // authoritative empty thread
+              remotePartial=true;
             }
           }
         }
       }catch(e){}
-      // Direct Supabase with ilike (both directions) — fill gaps / survive API outage.
+      // Direct Supabase — independent timeouts per direction so one slow leg cannot
+      // zero out the other (Promise.all + shared timeout previously did that).
       try{
         if(sb && me){
-          var pair=await chatPromiseTimeout(Promise.all([
+          var outP=chatPromiseTimeout(
             sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',me).ilike('to_user',who).order('created_at',{ascending:true}).limit(500),
-            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',who).ilike('to_user',me).order('created_at',{ascending:true}).limit(500)
-          ]),7000,[{data:[]},{data:[]}]);
+            10000,
+            {data:[],error:{message:'timeout'}}
+          );
+          var inP=chatPromiseTimeout(
+            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',who).ilike('to_user',me).order('created_at',{ascending:true}).limit(500),
+            10000,
+            {data:[],error:{message:'timeout'}}
+          );
+          var pair=await Promise.all([outP, inP]);
           if(!stillMine())return;
           var d0=(pair&&pair[0]&&pair[0].data)||[];
           var d1=(pair&&pair[1]&&pair[1].data)||[];
+          var e0=pair&&pair[0]&&pair[0].error;
+          var e1=pair&&pair[1]&&pair[1].error;
+          var legOutOk=!e0;
+          var legInOk=!e1;
           if(d0.length||d1.length){
             assimilate(d0);assimilate(d1);
             remoteHit=true;
             paintNow(false);
-          }else if(pair && pair[0] && !pair[0].error && pair[1] && !pair[1].error){
-            remoteHit=true;
+          }
+          if(legOutOk && legInOk){
+            remoteBothLegs=true;
+            if(!d0.length && !d1.length) remoteHit=true;
+          }else{
+            remotePartial=true;
           }
         }
       }catch(e){}
       if(!stillMine())return;
-      // CF mirror only if still empty after SB/API.
-      if(!rows.length){
+      // CF mirror as supplemental fill — not only when completely empty. Local own
+      // messages previously blocked CF and left peer history missing on first open.
+      var needCf=!remoteHit || remotePartial || !remoteBothLegs || threadLooksOneSided(rows);
+      if(needCf){
         try{
-          var cr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(threadKey)+'/comments',{cache:'no-store'},2500);
+          var cr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(threadKey)+'/comments',{cache:'no-store'},4000);
           var cj=await cr.json().catch(function(){return{}});
           var extra=(cj&&(cj.comments||cj.data||cj))||[];
           if(Array.isArray(extra) && extra.length){
@@ -17687,7 +17731,8 @@ function pendingRouletteTasks(){
         assimilate(pendingKeep);
       }catch(e){}
       try{
-        paintNow(!!remoteHit && !box.querySelector('.wa-bubble'));
+        // Authoritative empty only after a complete bidirectional remote check.
+        paintNow(!!remoteHit && remoteBothLegs && !box.querySelector('.wa-bubble'));
         clearChatWatchdog();
         if(stillMine() && !box.querySelector('.wa-bubble') && !rows.length && opts.force){
           // Only show fail if we never got an authoritative empty/remote response.
@@ -22719,17 +22764,69 @@ function pendingRouletteTasks(){
       window.__wallPaintSig='';
       window.__wallPaintIds='';
       try{cancelFeedScrollRestore()}catch(e){}
-      renderNormalFeed({force:true});
-      // ID / PEA: always pull the full tagged corpus (paginated). loadNormalFeed(true)
-      // only pages CF and previously skipped rows beyond the old per-tag hard cap.
+      // Category corpora (ID/PEA, GAMES, CONFESSIONS): if the in-memory pool only has a
+      // thin recent-window hit (often ~2 ID/PEA cards), wait for the tagged corpus
+      // before treating the section as loaded — never flash a partial category as final.
+      function countWallCategory(pred){
+        var n=0;
+        try{
+          (normalFeedPosts||[]).forEach(function(p){ if(p && pred(p)) n++; });
+        }catch(e){}
+        return n;
+      }
       try{
         if(f==='id_pea' && typeof ensureIdPeaWallCorpus==='function'){
-          ensureIdPeaWallCorpus({force:true});
+          var haveId=countWallCategory(function(p){return typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)});
+          if(haveId<8 || !window.__idPeaCorpusAt){
+            try{
+              var idBox=document.getElementById('explore-normal-posts');
+              if(idBox && haveId<2) idBox.innerHTML='<div class="normal-feed-empty">Loading…</div>';
+              else renderNormalFeed({force:true});
+            }catch(ePaintId){try{renderNormalFeed({force:true})}catch(e2){}}
+            ensureIdPeaWallCorpus({force:true}).then(function(){
+              try{
+                if(wallFilter==='id_pea'){
+                  window.__wallVisible=12;
+                  renderNormalFeed({force:true});
+                }
+              }catch(eRenId){}
+            });
+          }else{
+            renderNormalFeed({force:true});
+            ensureIdPeaWallCorpus({force:true});
+          }
+        }else if((f==='tasks'||f==='text') && typeof ensureWallCategoryCorpus==='function'){
+          var pred=f==='tasks'
+            ? function(p){return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}
+            : function(p){return typeof isWallTextPost==='function'&&isWallTextPost(p)};
+          var haveCat=countWallCategory(pred);
+          var stampKey=f==='tasks'?'__gamesCorpusAt':'__confessCorpusAt';
+          if(haveCat<6 || !window[stampKey]){
+            try{
+              var catBox=document.getElementById('explore-normal-posts');
+              if(catBox && haveCat<2) catBox.innerHTML='<div class="normal-feed-empty">Loading…</div>';
+              else renderNormalFeed({force:true});
+            }catch(ePaintCat){try{renderNormalFeed({force:true})}catch(e3){}}
+            ensureWallCategoryCorpus(f,{force:true}).then(function(){
+              try{
+                if(wallFilter===f){
+                  window.__wallVisible=12;
+                  renderNormalFeed({force:true});
+                }
+              }catch(eRenCat){}
+            });
+          }else{
+            renderNormalFeed({force:true});
+            ensureWallCategoryCorpus(f,{force:true});
+          }
         }else{
+          renderNormalFeed({force:true});
           var n=(window.__lastWallListLen||0);
           if(n<8 && typeof loadNormalFeed==='function') loadNormalFeed(true);
         }
-      }catch(e){}
+      }catch(e){
+        try{renderNormalFeed({force:true})}catch(e4){}
+      }
     }
     window.setWallFilter=setWallFilter;
     /**
@@ -22810,6 +22907,81 @@ function pendingRouletteTasks(){
       return window.__idPeaCorpusLoading;
     }
     window.ensureIdPeaWallCorpus=ensureIdPeaWallCorpus;
+    /**
+     * Page tagged corpora for GAMES / CONFESSIONS so those chips are not limited to
+     * whatever happened to land in the recent Wall window. Dedupes by id into
+     * normalFeedPosts. Does not touch EXTENDED / coins / payments.
+     */
+    function ensureWallCategoryCorpus(kind, opts){
+      opts=opts||{};
+      kind=String(kind||'');
+      if(kind!=='tasks' && kind!=='text') return Promise.resolve(normalFeedPosts||[]);
+      var force=!!opts.force;
+      var loadKey=kind==='tasks'?'__gamesCorpusLoading':'__confessCorpusLoading';
+      var atKey=kind==='tasks'?'__gamesCorpusAt':'__confessCorpusAt';
+      if(window[loadKey]) return window[loadKey];
+      if(!force && window[atKey] && (Date.now()-window[atKey])<60000){
+        try{if(wallFilter===kind) renderNormalFeed({keepVisible:true})}catch(e){}
+        return Promise.resolve(normalFeedPosts||[]);
+      }
+      var tags=kind==='tasks'
+        ? ['roulette','roulette_task','dice','exposure_dice','tic_tac_toe','ttt_challenge','challenge','challenge_proof','public_task','game_badge_roulette','game_badge_dice','game_badge_ttt','game_badge_challenge']
+        : ['confession','confessions','wall_text','confession_post'];
+      var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+      window[loadKey]=Promise.resolve(
+        typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:100,maxPages:20})
+          : []
+      ).then(function(rows){
+        var mapped=[];
+        try{
+          mapped=(rows||[]).map(function(r){
+            if(typeof cfRowToFeed==='function') return cfRowToFeed(r);
+            return r;
+          }).filter(Boolean);
+        }catch(eMap){mapped=[]}
+        // Keep only rows that actually match this chip (tag overlap can be noisy).
+        mapped=mapped.filter(function(p){
+          if(kind==='tasks') return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p);
+          return typeof isWallTextPost==='function'&&isWallTextPost(p);
+        });
+        if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
+        var seen={};
+        normalFeedPosts.forEach(function(p){if(p&&p.id!=null)seen[String(p.id)]=1});
+        var added=0;
+        mapped.forEach(function(p){
+          if(!p||p.id==null)return;
+          var k=String(p.id);
+          if(seen[k])return;
+          seen[k]=1;
+          normalFeedPosts.push(p);
+          added++;
+        });
+        window[atKey]=Date.now();
+        if(added>0 || force){
+          try{
+            if(typeof pinBrandNewFirst==='function' && typeof wallRankScore==='function'){
+              normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), typeof BRAND_NEW_MS!=='undefined'?BRAND_NEW_MS:0);
+            }
+          }catch(eSort){}
+          try{if(typeof writePostCache==='function') writePostCache('rs_wall_cache',normalFeedPosts)}catch(eC){}
+          try{
+            if(wallFilter===kind){
+              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12;
+              if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
+              renderNormalFeed({force:!!force && !keep, keepVisible:keep});
+            }
+          }catch(eRen){}
+        }
+        return normalFeedPosts;
+      }).catch(function(){
+        return normalFeedPosts||[];
+      }).finally(function(){
+        window[loadKey]=null;
+      });
+      return window[loadKey];
+    }
+    window.ensureWallCategoryCorpus=ensureWallCategoryCorpus;
     function syncWallDominantsMode(){
       var on=wallFilter==='dominants';
       var wrap=document.getElementById('explore-normal-wrap');
@@ -23353,7 +23525,7 @@ function pendingRouletteTasks(){
       window.__wallRest=list;
       var shown=Number(window.__wallVisible)||12;
       if(shown>=list.length){
-        // ID/PEA corpus may still be paging in — refresh once before treating as end.
+        // Category corpus may still be paging in — refresh once before treating as end.
         if(wallFilter==='id_pea' && typeof ensureIdPeaWallCorpus==='function' && !window.__idPeaCorpusAt){
           ensureIdPeaWallCorpus({force:true,keepVisible:true}).then(function(){
             try{
@@ -23363,6 +23535,19 @@ function pendingRouletteTasks(){
             }catch(e){}
           });
           return;
+        }
+        if((wallFilter==='tasks'||wallFilter==='text') && typeof ensureWallCategoryCorpus==='function'){
+          var catAt=wallFilter==='tasks'?window.__gamesCorpusAt:window.__confessCorpusAt;
+          if(!catAt){
+            ensureWallCategoryCorpus(wallFilter,{force:true,keepVisible:true}).then(function(){
+              try{
+                window.__wallRest=null;
+                var nextCat=buildWallFilteredList();
+                if(nextCat.length>shown) appendWallPage();
+              }catch(e){}
+            });
+            return;
+          }
         }
         if(!window.__wallDone && !window.__wallLoading) loadNormalFeed(true);
         return;
@@ -25893,22 +26078,25 @@ function pendingRouletteTasks(){
           // paging is required or older Wall / confession / game posts never arrive.
           offset=Math.max(0, Number(offset)||0);
           limit=Math.max(12, Math.min(80, Number(limit)||40));
-          function pack(rows){
+          function pack(rows, ok){
             rows=Array.isArray(rows)?rows:[];
-            return {rawCount:rows.length, mapped:mapWallRows(rows)};
+            // ok:false means transport/timeout/error — must NOT flip __wallDone.
+            return {rawCount:rows.length, mapped:mapWallRows(rows), ok:ok!==false};
           }
           if(typeof fetchPublicSbPosts==='function'){
-            return Promise.resolve(fetchPublicSbPosts('order=created_at.desc&offset='+offset, limit)).then(pack).catch(function(){return pack([])});
+            return Promise.resolve(fetchPublicSbPosts('order=created_at.desc&offset='+offset, limit))
+              .then(function(rows){return pack(rows, true)})
+              .catch(function(){return pack([], false)});
           }
-          if(typeof sb==='undefined' || !sb) return Promise.resolve(pack([]));
+          if(typeof sb==='undefined' || !sb) return Promise.resolve(pack([], false));
           return sbQueryTimeout(
             sb.from('posts').select(WALL_SB_COLS).order('created_at',{ascending:false}).range(offset, offset+limit-1).then(function(res){
-              if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return pack([]); }
-              return pack((res&&res.data)||[]);
+              if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return pack([], false); }
+              return pack((res&&res.data)||[], true);
             }),
             7000,
-            pack([])
-          ).catch(function(){return pack([])});
+            pack([], false)
+          ).catch(function(){return pack([], false)});
         }
         function mergeSbIdPeaInto(targetList){
           // Page through ALL ID/PEA tagged posts (was hard-capped per tag → incomplete archives).
@@ -25978,23 +26166,28 @@ function pendingRouletteTasks(){
             normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), BRAND_NEW_MS);
           }
         }else{
-          // Preserve ID/PEA rows already merged by ensureIdPeaWallCorpus while this
-          // recent-window fetch was in flight — otherwise a late assign wipes PEAs.
+          // Preserve category corpora already merged while this recent-window fetch
+          // was in flight — otherwise a late assign wipes ID/PEA / games / confessions.
           var prevCorpus=normalFeedPosts||[];
           normalFeedPosts=list;
           try{
-            if(prevCorpus.length && typeof isPeaOrIdPost==='function'){
+            if(prevCorpus.length){
               pushWallUnique(normalFeedPosts, prevCorpus.filter(function(p){
-                return p && typeof isPeaOrIdPost==='function' && isPeaOrIdPost(p);
+                if(!p) return false;
+                if(typeof isPeaOrIdPost==='function' && isPeaOrIdPost(p)) return true;
+                if(typeof isGameTaskWallPost==='function' && isGameTaskWallPost(p)) return true;
+                if(typeof isWallTextPost==='function' && isWallTextPost(p)) return true;
+                return false;
               }));
             }
-          }catch(eKeepIdPea){}
+          }catch(eKeepCorpus){}
         }
         window.__wallFetchedAt=Date.now();
-        // Exhaustion is decided by Supabase page length — not CF emptiness.
-        // Quiet refresh must not flip done=true just because page-0 was full.
+        // Exhaustion is decided by a successful Supabase page length — not CF emptiness
+        // and not a timed-out/failed empty pack (ok:false must keep paging available).
         if(more || !quiet){
-          window.__wallDone=sbRawCount<40;
+          var sbOk=sbPack && sbPack.ok!==false;
+          window.__wallDone=!!sbOk && sbRawCount<40;
         }
         if(more) window.__wallVisible=Math.min(normalFeedPosts.length, (window.__wallVisible||8)+8);
         else if(quiet) window.__wallVisible=Math.min(normalFeedPosts.length, Math.max(Number(window.__wallVisible)||8, 8));
@@ -26011,7 +26204,7 @@ function pendingRouletteTasks(){
         try{renderWallTopics()}catch(e){}
         try{prefetchAvatars(normalFeedPosts.slice(0,window.__wallVisible||8)).then(function(){try{paintAvatarsInDom()}catch(e){}})}catch(e){}
         if(!more && !quiet){
-          // Background: ID/PEA tag queries + wider CF enrich — after first paint.
+          // Background: ID/PEA + GAMES + CONFESSIONS tag corpora + wider CF enrich.
           var wallBeforeSb=(normalFeedPosts&&normalFeedPosts.length)||0;
           var hadCards=false;
           try{hadCards=!!document.querySelector('#explore-normal-posts article.normal-feed-post, #normal-feed-posts article.normal-feed-post')}catch(e){}
@@ -26030,6 +26223,13 @@ function pendingRouletteTasks(){
               renderNormalFeed({force:!hadCards,keepVisible:true});
             }
           }).catch(function(){});
+          // Prefetch GAMES + CONFESSIONS corpora so those chips are complete on first open.
+          try{
+            if(typeof ensureWallCategoryCorpus==='function'){
+              ensureWallCategoryCorpus('tasks',{force:false,keepVisible:true});
+              ensureWallCategoryCorpus('text',{force:false,keepVisible:true});
+            }
+          }catch(eCatPrefetch){}
           if(!window.__wallEnriching){
             window.__wallEnriching=true;
             setTimeout(function(){
@@ -26259,7 +26459,30 @@ function pendingRouletteTasks(){
     }
     function writePostCache(key,list){
       try{
-        var slim=(list||[]).slice(0,120).map(function(p){
+        var src=list||[];
+        // Wall cache: keep a diverse sample so cold paint of ID/PEA / GAMES /
+        // CONFESSIONS is not emptied by taking only the newest 120 mixed rows.
+        if(key==='rs_wall_cache' && src.length>120){
+          var picked=[], seenPick={};
+          function take(pred, budget){
+            for(var i=0;i<src.length && budget>0;i++){
+              var p=src[i];
+              if(!p||p.id==null)continue;
+              var k=String(p.id);
+              if(seenPick[k])continue;
+              if(pred && !pred(p))continue;
+              seenPick[k]=1;picked.push(p);budget--;
+            }
+          }
+          take(function(p){return typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)}, 40);
+          take(function(p){return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}, 30);
+          take(function(p){return typeof isWallTextPost==='function'&&isWallTextPost(p)}, 30);
+          take(null, 120-picked.length);
+          src=picked;
+        }else{
+          src=src.slice(0,120);
+        }
+        var slim=src.map(function(p){
           var tags=(p.tags||[]).filter(function(t){return String(t||'').indexOf('album:')!==0 && String(t||'').length<80}).slice(0,14);
           // Keep ext_N in the slim tag list so Extend amount survives cache paint.
           try{

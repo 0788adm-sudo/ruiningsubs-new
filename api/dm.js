@@ -164,7 +164,7 @@ async function fetchCfMirror(me, other) {
           try {
             ctrl.abort();
           } catch (e) {}
-        }, 2000)
+        }, 4000)
       : null;
     var cr = await fetch(CF_API + '/posts/' + encodeURIComponent(threadKey) + '/comments', {
       cache: 'no-store',
@@ -218,24 +218,42 @@ async function fetchThread(me, other) {
     encodeURIComponent(me) +
     '&order=created_at.asc&limit=500';
 
-  var pair = await Promise.all([sbFetch(q1, {}, 8000), sbFetch(q2, {}, 8000)]);
-  var sbOk = !!(pair[0].ok || pair[1].ok);
+  // Independent legs — never collapse both directions when one is slow/fails.
+  var pair = await Promise.all([sbFetch(q1, {}, 10000), sbFetch(q2, {}, 10000)]);
+  var legAOk = !!(pair[0] && pair[0].ok && Array.isArray(pair[0].data));
+  var legBOk = !!(pair[1] && pair[1].ok && Array.isArray(pair[1].data));
+  var sbOk = !!(legAOk || legBOk);
+  var bothOk = !!(legAOk && legBOk);
   var rows = []
-    .concat((pair[0].ok && Array.isArray(pair[0].data) ? pair[0].data : []) || [])
-    .concat((pair[1].ok && Array.isArray(pair[1].data) ? pair[1].data : []) || []);
+    .concat((legAOk ? pair[0].data : []) || [])
+    .concat((legBOk ? pair[1].data : []) || []);
 
-  // Only consult CF when Supabase returned nothing (avoid wrong-sided / duplicate rows).
-  if (!rows.length) {
+  // Always merge CF as a supplemental source when SB is empty OR either direction
+  // failed. Dedupe collapses SB↔CF twins; skipping CF on partial SB is what made
+  // first-open threads look one-sided (own messages only).
+  var needCf = !rows.length || !bothOk;
+  var cfUsed = false;
+  if (needCf) {
     var cfRows = await fetchCfMirror(me, other);
-    rows = rows.concat(cfRows);
+    if (cfRows && cfRows.length) {
+      rows = rows.concat(cfRows);
+      cfUsed = true;
+    }
   }
 
   var messages = dedupeMessages(rows);
+  var source = 'empty';
+  if (messages.length) {
+    if (sbOk && cfUsed) source = 'supabase+cf';
+    else if (sbOk) source = 'supabase';
+    else source = 'cf';
+  }
   return {
     messages: messages,
     thread: dmThreadId(me, other),
     count: messages.length,
-    source: rows.length && sbOk ? 'supabase' : rows.length ? 'cf' : 'empty',
+    source: source,
+    legs: { out: legAOk, in: legBOk, both: bothOk },
   };
 }
 
