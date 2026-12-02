@@ -21,7 +21,7 @@ assert(/@media\(max-width:480px\)\{[\s\S]*?#home-random-strip \.home-strip-card\
 
 // 2) Single Explore Games access — no duplicate "Open games" promo button
 assert(html.includes('id="btn-explore-games"'), 'Explore Games entry present');
-assert(/id="btn-explore-games"[\s\S]*?<strong>Games<\/strong>/.test(html), 'Explore entry labeled Games');
+assert(/id="btn-explore-games"[\s\S]*?<strong>GAMES<\/strong>/.test(html)||/id="btn-explore-games"[\s\S]*?<strong>Games<\/strong>/.test(html), 'Explore entry labeled Games');
 assert(!/explore-xp-promo[\s\S]{0,280}Open games/.test(html), 'XP promo no longer opens games');
 assert(!/rsPromoStripHtml\(\{title:'🏆 REACH 10,000 XP',sub:'UNLOCK A SPECIAL REWARD',action:'[^']*openChallengesHub/.test(html), 'explore XP promo has no games action');
 

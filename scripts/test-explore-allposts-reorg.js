@@ -76,9 +76,12 @@ assert(html.includes('Search users, content or topics'), 'Explore search placeho
 assert(!html.includes('btn-explore-allposts') && !html.includes('explore-allposts-card'), 'ALL POSTS explore card removed');
 assert(!html.includes('Discover all community publications'), 'ALL POSTS explore subtitle removed');
 assert(html.includes('btn-explore-coins-promo') && html.includes('explore-coins-promo'), 'Coins promo explore card');
-assert(html.includes('UNLOCK 6 ACTIONS') && html.includes('60 COINS') && /\$5\s*USD/.test(html), 'Coins promo offer copy');
-assert(html.includes('Delete · Pin · Unlock Games'), 'Coins promo actions hint');
+assert(html.includes('UNLOCK ACTIONS') && html.includes('60 Coins PROMO') && /\$5\s*USD/.test(html), 'Coins promo offer copy');
+assert(/Delete:\s*10 Coins/.test(html) && /Pin:\s*10 Coins/.test(html), 'Coins promo action prices');
+assert(/Roulette:\s*10 Coins/.test(html) && /Print:\s*350 Coins/.test(html), 'Coins promo Roulette/Print prices');
+assert(/\$1 USD = 10 Coins/.test(html) && /\+10 Coins extra/.test(html), 'Coins promo rate + bonus');
 assert(/id="btn-explore-coins-promo"[^>]*onclick="openCoinShop\(\)"/.test(html), 'Coins promo opens existing shop');
+assert(html.includes('explore-card-trend-ico') && html.includes('explore-games-ico') && html.includes('🐽'), 'Explore Popular/Games icons');
 assert(html.includes('function openFeedAllPosts') && html.includes('data-feed-tab="all"'), 'ALL POSTS retained on Feed');
 assert(html.includes('btn-explore-trending') && html.includes('openExploreTrending'), 'Trending card');
 assert(!html.includes('btn-explore-map-card') && !html.includes('explore-card-map'), 'duplicate Explore map promo card removed');

@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612020516 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020516';
+/* Ruinexpose app bundle build 202612020535 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020535';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -4918,8 +4918,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020516';
           window.__loadPostsAt=0;
           loadPosts();
         }
-        if(pid==='panel-wall'||pid==='panel-explore'){
+        if(pid==='panel-wall'){
           // Quiet refresh: merge data without resetting __wallVisible / remounting the feed.
+          // Explore is a discovery hub — do not treat it as another community feed.
           loadNormalFeed(false,{quiet:true});
         }
         if(pid==='panel-goontok'||pid==='panel-videos'){
@@ -18232,7 +18233,8 @@ function pendingRouletteTasks(){
       try{
         var act=document.querySelector('.panel.active');
         var id=act&&act.id||'';
-        return id==='panel-wall'||id==='panel-explore';
+        // All Posts only — Explore must stay a static discovery hub (no wall remounts mid-scroll).
+        return id==='panel-wall';
       }catch(e){return false}
     }
     var PANEL_ROUTE={
@@ -23315,7 +23317,7 @@ function pendingRouletteTasks(){
       var normal=document.getElementById('normal-feed-posts');
       try{
         var act=document.querySelector('.panel.active');
-        if(act&&act.id==='panel-explore'&&explore) return explore;
+        // explore-normal-posts lives inside panel-wall (All Posts), not the Explore hub.
         if(act&&act.id==='panel-wall'&&explore) return explore;
       }catch(e){}
       return explore||normal;
@@ -42314,7 +42316,11 @@ async function onIdFace(e){
           var act=document.querySelector('.panel.active');
           var pid=act&&act.id||'';
           var job=Promise.resolve();
-          if(pid==='panel-explore'){ try{renderExploreCommunities()}catch(e){} job=Promise.resolve(loadNormalFeed()); }
+          if(pid==='panel-explore'){
+            try{renderExploreCommunities()}catch(e){}
+            try{if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview()}catch(e2){}
+            job=Promise.resolve();
+          }
           else if(pid==='panel-goontok') job=Promise.resolve(typeof fetchVideoPosts==='function'?fetchVideoPosts():null).then(function(){try{renderGoonTok()}catch(e){}});
           else if(pid==='panel-videos') job=Promise.resolve(fetchVideoPosts()).then(function(){try{renderVideos()}catch(e){}});
           else job=Promise.resolve(loadPosts());
@@ -42346,8 +42352,11 @@ async function onIdFace(e){
             var act=document.querySelector('.panel.active');
             var pid=act&&act.id||'';
             if(pid==='panel-feed'||pid==='panel-extended'||pid==='') loadPosts();
-            if(pid==='panel-wall'||pid==='panel-explore'){
+            if(pid==='panel-wall'){
               try{refreshWallSection({force:false,quiet:true})}catch(eW){loadNormalFeed(false,{quiet:true})}
+            }
+            if(pid==='panel-explore'){
+              try{if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview()}catch(eEx){}
             }
           }catch(e){}
         }
