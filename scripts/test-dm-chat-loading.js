@@ -33,6 +33,8 @@ assert(dmApi.includes('async function fetchThread'), 'api/dm thread loader');
 assert(dmApi.includes('async function sendMessage'), 'api/dm send');
 assert(dmApi.includes('dedupeMessages') && dmApi.includes('limit=500'), 'api/dm id-aware dedupe + higher history limit');
 assert(dmApi.includes('source:'), 'api/dm reports fetch source');
+assert(dmApi.includes('needCf = !rows.length || !bothOk') || dmApi.includes('!bothOk'), 'api/dm CF fill on partial SB');
+assert(app.includes('remoteBothLegs') || app.includes('threadLooksOneSided'), 'client tracks bidirectional completion');
 
 // Live probe of /api/dm logic via direct require simulation of fetchThread pieces
 (async function () {

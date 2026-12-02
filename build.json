@@ -1,6 +1,6 @@
 {
-  "build": "202612020535",
+  "build": "202612021035",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "DM persistence: in-memory cache, no empty wipe, realtime ingest, optimistic send/retry"
+  "note": "DM first-open bidirectional sync + wall category corpus persistence (ID/PEA/GAMES/CONFESSIONS)"
 }
