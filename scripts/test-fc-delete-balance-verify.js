@@ -8,6 +8,9 @@ var path = require('path');
 var assert = require('assert');
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var appPath = path.join(root, 'app.js');
+var app = fs.existsSync(appPath) ? fs.readFileSync(appPath, 'utf8') : '';
+var spa = html + '\n' + app;
 var api = fs.readFileSync(path.join(root, 'api', 'delete-post.js'), 'utf8');
 var vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
 
@@ -29,21 +32,23 @@ ok(api.indexOf('findAnyDeleteSpend') >= 0, 'parallel ledger probe');
 ok(api.indexOf('12000') >= 0, 'CF ledger/balance uses Pin-speed ~12s budget');
 ok(vercel.functions && vercel.functions['api/delete-post.js'], 'vercel maxDuration for delete-post');
 
-ok(html.indexOf('Checking balance…') >= 0, 'UI: Checking balance');
-ok(html.indexOf('Processing deletion…') >= 0, 'UI: Processing deletion');
-ok(html.indexOf('Verifying deletion…') >= 0, 'UI: Verifying deletion');
-ok(html.indexOf('Post successfully deleted.') >= 0, 'UI: success');
-ok(html.indexOf('Failed — no Coins charged') >= 0 || html.indexOf('failed_no_charge') >= 0, 'UI: failed no charge');
-ok(html.indexOf('Failed — Coins refunded') >= 0 || html.indexOf('failed_refunded') >= 0, 'UI: failed refunded');
-ok(html.indexOf('getOrCreateDeleteTxn') >= 0, 'client transaction id');
-ok(html.indexOf("spendFagCoins('delete'") >= 0, 'delete reuses Premium Pin spendFagCoins path');
-ok(html.indexOf('rs_fc_wallet_user') >= 0, 'remembers case-sensitive funded wallet');
-ok(html.indexOf('fetchDeleteTxnStatus') >= 0, 'client polls server txn status');
-ok(html.indexOf('walletAliasListFor') >= 0, 'alias list matches header wallets');
-ok(html.indexOf('resumePendingDeleteTxn') >= 0 || html.indexOf('Resume a charged/pending FC delete') >= 0, 'refresh resumes same txn');
-ok(html.indexOf('rs_delete_txn') >= 0, 'sessionStorage txn map');
-ok(html.indexOf("delete-post:'+postId+':'+String(uid).toLowerCase()+':'") >= 0 && html.indexOf('FC_COSTS.delete') >= 0, 'stable txn id without random suffix');
+ok(spa.indexOf('Checking balance…') >= 0, 'UI: Checking balance');
+ok(spa.indexOf('Processing deletion…') >= 0, 'UI: Processing deletion');
+ok(spa.indexOf('Verifying deletion…') >= 0, 'UI: Verifying deletion');
+ok(spa.indexOf('Post successfully deleted.') >= 0, 'UI: success');
+ok(spa.indexOf('Failed — no Coins charged') >= 0 || spa.indexOf('failed_no_charge') >= 0, 'UI: failed no charge');
+ok(spa.indexOf('Failed — Coins refunded') >= 0 || spa.indexOf('failed_refunded') >= 0, 'UI: failed refunded');
+ok(spa.indexOf('getOrCreateDeleteTxn') >= 0, 'client transaction id');
+ok(spa.indexOf("spendFagCoins('delete'") >= 0, 'delete reuses Premium Pin spendFagCoins path');
+ok(spa.indexOf('rs_fc_wallet_user') >= 0, 'remembers case-sensitive funded wallet');
+ok(spa.indexOf('fetchDeleteTxnStatus') >= 0, 'client polls server txn status');
+ok(spa.indexOf('walletAliasListFor') >= 0, 'alias list matches header wallets');
+ok(spa.indexOf('resumePendingDeleteTxn') >= 0 || spa.indexOf('Resume a charged/pending FC delete') >= 0, 'refresh resumes same txn');
+ok(spa.indexOf('rs_delete_txn') >= 0, 'sessionStorage txn map');
+ok(spa.indexOf("delete-post:'+postId+':'+String(uid).toLowerCase()+':'") >= 0 && spa.indexOf('FC_COSTS.delete') >= 0, 'stable txn id without random suffix');
 ok(api.indexOf('refMatchesDeletePost') >= 0, 'matches any delete-post:<id>: ledger ref');
 ok(api.indexOf("status: 'unavailable'") >= 0, 'DB outage is unavailable not completed');
+ok(spa.indexOf('balReliable && bal<cost') >= 0 || spa.indexOf('Never overwrite a known-good balance with 0') >= 0,
+  'unreliable wallet load does not invent balance 0');
 
 console.log('\nOK · fc-delete-balance-verify');
