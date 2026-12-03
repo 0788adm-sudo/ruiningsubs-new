@@ -8473,7 +8473,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
       {title:'Funny secret', desc:'Reveal a funny secret you have never said out loud here.', pay:false, color:'#c2255c', loss_task:'confess_something'},
       {title:'Voice shame note', desc:'Write (not film) what you would hate saying out loud — publish as a confession.', pay:false, color:'#4263eb', loss_task:'answer_humiliating_question'},
       {title:'Defeat response', desc:'Post a short written response about this spin on the Wall.', pay:false, color:'#e03131', loss_task:'answer_humiliating_question'},
-      {title:'Defeat pose photo', desc:'Optional photo proof: calm standing or kneeling pose. Skip anytime.', pay:false, color:'#c92a2a', loss_task:'confess_something'},
+      {title:'Defeat pose photo', desc:'Optional photo proof: calm standing or kneeling pose. Publish proof on the Wall — or skip.', pay:false, color:'#c92a2a', loss_task:'defeat_photo', requireMedia:true},
       {title:'Caption trap', desc:'New post titled with your city + “ruin me”. Keep it up — or skip.', pay:false, color:'#1c7ed6'},
       {title:'Repost your worst', desc:'Repost your most embarrassing old photo. Caption: “I still am this.” Optional.', pay:false, color:'#0ca678'},
       {title:'Choose a different look', desc:'Choose a different look for a few minutes. Entertainment only — skip anytime.', pay:false, color:'#37b24d', loss_task:'wear_new_look'},
@@ -8765,26 +8765,48 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
       var found=null;
       for(var i=0;i<arr.length;i++){
         if(arr[i]&&String(arr[i].id)===String(taskId)){
-          arr[i].status='completed';
-          arr[i].postId=postId?String(postId):arr[i].postId;
-          arr[i].completedAt=Date.now();
-          arr[i].updatedAt=Date.now();
           found=arr[i];
           break;
         }
       }
-      if(found) persistGameTasksForUser(arr);
+      if(!found) return null;
+      if(String(found.status)==='completed') return found;
+      var resolvedPost=postId?String(postId):(found.postId?String(found.postId):'');
+      // PIN rewards and media proofs cannot complete via "I did it" / empty completion.
+      if(isPinPublicationTask(found) && !resolvedPost){
+        try{toast('Publish a NEW photo/video to redeem PIN A NEW PUBLICATION')}catch(ePinToast){}
+        return null;
+      }
+      var allowNoPost=
+        (typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(found)) ||
+        (typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(found)) ||
+        (typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(found)) ||
+        (typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(found)) ||
+        found.requireMedia===false ||
+        String(found.taskKind||'')==='self_confirm' ||
+        String(found.proof_type||'')==='self_confirm';
+      if(!allowNoPost && found.requireMedia!==false && !resolvedPost){
+        try{toast('Publish proof before completing this challenge')}catch(eMediaToast){}
+        return null;
+      }
+      found.status='completed';
+      found.postId=resolvedPost||found.postId||null;
+      found.completedAt=Date.now();
+      found.updatedAt=Date.now();
+      for(var j=0;j<arr.length;j++){
+        if(arr[j]&&String(arr[j].id)===String(found.id)) arr[j]=found;
+      }
+      persistGameTasksForUser(arr);
+      markProgressiveTaskInactive(found, 'completed');
       try{
-        if(found){
-          syncPendingTaskToServer(found);
-          apiGamePlay({
-            action:'complete_pending_task',
-            task_id:found.id,
-            post_id:found.postId||postId||'',
-            game:found.gameId||'',
-            user:coinUserId()
-          }).catch(function(){});
-        }
+        syncPendingTaskToServer(found);
+        apiGamePlay({
+          action:'complete_pending_task',
+          task_id:found.id,
+          post_id:found.postId||'',
+          game:found.gameId||'',
+          user:coinUserId()
+        }).catch(function(){});
       }catch(eSyncC){}
       try{
         if(found&&(found.gameId==='roulette'||found.gameId==='dice')){
@@ -9118,7 +9140,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
       }catch(e){}
       if(!matched && sb && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
         try{
-          var res=await sb.from('comments').select('id,username,user').eq('post_id', postId).limit(200);
+          // comments table has username (not user) — selecting `user` returns 400/42703.
+          var res=await sb.from('comments').select('id,username').eq('post_id', postId).limit(200);
+          if(res&&res.error && /column .*user/i.test(String(res.error.message||''))){
+            res=await sb.from('comments').select('id,username').eq('post_id', postId).limit(200);
+          }
           if(res&&!res.error){
             authoritative=true;
             var rows=res.data||[];
@@ -9963,7 +9989,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
       }
       var doneBtn=document.getElementById('self-confirm-done');
       if(doneBtn) doneBtn.onclick=function(){
-        completeGameTask(task.id, null);
+        // Never allow PIN / media-proof rewards through the self-confirm shortcut.
+        if(isPinPublicationTask(task) || (task.requireMedia!==false && !(typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(task)))){
+          toast('This reward needs publication proof — open Publish instead');
+          try{openGameTaskPublish(task)}catch(eOpen){}
+          return;
+        }
+        if(!(typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(task))){
+          toast('This challenge requires proof — use Post proof');
+          try{openGameTaskPublish(task)}catch(eOpen2){}
+          return;
+        }
+        var done=completeGameTask(task.id, null);
+        if(!done) return;
         toast('Challenge completed');
         try{
           if(task.gameId==='roulette'||task.gameId==='dice') renderProgressiveTasks(task.gameId);
@@ -10640,12 +10678,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
       }
       // Cap applies to pending (non-completed/deleted) challenges only — completed stay in history.
       // Shared across Roulette / Dice / Triki (not per-game silos).
+      // PIN A NEW PUBLICATION bypasses the challenge capacity — never lose a won reward.
+      var isPinProgressive=!!(opts.autoPin||opts.auto_pin||String(opts.rewardKind||opts.reward_kind||'')==='pin_new_publication');
       var pendingCount=entries.filter(function(e){
         return !isInactiveGameTaskStatus(e.status);
       }).length;
       var globalPending=0;
       try{globalPending=pendingGameTasks().length}catch(eG){globalPending=pendingCount}
-      if(pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX){
+      if(!isPinProgressive && (pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX)){
         try{renderProgressiveTasks(game)}catch(e){}
         try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before receiving another mission.')}catch(e2){}
         return null;
@@ -11127,12 +11167,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
         try{toast('Register to unlock PIN A NEW PUBLICATION')}catch(e){}
         return null;
       }
-      var globalPending=0;
-      try{globalPending=pendingGameTasks().length}catch(eGP){}
-      if(globalPending>=(window.PROGRESSIVE_TASK_MAX||15)){
-        try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before claiming the PIN reward.')}catch(e){}
-        return null;
-      }
+      // PIN rewards are special — never drop a won prize because challenge capacity is full.
       var taskOpts={
         gameId:game,
         sessionId:sessionId,
@@ -14553,7 +14588,8 @@ function pendingRouletteTasks(){
               deletion_tier:saved.deletion_tier||'',
               pin:!!saved.pin,
               pin_prize:!!saved.pin,
-              extend_10d:!!saved.extend_10d
+              extend_10d:!!saved.extend_10d,
+              loss_task:saved.loss_task||null
             };
             playId=saved.playId||playId;
             lastRouletteOpt=opt;
@@ -14589,13 +14625,18 @@ function pendingRouletteTasks(){
       if(descEl) descEl.textContent=opt.desc||'';
       if(payBox) payBox.style.display='none';
       var isPrize=!!(opt.pin||opt.pin_prize||opt.extend_10d);
+      var lossId=String(opt.loss_task||window.__pendingRouletteChallengeId||'');
+      var isSelfUi=lossId.indexOf('move_')===0||lossId.indexOf('wear_')===0;
+      var isCmtUi=lossId==='comment_on_3_random_posts';
+      var isConfessUi=lossId==='confess_something';
+      var isHumUi=lossId==='answer_humiliating_question';
       if(pubBtn){
         pubBtn.style.display=isPrize?'none':'block';
-        pubBtn.textContent=opt.permanent?'Publish PERMANENT proof':(opt.free_delete?'Publish (free delete)':'Publish this to the feed');
+        pubBtn.textContent=isPrize?'':(opt.permanent?'Publish PERMANENT proof':(opt.free_delete?'Publish (free delete)':(isCmtUi?'Open comment task':(isConfessUi?'Write confession':(isHumUi?'Answer question':(isSelfUi?'Open challenge':'Publish proof'))))));
       }
       if(acceptBtn){
         acceptBtn.style.display=isPrize?'none':'block';
-        acceptBtn.textContent='I accept — do it';
+        acceptBtn.textContent=isSelfUi||isCmtUi||isConfessUi||isHumUi?'Open challenge':'I accept — do it';
       }
       if(resBox) resBox.classList.add('show');
       try{renderRouletteTaskPicker()}catch(e){}
@@ -14791,6 +14832,14 @@ function pendingRouletteTasks(){
             }
             return idxs;
           })(),
+          pin_indices:(function(){
+            var idxs=[];
+            for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
+              var o=ROULETTE_OPTIONS[pi];
+              if(o&&(o.pin||o.pin_prize)) idxs.push(pi);
+            }
+            return idxs;
+          })(),
           user:coinUserId()
         });
       }catch(e){charged={ok:false}}
@@ -14863,7 +14912,8 @@ function pendingRouletteTasks(){
           free_delete:!!opt.free_delete,
           deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':'')),
           pin:!!(opt.pin||opt.pin_prize),
-          extend_10d:!!opt.extend_10d
+          extend_10d:!!opt.extend_10d,
+          loss_task:opt.loss_task||null
         }))}catch(e){}
         var titleEl = document.getElementById('roulette-result-title');
         var descEl = document.getElementById('roulette-result-desc');
@@ -14879,13 +14929,18 @@ function pendingRouletteTasks(){
           payLink.textContent = 'Buy Coins ($5 → 60 Coins)';
         }
         var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d));
+        var lossIdSpin=String((opt&&opt.loss_task)||'');
+        var isSelfSpin=lossIdSpin.indexOf('move_')===0||lossIdSpin.indexOf('wear_')===0;
+        var isCmtSpin=lossIdSpin==='comment_on_3_random_posts';
+        var isConfessSpin=lossIdSpin==='confess_something';
+        var isHumSpin=lossIdSpin==='answer_humiliating_question';
         if(pubBtn){
           pubBtn.style.display = isPrize ? 'none' : 'block';
-          pubBtn.textContent = opt && opt.permanent ? 'Publish PERMANENT proof' : (opt && opt.free_delete ? 'Publish (free delete)' : 'Publish this to the feed');
+          pubBtn.textContent = opt && opt.permanent ? 'Publish PERMANENT proof' : (opt && opt.free_delete ? 'Publish (free delete)' : (isCmtSpin?'Open comment task':(isConfessSpin?'Write confession':(isHumSpin?'Answer question':(isSelfSpin?'Open challenge':'Publish proof')))));
         }
         if(acceptBtn){
           acceptBtn.style.display = isPrize ? 'none' : 'block';
-          acceptBtn.textContent = 'I accept — do it';
+          acceptBtn.textContent = (isSelfSpin||isCmtSpin||isConfessSpin||isHumSpin)?'Open challenge':'I accept — do it';
         }
         if(resBox) resBox.classList.add('show');
         try{ resBox.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(e){}
@@ -14899,7 +14954,7 @@ function pendingRouletteTasks(){
         }else if(opt && opt.free_delete){
           toast('🗑️ FREE DELETE — pick the task & publish proof');
         }else{
-          toast('Challenge ready — pick any task below');
+          toast('Challenge ready — open it from Your Tasks');
         }
         try{if(isRegistered()) awardGameXp('game_play','roulette_'+playId)}catch(e){}
         try{if(isRegistered()) reportDailyActivity('roulette_complete', String(playId||('roulette_'+Date.now())))}catch(eR2){}
@@ -15623,7 +15678,7 @@ function pendingRouletteTasks(){
       try{
         if(!opt){
           var saved=JSON.parse(localStorage.getItem('rs_roulette_last_challenge')||'null');
-          if(saved&&saved.title){ opt={title:saved.title,desc:saved.desc||'',permanent:!!saved.permanent,free_delete:!!saved.free_delete,deletion_tier:saved.deletion_tier||''}; playId=saved.playId||playId; }
+          if(saved&&saved.title){ opt={title:saved.title,desc:saved.desc||'',permanent:!!saved.permanent,free_delete:!!saved.free_delete,deletion_tier:saved.deletion_tier||'',loss_task:saved.loss_task||null}; playId=saved.playId||playId; }
         }
       }catch(e){}
       if(!opt){
@@ -15641,6 +15696,18 @@ function pendingRouletteTasks(){
           return;
         }
       }catch(e){ toast('Accept the challenge first'); return; }
+      // Prefer the already-assigned progressive task so routing matches task type
+      // (comments / confess / self-confirm / PIN / media proof).
+      try{
+        var existingRou=playId?findGameTaskBySession('roulette', playId):null;
+        if(!existingRou && window.__activeGameTaskId) existingRou=findGameTask(window.__activeGameTaskId);
+        if(existingRou){
+          if(String(existingRou.status)==='completed'){ toast('Already completed'); return; }
+          acceptGameTask(existingRou.id);
+          openGameTaskPublish(existingRou);
+          return;
+        }
+      }catch(eExist){}
       // Prevent publishing a different task than the accepted spin.
       try{
         var claimed=JSON.parse(localStorage.getItem('rs_roulette_published')||'{}')||{};
@@ -15661,10 +15728,11 @@ function pendingRouletteTasks(){
       var body = String(opt.desc||'').trim();
       var caption = 'Roulette task: '+(opt.title||'')+(body?'\n'+body:'');
       if(caption.length>280) caption = caption.slice(0,277)+'…';
-      var task=assignGameTask({
+      var challengeId=window.__pendingRouletteChallengeId||(window.__rouletteAccepted&&window.__rouletteAccepted.challengeId)||opt.loss_task||null;
+      var rouPublishOpts={
         gameId:'roulette',
         sessionId:playId||('roulette_'+Date.now()),
-        challengeId:window.__pendingRouletteChallengeId||(window.__rouletteAccepted&&window.__rouletteAccepted.challengeId)||null,
+        challengeId:challengeId,
         title:cleanTitle || 'Roulette task',
         desc:caption,
         instructions:caption,
@@ -15673,7 +15741,13 @@ function pendingRouletteTasks(){
         permanent:!!(opt.permanent||opt.deletion_tier==='permanent'),
         free_delete:!!(opt.free_delete||opt.deletion_tier==='deletable'),
         deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':''))
-      });
+      };
+      try{
+        if(challengeId && typeof enrichLossTaskOptsFromSpawn==='function'){
+          rouPublishOpts=enrichLossTaskOptsFromSpawn(rouPublishOpts, challengeId);
+        }
+      }catch(eEnrich){}
+      var task=assignGameTask(rouPublishOpts);
       openGameTaskPublish(task);
     }
 
