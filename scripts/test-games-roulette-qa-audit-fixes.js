@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Static + unit checks for Games / Roulette / Tasks / Rewards QA audit fixes:
+ * - pending-task API path outside play lock / recent cache
+ * - complete_pending_task requires post_id for PIN / media proof
+ * - client completeGameTask refuses PIN/media without post
+ * - comments progress query does not select missing `user` column
+ * - Defeat pose photo no longer maps to confess_something
+ * - publishRouletteToFeed routes via existing progressive task
+ */
+var fs = require('fs');
+var path = require('path');
+var root = path.join(__dirname, '..');
+var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
+var appFile = path.join(root, 'app.' + build.build + '.js');
+if (!fs.existsSync(appFile)) appFile = path.join(root, 'app.js');
+var app = fs.readFileSync(appFile, 'utf8');
+var api = fs.readFileSync(path.join(root, 'api/game-play.js'), 'utf8');
+
+function assert(c, m) {
+  if (!c) {
+    console.error('FAIL:', m);
+    process.exit(1);
+  }
+  console.log('PASS ·', m);
+}
+
+// —— API: pending actions before play lock ——
+var pendingIdx = api.indexOf('isPendingTaskAction');
+var lockIdx = api.indexOf("var lockKey = user + '|' + game + '|' + playId");
+assert(pendingIdx > 0 && lockIdx > pendingIdx, 'pending-task actions handled before play lockKey');
+assert(api.includes('Upsert already in progress') || api.includes('deferred: true'), 'concurrent upsert soft-busy (not hard 409)');
+assert(api.includes("error: 'need_post_id'") && api.includes('PIN A NEW PUBLICATION requires a successfully published post'), 'server blocks PIN complete without post_id');
+assert(api.includes('This challenge requires published proof before completion'), 'server blocks media-proof complete without post_id');
+assert(api.includes('allowNoPostKinds') || api.includes('self_confirm: 1'), 'server allows self_confirm/comment/confess without post');
+
+// Ensure recent.set(lockKey) is not used inside the early pending block
+var pendingBlock = api.slice(pendingIdx, lockIdx);
+assert(!/recent\.set\(lockKey/.test(pendingBlock), 'pending block does not write play-level recent cache');
+
+// —— Client: completion guards ——
+assert(app.includes('Publish a NEW photo/video to redeem PIN A NEW PUBLICATION'), 'client blocks PIN complete without post');
+assert(app.includes('Publish proof before completing this challenge'), 'client blocks media complete without post');
+assert(app.includes('Never allow PIN / media-proof rewards through the self-confirm shortcut') || app.includes('This reward needs publication proof'), 'I did it cannot redeem PIN/media');
+
+// —— Comments query ——
+assert(app.includes(".select('id,username')"), 'comments select uses username only');
+assert(!app.includes(".select('id,username,user')"), 'comments select no longer requests missing user column');
+
+// —— Defeat pose photo mapping ——
+assert(/Defeat pose photo[\s\S]{0,180}loss_task:'defeat_photo'/.test(app), 'Defeat pose photo maps to defeat_photo');
+assert(!/Defeat pose photo[\s\S]{0,180}loss_task:'confess_something'/.test(app), 'Defeat pose photo no longer maps to confess');
+
+// —— Roulette publish routing ——
+assert(app.includes('Prefer the already-assigned progressive task') || app.includes('findGameTaskBySession(\'roulette\''), 'publishRouletteToFeed prefers existing task');
+assert(app.includes("isCmtSpin?'Open comment task'") || app.includes('Open comment task'), 'result CTA labels match task type');
+
+// —— Unit: completion gate ——
+function canComplete(task, postId) {
+  var resolved = postId || task.postId || '';
+  var isPin = task.rewardKind === 'pin_new_publication' || !!task.autoPin;
+  if (isPin && !resolved) return false;
+  var allowNoPost = task.taskKind === 'self_confirm' || task.taskKind === 'comment_posts' || task.requireMedia === false;
+  if (!allowNoPost && task.requireMedia !== false && !resolved) return false;
+  return true;
+}
+assert(canComplete({ rewardKind: 'pin_new_publication', autoPin: true, requireMedia: true }, null) === false, 'unit: pin blocked without post');
+assert(canComplete({ rewardKind: 'pin_new_publication', autoPin: true, requireMedia: true }, '123') === true, 'unit: pin allowed with post');
+assert(canComplete({ requireMedia: true, taskKind: '' }, null) === false, 'unit: media blocked without post');
+assert(canComplete({ requireMedia: false, taskKind: 'self_confirm' }, null) === true, 'unit: self_confirm allowed');
+assert(canComplete({ requireMedia: false, taskKind: 'comment_posts' }, null) === true, 'unit: comment_posts allowed');
+
+console.log('\nGames/Roulette QA audit fix checks passed');

@@ -2130,7 +2130,20 @@ module.exports = async function handler(req, res) {
   if (!user) {
     return json(res, 401, { ok: false, error: 'session_required', message: 'Missing anonymous session or login' });
   }
-  if (game && !LIVE_GAMES[game]) {
+  var isPendingTaskAction = (
+    action === 'list_pending_tasks' ||
+    action === 'pending_tasks' ||
+    action === 'upsert_pending_task' ||
+    action === 'save_pending_task' ||
+    action === 'complete_pending_task' ||
+    action === 'skip_pending_task' ||
+    action === 'delete_pending_task' ||
+    action === 'remove_pending_task' ||
+    action === 'grant_pin_publication_task' ||
+    action === 'claim_pin_new'
+  );
+  // Pending task sync may send game=challenges / empty — do not reject before handling.
+  if (game && !LIVE_GAMES[game] && !isPendingTaskAction) {
     if (game === 'custom_roulette' || game === 'custom_dice') {
       return json(res, 410, {
         ok: false,
@@ -2140,6 +2153,353 @@ module.exports = async function handler(req, res) {
     }
     return json(res, 400, { ok: false, error: 'game_disabled', game: game });
   }
+  // Pending challenge/reward actions: dedicated path WITHOUT the play-level
+  // lockKey/recent cache. Concurrent upserts were returning 409 in_progress
+  // and status updates were swallowed by the 8-minute recent reuse cache.
+  // —— Unified pending challenge / reward tasks (Dice · Roulette · Triki) ——
+  if (isPendingTaskAction) {
+    if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+
+    if (action === 'list_pending_tasks' || action === 'pending_tasks') {
+      var listed = await listPendingTasksForUser(user);
+      return json(res, 200, {
+        ok: true,
+        tasks: listed,
+        pending_count: countActivePendingTasks(listed),
+        max_pending: MAX_PENDING_CHALLENGES,
+        capacity_label: countActivePendingTasks(listed) + '/' + MAX_PENDING_CHALLENGES
+      });
+    }
+
+    if (action === 'upsert_pending_task' || action === 'save_pending_task') {
+      var incomingTask = body.task || body.pending_task || body;
+      var upsertTaskId = String((incomingTask && (incomingTask.id || incomingTask.task_id)) || playId || '').trim().slice(0, 80);
+      var upsertLock = 'upsert_pending|' + user + '|' + (upsertTaskId || 'new');
+      if (locks.get(upsertLock)) {
+        // Soft-busy: do not fail the client sync storm with a hard error.
+        return json(res, 200, {
+          ok: true,
+          reused: true,
+          deferred: true,
+          message: 'Upsert already in progress'
+        });
+      }
+      locks.set(upsertLock, Date.now());
+      try {
+        var upserted = await upsertPendingTaskRecord(user, incomingTask, {});
+        if (!upserted.ok) {
+          return json(res, upserted.error === 'pending_cap' ? 409 : 400, upserted);
+        }
+        return json(res, 200, upserted);
+      } finally {
+        locks.delete(upsertLock);
+      }
+    }
+
+    if (action === 'complete_pending_task') {
+      var completeId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
+      if (!completeId) return json(res, 400, { ok: false, error: 'need_task_id' });
+      var allPend = await listPendingTasksForUser(user);
+      var foundPend = null;
+      for (var pi = 0; pi < allPend.length; pi++) {
+        if (String(allPend[pi].id) === completeId) { foundPend = allPend[pi]; break; }
+      }
+      if (!foundPend) return json(res, 404, { ok: false, error: 'task_not_found' });
+      // Ownership: only the authenticated owner's board rows are returned above.
+      if (normUser(foundPend.user || foundPend.username) !== user) {
+        return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can complete this task' });
+      }
+      if (String(foundPend.status) === 'completed') {
+        return json(res, 200, { ok: true, reused: true, task: foundPend });
+      }
+      if (String(foundPend.status) === 'skipped' || String(foundPend.status) === 'deleted') {
+        return json(res, 409, {
+          ok: false,
+          error: String(foundPend.status) === 'deleted' ? 'already_deleted' : 'already_skipped',
+          message: 'Inactive tasks cannot be completed for a reward'
+        });
+      }
+      var completePostId = postId || foundPend.postId || null;
+      var allowNoPostKinds = {
+        self_confirm: 1,
+        comment_posts: 1,
+        confess: 1,
+        humiliating_answer: 1
+      };
+      var isPinReward = String(foundPend.rewardKind || '') === 'pin_new_publication' || !!foundPend.autoPin;
+      var taskKindPend = String(foundPend.taskKind || '');
+      if (isPinReward && !completePostId) {
+        return json(res, 400, {
+          ok: false,
+          error: 'need_post_id',
+          message: 'PIN A NEW PUBLICATION requires a successfully published post before redemption'
+        });
+      }
+      if (
+        !isPinReward &&
+        foundPend.requireMedia !== false &&
+        !allowNoPostKinds[taskKindPend] &&
+        !completePostId
+      ) {
+        return json(res, 400, {
+          ok: false,
+          error: 'need_post_id',
+          message: 'This challenge requires published proof before completion'
+        });
+      }
+      foundPend.status = 'completed';
+      foundPend.postId = completePostId;
+      foundPend.completedAt = Date.now();
+      foundPend.updatedAt = Date.now();
+      await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_complete', foundPend.id, foundPend);
+      return json(res, 200, { ok: true, task: foundPend, pending_count: countActivePendingTasks(allPend) - 1 });
+    }
+
+    if (action === 'skip_pending_task') {
+      var skipId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
+      if (!skipId) return json(res, 400, { ok: false, error: 'need_task_id' });
+      var allSkip = await listPendingTasksForUser(user);
+      var foundSkip = null;
+      for (var si = 0; si < allSkip.length; si++) {
+        if (String(allSkip[si].id) === skipId) { foundSkip = allSkip[si]; break; }
+      }
+      if (!foundSkip) return json(res, 404, { ok: false, error: 'task_not_found' });
+      if (normUser(foundSkip.user || foundSkip.username) !== user) {
+        return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can skip this task' });
+      }
+      if (String(foundSkip.status) === 'completed') {
+        return json(res, 409, { ok: false, error: 'already_completed', message: 'Completed tasks cannot be skipped' });
+      }
+      if (String(foundSkip.status) === 'deleted') {
+        return json(res, 200, {
+          ok: true,
+          reused: true,
+          task: foundSkip,
+          pending_count: countActivePendingTasks(allSkip),
+          message: 'Already deleted — no reward'
+        });
+      }
+      if (String(foundSkip.status) === 'skipped') {
+        return json(res, 200, { ok: true, reused: true, task: foundSkip, message: 'Already skipped — no reward' });
+      }
+      foundSkip.status = 'skipped';
+      foundSkip.skippedAt = Date.now();
+      foundSkip.skipReason = String(body.reason || 'user_decline').slice(0, 80);
+      foundSkip.updatedAt = Date.now();
+      await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_skip', foundSkip.id, foundSkip);
+      return json(res, 200, {
+        ok: true,
+        task: foundSkip,
+        pending_count: countActivePendingTasks(allSkip) - 1,
+        message: 'Challenge skipped — no reward'
+      });
+    }
+
+    if (action === 'delete_pending_task' || action === 'remove_pending_task') {
+      var deleteId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
+      if (!deleteId) return json(res, 400, { ok: false, error: 'need_task_id' });
+      var deleteLock = 'delete_pending|' + user + '|' + deleteId;
+      if (locks.get(deleteLock)) {
+        return json(res, 409, { ok: false, error: 'in_progress', message: 'Delete already in progress' });
+      }
+      locks.set(deleteLock, Date.now());
+      try {
+        var allDel = await listPendingTasksForUser(user);
+        var foundDel = null;
+        for (var di = 0; di < allDel.length; di++) {
+          if (String(allDel[di].id) === deleteId) { foundDel = allDel[di]; break; }
+        }
+        if (!foundDel) return json(res, 404, { ok: false, error: 'task_not_found' });
+        // Server-side ownership: only the authenticated owner's tasks are listed.
+        if (normUser(foundDel.user || foundDel.username) !== user) {
+          return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can delete this task' });
+        }
+        if (String(foundDel.status) === 'completed') {
+          return json(res, 409, {
+            ok: false,
+            error: 'already_completed',
+            message: 'Completed tasks stay in history and cannot be deleted'
+          });
+        }
+        if (String(foundDel.status) === 'deleted') {
+          return json(res, 200, {
+            ok: true,
+            reused: true,
+            task: foundDel,
+            pending_count: countActivePendingTasks(allDel),
+            max_pending: MAX_PENDING_CHALLENGES,
+            capacity_label: countActivePendingTasks(allDel) + '/' + MAX_PENDING_CHALLENGES,
+            message: 'Already deleted — no reward'
+          });
+        }
+        var wasActive = !isInactivePendingStatus(foundDel.status);
+        foundDel.status = 'deleted';
+        foundDel.deletedAt = Date.now();
+        foundDel.deleteReason = String(body.reason || 'user_delete').slice(0, 80);
+        foundDel.updatedAt = Date.now();
+        // Soft-delete keeps the audit/history row; never awards XP/coins and never reverses game results.
+        await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_delete', foundDel.id, foundDel);
+        var pendingAfterDelete = countActivePendingTasks(allDel) - (wasActive ? 1 : 0);
+        var outDelete = {
+          ok: true,
+          task: foundDel,
+          pending_count: Math.max(0, pendingAfterDelete),
+          max_pending: MAX_PENDING_CHALLENGES,
+          capacity_label: Math.max(0, pendingAfterDelete) + '/' + MAX_PENDING_CHALLENGES,
+          message: 'Task deleted — slot freed · no reward'
+        };
+        recent.set(user + '|delete_pending|' + deleteId, { at: Date.now(), body: outDelete });
+        return json(res, 200, outDelete);
+      } finally {
+        locks.delete(deleteLock);
+      }
+    }
+
+    if (action === 'grant_pin_publication_task') {
+      var pinGame = normalizeGame(body.game || game || 'tic_tac_toe') || 'tic_tac_toe';
+      var pinSession = String(body.session_id || body.sessionId || playId || ('pin_' + Date.now())).slice(0, 80);
+      var pinTaskId = String(body.task_id || body.taskId || ('pinpub_' + pinGame + '_' + pinSession)).slice(0, 80);
+      var existingPinTasks = await listPendingTasksForUser(user);
+      for (var ep = 0; ep < existingPinTasks.length; ep++) {
+        var et = existingPinTasks[ep];
+        if (!et) continue;
+        if (String(et.rewardKind || '') !== 'pin_new_publication') continue;
+        if (String(et.sessionId || '') === pinSession || String(et.id) === pinTaskId) {
+          return json(res, 200, {
+            ok: true,
+            reused: true,
+            task: et,
+            pending_count: countActivePendingTasks(existingPinTasks),
+            max_pending: MAX_PENDING_CHALLENGES,
+            message: 'PIN A NEW PUBLICATION already pending'
+          });
+        }
+      }
+      var pinTaskPayload = {
+        id: pinTaskId,
+        gameId: pinGame,
+        sessionId: pinSession,
+        title: 'PIN A NEW PUBLICATION',
+        desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+        instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+        status: 'assigned',
+        badge: pinGame,
+        requireMedia: true,
+        rewardKind: 'pin_new_publication',
+        autoPin: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      var grantedPinTask = await upsertPendingTaskRecord(user, pinTaskPayload, {});
+      if (!grantedPinTask.ok) {
+        return json(res, grantedPinTask.error === 'pending_cap' ? 409 : 400, grantedPinTask);
+      }
+      await postBoard(BOARD_PIN_REWARDS, user, pinGame + '_pin_task', pinTaskId, {
+        user: user,
+        kind: 'pin_new_publication_pending',
+        task_id: pinTaskId,
+        session_id: pinSession,
+        game: pinGame,
+        status: 'pending',
+        at: Date.now()
+      });
+      return json(res, 200, Object.assign({}, grantedPinTask, {
+        message: 'PIN A NEW PUBLICATION unlocked — complete whenever you want'
+      }));
+    }
+
+    if (action === 'claim_pin_new') {
+      if (player.anon) {
+        return json(res, 403, { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive pin rewards' });
+      }
+      if (!postId) return json(res, 400, { ok: false, error: 'need_post_id' });
+      var claimGame = normalizeGame(body.game || game || 'roulette') || 'roulette';
+      // Same 48h PIN A NEW PUBLICATION duration for Roulette, Dice, and Triki.
+      var hours = PIN_PUBLICATION_HOURS
+        || (claimGame === 'dice' ? DICE_PIN_HOURS : (claimGame === 'triki' || claimGame === 'tic_tac_toe' ? TRIKI_PIN_HOURS : ROULETTE_PIN_HOURS))
+        || 48;
+      var taskIdClaim = String(body.task_id || body.taskId || '').trim().slice(0, 80);
+      // Idempotent: same post already pinned for this user/source
+      var pinBoardRows = await fetchBoard(BOARD_PIN_REWARDS);
+      for (var pr = 0; pr < pinBoardRows.length; pr++) {
+        var prm = parseMsg(pinBoardRows[pr] && pinBoardRows[pr].message);
+        if (!prm) continue;
+        if (normUser(prm.user || pinBoardRows[pr].from_username) !== user) continue;
+        if (String(prm.post_id || pinBoardRows[pr].post_id) !== String(postId)) continue;
+        if (prm.granted) {
+          if (taskIdClaim) {
+            try {
+              await upsertPendingTaskRecord(user, {
+                id: taskIdClaim,
+                gameId: claimGame,
+                sessionId: body.session_id || playId || taskIdClaim,
+                title: 'PIN A NEW PUBLICATION',
+                status: 'completed',
+                rewardKind: 'pin_new_publication',
+                autoPin: true,
+                postId: postId,
+                completedAt: Date.now()
+              }, {});
+            } catch (eDone) {}
+          }
+          return json(res, 200, {
+            ok: true,
+            reused: true,
+            pin_granted: true,
+            featured_until: prm.until || null,
+            post_id: postId,
+            source: claimGame,
+            task_id: taskIdClaim || null
+          });
+        }
+      }
+      var pinNew = await grantPinReward(user, postId, claimGame === 'tic_tac_toe' ? 'triki' : claimGame, hours, {
+        play_id: playId,
+        task_id: taskIdClaim || null,
+        session_id: body.session_id || null,
+        new_publication: true
+      });
+      if (!pinNew.pinGranted) {
+        return json(res, 502, {
+          ok: false,
+          error: 'pin_failed',
+          message: 'Publication saved but pin failed — reward not consumed',
+          post_id: postId,
+          task_id: taskIdClaim || null
+        });
+      }
+      if (taskIdClaim) {
+        await upsertPendingTaskRecord(user, {
+          id: taskIdClaim,
+          gameId: claimGame,
+          sessionId: body.session_id || playId || taskIdClaim,
+          title: 'PIN A NEW PUBLICATION',
+          status: 'completed',
+          rewardKind: 'pin_new_publication',
+          autoPin: true,
+          postId: postId,
+          completedAt: Date.now()
+        }, {});
+      }
+      var outClaimNew = {
+        ok: true,
+        pin_granted: true,
+        featured_until: pinNew.featuredUntil,
+        post_id: postId,
+        source: claimGame === 'tic_tac_toe' ? 'triki' : claimGame,
+        task_id: taskIdClaim || null,
+        badge: claimGame === 'roulette' ? 'roulette_won' : 'pin_new_publication',
+        label: 'PIN A NEW PUBLICATION · pinned',
+        sb_ok: !!(pinNew && pinNew.sbOk),
+        cf_ok: !!(pinNew && pinNew.cfOk),
+        board_ok: !!(pinNew && pinNew.boardOk),
+        hours: hours
+      };
+      return json(res, 200, outClaimNew);
+    }
+  }
+
+
   if (!playId) {
     playId = game + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
   }
@@ -2253,319 +2613,6 @@ module.exports = async function handler(req, res) {
       };
       recent.set(lockKey, { at: Date.now(), body: outPack });
       return json(res, 200, outPack);
-    }
-
-    // —— Unified pending challenge / reward tasks (Dice · Roulette · Triki) ——
-    if (
-      action === 'list_pending_tasks' ||
-      action === 'pending_tasks' ||
-      action === 'upsert_pending_task' ||
-      action === 'save_pending_task' ||
-      action === 'complete_pending_task' ||
-      action === 'skip_pending_task' ||
-      action === 'delete_pending_task' ||
-      action === 'remove_pending_task' ||
-      action === 'grant_pin_publication_task' ||
-      action === 'claim_pin_new'
-    ) {
-      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
-
-      if (action === 'list_pending_tasks' || action === 'pending_tasks') {
-        var listed = await listPendingTasksForUser(user);
-        return json(res, 200, {
-          ok: true,
-          tasks: listed,
-          pending_count: countActivePendingTasks(listed),
-          max_pending: MAX_PENDING_CHALLENGES,
-          capacity_label: countActivePendingTasks(listed) + '/' + MAX_PENDING_CHALLENGES
-        });
-      }
-
-      if (action === 'upsert_pending_task' || action === 'save_pending_task') {
-        var incomingTask = body.task || body.pending_task || body;
-        var upserted = await upsertPendingTaskRecord(user, incomingTask, {});
-        if (!upserted.ok) {
-          return json(res, upserted.error === 'pending_cap' ? 409 : 400, upserted);
-        }
-        recent.set(lockKey, { at: Date.now(), body: upserted });
-        return json(res, 200, upserted);
-      }
-
-      if (action === 'complete_pending_task') {
-        var completeId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
-        if (!completeId) return json(res, 400, { ok: false, error: 'need_task_id' });
-        var allPend = await listPendingTasksForUser(user);
-        var foundPend = null;
-        for (var pi = 0; pi < allPend.length; pi++) {
-          if (String(allPend[pi].id) === completeId) { foundPend = allPend[pi]; break; }
-        }
-        if (!foundPend) return json(res, 404, { ok: false, error: 'task_not_found' });
-        // Ownership: only the authenticated owner's board rows are returned above.
-        if (normUser(foundPend.user || foundPend.username) !== user) {
-          return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can complete this task' });
-        }
-        if (String(foundPend.status) === 'completed') {
-          return json(res, 200, { ok: true, reused: true, task: foundPend });
-        }
-        if (String(foundPend.status) === 'skipped' || String(foundPend.status) === 'deleted') {
-          return json(res, 409, {
-            ok: false,
-            error: String(foundPend.status) === 'deleted' ? 'already_deleted' : 'already_skipped',
-            message: 'Inactive tasks cannot be completed for a reward'
-          });
-        }
-        foundPend.status = 'completed';
-        foundPend.postId = postId || foundPend.postId || null;
-        foundPend.completedAt = Date.now();
-        foundPend.updatedAt = Date.now();
-        await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_complete', foundPend.id, foundPend);
-        return json(res, 200, { ok: true, task: foundPend, pending_count: countActivePendingTasks(allPend) - 1 });
-      }
-
-      if (action === 'skip_pending_task') {
-        var skipId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
-        if (!skipId) return json(res, 400, { ok: false, error: 'need_task_id' });
-        var allSkip = await listPendingTasksForUser(user);
-        var foundSkip = null;
-        for (var si = 0; si < allSkip.length; si++) {
-          if (String(allSkip[si].id) === skipId) { foundSkip = allSkip[si]; break; }
-        }
-        if (!foundSkip) return json(res, 404, { ok: false, error: 'task_not_found' });
-        if (normUser(foundSkip.user || foundSkip.username) !== user) {
-          return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can skip this task' });
-        }
-        if (String(foundSkip.status) === 'completed') {
-          return json(res, 409, { ok: false, error: 'already_completed', message: 'Completed tasks cannot be skipped' });
-        }
-        if (String(foundSkip.status) === 'deleted') {
-          return json(res, 200, {
-            ok: true,
-            reused: true,
-            task: foundSkip,
-            pending_count: countActivePendingTasks(allSkip),
-            message: 'Already deleted — no reward'
-          });
-        }
-        if (String(foundSkip.status) === 'skipped') {
-          return json(res, 200, { ok: true, reused: true, task: foundSkip, message: 'Already skipped — no reward' });
-        }
-        foundSkip.status = 'skipped';
-        foundSkip.skippedAt = Date.now();
-        foundSkip.skipReason = String(body.reason || 'user_decline').slice(0, 80);
-        foundSkip.updatedAt = Date.now();
-        await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_skip', foundSkip.id, foundSkip);
-        return json(res, 200, {
-          ok: true,
-          task: foundSkip,
-          pending_count: countActivePendingTasks(allSkip) - 1,
-          message: 'Challenge skipped — no reward'
-        });
-      }
-
-      if (action === 'delete_pending_task' || action === 'remove_pending_task') {
-        var deleteId = String(body.task_id || body.taskId || (body.task && body.task.id) || '').trim().slice(0, 80);
-        if (!deleteId) return json(res, 400, { ok: false, error: 'need_task_id' });
-        var deleteLock = 'delete_pending|' + user + '|' + deleteId;
-        if (locks.get(deleteLock)) {
-          return json(res, 409, { ok: false, error: 'in_progress', message: 'Delete already in progress' });
-        }
-        locks.set(deleteLock, Date.now());
-        try {
-          var allDel = await listPendingTasksForUser(user);
-          var foundDel = null;
-          for (var di = 0; di < allDel.length; di++) {
-            if (String(allDel[di].id) === deleteId) { foundDel = allDel[di]; break; }
-          }
-          if (!foundDel) return json(res, 404, { ok: false, error: 'task_not_found' });
-          // Server-side ownership: only the authenticated owner's tasks are listed.
-          if (normUser(foundDel.user || foundDel.username) !== user) {
-            return json(res, 403, { ok: false, error: 'forbidden', message: 'Only the task owner can delete this task' });
-          }
-          if (String(foundDel.status) === 'completed') {
-            return json(res, 409, {
-              ok: false,
-              error: 'already_completed',
-              message: 'Completed tasks stay in history and cannot be deleted'
-            });
-          }
-          if (String(foundDel.status) === 'deleted') {
-            return json(res, 200, {
-              ok: true,
-              reused: true,
-              task: foundDel,
-              pending_count: countActivePendingTasks(allDel),
-              max_pending: MAX_PENDING_CHALLENGES,
-              capacity_label: countActivePendingTasks(allDel) + '/' + MAX_PENDING_CHALLENGES,
-              message: 'Already deleted — no reward'
-            });
-          }
-          var wasActive = !isInactivePendingStatus(foundDel.status);
-          foundDel.status = 'deleted';
-          foundDel.deletedAt = Date.now();
-          foundDel.deleteReason = String(body.reason || 'user_delete').slice(0, 80);
-          foundDel.updatedAt = Date.now();
-          // Soft-delete keeps the audit/history row; never awards XP/coins and never reverses game results.
-          await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_delete', foundDel.id, foundDel);
-          var pendingAfterDelete = countActivePendingTasks(allDel) - (wasActive ? 1 : 0);
-          var outDelete = {
-            ok: true,
-            task: foundDel,
-            pending_count: Math.max(0, pendingAfterDelete),
-            max_pending: MAX_PENDING_CHALLENGES,
-            capacity_label: Math.max(0, pendingAfterDelete) + '/' + MAX_PENDING_CHALLENGES,
-            message: 'Task deleted — slot freed · no reward'
-          };
-          recent.set(user + '|delete_pending|' + deleteId, { at: Date.now(), body: outDelete });
-          return json(res, 200, outDelete);
-        } finally {
-          locks.delete(deleteLock);
-        }
-      }
-
-      if (action === 'grant_pin_publication_task') {
-        var pinGame = normalizeGame(body.game || game || 'tic_tac_toe') || 'tic_tac_toe';
-        var pinSession = String(body.session_id || body.sessionId || playId || ('pin_' + Date.now())).slice(0, 80);
-        var pinTaskId = String(body.task_id || body.taskId || ('pinpub_' + pinGame + '_' + pinSession)).slice(0, 80);
-        var existingPinTasks = await listPendingTasksForUser(user);
-        for (var ep = 0; ep < existingPinTasks.length; ep++) {
-          var et = existingPinTasks[ep];
-          if (!et) continue;
-          if (String(et.rewardKind || '') !== 'pin_new_publication') continue;
-          if (String(et.sessionId || '') === pinSession || String(et.id) === pinTaskId) {
-            return json(res, 200, {
-              ok: true,
-              reused: true,
-              task: et,
-              pending_count: countActivePendingTasks(existingPinTasks),
-              max_pending: MAX_PENDING_CHALLENGES,
-              message: 'PIN A NEW PUBLICATION already pending'
-            });
-          }
-        }
-        var pinTaskPayload = {
-          id: pinTaskId,
-          gameId: pinGame,
-          sessionId: pinSession,
-          title: 'PIN A NEW PUBLICATION',
-          desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
-          instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
-          status: 'assigned',
-          badge: pinGame,
-          requireMedia: true,
-          rewardKind: 'pin_new_publication',
-          autoPin: true,
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        };
-        var grantedPinTask = await upsertPendingTaskRecord(user, pinTaskPayload, {});
-        if (!grantedPinTask.ok) {
-          return json(res, grantedPinTask.error === 'pending_cap' ? 409 : 400, grantedPinTask);
-        }
-        await postBoard(BOARD_PIN_REWARDS, user, pinGame + '_pin_task', pinTaskId, {
-          user: user,
-          kind: 'pin_new_publication_pending',
-          task_id: pinTaskId,
-          session_id: pinSession,
-          game: pinGame,
-          status: 'pending',
-          at: Date.now()
-        });
-        recent.set(lockKey, { at: Date.now(), body: grantedPinTask });
-        return json(res, 200, Object.assign({}, grantedPinTask, {
-          message: 'PIN A NEW PUBLICATION unlocked — complete whenever you want'
-        }));
-      }
-
-      if (action === 'claim_pin_new') {
-        if (player.anon) {
-          return json(res, 403, { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive pin rewards' });
-        }
-        if (!postId) return json(res, 400, { ok: false, error: 'need_post_id' });
-        var claimGame = normalizeGame(body.game || game || 'roulette') || 'roulette';
-        // Same 48h PIN A NEW PUBLICATION duration for Roulette, Dice, and Triki.
-        var hours = PIN_PUBLICATION_HOURS
-          || (claimGame === 'dice' ? DICE_PIN_HOURS : (claimGame === 'triki' || claimGame === 'tic_tac_toe' ? TRIKI_PIN_HOURS : ROULETTE_PIN_HOURS))
-          || 48;
-        var taskIdClaim = String(body.task_id || body.taskId || '').trim().slice(0, 80);
-        // Idempotent: same post already pinned for this user/source
-        var pinBoardRows = await fetchBoard(BOARD_PIN_REWARDS);
-        for (var pr = 0; pr < pinBoardRows.length; pr++) {
-          var prm = parseMsg(pinBoardRows[pr] && pinBoardRows[pr].message);
-          if (!prm) continue;
-          if (normUser(prm.user || pinBoardRows[pr].from_username) !== user) continue;
-          if (String(prm.post_id || pinBoardRows[pr].post_id) !== String(postId)) continue;
-          if (prm.granted) {
-            if (taskIdClaim) {
-              try {
-                await upsertPendingTaskRecord(user, {
-                  id: taskIdClaim,
-                  gameId: claimGame,
-                  sessionId: body.session_id || playId || taskIdClaim,
-                  title: 'PIN A NEW PUBLICATION',
-                  status: 'completed',
-                  rewardKind: 'pin_new_publication',
-                  autoPin: true,
-                  postId: postId,
-                  completedAt: Date.now()
-                }, {});
-              } catch (eDone) {}
-            }
-            return json(res, 200, {
-              ok: true,
-              reused: true,
-              pin_granted: true,
-              featured_until: prm.until || null,
-              post_id: postId,
-              source: claimGame,
-              task_id: taskIdClaim || null
-            });
-          }
-        }
-        var pinNew = await grantPinReward(user, postId, claimGame === 'tic_tac_toe' ? 'triki' : claimGame, hours, {
-          play_id: playId,
-          task_id: taskIdClaim || null,
-          session_id: body.session_id || null,
-          new_publication: true
-        });
-        if (!pinNew.pinGranted) {
-          return json(res, 502, {
-            ok: false,
-            error: 'pin_failed',
-            message: 'Publication saved but pin failed — reward not consumed',
-            post_id: postId,
-            task_id: taskIdClaim || null
-          });
-        }
-        if (taskIdClaim) {
-          await upsertPendingTaskRecord(user, {
-            id: taskIdClaim,
-            gameId: claimGame,
-            sessionId: body.session_id || playId || taskIdClaim,
-            title: 'PIN A NEW PUBLICATION',
-            status: 'completed',
-            rewardKind: 'pin_new_publication',
-            autoPin: true,
-            postId: postId,
-            completedAt: Date.now()
-          }, {});
-        }
-        var outClaimNew = {
-          ok: true,
-          pin_granted: true,
-          featured_until: pinNew.featuredUntil,
-          post_id: postId,
-          source: claimGame === 'tic_tac_toe' ? 'triki' : claimGame,
-          task_id: taskIdClaim || null,
-          badge: claimGame === 'roulette' ? 'roulette_won' : 'pin_new_publication',
-          label: 'PIN A NEW PUBLICATION · pinned',
-          sb_ok: !!(pinNew && pinNew.sbOk),
-          cf_ok: !!(pinNew && pinNew.cfOk),
-          board_ok: !!(pinNew && pinNew.boardOk),
-          hours: hours
-        };
-        recent.set(lockKey, { at: Date.now(), body: outClaimNew });
-        return json(res, 200, outClaimNew);
-      }
     }
 
     // —— Roulette pin claim (registered only; linked to reward record) ——
