@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/8 build 202612031756 */
+/* Ruinexpose app chunk 4/8 build 202612031800 */
     function setupUI(){
       // Bind bottom nav first so a later setup error cannot leave the app unnavigable.
       try{bindBottomNav()}catch(e){console.warn('bindBottomNav',e)}

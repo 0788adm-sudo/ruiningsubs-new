@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 6/8 build 202612031756 */
+/* Ruinexpose app chunk 6/8 build 202612031800 */
     function tickDailyRetention(){
       if(!isRegistered()||!currentUser||!currentUser.name)return null;
       // Re-entrancy guard — paintProfileRetention used to call tick which called

@@ -71,4 +71,13 @@ assert(canComplete({ requireMedia: true, taskKind: '' }, null) === false, 'unit:
 assert(canComplete({ requireMedia: false, taskKind: 'self_confirm' }, null) === true, 'unit: self_confirm allowed');
 assert(canComplete({ requireMedia: false, taskKind: 'comment_posts' }, null) === true, 'unit: comment_posts allowed');
 
+// —— Follow-up: PIN never dropped by capacity / server grants on spin ——
+assert(api.includes('isPinRewardTask') || api.includes('pin_new_publication_pending'), 'server recognizes PIN reward tasks');
+assert(api.includes('never drop it because challenge slots are full') || api.includes('isPinRewardTask'), 'PIN bypasses pending challenge capacity');
+assert(api.includes('pin_task') && api.includes('spinPinTask'), 'roulette/dice spin persists PIN task server-side');
+assert(api.includes('no_pending_pin') && api.includes('forbidden_post'), 'claim_pin_new requires pending reward + own post');
+assert(app.includes('PIN rewards are special') || app.includes('never drop a won prize'), 'client unlockPin ignores capacity for PIN');
+assert(app.includes('isPinProgressive') || app.includes('bypass the challenge capacity'), 'progressive register bypasses cap for PIN');
+assert(app.includes('pin_indices:'), 'roulette sends pin_indices separately from extend prizes');
+
 console.log('\nGames/Roulette QA audit fix checks passed');

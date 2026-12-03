@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/8 build 202612031756 */
+/* Ruinexpose app chunk 2/8 build 202612031800 */
     async function fetchSbPostsForAccount(username, opts){
       opts=opts||{};
       var limit=Number(opts.limit||120)||120;
@@ -4656,12 +4656,14 @@
       }
       // Cap applies to pending (non-completed/deleted) challenges only — completed stay in history.
       // Shared across Roulette / Dice / Triki (not per-game silos).
+      // PIN A NEW PUBLICATION bypasses the challenge capacity — never lose a won reward.
+      var isPinProgressive=!!(opts.autoPin||opts.auto_pin||String(opts.rewardKind||opts.reward_kind||'')==='pin_new_publication');
       var pendingCount=entries.filter(function(e){
         return !isInactiveGameTaskStatus(e.status);
       }).length;
       var globalPending=0;
       try{globalPending=pendingGameTasks().length}catch(eG){globalPending=pendingCount}
-      if(pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX){
+      if(!isPinProgressive && (pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX)){
         try{renderProgressiveTasks(game)}catch(e){}
         try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before receiving another mission.')}catch(e2){}
         return null;
@@ -5143,12 +5145,7 @@
         try{toast('Register to unlock PIN A NEW PUBLICATION')}catch(e){}
         return null;
       }
-      var globalPending=0;
-      try{globalPending=pendingGameTasks().length}catch(eGP){}
-      if(globalPending>=(window.PROGRESSIVE_TASK_MAX||15)){
-        try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before claiming the PIN reward.')}catch(e){}
-        return null;
-      }
+      // PIN rewards are special — never drop a won prize because challenge capacity is full.
       var taskOpts={
         gameId:game,
         sessionId:sessionId,

@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 3/8 build 202612031756 */
+/* Ruinexpose app chunk 3/8 build 202612031800 */
     function bindGameComposerSync(){
       if(window.__gameComposerSyncBound) return;
       window.__gameComposerSyncBound=true;
@@ -3568,6 +3568,14 @@ function pendingRouletteTasks(){
             for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
               var o=ROULETTE_OPTIONS[pi];
               if(o&&(o.pin||o.pin_prize||o.extend_10d)) idxs.push(pi);
+            }
+            return idxs;
+          })(),
+          pin_indices:(function(){
+            var idxs=[];
+            for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
+              var o=ROULETTE_OPTIONS[pi];
+              if(o&&(o.pin||o.pin_prize)) idxs.push(pi);
             }
             return idxs;
           })(),

@@ -1859,7 +1859,9 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     return { ok: true, reused: true, task: normalized, pending_count: countActivePendingTasks(existing) };
   }
   var active = countActivePendingTasks(existing);
-  if (active >= MAX_PENDING_CHALLENGES && !isInactivePendingStatus(normalized.status)) {
+  // PIN A NEW PUBLICATION is a special reward — never drop it because challenge slots are full.
+  var isPinRewardTask = String(normalized.rewardKind || '') === 'pin_new_publication' || !!normalized.autoPin;
+  if (active >= MAX_PENDING_CHALLENGES && !isInactivePendingStatus(normalized.status) && !isPinRewardTask) {
     return {
       ok: false,
       error: 'pending_cap',
@@ -2419,6 +2421,51 @@ module.exports = async function handler(req, res) {
         || (claimGame === 'dice' ? DICE_PIN_HOURS : (claimGame === 'triki' || claimGame === 'tic_tac_toe' ? TRIKI_PIN_HOURS : ROULETTE_PIN_HOURS))
         || 48;
       var taskIdClaim = String(body.task_id || body.taskId || '').trim().slice(0, 80);
+      // Require an open PIN A NEW PUBLICATION pending reward for this user.
+      var pendingForClaim = await listPendingTasksForUser(user);
+      var openPinTask = null;
+      for (var opi = 0; opi < pendingForClaim.length; opi++) {
+        var optask = pendingForClaim[opi];
+        if (!optask) continue;
+        if (String(optask.rewardKind || '') !== 'pin_new_publication' && !optask.autoPin) continue;
+        if (isInactivePendingStatus(optask.status)) continue;
+        if (taskIdClaim && String(optask.id) !== taskIdClaim) continue;
+        openPinTask = optask;
+        break;
+      }
+      if (!openPinTask && taskIdClaim) {
+        // Allow idempotent reclaim if this task was just completed for the same post.
+        for (var opj = 0; opj < pendingForClaim.length; opj++) {
+          var donePin = pendingForClaim[opj];
+          if (!donePin) continue;
+          if (String(donePin.id) !== taskIdClaim) continue;
+          if (String(donePin.status) === 'completed' && String(donePin.postId || '') === String(postId)) {
+            openPinTask = donePin;
+            break;
+          }
+        }
+      }
+      if (!openPinTask) {
+        return json(res, 403, {
+          ok: false,
+          error: 'no_pending_pin',
+          message: 'No pending PIN A NEW PUBLICATION reward to redeem'
+        });
+      }
+      if (!taskIdClaim) taskIdClaim = String(openPinTask.id || '');
+      // Ownership: post must belong to the claiming user when metadata is available.
+      try {
+        var claimPostRes = await cfFetch('/posts/' + encodeURIComponent(String(postId)), { cache: 'no-store' });
+        var claimPostObj = (claimPostRes.json && (claimPostRes.json.post || claimPostRes.json.data || claimPostRes.json)) || {};
+        var postOwner = normUser(claimPostObj.username || claimPostObj.user || claimPostObj.owner || '');
+        if (postOwner && postOwner !== user) {
+          return json(res, 403, {
+            ok: false,
+            error: 'forbidden_post',
+            message: 'You can only pin your own new publication'
+          });
+        }
+      } catch (eOwn) {}
       // Idempotent: same post already pinned for this user/source
       var pinBoardRows = await fetchBoard(BOARD_PIN_REWARDS);
       for (var pr = 0; pr < pinBoardRows.length; pr++) {
@@ -2770,14 +2817,61 @@ module.exports = async function handler(req, res) {
       }
 
       // Server-authoritative pin prize:
-      // - Roulette: client lands on pin slot (result.pin / prize indices) — also accept body hint for logging
+      // - Roulette: result_idx lands on a pin_indices slot (not extend-only prizes)
       // - Dice: rare server roll grants PIN A NEW PUBLICATION (pending task; pin after new publish)
       var pinPrize = !!(body.pin_prize || (result && result.pin) || (result && result.pin_prize));
+      if (game === 'roulette' && resultIdx != null) {
+        var pinIdxList = Array.isArray(body.pin_indices || body.pinIndices) ? (body.pin_indices || body.pinIndices) : [];
+        var pinHit = false;
+        for (var pii = 0; pii < pinIdxList.length; pii++) {
+          if (Math.floor(Number(pinIdxList[pii])) === Math.floor(Number(resultIdx))) { pinHit = true; break; }
+        }
+        // Prefer explicit pin_indices; fall back to body hint only when none provided.
+        pinPrize = pinIdxList.length ? pinHit : pinPrize;
+      }
       if (game === 'dice' && !player.anon) {
         pinPrize = Math.random() < DICE_PIN_PRIZE_RATE;
       }
       if (diceRoll) {
         diceRoll.pin_prize = !!pinPrize;
+      }
+      // Persist the PIN pending reward on the server immediately so a full capacity /
+      // client crash cannot erase a won prize after the spin was consumed.
+      var spinPinTask = null;
+      if (pinPrize && !player.anon) {
+        try {
+          var spinPinId = 'pinpub_' + game + '_' + String(playId).slice(0, 48);
+          var spinPinPayload = {
+            id: spinPinId,
+            gameId: game,
+            sessionId: playId,
+            title: 'PIN A NEW PUBLICATION',
+            desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+            instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+            status: 'assigned',
+            badge: game,
+            requireMedia: true,
+            rewardKind: 'pin_new_publication',
+            autoPin: true,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          };
+          var spinPinGranted = await upsertPendingTaskRecord(user, spinPinPayload, {});
+          if (spinPinGranted && spinPinGranted.ok) {
+            spinPinTask = spinPinGranted.task || spinPinPayload;
+            await postBoard(BOARD_PIN_REWARDS, user, game + '_pin_task', spinPinId, {
+              user: user,
+              kind: 'pin_new_publication_pending',
+              task_id: spinPinId,
+              session_id: playId,
+              game: game,
+              status: 'pending',
+              at: Date.now()
+            });
+          }
+        } catch (eSpinPin) {
+          spinPinTask = null;
+        }
       }
       var playPayload = {
         id: playId,
@@ -2791,6 +2885,7 @@ module.exports = async function handler(req, res) {
         result_idx: resultIdx,
         dice: diceRoll,
         pin_prize: pinPrize,
+        pin_task_id: spinPinTask && spinPinTask.id || null,
         anon: !!player.anon,
         at: Date.now()
       };
@@ -2819,6 +2914,8 @@ module.exports = async function handler(req, res) {
         anon: !!player.anon,
         xp_eligible: !player.anon,
         pin_prize: pinPrize,
+        pin_task: spinPinTask,
+        pin_task_id: spinPinTask && spinPinTask.id || null,
         result_idx: resultIdx,
         dice: diceRoll,
         label: useFree
