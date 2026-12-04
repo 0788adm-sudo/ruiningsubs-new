@@ -7112,6 +7112,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
         var all=collectVideos()||[];
         function asItem(p){
           if(!p)return null;
+          // Expired/active Stories must never appear in Print Public completed jobs.
+          if(typeof isStoryPost==='function'&&isStoryPost(p))return null;
           var src=p.video||p.media_url||'';
           try{
             var media=typeof postMediaList==='function'?postMediaList(p):((p.images||[]).concat([p.image,p.video,p.media_url]));
@@ -7125,6 +7127,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
         }
         try{
           (posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(function(p){
+            if(typeof isStoryPost==='function'&&isStoryPost(p))return;
             var it=asItem(p);
             if(!it)return;
             if(!all.some(function(x){return String(x.p&&x.p.id)===String(p.id)})) all.push(it);
@@ -18706,6 +18709,8 @@ function pendingRouletteTasks(){
       var seen={};var list=[];
       all.forEach(function(p){
         if(!p||isDeletedId(p.id)||seen[String(p.id)])return;
+        // Stories are ephemeral — never leak into Goontok / Print video pools.
+        if(typeof isStoryPost==='function'&&isStoryPost(p))return;
         var media=postMediaList(p);
         if(p.video)media.push(p.video);
         if(p.image)media.push(p.image);

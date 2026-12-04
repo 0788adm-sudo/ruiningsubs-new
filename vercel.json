@@ -23,8 +23,17 @@
     },
     "api/game-xp.js": {
       "maxDuration": 30
+    },
+    "api/stories-purge.js": {
+      "maxDuration": 60
     }
   },
+  "crons": [
+    {
+      "path": "/api/stories-purge",
+      "schedule": "0 * * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/robots.txt",
