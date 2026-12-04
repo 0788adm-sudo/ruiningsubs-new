@@ -1,6 +1,6 @@
 {
-  "build": "202612040800",
+  "build": "202612040845",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Stories 24h permanent expiry purge (DB+media) + Print Public exclusion"
+  "note": "Stories 24h permanent purge + Print Public 4-video allowlist"
 }

@@ -38,7 +38,8 @@ assert(
   'collectVideos excludes Stories'
 );
 assert(
-  /function loadPrintJobs\([\s\S]{0,900}isStoryPost/.test(app),
+  /function printPublicRowToItem\([\s\S]{0,400}isStoryPost/.test(app) ||
+    /function loadPrintJobs\([\s\S]{0,1200}isStoryPost/.test(app),
   'Print Public loadPrintJobs excludes Stories'
 );
 

@@ -76,6 +76,14 @@ ok('fillPrintVideos delegates', /function fillPrintVideos\(\)\{[\s\S]*?loadPrint
 ok('no fake view boost in fillPrintVideos', app.indexOf('var boost=1200+(typeof seedHash') < 0);
 ok('preload none until interact', app.indexOf('pe-job-video" playsinline webkit-playsinline preload="none"') >= 0 || app.indexOf("preload=\"none\"") >= 0);
 ok('view-all toggle', app.indexOf('window.togglePrintJobsViewAll') >= 0);
+ok('print public allowlist ids', app.indexOf("var PRINT_PUBLIC_POST_IDS=['3235','37602','4685','4416']") >= 0);
+ok('print public uses filtered API', app.indexOf("/api/videos?print_public=1") >= 0);
+ok('no heuristic print dump', app.indexOf('function looksLikePrint') < 0 || app.indexOf('looksLikePrint(it)') < 0);
+
+var videosApi = read('api/videos.js');
+ok('videos API has print public allowlist', videosApi.indexOf('PRINT_PUBLIC_POST_IDS') >= 0 && videosApi.indexOf('3235') >= 0 && videosApi.indexOf('37602') >= 0);
+ok('videos API collectPrintPublic', videosApi.indexOf('function collectPrintPublic') >= 0);
+ok('videos API wantsPrintPublic', videosApi.indexOf('function wantsPrintPublic') >= 0);
 
 // Parse gallery block
 (function(){
