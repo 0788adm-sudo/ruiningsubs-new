@@ -1,5 +1,6 @@
-/* Ruinexpose app bundle build 202612020545 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSite(){
+/* Ruinexpose app bundle build 202612040730 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612040730';
+    function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
       try{ window.__rsStartApp(); }catch(e2){}
@@ -7100,89 +7101,87 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
         +'<div class="pe-job-views">'+esc(String(views))+' views</div>'
         +'</div></article>';
     }
+    // Exact Print Public completed jobs (MasterSan). Backend /api/videos?print_public=1
+    // returns only these IDs — no heuristic expansion of other completed work.
+    var PRINT_PUBLIC_POST_IDS=['3235','37602','4685','4416'];
+    function printPublicRowToItem(row){
+      if(!row||row.id==null)return null;
+      var src=printJobNormSrc(row.media_url||row.image_url||row.video||row.image||'');
+      if(!src){
+        try{
+          var media=typeof postMediaList==='function'?postMediaList(row):((row.images||[]).concat([row.image,row.video,row.media_url]));
+          var vids=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov|m4v)/i.test(String(u||''))});
+          var prefer=vids.filter(function(u){return /\.mp4(\?|#|$)/i.test(String(u||'').split('#')[0])});
+          src=printJobNormSrc(prefer[0]||vids[0]||'');
+        }catch(e){}
+      }
+      if(!src)return null;
+      var user=row.username||row.user||'MasterSan';
+      var poster=row.poster||row.thumb_url||'';
+      var images=[];
+      try{
+        [row.media_url,row.image_url,row.video,row.image,poster,row.thumb_url].forEach(function(u){
+          if(u&&images.indexOf(u)<0)images.push(u);
+        });
+      }catch(e){}
+      var p={
+        id:row.id,
+        user:user,
+        username:user,
+        title:row.title||'',
+        desc:row.description||row.desc||row.title||'',
+        tags:row.tags||[],
+        image:poster||images[0]||'',
+        images:images,
+        video:src,
+        media_url:src,
+        poster:poster,
+        views:row.views||0
+      };
+      return {p:p,src:src};
+    }
     async function loadPrintJobs(opts){
       opts=opts||{};
       var box=document.getElementById('print-jobs-list');
       if(!box)return;
       var moreBtn=document.getElementById('pe-jobs-view-all');
-      try{await fetchVideoPosts()}catch(e){}
-      var FORCE_PRINT_IDS=['1b547db1-1fc0-45ff-89ed-ee343b85363d'];
+      if(moreBtn) moreBtn.style.display='none';
       var list=[];
       try{
-        var all=collectVideos()||[];
-        function asItem(p){
-          if(!p)return null;
-          var src=p.video||p.media_url||'';
-          try{
-            var media=typeof postMediaList==='function'?postMediaList(p):((p.images||[]).concat([p.image,p.video,p.media_url]));
-            var vids=(media||[]).filter(function(u){return typeof isVideoUrl==='function'?isVideoUrl(u):/\.(mp4|webm|mov|m4v)/i.test(String(u||''))});
-            // Prefer MP4/H.264 for Chrome/Android/embedded browsers; keep MOV/WebM as fallback.
-            var prefer=vids.filter(function(u){return /\.mp4(\?|#|$)/i.test(String(u||'').split('#')[0])});
-            src=(prefer[0]||vids[0]||src);
-          }catch(e){}
-          src=printJobNormSrc(src);
-          return src?{p:p,src:src}:null;
-        }
+        var apiPosts=null;
         try{
-          (posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(function(p){
-            var it=asItem(p);
-            if(!it)return;
-            if(!all.some(function(x){return String(x.p&&x.p.id)===String(p.id)})) all.push(it);
-          });
-        }catch(e){}
-        function blobOf(it){
-          var p=it&&it.p||{};
-          return [p.title,p.desc,p.description,p.user,p.username,it.src].join(' ').toLowerCase();
-        }
-        function isErnesto(it){
-          return /ernesto/.test(blobOf(it));
-        }
-        function isPart8(it){
-          return /part\s*#?\s*8\b|part#8|parte\s*8/.test(blobOf(it));
-        }
-        function looksLikePrint(it){
-          return /print|street|flyer|exposure|public|part\s*#?\s*\d+|parte\s*\d+/.test(blobOf(it));
-        }
-        var byId={};
-        all.forEach(function(it){if(it&&it.p&&it.p.id!=null)byId[String(it.p.id)]=it});
-        FORCE_PRINT_IDS.forEach(function(id){if(byId[id]&&!isErnesto(byId[id])) list.push(byId[id])});
-        all.forEach(function(it){
-          if(!it||isErnesto(it))return;
-          if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
-          if(isPart8(it)) list.push(it);
-        });
-        all.forEach(function(it){
-          if(!it||isErnesto(it))return;
-          if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
-          var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
-          if(!isMasterSanName(u))return;
-          if(looksLikePrint(it)) list.push(it);
-        });
-        if(list.length<4){
-          all.forEach(function(it){
-            if(list.length>=12)return;
-            var u=(it.p&&(it.p.user||it.p.username||it.p.author))||'';
-            if(!isMasterSanName(u)||isErnesto(it))return;
-            if(list.some(function(x){return String(x.p&&x.p.id)===String(it.p&&it.p.id)}))return;
-            list.push(it);
-          });
-        }
-        window.__peJobsAll=list.slice();
-        var showAll=!!(opts.showAll||window.__peJobsShowAll);
-        var limit=showAll?24:6;
-        list=list.slice(0,limit);
-        if(moreBtn){
-          var total=(window.__peJobsAll||[]).length;
-          if(total>6 && !showAll){
-            moreBtn.style.display='block';
-            moreBtn.textContent='View all completed jobs ('+total+')';
-          }else if(showAll && total>6){
-            moreBtn.style.display='block';
-            moreBtn.textContent='Show fewer';
-          }else{
-            moreBtn.style.display='none';
+          var apiRes=await fetch('/api/videos?print_public=1',{cache:'no-store'});
+          if(apiRes&&apiRes.ok){
+            var apiJson=await apiRes.json();
+            if(apiJson&&Array.isArray(apiJson.posts)) apiPosts=apiJson.posts;
           }
+        }catch(e){}
+        if(apiPosts&&apiPosts.length){
+          list=apiPosts.map(printPublicRowToItem).filter(Boolean);
+        }else{
+          // Fallback: still enforce the same allowlist from local video caches only.
+          try{await fetchVideoPosts()}catch(e){}
+          var byId={};
+          function remember(p){
+            if(!p||p.id==null)return;
+            var id=String(p.id);
+            if(PRINT_PUBLIC_POST_IDS.indexOf(id)<0)return;
+            var it=printPublicRowToItem(p);
+            if(it) byId[id]=it;
+          }
+          try{(collectVideos()||[]).forEach(function(it){remember(it&&it.p)})}catch(e){}
+          try{(posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(remember)}catch(e){}
+          list=PRINT_PUBLIC_POST_IDS.map(function(id){return byId[id]}).filter(Boolean);
         }
+        // Hard cap: never show anything outside the allowlist / curated order.
+        var allow={};
+        PRINT_PUBLIC_POST_IDS.forEach(function(id){allow[id]=1});
+        list=list.filter(function(it){return it&&it.p&&allow[String(it.p.id)]});
+        list.sort(function(a,b){
+          return PRINT_PUBLIC_POST_IDS.indexOf(String(a.p.id))-PRINT_PUBLIC_POST_IDS.indexOf(String(b.p.id));
+        });
+        window.__peJobsAll=list.slice();
+        window.__peJobsShowAll=false;
       }catch(e){list=[]}
       var html=list.map(function(it){
         var p=it.p||{};
@@ -7191,7 +7190,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
           if(live) p=Object.assign({},p,live);
         }catch(e){}
         var poster='';
-        try{poster=videoPosterOf(p,it.src)||''}catch(e){}
+        try{poster=videoPosterOf(p,it.src)||p.poster||p.thumb_url||''}catch(e){poster=p.poster||p.thumb_url||''}
         var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
         return printJobCard(it.src, poster, {
           id:p.id,
@@ -7207,8 +7206,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612020545';    function enterSi
     }
     window.loadPrintJobs=loadPrintJobs;
     window.togglePrintJobsViewAll=function(){
-      window.__peJobsShowAll=!window.__peJobsShowAll;
-      try{loadPrintJobs({showAll:window.__peJobsShowAll})}catch(e){}
+      // Print Public is a fixed 4-video allowlist — no expanded completed-jobs dump.
+      window.__peJobsShowAll=false;
+      try{loadPrintJobs({showAll:false})}catch(e){}
     };
 
     var pePhotosData=[]; // flyer photos (1–5)

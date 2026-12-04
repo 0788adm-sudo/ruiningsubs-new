@@ -1,6 +1,6 @@
 {
-  "build": "202612031800",
+  "build": "202612040730",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "DM first-open bidirectional sync + wall category corpus persistence (ID/PEA/GAMES/CONFESSIONS)"
+  "note": "Print Public gallery returns only the 4 MasterSan completed-job videos"
 }

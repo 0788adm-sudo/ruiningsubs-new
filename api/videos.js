@@ -16,6 +16,9 @@ const SUPABASE_ANON =
 const CF_MEDIA = process.env.CF_MEDIA || 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev';
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const COLS = 'id,username,title,tags,image_url,created_at,expires_at,views,likes_count';
+// Print Public gallery allowlist (MasterSan completed jobs only). Curated order.
+// Do not expand heuristically — Print Public must return exactly these rows.
+const PRINT_PUBLIC_POST_IDS = [3235, 37602, 4685, 4416];
 
 function json(res, code, body) {
   res.statusCode = code;
@@ -182,6 +185,34 @@ async function sbGet(path, tries) {
     }
   }
   return lastStatus ? [] : [];
+}
+
+function wantsPrintPublic(req) {
+  var q = (req && req.query) || {};
+  if (q.print_public === '1' || q.print_public === 'true' || q.scope === 'print_public') return true;
+  try {
+    var u = new URL(String((req && req.url) || ''), 'http://localhost');
+    var v = u.searchParams.get('print_public') || u.searchParams.get('scope') || '';
+    return v === '1' || v === 'true' || v === 'print_public';
+  } catch (e) {
+    return false;
+  }
+}
+
+async function collectPrintPublic() {
+  var ids = PRINT_PUBLIC_POST_IDS.join(',');
+  var path = '/rest/v1/posts?select=' + COLS + '&id=in.(' + ids + ')';
+  var rows = await sbGet(path, 3);
+  var byId = {};
+  (rows || []).forEach(function (row) {
+    var v = rowToVideo(row);
+    if (!v || v.id == null) return;
+    byId[String(v.id)] = v;
+  });
+  // Preserve curated allowlist order; skip missing rows without inventing extras.
+  return PRINT_PUBLIC_POST_IDS.map(function (id) {
+    return byId[String(id)] || null;
+  }).filter(Boolean);
 }
 
 async function collectFromSb() {
@@ -421,6 +452,15 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') return json(res, 405, { error: 'method_not_allowed' });
 
   try {
+    if (wantsPrintPublic(req)) {
+      var printPosts = await collectPrintPublic();
+      return json(res, 200, {
+        posts: printPosts,
+        count: printPosts.length,
+        source: 'print-public-allowlist',
+        ids: PRINT_PUBLIC_POST_IDS.slice(),
+      });
+    }
     var sbRows = await collectFromSb();
     var cfRows = await collectFromCf();
     var seen = {};
