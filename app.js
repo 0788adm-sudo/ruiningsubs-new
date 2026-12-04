@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612040730 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612040730';
+/* Ruinexpose app bundle build 202612040845 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612040845';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7106,6 +7106,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612040730';
     var PRINT_PUBLIC_POST_IDS=['3235','37602','4685','4416'];
     function printPublicRowToItem(row){
       if(!row||row.id==null)return null;
+      // Stories must never appear in Print Public completed jobs.
+      if(typeof isStoryPost==='function'&&isStoryPost(row))return null;
       var src=printJobNormSrc(row.media_url||row.image_url||row.video||row.image||'');
       if(!src){
         try{
@@ -7164,6 +7166,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612040730';
           var byId={};
           function remember(p){
             if(!p||p.id==null)return;
+            if(typeof isStoryPost==='function'&&isStoryPost(p))return;
             var id=String(p.id);
             if(PRINT_PUBLIC_POST_IDS.indexOf(id)<0)return;
             var it=printPublicRowToItem(p);
@@ -7176,7 +7179,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612040730';
         // Hard cap: never show anything outside the allowlist / curated order.
         var allow={};
         PRINT_PUBLIC_POST_IDS.forEach(function(id){allow[id]=1});
-        list=list.filter(function(it){return it&&it.p&&allow[String(it.p.id)]});
+        list=list.filter(function(it){
+          return it&&it.p&&allow[String(it.p.id)]&&!(typeof isStoryPost==='function'&&isStoryPost(it.p));
+        });
         list.sort(function(a,b){
           return PRINT_PUBLIC_POST_IDS.indexOf(String(a.p.id))-PRINT_PUBLIC_POST_IDS.indexOf(String(b.p.id));
         });
@@ -18706,6 +18711,8 @@ function pendingRouletteTasks(){
       var seen={};var list=[];
       all.forEach(function(p){
         if(!p||isDeletedId(p.id)||seen[String(p.id)])return;
+        // Stories are ephemeral — never leak into Goontok / Print video pools.
+        if(typeof isStoryPost==='function'&&isStoryPost(p))return;
         var media=postMediaList(p);
         if(p.video)media.push(p.video);
         if(p.image)media.push(p.image);

@@ -40,6 +40,9 @@ assert(storiesLib.indexOf('filter_username') >= 0, 'list uses explicit filter_us
 assert(storiesLib.indexOf('query.for_user') >= 0 || storiesLib.indexOf('body.for_user') >= 0, 'for_user is the only list filter');
 assert(storiesLib.indexOf('likers') >= 0, 'owner likers in stats');
 assert(storiesLib.indexOf('deleteStoryMedia') >= 0, 'media deletion on story delete');
+assert(storiesLib.indexOf('purgeExpiredStories') >= 0, 'permanent expiry purge helper');
+assert(storiesLib.indexOf('mediaKeySharedByOthers') >= 0, 'shared media guard on purge');
+assert(storiesLib.indexOf("action === 'purge_expired'") >= 0 || storiesLib.indexOf('stories_purge_expired') >= 0, 'stories purge cron action');
 assert(storiesLib.indexOf("action === 'report'") >= 0 || storiesLib.indexOf("stories_report") >= 0, 'stories report action');
 assert(storiesLib.indexOf('sanitizeOverlay') >= 0, 'text overlay support');
 assert(mig.indexOf('CREATE TABLE IF NOT EXISTS public.stories') >= 0, 'stories table DDL');
