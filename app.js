@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612052145 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052145';
+/* Ruinexpose app bundle build 202612052040 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052040';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9649,14 +9649,172 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052145';
       try{syncPendingTaskToServer(task)}catch(e){}
       return task;
     }
+    function isRouletteConfessTask(task){
+      return !!(task && String(task.gameId||task.badge||'').toLowerCase()==='roulette');
+    }
+    function ensureRouletteConfessionHost(){
+      var host=document.getElementById('roulette-confession-composer');
+      if(host) return host;
+      var res=document.getElementById('roulette-result');
+      if(!res) return null;
+      host=document.createElement('div');
+      host.id='roulette-confession-composer';
+      host.className='roulette-confession-composer';
+      host.setAttribute('aria-live','polite');
+      var pub=document.getElementById('btn-roulette-publish');
+      if(pub && pub.parentNode===res) res.insertBefore(host, pub);
+      else{
+        var desc=document.getElementById('roulette-result-desc');
+        if(desc && desc.parentNode===res){
+          if(desc.nextSibling) res.insertBefore(host, desc.nextSibling);
+          else res.appendChild(host);
+        }else res.appendChild(host);
+      }
+      return host;
+    }
+    function setRouletteConfessingUi(on){
+      var res=document.getElementById('roulette-result');
+      if(!res) return;
+      if(on) res.classList.add('is-confessing');
+      else res.classList.remove('is-confessing');
+    }
+    function closeRouletteConfessionComposer(opts){
+      opts=opts||{};
+      var host=document.getElementById('roulette-confession-composer');
+      if(host){
+        host.classList.remove('show');
+        host.style.display='none';
+        if(!opts.keepHtml) host.innerHTML='';
+      }
+      window.__rouletteConfessOpen=false;
+      window.__rouletteConfessTaskId=null;
+      setRouletteConfessingUi(false);
+      if(opts.restore!==false){
+        try{restoreRouletteChallengeUI()}catch(e){}
+      }
+    }
+    function bindConfessSomethingComposerControls(task){
+      var ta=document.getElementById('confess-task-text');
+      var count=document.getElementById('confess-task-count');
+      if(ta&&count){
+        var sync=function(){count.textContent=String((ta.value||'').length)};
+        ta.addEventListener('input',sync); sync();
+      }
+      var sub=document.getElementById('confess-task-submit');
+      if(sub) sub.onclick=function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+        submitConfessSomethingLossTask(task);
+      };
+      var skip=document.getElementById('confess-task-skip');
+      if(skip) skip.onclick=function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+        skipGameTask(task.id);
+        if(isRouletteConfessTask(task)){
+          closeRouletteConfessionComposer({restore:true});
+          try{renderProgressiveTasks('roulette')}catch(eR){}
+          toast('Challenge skipped');
+          return;
+        }
+        renderConfessSomethingLossTaskPanel(findGameTask(task.id)||Object.assign({},task,{status:'skipped'}));
+      };
+      var back=document.getElementById('confess-task-back');
+      if(back) back.onclick=function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+        if(isRouletteConfessTask(task)){
+          closeRouletteConfessionComposer({restore:true});
+          return;
+        }
+        try{
+          if(task.gameId==='dice'){ openDiceGame(); return; }
+          if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
+        }catch(e){}
+        try{renderChallengesHub()}catch(e2){}
+      };
+      var cancel=document.getElementById('confess-task-cancel');
+      if(cancel) cancel.onclick=function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+        closeRouletteConfessionComposer({restore:true});
+      };
+    }
+    function renderRouletteConfessionComposer(task){
+      if(!task||!isConfessSomethingLossTask(task)) return false;
+      task=ensureConfessSomethingAssignment(task);
+      // Never leave Ruin Roulette for confession write/publish.
+      try{showPanel('roulette')}catch(e){}
+      var res=document.getElementById('roulette-result');
+      if(res) res.classList.add('show');
+      var host=ensureRouletteConfessionHost();
+      if(!host){
+        toast('Could not open confession editor');
+        return false;
+      }
+      var titleEl=document.getElementById('roulette-result-title');
+      var descEl=document.getElementById('roulette-result-desc');
+      if(titleEl) titleEl.textContent=task.title||'Confession';
+      if(descEl){
+        descEl.textContent=task.questionText
+          ? ('Answer this prompt and publish to Wall → Confessions.')
+          : (task.desc||task.instructions||'');
+      }
+      var done=String(task.status)==='completed';
+      var skipped=String(task.status)==='skipped';
+      var q=task.questionText||'Confess something.';
+      var html='<div class="rs-confession-paper">'
+        +'<div class="rs-confession-kicker">CONFESSION</div>'
+        +'<div class="rs-confession-q">'+esc(q)+'</div>';
+      if(done){
+        html+='<div class="rs-game-ok" style="color:#166534;font-weight:900;margin:0 0 8px">✓ Confession published</div>'
+          +'<div style="font-size:13px;color:#5c5348;line-height:1.4">Published to Wall → Confessions. Task marked complete — no extra spin used.</div>'
+          +'<div class="rs-confession-actions" style="margin-top:12px">'
+          +'<button type="button" class="rs-confession-cancel" id="confess-task-cancel">Close</button></div>';
+      }else if(skipped){
+        html+='<div style="font-size:13px;color:#5c5348;margin-bottom:10px">Challenge skipped.</div>'
+          +'<div class="rs-confession-actions">'
+          +'<button type="button" class="rs-confession-cancel" id="confess-task-cancel">Close</button></div>';
+      }else{
+        html+='<textarea id="confess-task-text" maxlength="4000" placeholder="Write your confession…">'
+          +esc(task.answerText||'')+'</textarea>'
+          +'<div class="rs-confession-meta"><span>Publishes with Wall text format</span><span id="confess-task-count">0</span></div>'
+          +'<div class="rs-confession-actions">'
+          +'<button type="button" class="rs-confession-publish" id="confess-task-submit">Publish confession</button>'
+          +'<button type="button" class="btn btn-secondary" id="confess-task-skip" style="width:100%;min-height:44px">Skip challenge</button>'
+          +'<button type="button" class="rs-confession-cancel" id="confess-task-cancel">Cancel</button></div>';
+      }
+      html+='<div id="confess-task-msg" class="rs-game-result" style="margin-top:10px"></div></div>';
+      host.innerHTML=html;
+      host.classList.add('show');
+      host.style.display='block';
+      window.__rouletteConfessOpen=true;
+      window.__rouletteConfessTaskId=task.id;
+      setRouletteConfessingUi(true);
+      bindConfessSomethingComposerControls(task);
+      // Bring the in-panel composer into view (result card often sits below the wheel).
+      try{
+        var scrollTarget=res||host;
+        scrollTarget.scrollIntoView({behavior:'smooth',block:'center'});
+      }catch(e){}
+      try{
+        setTimeout(function(){
+          try{
+            var h=document.getElementById('roulette-confession-composer');
+            if(h) h.scrollIntoView({behavior:'smooth',block:'center'});
+          }catch(e2){}
+        },80);
+      }catch(e3){}
+      return true;
+    }
     function renderConfessSomethingLossTaskPanel(task){
       if(!task||!isConfessSomethingLossTask(task)) return;
       task=ensureConfessSomethingAssignment(task);
+      // Roulette confessions stay inside the game UI — never redirect to Games/Challenges.
+      if(isRouletteConfessTask(task)){
+        renderRouletteConfessionComposer(task);
+        return;
+      }
       var done=String(task.status)==='completed';
       var skipped=String(task.status)==='skipped';
       var gameLabel=(function(){
         var g=String(task.gameId||task.badge||'').toLowerCase();
-        if(g==='roulette') return 'ROULETTE';
         if(g==='dice') return 'DICE';
         if(g==='tic_tac_toe'||g==='triki'||g==='ttt') return 'TRIKI';
         return 'CHALLENGE';
@@ -9690,25 +9848,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052145';
         var play=document.getElementById('games-play')||document.getElementById('challenges-play');
         if(play){ play.style.display='block'; play.innerHTML=html; }
       }
-      var ta=document.getElementById('confess-task-text');
-      var count=document.getElementById('confess-task-count');
-      if(ta&&count){
-        var sync=function(){count.textContent=String((ta.value||'').length)};
-        ta.addEventListener('input',sync); sync();
-      }
-      var sub=document.getElementById('confess-task-submit');
-      if(sub) sub.onclick=function(){submitConfessSomethingLossTask(task)};
-      var skip=document.getElementById('confess-task-skip');
-      if(skip) skip.onclick=function(){ skipGameTask(task.id); renderConfessSomethingLossTaskPanel(findGameTask(task.id)||Object.assign({},task,{status:'skipped'})); };
-      var back=document.getElementById('confess-task-back');
-      if(back) back.onclick=function(){
-        try{
-          if(task.gameId==='roulette'){ openRoulette(); return; }
-          if(task.gameId==='dice'){ openDiceGame(); return; }
-          if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
-        }catch(e){}
-        try{renderChallengesHub()}catch(e2){}
-      };
+      bindConfessSomethingComposerControls(task);
     }
     async function submitConfessSomethingLossTask(task){
       if(!task||!isConfessSomethingLossTask(task)) return false;
@@ -9737,9 +9877,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052145';
         persistGameTasksForUser(arr);
         completeGameTask(task.id, published.id);
         try{completeConfessSomethingChallenge(task, published.id)}catch(eC){}
+        try{
+          if(task.sessionId){
+            var claimed=JSON.parse(localStorage.getItem('rs_roulette_published')||'{}')||{};
+            claimed[String(task.sessionId)]=Date.now();
+            localStorage.setItem('rs_roulette_published', JSON.stringify(claimed));
+          }
+        }catch(ePubMark){}
         toast('Confession published · task complete');
         if(msg) msg.innerHTML='<div class="rs-game-ok">✓ Published to Confessions</div>';
-        try{if(typeof showPanel==='function'){/* stay on task UI */}}catch(e){}
+        try{
+          if(isRouletteConfessTask(task)){
+            renderProgressiveTasks('roulette');
+            renderRouletteTaskPicker();
+            renderRouletteHistory();
+          }
+        }catch(eRou){}
         renderConfessSomethingLossTaskPanel(findGameTask(task.id)||task);
         return true;
       }catch(err){
@@ -9761,9 +9914,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052145';
       task=ensureConfessSomethingAssignment(task);
       window.__activeGameTaskId=task.id;
       window.__activeConfessTaskId=task.id;
+      try{localStorage.setItem('rs_active_confess_task', JSON.stringify({id:task.id,at:Date.now()}))}catch(eA){}
       renderConfessSomethingLossTaskPanel(task);
       return true;
     }
+    window.renderRouletteConfessionComposer=renderRouletteConfessionComposer;
+    window.closeRouletteConfessionComposer=closeRouletteConfessionComposer;
     function renderHumiliatingAnswerLossTaskPanel(task){
       if(!task||!isHumiliatingAnswerLossTask(task)) return;
       task=ensureHumiliatingAnswerAssignment(task);
@@ -14990,6 +15146,13 @@ function pendingRouletteTasks(){
         try{renderRouletteTaskPicker()}catch(e){}
         return;
       }
+      // Keep an open in-panel confession composer (do not wipe draft / redirect).
+      if(window.__rouletteConfessOpen){
+        if(resBox) resBox.classList.add('show');
+        setRouletteConfessingUi(true);
+        try{renderRouletteTaskPicker()}catch(e){}
+        return;
+      }
       var titleEl=document.getElementById('roulette-result-title');
       var descEl=document.getElementById('roulette-result-desc');
       var payBox=document.getElementById('roulette-pay-box');
@@ -15024,7 +15187,10 @@ function pendingRouletteTasks(){
         claimBtn.disabled=!!claimedUi;
         claimBtn.textContent=claimedUi?'Claimed':'Claim';
       }
-      if(resBox) resBox.classList.add('show');
+      if(resBox){
+        resBox.classList.add('show');
+        resBox.classList.remove('is-confessing');
+      }
       try{renderRouletteTaskPicker()}catch(e){}
     }
     function openRoulette(opts){
@@ -15168,9 +15334,13 @@ function pendingRouletteTasks(){
       // Lock + visual spin immediately so one tap feels instant (API may still be in flight).
       rouletteSpinning = true;
       window.__spinLock=Date.now();
+      try{closeRouletteConfessionComposer({restore:false})}catch(eCloseConfess){}
       try{updateRouletteSpinsUI()}catch(e){}
       var resBox = document.getElementById('roulette-result');
-      if(resBox) resBox.classList.remove('show');
+      if(resBox){
+        resBox.classList.remove('show');
+        resBox.classList.remove('is-confessing');
+      }
       startRouletteTeaser();
 
       var state = {freeLeft:ROULETTE_FREE_PER_DAY,paidLeft:0,bal:0};
@@ -16148,19 +16318,23 @@ function pendingRouletteTasks(){
         return true;
       }
       var accept = document.getElementById('btn-roulette-accept');
-      if(accept) accept.onclick = function(){
+      if(accept) accept.onclick = function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
         if(!acceptRouletteChallenge()) return;
-        toast('Challenge accepted — upload proof and publish to Roulette');
+        var isConfess=!!(lastRouletteOpt&&(lastRouletteOpt.confession||String(lastRouletteOpt.loss_task||'')==='confess_something'));
+        toast(isConfess?'Write your confession below — stay in Roulette':'Challenge accepted — upload proof and publish to Roulette');
         try{ publishRouletteToFeed(); }catch(e){}
       };
       var pub = document.getElementById('btn-roulette-publish');
-      if(pub) pub.onclick = function(){
+      if(pub) pub.onclick = function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
         // One-tap fulfill: accepting is implied when publishing from the result card.
         try{ acceptRouletteChallenge(); }catch(e){}
         publishRouletteToFeed();
       };
       var skipRou = document.getElementById('btn-roulette-skip');
-      if(skipRou) skipRou.onclick = function(){
+      if(skipRou) skipRou.onclick = function(ev){
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
         try{
           var tid=window.__activeGameTaskId||null;
           var playId=lastRoulettePlayId||'';
@@ -16175,9 +16349,13 @@ function pendingRouletteTasks(){
           }
           if(tid && typeof skipGameTask==='function'){
             skipGameTask(tid);
+            try{closeRouletteConfessionComposer({restore:false})}catch(eC){}
             try{renderProgressiveTasks('roulette')}catch(eR){}
             var resBox=document.getElementById('roulette-result');
-            if(resBox) resBox.classList.remove('show');
+            if(resBox){
+              resBox.classList.remove('show');
+              resBox.classList.remove('is-confessing');
+            }
             return;
           }
         }catch(e){}
@@ -16191,7 +16369,19 @@ function pendingRouletteTasks(){
       try{
         if(!opt){
           var saved=JSON.parse(localStorage.getItem('rs_roulette_last_challenge')||'null');
-          if(saved&&saved.title){ opt={title:saved.title,desc:saved.desc||'',permanent:!!saved.permanent,free_delete:!!saved.free_delete,deletion_tier:saved.deletion_tier||'',loss_task:saved.loss_task||null}; playId=saved.playId||playId; }
+          if(saved&&saved.title){
+            opt={
+              title:saved.title,
+              desc:saved.desc||'',
+              permanent:!!saved.permanent,
+              free_delete:!!saved.free_delete,
+              deletion_tier:saved.deletion_tier||'',
+              confession:!!saved.confession,
+              questionText:saved.questionText||'',
+              loss_task:saved.loss_task||null
+            };
+            playId=saved.playId||playId;
+          }
         }
       }catch(e){}
       if(!opt){
@@ -16202,8 +16392,14 @@ function pendingRouletteTasks(){
       }
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       // Must accept the obtained challenge before publishing.
+      // Write confession / Open challenge already call accept first; recover if stale.
       try{
         var acc=window.__rouletteAccepted||JSON.parse(localStorage.getItem('rs_roulette_accepted')||'null');
+        if((!acc || (playId && String(acc.playId)!==String(playId))) && lastRouletteOpt && playId){
+          window.__rouletteAccepted={playId:playId, title:lastRouletteOpt.title, at:Date.now(), challengeId:window.__pendingRouletteChallengeId||opt.loss_task||null};
+          localStorage.setItem('rs_roulette_accepted', JSON.stringify(window.__rouletteAccepted));
+          acc=window.__rouletteAccepted;
+        }
         if(!acc || (playId && String(acc.playId)!==String(playId))){
           toast('Accept the challenge first');
           return;
@@ -16214,6 +16410,13 @@ function pendingRouletteTasks(){
       try{
         var existingRou=playId?findGameTaskBySession('roulette', playId):null;
         if(!existingRou && window.__activeGameTaskId) existingRou=findGameTask(window.__activeGameTaskId);
+        if(!existingRou && (opt.confession||String(opt.loss_task||'')==='confess_something')){
+          // Recover confess task from pending roulette list if session lookup missed.
+          var pendConfess=pendingRouletteTasks().filter(function(t){
+            return t && isConfessSomethingLossTask(t) && String(t.status)!=='completed';
+          });
+          if(pendConfess.length) existingRou=pendConfess[0];
+        }
         if(existingRou){
           if(String(existingRou.status)==='completed'){ toast('Already completed'); return; }
           acceptGameTask(existingRou.id);
