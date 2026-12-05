@@ -189,6 +189,8 @@ var BOARD_ANON_LINKS = '__ANON_LINKS__';
 var BOARD_USERNAME_ALIASES = '__USERNAME_ALIASES__';
 /** Permanent public SubN labels for anonymous users (display-only; does not rewrite posts). */
 var BOARD_ANON_SUBS = '__ANON_SUBS__';
+/** New Sub numbers start at this floor when the registry is empty / below it (existing keep their number). */
+var ANON_SUB_FLOOR = Number(process.env.ANON_SUB_FLOOR || 6482);
 
 const SB_URL =
   process.env.SUPABASE_URL ||
@@ -305,7 +307,7 @@ async function getOrAssignSubNumber(anonId) {
   if (board.byId[anonId]) {
     return { sub_number: board.byId[anonId], display_name: 'Sub' + board.byId[anonId], created: false };
   }
-  var next = (board.max || 0) + 1;
+  var next = Math.max(Number(board.max) || 0, (ANON_SUB_FLOOR || 6482) - 1) + 1;
   try {
     await postBoard(BOARD_ANON_SUBS, 'anon_' + anonId, 'anon_sub', String(next), {
       anonymous_user_id: anonId,

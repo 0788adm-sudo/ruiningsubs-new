@@ -408,6 +408,80 @@ async function logSuspicious(username, reason, detail) {
   return id;
 }
 
+function isAnonymousUsername(u) {
+  u = normUser(u);
+  return !u || u === 'guest' || u === 'anon' || /^anon[_:]/i.test(u) || /^anon\d*$/i.test(u) || /^anon_\d+$/i.test(u);
+}
+
+/** XP rewards / ledger mutations: registered accounts only (never anon session). */
+async function requireRegisteredXpUser(req, body, opts) {
+  opts = opts || {};
+  var user = normUser((body && (body.user || body.username)) || '');
+  var userId = String((body && (body.user_id || body.userId)) || '').trim().slice(0, 80);
+  if (isAnonymousUsername(user)) {
+    await logSuspicious(user || 'anon', 'anon_xp_blocked', { action: opts.action || 'xp', userId: userId || null });
+    return { ok: false, status: 403, error: 'registered_only', message: 'XP rewards require a registered account' };
+  }
+  if (!user) return { ok: false, status: 401, error: 'need_user' };
+
+  // Prefer auth-bound identity when a Supabase access token is present (blocks XP theft / transfers).
+  var token = bearerToken(req);
+  if (token && SB_URL && SB_KEY) {
+    try {
+      var ar = await fetch(SB_URL + '/auth/v1/user', {
+        headers: { Authorization: 'Bearer ' + token, apikey: SB_KEY },
+        cache: 'no-store'
+      });
+      if (ar.ok) {
+        var authUser = await ar.json().catch(function () { return null; });
+        var authId = authUser && authUser.id ? String(authUser.id) : '';
+        if (authId) {
+          var byId = await sbRest('/rest/v1/profiles?user_id=eq.' + encodeURIComponent(authId) + '&select=username,user_id&limit=1');
+          var row = byId.ok && Array.isArray(byId.data) && byId.data[0] ? byId.data[0] : null;
+          if (!row) {
+            var byName = await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(user) + '&select=username,user_id&limit=1');
+            row = byName.ok && Array.isArray(byName.data) && byName.data[0] ? byName.data[0] : null;
+            if (row && row.user_id && String(row.user_id) !== authId) {
+              await logSuspicious(user, 'xp_auth_user_mismatch', { authId: authId, profile_user_id: row.user_id });
+              return { ok: false, status: 403, error: 'auth_mismatch', message: 'Authenticated account does not own this XP balance' };
+            }
+          }
+          if (row && row.username) {
+            var authName = normUser(row.username);
+            if (authName && user && authName !== user) {
+              await logSuspicious(user, 'xp_username_spoof', { authName: authName, claimed: user, authId: authId });
+              return { ok: false, status: 403, error: 'auth_mismatch', message: 'Cannot redeem XP for another account' };
+            }
+            user = authName || user;
+            userId = authId;
+          } else {
+            userId = authId;
+          }
+        }
+      } else if (opts.requireAuth) {
+        return { ok: false, status: 401, error: 'auth_required', message: 'Sign in to redeem XP rewards' };
+      }
+    } catch (eAuth) {
+      if (opts.requireAuth) {
+        return { ok: false, status: 401, error: 'auth_required', message: 'Sign in to redeem XP rewards' };
+      }
+    }
+  } else if (opts.requireAuth) {
+    return { ok: false, status: 401, error: 'auth_required', message: 'Sign in to redeem XP rewards' };
+  }
+
+  // Attach permanent profile user_id when known (may still be anon_<session> for linked accounts).
+  try {
+    var prof = await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(user) + '&select=username,user_id&limit=1');
+    if (prof.ok && Array.isArray(prof.data) && prof.data[0] && prof.data[0].user_id) {
+      var pud = String(prof.data[0].user_id || '');
+      if (!userId && pud) userId = pud;
+    }
+  } catch (eProf) {}
+
+  return { ok: true, user: user, user_id: userId || null };
+}
+
 async function writeLedgerEvent(ev) {
   await postBoard(BOARD_LEDGER, ev.username, 'xp_event', ev.event_id, ev);
   // Best-effort profile.xp sync (non-authoritative mirror).
@@ -985,7 +1059,9 @@ module.exports = async function handler(req, res) {
   try {
     // —— Status / history (user) ——
     if (action === 'status' || action === 'sync' || action === 'dashboard') {
-      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+      var regSt = await requireRegisteredXpUser(req, body, { action: action });
+      if (!regSt.ok) return json(res, regSt.status || 403, { ok: false, error: regSt.error, message: regSt.message });
+      user = regSt.user;
       var day = dayKeyBogota();
       var configRows = await fetchBoard(BOARD_CONFIG);
       var cfg = configFromBoard(configRows);
@@ -1041,14 +1117,18 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'history' || action === 'xp_history') {
-      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+      var regH = await requireRegisteredXpUser(req, body, { action: action });
+      if (!regH.ok) return json(res, regH.status || 403, { ok: false, error: regH.error, message: regH.message });
+      user = regH.user;
       var hist = ledgerEvents(await fetchBoard(BOARD_LEDGER), user).slice().reverse().slice(0, 100);
       return json(res, 200, { ok: true, xp: balanceFromLedger(hist), history: hist });
     }
 
     // —— Activity report (daily tasks) ——
     if (action === 'report_activity' || action === 'activity') {
-      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+      var regA = await requireRegisteredXpUser(req, body, { action: action });
+      if (!regA.ok) return json(res, regA.status || 403, { ok: false, error: regA.error, message: regA.message });
+      user = regA.user;
       // Ignore any client-provided XP.
       if (body.xp != null || body.amount != null || body.client_xp != null) {
         await logSuspicious(user, 'client_xp_sent', { body_xp: body.xp, amount: body.amount, client_xp: body.client_xp });
@@ -1072,7 +1152,9 @@ module.exports = async function handler(req, res) {
 
     // —— Explicit server grant for legacy/game XP sync (amount from SERVER map only) ——
     if (action === 'sync_grant') {
-      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+      var regG = await requireRegisteredXpUser(req, body, { action: action });
+      if (!regG.ok) return json(res, regG.status || 403, { ok: false, error: regG.error, message: regG.message });
+      user = regG.user;
       var grantAction = String(body.grant_action || body.xp_action || '').slice(0, 80);
       var grantRef = String(body.ref_id || body.refId || '').slice(0, 120);
       // Server decides XP — never trust body.xp. Small allowlist for non-daily grants.
@@ -1102,7 +1184,9 @@ module.exports = async function handler(req, res) {
 
     // —— Redeem reward ——
     if (action === 'redeem' || action === 'redeem_reward') {
-      if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+      var regR = await requireRegisteredXpUser(req, body, { action: 'redeem', requireAuth: true });
+      if (!regR.ok) return json(res, regR.status || 403, { ok: false, error: regR.error, message: regR.message });
+      user = regR.user;
       var rewardId = String(body.reward_id || body.rewardId || '').toLowerCase().trim();
       var postId = normPost(body.post_id || body.postId);
       if (!rewardId) return json(res, 400, { ok: false, error: 'need_reward_id' });
@@ -1170,7 +1254,7 @@ module.exports = async function handler(req, res) {
           id: requestId,
           username: user,
           user: user,
-          user_id: String(body.user_id || body.userId || '').slice(0, 80) || null,
+          user_id: String(regR.user_id || body.user_id || body.userId || '').slice(0, 80) || null,
           reward_id: reward.id,
           reward_kind: reward.kind,
           reward_name: reward.name,

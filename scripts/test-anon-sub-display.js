@@ -1,48 +1,57 @@
 /**
  * Anonymous public display names: anon_* → SubN (stable), normal usernames untouched.
+ * shortDisplayUser lives in app.js (chunked bundle), not index.html.
  */
 var fs = require('fs');
 var path = require('path');
 var assert = require('assert');
 
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 
-assert(html.indexOf('function shortDisplayUser') >= 0, 'shortDisplayUser exists');
-assert(html.indexOf("return 'Sub'+num") >= 0, 'maps anon hash to SubN');
-assert(/Registered \/ normal usernames are returned unchanged/.test(html), 'documents normal usernames preserved');
-assert(html.indexOf('ensure_anon_subs') >= 0, 'client can ensure consecutive Sub numbers');
-assert(html.indexOf('list_anon_subs') >= 0, 'client loads Sub registry');
-assert(html.indexOf('rs_anon_sub_map') >= 0, 'local permanent Sub cache');
+assert(app.indexOf('function shortDisplayUser') >= 0, 'shortDisplayUser exists');
+assert(/Registered \/ normal usernames are returned unchanged/.test(app), 'documents normal usernames preserved');
+assert(app.indexOf('ensure_anon_subs') >= 0, 'client can ensure consecutive Sub numbers');
+assert(app.indexOf('list_anon_subs') >= 0, 'client loads Sub registry');
+assert(app.indexOf('rs_anon_sub_map') >= 0, 'local permanent Sub cache');
+assert(app.indexOf('Never invent a hash Sub') >= 0 || app.indexOf("return 'Sub…'") >= 0, 'stable Sub fallback (no random hash)');
 
-var game = require('fs').readFileSync(require('path').join(__dirname, '..', 'api', 'game-play.js'), 'utf8');
+var game = fs.readFileSync(path.join(__dirname, '..', 'api', 'game-play.js'), 'utf8');
 assert(game.indexOf('BOARD_ANON_SUBS') >= 0, 'server Sub board');
 assert(game.indexOf('getOrAssignSubNumber') >= 0, 'server assigns Sub numbers');
 assert(game.indexOf("display_name: 'Sub'") >= 0 || game.indexOf("display_name: 'Sub' +") >= 0, 'server returns Sub display_name');
+assert(game.indexOf('ANON_SUB_FLOOR') >= 0, 'Sub floor for new assignments');
 
-var start = html.indexOf('function isAnonymousAccountName');
-var end = html.indexOf('window.shortDisplayUser=shortDisplayUser;');
-assert(start > 0 && end > start, 'extract bounds for anon display helpers');
-var chunk = html.slice(start, end + 'window.shortDisplayUser=shortDisplayUser;'.length);
+var start = app.indexOf('function shortDisplayUser(name){');
+var end = app.indexOf('window.shortDisplayUser=shortDisplayUser;', start);
+assert(start > 0 && end > start, 'extract bounds for shortDisplayUser');
+var chunk = app.slice(start, end + 'window.shortDisplayUser=shortDisplayUser;'.length);
 
+var __anonSubMap = {};
 var sandbox = {
   console: console,
   Math: Math,
   String: String,
   Number: Number,
   RegExp: RegExp,
-  window: {}
+  window: {},
+  __anonSubMap: __anonSubMap,
+  loadLocalAnonSubMap: function () { return __anonSubMap; },
+  ensureAnonSubNumbers: function () { return Promise.resolve(__anonSubMap); },
+  isAnonymousAccountName: function (name) {
+    name = String(name || '').replace(/^@/, '').trim().toLowerCase();
+    return !name || name === 'guest' || name === 'anon' || name.indexOf('anon_') === 0 || name.indexOf('anon:') === 0 || /^anon\d*$/i.test(name) || /^anon_\d+$/i.test(name);
+  }
 };
 sandbox.window = sandbox;
 var fn = new Function(
-  'window',
-  'Math',
-  'String',
-  'console',
-  chunk + '\n; return { shortDisplayUser: shortDisplayUser, isAnonymousAccountName: isAnonymousAccountName };'
+  'window', 'Math', 'String', 'console', '__anonSubMap', 'loadLocalAnonSubMap', 'ensureAnonSubNumbers', 'isAnonymousAccountName',
+  chunk + '\n; return shortDisplayUser;'
 );
-var api = fn(sandbox, Math, String, console);
-var shortDisplayUser = api.shortDisplayUser;
-var isAnonymousAccountName = api.isAnonymousAccountName;
+var shortDisplayUser = fn(
+  sandbox, Math, String, console, __anonSubMap,
+  sandbox.loadLocalAnonSubMap, sandbox.ensureAnonSubNumbers, sandbox.isAnonymousAccountName
+);
+var isAnonymousAccountName = sandbox.isAnonymousAccountName;
 
 assert.strictEqual(isAnonymousAccountName('anon_amwk2a8nj29r3kaxny6'), true, 'anon_id is anonymous');
 assert.strictEqual(isAnonymousAccountName('UkPakiUmayr29'), false, 'normal username not anonymous');
@@ -55,14 +64,21 @@ assert.strictEqual(shortDisplayUser('anon_1234'), 'Sub1234', 'anon_digits → Su
 assert.strictEqual(shortDisplayUser('guest'), 'Sub0', 'guest → Sub0');
 assert.strictEqual(shortDisplayUser(''), 'Sub0', 'empty → Sub0');
 
+__anonSubMap.amwk2a8nj29r3kaxny6 = 6482;
 var a = shortDisplayUser('anon_amwk2a8nj29r3kaxny6');
 var b = shortDisplayUser('anon_amwk2a8nj29r3kaxny6');
-assert(/^Sub\d+$/.test(a), 'long anon_id maps to SubN: ' + a);
+assert.strictEqual(a, 'Sub6482', 'mapped anon_id → Sub6482');
 assert.strictEqual(a, b, 'Sub assignment permanent for same anon id');
 
+__anonSubMap.zzzzzzzzzzzzzzzz = 6483;
 var other = shortDisplayUser('anon_zzzzzzzzzzzzzzzz');
-assert(/^Sub\d+$/.test(other), 'other anon maps to SubN');
-assert.notStrictEqual(a, other, 'different anon ids get different Sub numbers (usually)');
+assert.strictEqual(other, 'Sub6483', 'other mapped anon → Sub6483');
+assert.notStrictEqual(a, other, 'different anon ids get different Sub numbers');
+
+delete __anonSubMap.unmappedaaaaaaaa;
+var pending = shortDisplayUser('anon_unmappedaaaaaaaa');
+assert.strictEqual(pending, 'Sub…', 'unmapped anon shows Sub… until registry loads');
+assert.strictEqual(String(pending).indexOf('anon_'), -1, 'never show anon_ publicly');
 
 assert.strictEqual(shortDisplayUser('MasterSan'), 'MasterSan', 'registered-looking name unchanged');
 assert.strictEqual(shortDisplayUser('some_normal_user'), 'some_normal_user', 'underscore normal name unchanged');

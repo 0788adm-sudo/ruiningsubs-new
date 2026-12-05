@@ -142,6 +142,74 @@ function pickImage(row) {
   return DEFAULT_IMAGE;
 }
 
+function isAnonPublicName(name) {
+  name = String(name || '').replace(/^@/, '').trim().toLowerCase();
+  return !name || name === 'guest' || name === 'anon' || name.indexOf('anon_') === 0 || name.indexOf('anon:') === 0 || /^anon\d*$/i.test(name);
+}
+
+function anonIdFromNameOrTags(user, tags) {
+  var n = String(user || '').replace(/^@/, '').trim();
+  if (/^anon[_:]/i.test(n)) {
+    var id = n.replace(/^anon[_:]/i, '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+    if (id.length >= 8) return id;
+  }
+  var arr = normalizeTags(tags);
+  for (var i = 0; i < arr.length; i++) {
+    var m = String(arr[i] || '').match(/^anon_id:(.+)$/i);
+    if (m && m[1]) {
+      var aid = String(m[1]).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+      if (aid.length >= 8) return aid;
+    }
+  }
+  return '';
+}
+
+async function lookupAnonSubNumber(anonId) {
+  anonId = String(anonId || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+  if (anonId.length < 8) return null;
+  try {
+    var rows = await fetchJson(CF_API + '/notifs?to=' + encodeURIComponent('__ANON_SUBS__') + '&limit=800', {
+      Accept: 'application/json',
+      Origin: SITE,
+      'User-Agent': 'Mozilla/5.0 RuiningSubsOG/1.0'
+    });
+    var list = (rows && (rows.notifications || rows.notifs || rows.data)) || [];
+    var found = null;
+    var max = 0;
+    for (var i = 0; i < list.length; i++) {
+      var raw = list[i] && list[i].message;
+      var msg = null;
+      try { msg = typeof raw === 'object' ? raw : JSON.parse(String(raw || '')); } catch (e) { msg = null; }
+      if (!msg) continue;
+      var id = String(msg.anonymous_user_id || msg.anon_id || msg.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+      var num = Number(msg.sub_number || msg.n || 0) || 0;
+      if (num > max) max = num;
+      if (id === anonId && num > 0) {
+        if (!found || num < found) found = num;
+      }
+    }
+    if (found) return found;
+  } catch (e) {}
+  return null;
+}
+
+async function publicDisplayUser(user, tags) {
+  var raw = String(user || '').replace(/^@/, '').trim();
+  if (!raw) return 'Sub0';
+  if (/^Sub\d+$/i.test(raw)) return 'Sub' + raw.replace(/^Sub/i, '');
+  if (!isAnonPublicName(raw) && !anonIdFromNameOrTags(raw, tags)) return raw;
+  if (/^Anon_\d{1,6}$/i.test(raw)) return 'Sub' + raw.replace(/^Anon_/i, '');
+  var rest = raw.replace(/^anon[_:]?/i, '');
+  if (/^\d{1,6}$/.test(rest)) return 'Sub' + rest;
+  var anonId = anonIdFromNameOrTags(raw, tags) || (rest.length >= 8 ? rest : '');
+  if (anonId) {
+    var n = await lookupAnonSubNumber(anonId);
+    if (n) return 'Sub' + n;
+  }
+  // Never leak long anon_* ids in OG / Telegram previews.
+  return 'Sub';
+}
+
 function clip(s, n) {
   s = String(s || '')
     .replace(/\s+/g, ' ')
@@ -430,7 +498,8 @@ module.exports = async function handler(req, res) {
 
     var indexable = isIndexablePost(post);
     var spa = canonical;
-    var user = String(post.username || post.user || '').replace(/^@/, '');
+    var userRaw = String(post.username || post.user || '').replace(/^@/, '');
+    var user = await publicDisplayUser(userRaw, post.tags);
     var rawTitle = String(post.title || '').trim();
     var rawDesc = String(post.description || post.desc || '').trim();
     var title = clip((user ? user + ': ' : '') + (rawTitle || 'Exposure post'), 90);
