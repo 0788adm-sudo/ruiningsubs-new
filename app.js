@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612050700 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050700';
+/* Ruinexpose app bundle build 202612051500 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -653,7 +653,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050700';
     }
     function applyPostSeoMeta(post){
       if(!post||post.id==null)return;
-      var user=String(post.user||'').replace(/^@/,'');
+      // Same public alias as the post page (@SubN) — never leak anon_* into OG/meta.
+      var userRaw=String(post.user||'').replace(/^@/,'');
+      var user=(typeof shortDisplayUser==='function')?shortDisplayUser(userRaw):userRaw;
+      if(/^anon[_:]/i.test(String(user)) || user==='anon' || user==='guest') user='Sub…';
       var rawTitle=String(post.title||'').replace(/\s+/g,' ').trim();
       var rawDesc=String(post.desc||post.description||'').replace(/\s+/g,' ').trim();
       var title=((user?user+': ':'')+(rawTitle||'Exposure post')).slice(0,90);
@@ -39529,7 +39532,11 @@ async function onIdFace(e){
       return typeof postPermalink==='function'?postPermalink(id):(siteOrigin()+'/post/'+encodeURIComponent(String(id)));
     }
     function shareHookFor(post){
-      var who=(post&&post.user)?('@'+String(post.user).replace(/^@/,'')):'this sub';
+      // Must match on-page alias (shortDisplayUser → @SubN). Never put anon_* in share text.
+      var rawWho=(post&&post.user)?String(post.user).replace(/^@/,'').trim():'';
+      var shownWho=(typeof shortDisplayUser==='function')?shortDisplayUser(rawWho):rawWho;
+      if(!shownWho || /^anon[_:]/i.test(shownWho) || shownWho==='anon' || shownWho==='guest') shownWho='Sub…';
+      var who=shownWho?('@'+shownWho):'this sub';
       var tags=(post&&post.tags)||[];
       if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
       var title=String((post&&post.title)||'').replace(/\s+/g,' ').trim();
@@ -39586,6 +39593,18 @@ async function onIdFace(e){
       var post=(posts||[]).find(function(p){return String(p.id)===String(id)});
       if(!post && typeof findPostAnywhere==='function')post=findPostAnywhere(id);
       var url=postShareUrl(id);
+      // Resolve permanent SubN before composing text so share matches the post page alias.
+      try{
+        var uShare=String((post&&post.user)||'').replace(/^@/,'').trim();
+        var anonRest='';
+        if(/^anon[_:]/i.test(uShare)) anonRest=uShare.replace(/^anon[_:]?/i,'');
+        else if(typeof isAnonymousAccountName==='function' && isAnonymousAccountName(uShare)){
+          anonRest=uShare.replace(/^anon[_:]?/i,'');
+        }
+        if(anonRest && anonRest.length>=8 && typeof ensureAnonSubNumbers==='function'){
+          await ensureAnonSubNumbers([anonRest]);
+        }
+      }catch(eShareMap){}
       var hook=shareHookFor(post);
       var img='';
       try{img=(post&&post.images&&post.images[0])||(post&&post.image)||''; if(Array.isArray(img))img=img[0]||''; img=String(img||''); if(img.indexOf('http')!==0)img=''}catch(e){img=''}
