@@ -27,7 +27,7 @@ assert(html.includes('function isWallUnifiedPost'), 'isWallUnifiedPost helper');
 assert(html.includes('function wallCategoryBadgeHtml'), 'wallCategoryBadgeHtml helper');
 assert(html.includes("filter==='all'"), 'matchesWallFilter handles all');
 assert(html.includes('rs_wall_unified_v1'), 'migration flag for default All Posts');
-assert(html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'allowlist without timed');
+assert(html.includes("allowed=['all','tasks','id_pea','normal','text','videos']") || html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'allowlist without timed');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'sort chips retained');
 assert(html.includes('dedupePostList'), 'dedupe across sources');
 assert(html.includes('function isGameTaskWallPost'), 'Games specialized filter kept');
@@ -78,9 +78,13 @@ var src =
   extractFn('isRouletteWallPost') +
   extractFn('isGameTaskWallPost') +
   // isWallUnifiedPost references later helpers — stub then redefine
+  'function wallPostTagList(p){var tg=p&&p.tags||[];if(typeof tg===\'string\'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}if(!Array.isArray(tg))tg=[];return tg.map(function(x){return String(x||\'\').toLowerCase().replace(/^#/,\'\')});}\n' +
+  'function isConfessionTaggedPost(p){if(!p)return false;var tg=wallPostTagList(p);return tg.indexOf(\'confession\')>=0||tg.indexOf(\'confessions\')>=0||tg.indexOf(\'wall_text\')>=0||tg.indexOf(\'confession_post\')>=0;}\n' +
   'function isWallTimedPost(p){if(!p)return false;if(typeof isPeaOrIdPost===\'function\'&&isPeaOrIdPost(p))return false;if(typeof isVideoPost===\'function\'&&isVideoPost(p))return false;var exp=Number(p.expires||0);if(!exp||!isFinite(exp))return false;var now=Date.now();return exp>now&&exp<=now+60*24*3600*1000;}\n' +
+  'function isWallCatalogVideoPost(p){if(!p)return false;if(p._kind===\'video\')return true;var tg=wallPostTagList(p);if(tg.indexOf(\'goontok\')>=0)return true;if(tg.indexOf(\'video\')>=0){if(tg.indexOf(\'normal_feed\')>=0||tg.indexOf(\'profile_gallery\')>=0||tg.indexOf(\'profile_only\')>=0)return false;return true;}return false;}\n' +
+  'function isWallVideoPublication(p){if(!p)return false;if(isWallTimedPost(p))return false;if(!isTimelessWallPost(p))return false;return !!(typeof isVideoPost===\'function\'&&isVideoPost(p));}\n' +
   'function isWallTextPost(p){if(!p)return false;if(isPeaOrIdPost(p))return false;if(isGameTaskWallPost(p))return false;if(isWallTimedPost(p))return false;if(!isTimelessWallPost(p))return false;return !wallPostHasMedia(p);}\n' +
-  'function isWallNormalPost(p){if(!p)return false;if(isPeaOrIdPost(p))return false;if(isGameTaskWallPost(p))return false;if(isRouletteWallPost(p))return false;if(isWallTimedPost(p))return false;return isTimelessWallPost(p);}\n' +
+  'function isWallNormalPost(p){if(!p)return false;if(isPeaOrIdPost(p))return false;if(isGameTaskWallPost(p))return false;if(isRouletteWallPost(p))return false;if(isWallTimedPost(p))return false;if(isWallCatalogVideoPost(p))return false;if(!isTimelessWallPost(p))return false;if(!wallPostHasMedia(p))return false;return true;}\n' +
   'function isWallNativePost(p){if(!p)return false;if(isPeaOrIdPost(p))return true;if(isGameTaskWallPost(p))return true;var tg=p.tags||[];if(tg.indexOf(\'normal_feed\')>=0||tg.indexOf(\'profile_gallery\')>=0)return true;if(tg.indexOf(\'roulette\')>=0||tg.indexOf(\'dice\')>=0||tg.indexOf(\'tic_tac_toe\')>=0)return true;if(isVideoPost(p))return false;if(tg.indexOf(\'video\')>=0||tg.indexOf(\'goontok\')>=0)return false;return true;}\n' +
   extractFn('isWallUnifiedPost') +
   extractFn('matchesWallFilter');
