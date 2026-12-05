@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612050500 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
+/* Ruinexpose app bundle build 202612050700 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050700';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -10210,7 +10210,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
               try{
                 var gained=j.awarded.reduce(function(s,a){return s+(Number(a.xp)||0)},0);
                 if(gained>0){
-                  try{if((Number(j.balance)||0)>getUserXp()) setUserXp(Number(j.balance))}catch(eX){}
+                  try{if(j.balance!=null) setUserXp(Math.max(0,Number(j.balance)||0))}catch(eX){}
                   toast('+'+gained+' XP · daily task');
                 }
               }catch(eT){}
@@ -10234,7 +10234,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
         if(j&&j.ok){
           j._at=Date.now();
           __rsGames2Cache=j;
-          try{if((Number(j.xp)||0)>getUserXp()) setUserXp(Number(j.xp)||0)}catch(e){}
+          // Unified balance: server status.xp is the redeemable+profile-synced total.
+          // Always mirror into local/profile XP so Rewards and Profile never diverge.
+          try{
+            if(j.xp!=null && typeof setUserXp==='function'){
+              setUserXp(Math.max(0, Number(j.xp)||0));
+            }
+          }catch(e){}
+          try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(eP){}
           return j;
         }
       }catch(e){}
@@ -10386,7 +10393,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
         html+='<div class="rs-game-name">'+esc(r.label||((Number(r.xp_cost)||0).toLocaleString()+' XP — '+r.name))+'</div>';
         html+='<div class="rs-game-desc">'+esc(r.description||'')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+(r.progress_pct||0)+'%"></i></div>';
-        html+='<div class="rs-g2-meta">Your XP: '+(Number(r.user_xp)||0).toLocaleString()+' / '+(Number(r.xp_cost)||0).toLocaleString()+'</div>';
+        html+='<div class="rs-g2-meta">Available XP: '+(Number(r.user_xp)!=null?Number(r.user_xp):0).toLocaleString()+' / '+(Number(r.xp_cost)||0).toLocaleString()+' needed</div>';
         if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
         else if(!r.can_redeem&&(r.missing_xp||0)>0) html+='<div class="rs-g2-missing">Need '+(Number(r.missing_xp)||0).toLocaleString()+' more XP</div>';
         html+='<div class="rs-game-foot">';
@@ -10537,7 +10544,8 @@ function games2HistoryHtml(st){
         }
         var pick=await pickEligiblePostForReward(rewardId);
         if(!pick){toast('Publish a post first, then redeem');return}
-        var j=await apiGameXp({action:'redeem',reward_id:rewardId,post_id:String(pick.id)});
+        var dry=!!(window.__rsXpRedeemDryRun);
+        var j=await apiGameXp({action:'redeem',reward_id:rewardId,post_id:String(pick.id),dry_run:dry||undefined});
         if(!j||!j.ok){
           if(j&&j.error==='registered_only'){ toast(j.message||'Registered accounts only'); return; }
           if(j&&j.error==='auth_required'){ toast(j.message||'Sign in to redeem'); try{showAuth('login')}catch(e){} return; }
@@ -10550,8 +10558,12 @@ function games2HistoryHtml(st){
           else toast((j&&(j.message||j.error))||'Redeem failed');
           return;
         }
+        if(j.dry_run){
+          toast('SIMULATED · '+((j.reward_name)||rewardId)+' · would spend '+(j.would_spend||0)+' XP · balance '+(j.xp_before||0)+'→'+(j.xp_after||0));
+          return;
+        }
         // XP deducted server-side — refresh balance + history immediately.
-        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Number(j.xp)||0); }catch(eX){}
+        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0,Number(j.xp)||0)); }catch(eX){}
         __rsGames2Cache=null;
         toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING · XP updated');
         try{await loadGames2Status(true)}catch(eL){}
