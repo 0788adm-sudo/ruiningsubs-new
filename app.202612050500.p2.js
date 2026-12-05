@@ -1,4 +1,109 @@
-/* Ruinexpose app chunk 3/8 build 202612050415 */
+/* Ruinexpose app chunk 3/8 build 202612050500 */
+    function sanitizeTaskPublicText(text){
+      // Strip internal matching / telegram / play identifiers from user-facing copy.
+      var s=String(text||'');
+      s=s.replace(/\bMatch:\s*\S+/gi,'');
+      s=s.replace(/\btele(?:gram)?:\s*@?[\w.-]+/gi,'');
+      s=s.replace(/\bChallenge ID:\s*\S+/gi,'');
+      s=s.replace(/\bplay:\s*\S+/gi,'');
+      s=s.replace(/\bsession(?:Id|_id)?:\s*\S+/gi,'');
+      s=s.replace(/\btask_id:\s*\S+/gi,'');
+      s=s.replace(/\broulett[e]?_[a-z0-9]+_[a-z0-9]+/gi,'');
+      s=s.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+      return s;
+    }
+    function pinPublicationPublicCopy(){
+      return 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.';
+    }
+    /**
+     * Shared PIN A NEW PUBLICATION unlock for Roulette / Dice / Triki.
+     * Creates one pending reward task (autoPin) + server grant. Idempotent per session.
+     */
+    function unlockPinPublicationReward(game, sessionId, opts){
+      opts=opts||{};
+      game=String(game||'roulette');
+      if(game==='triki') game='tic_tac_toe';
+      sessionId=String(sessionId||opts.playId||('pin_'+game+'_'+Date.now().toString(36))).trim();
+      if(!sessionId) return null;
+      if(typeof isAnonPlayer==='function' && isAnonPlayer()){
+        try{toast('Register to unlock PIN A NEW PUBLICATION')}catch(e){}
+        return null;
+      }
+      // PIN rewards are special — never drop a won prize because challenge capacity is full.
+      var taskOpts={
+        gameId:game,
+        sessionId:sessionId,
+        challengeId:opts.challengeId||null,
+        title:'PIN A NEW PUBLICATION',
+        desc:pinPublicationPublicCopy(),
+        instructions:'PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy(),
+        badge:opts.badge||game,
+        requireMedia:true,
+        rewardKind:'pin_new_publication',
+        autoPin:true
+      };
+      var pinTask=null;
+      // Roulette + Dice: progressive play store. Triki: direct game-task store.
+      if(game==='roulette'||game==='dice'){
+        pinTask=registerProgressivePlayTask(game, sessionId, taskOpts);
+      }else{
+        pinTask=assignGameTask(taskOpts);
+      }
+      if(!pinTask) return null;
+      try{
+        apiGamePlay({
+          action:'grant_pin_publication_task',
+          game:game,
+          play_id:sessionId,
+          session_id:sessionId,
+          task_id:pinTask.id,
+          user:coinUserId()
+        }).catch(function(){});
+      }catch(eGrant){}
+      try{
+        if(game==='roulette') renderProgressiveTasks('roulette');
+        else if(game==='dice') renderProgressiveTasks('dice');
+        else renderGameTasksSection('tic_tac_toe');
+      }catch(eRend){}
+      return pinTask;
+    }
+    window.unlockPinPublicationReward=unlockPinPublicationReward;
+    function buildGameProofCaption(task){
+      task=task||{};
+      // Pin rewards: clean user-facing instructions only — never Match/tele/IDs.
+      if(isPinPublicationTask(task)){
+        return 'PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy();
+      }
+      var lines=[];
+      var body=sanitizeTaskPublicText(task.instructions||task.desc||'');
+      if(body) lines.push(body);
+      // Ensure WEAR/POSE/PROOF/WHERE blocks stay intact when present on the task.
+      try{
+        ['wear','pose','proof','where'].forEach(function(k){
+          if(!task[k]) return;
+          var label=k.toUpperCase();
+          if(body.toUpperCase().indexOf(label+':')>=0) return;
+          lines.push(label+': '+String(task[k]));
+        });
+      }catch(e){}
+      // Keep Match / Challenge IDs out of the visible caption — they stay in tags for validation.
+      return lines.join('\n').trim() || String(task.title||'Game proof');
+    }
+    function buildGameProofTags(task, badgeKey){
+      task=task||{};
+      badgeKey=badgeKey||task.badge||task.gameId||'challenges';
+      var badge=RS_GAME_BADGES[badgeKey]||RS_GAME_BADGES.challenges;
+      var tags=['normal_feed','exposed',badge.tag];
+      tags.push('game_origin:'+badgeKey);
+      tags.push('game_task:'+String(task.id||'').replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40));
+      if(task.challengeId) tags.push('challenge_id:'+String(task.challengeId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,48));
+      if(task.sessionId) tags.push('play:'+String(task.sessionId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,48));
+      if(task.gameId==='roulette'){ tags.push('roulette','roulette_task'); }
+      if(task.gameId==='dice'){ tags.push('dice','exposure_dice'); }
+      if(task.gameId==='tic_tac_toe'){ tags.push('tic_tac_toe','ttt_challenge'); }
+      if(task.gameId==='challenges'||badgeKey==='challenges'){ tags.push('challenge','challenge_proof'); }
+      return tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
+    }
     function syncLiveGameComposerPrefill(){
       // Keep pending prefill in sync with edits so leaving the panel does not wipe the challenge text.
       try{

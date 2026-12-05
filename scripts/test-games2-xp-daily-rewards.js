@@ -153,6 +153,8 @@ ok(/already_pending/.test(api), 'duplicate pending redeem blocked');
 ok(/insufficient_xp/.test(api), 'insufficient XP blocked');
 ok(/not_post_owner/.test(api), 'post ownership checked');
 ok(/in_progress/.test(api), 'concurrent lock present');
+ok(/registered_only|requireRegisteredXpUser/.test(api), 'registered-only XP gate');
+ok(/auth_mismatch|requireAuth/.test(api), 'auth binding / anti-transfer');
 
 // Syntax of large app still parseable at top-level checks via node -c on api only
 try {

@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/8 build 202612050415 */
-/* Ruinexpose app bundle build 202612050415 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
+/* Ruinexpose app chunk 1/8 build 202612050500 */
+/* Ruinexpose app bundle build 202612050500 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -5413,11 +5413,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
         if(kind==='followers'){
           var r=await sb.from('follows').select('follower').eq('following',currentUser.name).limit(200);
           var rows=r.data||[];
-          box.innerHTML=rows.length?rows.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.follower).replace(/'/g,'')+'\')">@'+esc(x.follower)+'</div>'}).join(''):'<div class="empty" style="padding:16px">No followers yet</div>';
+          box.innerHTML=rows.length?rows.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.follower).replace(/'/g,'')+'\')">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(x.follower):x.follower)+'</div>'}).join(''):'<div class="empty" style="padding:16px">No followers yet</div>';
         }else{
           var r2=await sb.from('follows').select('following').eq('follower',currentUser.name).limit(200);
           var rows2=r2.data||[];
-          box.innerHTML=rows2.length?rows2.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.following).replace(/'/g,'')+'\')">@'+esc(x.following)+'</div>'}).join(''):'<div class="empty" style="padding:16px">Not following anyone</div>';
+          box.innerHTML=rows2.length?rows2.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.following).replace(/'/g,'')+'\')">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(x.following):x.following)+'</div>'}).join(''):'<div class="empty" style="padding:16px">Not following anyone</div>';
         }
       }catch(e){box.innerHTML='<div class="empty">Error</div>'}
     }
@@ -5700,11 +5700,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
         if(/^\d{1,6}$/.test(rest)) return 'Sub'+rest;
         try{ if(!__anonSubMap[rest]) loadLocalAnonSubMap(); }catch(e){}
         if(__anonSubMap[rest]) return 'Sub'+__anonSubMap[rest];
-        var h=0;
-        for(var i=0;i<rest.length;i++){ h=((h<<5)-h)+rest.charCodeAt(i); h|=0; }
-        // Temporary fallback until consecutive Sub is assigned/loaded from server.
-        var num=(Math.abs(h)%9000)+1;
-        return 'Sub'+num;
+        // Never invent a hash Sub — that created unstable public names.
+        // Ask the server for a permanent SubN once; until then show Sub… (not anon_*).
+        try{
+          if(typeof ensureAnonSubNumbers==='function' && !window.__rsSubEnsureBusy){
+            window.__rsSubEnsureBusy=1;
+            ensureAnonSubNumbers([rest]).then(function(){
+              window.__rsSubEnsureBusy=0;
+              try{ if(typeof refreshProfileUI==='function') refreshProfileUI(); }catch(eR){}
+            }).catch(function(){ window.__rsSubEnsureBusy=0; });
+          }
+        }catch(eE){}
+        return 'Sub…';
       }
       if(n.length>16) return n.slice(0,14)+'…';
       return n;

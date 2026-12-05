@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 6/8 build 202612050415 */
+/* Ruinexpose app chunk 6/8 build 202612050500 */
     function mergeRemoteXpEventsIntoLedger(){
       if(!sb||!isRegistered()||!currentUser||!currentUser.name)return Promise.resolve();
       return sb.from('notifications').select('message,created_at,type')
@@ -1012,8 +1012,8 @@
         html+=games2DailyTasksHtml(g2st);
       }
       html+=games2PendingTasksHtml();
+      html+=games2RedeemHtml(g2st,{registered:registered});
       if(registered){
-        html+=games2RedeemHtml(g2st);
         html+=games2HistoryHtml(g2st);
       }
 

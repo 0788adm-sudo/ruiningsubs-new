@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 8/8 build 202612050415 */
+/* Ruinexpose app chunk 8/8 build 202612050500 */
     async function submitFreeRemovalForm(){
       var btn=document.getElementById('btn-free-removal-submit');
       if(btn && btn.disabled) return;
@@ -4578,7 +4578,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

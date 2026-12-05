@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 5/8 build 202612050415 */
+/* Ruinexpose app chunk 5/8 build 202612050500 */
     function normalFeedPostHtml(p){
       // Compact ALL POSTS card — confession Q+A + Like/Hot/Comment; FEED/EXTENDED unchanged.
       var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
@@ -340,7 +340,7 @@
           }
           return '<button type="button" class="wall-day-photo" onclick="openDetail(\''+String(p.id).replace(/'/g,'')+'\')">'
             +thumb
-            +'<div class="wall-day-photo-meta">@'+esc(p.user||'')+'</div>'
+            +'<div class="wall-day-photo-meta">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user||''):(p.user||''))+'</div>'
             +'</button>';
         }).join('')
         +'</div>';
@@ -2511,7 +2511,7 @@
       }
       var u=document.getElementById('sv-user');
       var a=document.getElementById('sv-ago');
-      if(u)u.textContent='@'+(s.user||'anon');
+      if(u)u.textContent='@'+(typeof shortDisplayUser==='function'?shortDisplayUser(s.user||'anon'):(s.user||'anon'));
       if(a)a.textContent=typeof ago==='function'?ago(s.at):'';
       var av=document.getElementById('sv-av');
       if(av){
@@ -3768,7 +3768,7 @@
         +'<div style="padding:0 14px 8px;font-size:11px;color:var(--muted);line-height:1.35">Most liked photo from the last 24 hours. Updates every 24 hours.</div>'
         +(src?'<img src="'+feedThumb(src,640)+'" data-orig="'+src+'" alt="" decoding="async" style="width:100%;max-height:320px;object-fit:cover;display:block" onerror="this.onerror=null;if(this.dataset.orig)this.src=this.dataset.orig"/>':'')
         +'<div style="padding:12px 14px 14px">'
-        +'<div style="font-weight:800;color:var(--orange)">@'+esc(p.user||'')+'</div>'
+        +'<div style="font-weight:800;color:var(--orange)">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user||''):(p.user||''))+'</div>'
         +'<div style="font-size:13px;margin:4px 0 10px">'+esc((p.title||'').slice(0,80))+'</div>'
         +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">❤️ '+(p.likes||0)+' · 👀 '+displayViews(p.views||0)+'</div>'
         +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
