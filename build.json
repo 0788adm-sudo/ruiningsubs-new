@@ -1,6 +1,6 @@
 {
-  "build": "202612051930",
+  "build": "202612051909",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Update Roulette to 40 English tasks with confessions + claimable 10-coin prizes"
+  "note": "Add Triki defeat confession bank (10 text prompts) on loss; roulette confessions retained"
 }
