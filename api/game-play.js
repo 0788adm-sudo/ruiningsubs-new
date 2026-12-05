@@ -19,6 +19,16 @@ const ROULETTE_PACK_SPINS = Number(process.env.ROULETTE_PACK_SPINS || 10);
 const GAME_PACK_USES = Number(process.env.GAME_PACK_USES || ROULETTE_PACK_SPINS || 10);
 const FREE_USES_PER_GAME = Number(process.env.FREE_USES_PER_GAME || 3);
 const FREE_RECOVERY_MS = Number(process.env.FREE_RECOVERY_MS || (24 * 60 * 60 * 1000));
+/** Hard allowlist for QA unlimited free plays — never grant without verified Supabase bearer. */
+const QA_UNLIMITED_PLAY_USERS = String(process.env.QA_UNLIMITED_PLAY_USERS || 'mastermaster')
+  .split(',')
+  .map(function (s) { return String(s || '').replace(/^@/, '').trim().toLowerCase(); })
+  .filter(Boolean);
+const QA_UNLIMITED_PLAY_EMAILS = String(process.env.QA_UNLIMITED_PLAY_EMAILS || '0788adm@gmail.com')
+  .split(',')
+  .map(function (s) { return String(s || '').trim().toLowerCase(); })
+  .filter(Boolean);
+const QA_UNLIMITED_FREE_LEFT = Math.max(50, Number(process.env.QA_UNLIMITED_FREE_LEFT || 999) || 999);
 const FC_DICE = Number(process.env.FC_COST_DICE || 10);
 const FC_DICE_PACK = Number(process.env.FC_COST_DICE_PACK || 10);
 const FC_TTT_PACK = Number(process.env.FC_COST_TTT_PACK || 10);
@@ -585,6 +595,44 @@ async function verifySupabaseBearer(req) {
   } catch (e) {
     return null;
   }
+}
+
+/**
+ * QA-only unlimited free plays. Requires:
+ * 1) claimed player.user on hard allowlist
+ * 2) verified Supabase bearer for that same account (username or email)
+ * Spoofing body.user without a matching session token never grants unlimited plays.
+ */
+async function isQaUnlimitedPlayUser(req, player) {
+  try {
+    if (!req || !player || player.anon || !player.user) return false;
+    var claimed = normUser(player.user);
+    if (!claimed || QA_UNLIMITED_PLAY_USERS.indexOf(claimed) < 0) return false;
+    var auth = await verifySupabaseBearer(req);
+    if (!auth || !auth.id) return false;
+    var authName = normUser(auth.username || '');
+    var authEmail = String(auth.email || '').trim().toLowerCase();
+    var nameOk = !!authName && authName === claimed && QA_UNLIMITED_PLAY_USERS.indexOf(authName) >= 0;
+    var emailOk = !!authEmail && QA_UNLIMITED_PLAY_EMAILS.indexOf(authEmail) >= 0;
+    return !!(nameOk || emailOk);
+  } catch (e) {
+    return false;
+  }
+}
+
+function applyQaUnlimitedSnapshot(snap) {
+  snap = snap || freeSnapshot([], '');
+  snap.free_left = {
+    roulette: QA_UNLIMITED_FREE_LEFT,
+    dice: QA_UNLIMITED_FREE_LEFT,
+    tic_tac_toe: QA_UNLIMITED_FREE_LEFT
+  };
+  snap.free_used = { roulette: 0, dice: 0, tic_tac_toe: 0 };
+  snap.recovery_ends_at = { roulette: 0, dice: 0, tic_tac_toe: 0 };
+  snap.recovery_ms = { roulette: 0, dice: 0, tic_tac_toe: 0 };
+  snap.qa_unlimited = true;
+  snap.qa_unlimited_user = true;
+  return snap;
 }
 
 var __aliasBoardCache = null;
@@ -1975,11 +2023,55 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     }
   }
   if (prior) {
+    var priorStatus = String(prior.status || '');
+    var nextStatus = String(normalized.status || priorStatus || 'assigned');
+    // Terminal statuses are sticky. Never resurrect deleted/skipped/completed via a stale upsert.
+    if (priorStatus === 'deleted' || priorStatus === 'skipped') {
+      if (nextStatus !== priorStatus) {
+        return {
+          ok: true,
+          reused: true,
+          ignored: true,
+          task: prior,
+          pending_count: countActivePendingTasks(existing),
+          max_pending: MAX_PENDING_CHALLENGES,
+          capacity_label: countActivePendingTasks(existing) + '/' + MAX_PENDING_CHALLENGES,
+          message: 'Task already ' + priorStatus + ' — status preserved'
+        };
+      }
+    }
+    if (priorStatus === 'completed' && nextStatus !== 'completed') {
+      return {
+        ok: true,
+        reused: true,
+        ignored: true,
+        task: prior,
+        pending_count: countActivePendingTasks(existing),
+        max_pending: MAX_PENDING_CHALLENGES,
+        capacity_label: countActivePendingTasks(existing) + '/' + MAX_PENDING_CHALLENGES,
+        message: 'Completed tasks stay in history'
+      };
+    }
     normalized = Object.assign({}, prior, normalized, {
       id: prior.id,
       createdAt: prior.createdAt || normalized.createdAt,
       updatedAt: Date.now()
     });
+    // Keep delete/skip audit fields when re-upserting the same terminal status.
+    if (priorStatus === 'deleted') {
+      normalized.status = 'deleted';
+      normalized.deletedAt = prior.deletedAt || normalized.deletedAt || Date.now();
+      normalized.deleteReason = prior.deleteReason || normalized.deleteReason || 'user_delete';
+    }
+    if (priorStatus === 'skipped') {
+      normalized.status = 'skipped';
+      normalized.skippedAt = prior.skippedAt || normalized.skippedAt || Date.now();
+      normalized.skipReason = prior.skipReason || normalized.skipReason || 'user_decline';
+    }
+    if (priorStatus === 'completed') {
+      normalized.status = 'completed';
+      normalized.completedAt = prior.completedAt || normalized.completedAt || Date.now();
+    }
     await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_upsert', normalized.id, normalized);
     return { ok: true, reused: true, task: normalized, pending_count: countActivePendingTasks(existing) };
   }
@@ -2093,7 +2185,11 @@ module.exports = async function handler(req, res) {
         max_pending_challenges: MAX_PENDING_CHALLENGES
       };
       if (player.user) {
-        Object.assign(out, freeSnapshot(free, player.user));
+        var snapGet = freeSnapshot(free, player.user);
+        var qaGet = await isQaUnlimitedPlayUser(req, player);
+        if (qaGet) snapGet = applyQaUnlimitedSnapshot(snapGet);
+        Object.assign(out, snapGet);
+        out.qa_unlimited = !!qaGet;
         out.anon = !!player.anon;
         out.account_type = player.anon ? 'anonymous' : 'registered';
         out.anonymous_user_id = player.anonId || null;
@@ -3063,6 +3159,8 @@ module.exports = async function handler(req, res) {
     if (game === 'roulette' || game === 'dice') {
       var freeBoard = await loadFreeBoards();
       var snap = freeSnapshot(freeBoard, user);
+      var qaUnlimited = await isQaUnlimitedPlayUser(req, player);
+      if (qaUnlimited) snap = applyQaUnlimitedSnapshot(snap);
       var freeLeftNow = snap.free_left[game] || 0;
       var recoveryEndsNow = (snap.recovery_ends_at && snap.recovery_ends_at[game]) || 0;
       var packBoard = await fetchBoard(BOARD_PACKS);
@@ -3076,7 +3174,8 @@ module.exports = async function handler(req, res) {
 
       if (useFree) {
         paid = false;
-        await recordFreeUse(user, game, playId);
+        // QA unlimited accounts do not burn free-cycle counters (no public exploit without bearer).
+        if (!qaUnlimited) await recordFreeUse(user, game, playId);
       } else if (usePack) {
         paid = true;
         coinsCharged = 0;
@@ -3234,7 +3333,8 @@ module.exports = async function handler(req, res) {
       await postBoard(BOARD_PLAYS, user, game + '_play', playId, playPayload);
 
       var packsLeftAfter = gamePackBalance(await fetchBoard(BOARD_PACKS), user, game);
-      var snapAfter = useFree ? freeSnapshot(await loadFreeBoards(), user) : snap;
+      var snapAfter = useFree && !qaUnlimited ? freeSnapshot(await loadFreeBoards(), user) : snap;
+      if (qaUnlimited) snapAfter = applyQaUnlimitedSnapshot(snapAfter);
       var freeLeftAfter = snapAfter.free_left[game] != null ? snapAfter.free_left[game] : (useFree ? Math.max(0, freeLeftNow - 1) : freeLeftNow);
       var recoveryAfter = (snapAfter.recovery_ends_at && snapAfter.recovery_ends_at[game]) || 0;
       var outSpin = {
@@ -3253,6 +3353,7 @@ module.exports = async function handler(req, res) {
         recovery_ms: recoveryAfter ? Math.max(0, recoveryAfter - Date.now()) : 0,
         recovery_ends_at_map: Object.assign({}, snapAfter.recovery_ends_at || {}),
         pack_spins: packsLeftAfter,
+        qa_unlimited: !!qaUnlimited,
         anon: !!player.anon,
         xp_eligible: !player.anon,
         pin_prize: pinPrize,
@@ -3263,11 +3364,13 @@ module.exports = async function handler(req, res) {
         coin_task_id: spinCoinTask && spinCoinTask.id || null,
         result_idx: resultIdx,
         dice: diceRoll,
-        label: useFree
-          ? ('Free ' + game + ' · ' + freeLeftAfter + ' free left')
-          : (usePack
-            ? ('Pack spin · ' + packsLeftAfter + ' left')
-            : ('-' + coinsCharged + ' Coins — ' + game))
+        label: qaUnlimited
+          ? ('QA unlimited · ' + game)
+          : (useFree
+            ? ('Free ' + game + ' · ' + freeLeftAfter + ' free left')
+            : (usePack
+              ? ('Pack spin · ' + packsLeftAfter + ' left')
+              : ('-' + coinsCharged + ' Coins — ' + game)))
       };
       recent.set(lockKey, { at: Date.now(), body: outSpin });
       return json(res, 200, outSpin);
@@ -3281,6 +3384,8 @@ module.exports = async function handler(req, res) {
       if (action === 'consume_free' || action === 'start' || action === 'play' || action === 'result') {
         var freeBoardT = await loadFreeBoards();
         var snapT = freeSnapshot(freeBoardT, user);
+        var qaUnlimitedT = await isQaUnlimitedPlayUser(req, player);
+        if (qaUnlimitedT) snapT = applyQaUnlimitedSnapshot(snapT);
         var freeLeftT = snapT.free_left.tic_tac_toe;
         var packBoardT = await fetchBoard(BOARD_PACKS);
         var packLeftT = gamePackBalance(packBoardT, user, 'tic_tac_toe');
@@ -3317,12 +3422,14 @@ module.exports = async function handler(req, res) {
               if (String(fm.session_id || '') === sessionId) { alreadySession = true; break; }
             }
             if (!alreadySession && freeLeftT > 0) {
-              await postBoard(BOARD_FREE, user, 'free_play', playId, {
-                user: user, game: 'tic_tac_toe', day: dayKey(), play_id: playId,
-                session_id: sessionId, at: Date.now(), paid: false, cycle: true
-              });
+              if (!qaUnlimitedT) {
+                await postBoard(BOARD_FREE, user, 'free_play', playId, {
+                  user: user, game: 'tic_tac_toe', day: dayKey(), play_id: playId,
+                  session_id: sessionId, at: Date.now(), paid: false, cycle: true
+                });
+              }
               usedThisPlay = true;
-              var snapT2 = freeSnapshot(await loadFreeBoards(), user);
+              var snapT2 = qaUnlimitedT ? applyQaUnlimitedSnapshot(snapT) : freeSnapshot(await loadFreeBoards(), user);
               freeLeftT = snapT2.free_left.tic_tac_toe;
               snapT = snapT2;
             } else if (freeLeftT <= 0 && packLeftT > 0 && (action === 'consume_free' || action === 'start' || body.consume_pack)) {
@@ -3507,3 +3614,6 @@ module.exports.BOARD_PENDING_TASKS = BOARD_PENDING_TASKS;
 module.exports.normalizePendingTask = normalizePendingTask;
 module.exports.countActivePendingTasks = countActivePendingTasks;
 module.exports.isInactivePendingStatus = isInactivePendingStatus;
+module.exports.isQaUnlimitedPlayUser = isQaUnlimitedPlayUser;
+module.exports.QA_UNLIMITED_PLAY_USERS = QA_UNLIMITED_PLAY_USERS;
+module.exports.QA_UNLIMITED_PLAY_EMAILS = QA_UNLIMITED_PLAY_EMAILS;
