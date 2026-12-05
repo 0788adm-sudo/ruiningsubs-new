@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612051922 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
+/* Ruinexpose app bundle build 202612052000 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052000';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8649,6 +8649,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
         var local=listGameTasksForUser();
         var byId={};
         local.forEach(function(t){if(t&&t.id) byId[String(t.id)]=t});
+        var redelete=[];
         j.tasks.forEach(function(remote){
           if(!remote||!remote.id) return;
           var id=String(remote.id);
@@ -8660,6 +8661,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
           // Prefer completed / newer remote status without duplicating.
           var remoteAt=Number(remote.updatedAt||remote.updated_at||0)||0;
           var localAt=Number(cur.updatedAt||0)||0;
+          var localSt=String(cur.status||'');
+          var remoteSt=String(remote.status||'');
+          if(localSt==='deleted' || localSt==='skipped'){
+            // Local terminal delete/skip wins over stale remote assigned/accepted rows.
+            if(remoteSt!==localSt){
+              byId[id]=Object.assign({},remote,cur,{status:localSt,updatedAt:Math.max(localAt,remoteAt,Date.now())});
+              if(localSt==='deleted') redelete.push(byId[id]);
+            }else if(remoteAt>=localAt){
+              byId[id]=Object.assign({},cur,remote,{status:localSt});
+            }
+            return;
+          }
           if(String(remote.status)==='completed' && String(cur.status)!=='completed'){
             byId[id]=Object.assign({},cur,remote,{status:'completed'});
           }else if((String(remote.status)==='deleted'||String(remote.status)==='skipped') && !isInactiveGameTaskStatus(cur.status)){
@@ -8671,6 +8684,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
         var merged=Object.keys(byId).map(function(k){return byId[k]});
         merged.sort(function(a,b){return Number(b.updatedAt||b.createdAt||0)-Number(a.updatedAt||a.createdAt||0)});
         persistGameTasksForUser(merged);
+        // Re-assert server delete when local was deleted but remote was still active.
+        redelete.forEach(function(t){
+          try{
+            apiGamePlay({
+              action:'delete_pending_task',
+              task_id:t.id,
+              play_id:'del_resync_'+t.id,
+              game:t.gameId||'',
+              user:coinUserId(),
+              reason:t.deleteReason||'user_delete_resync'
+            }).catch(function(){});
+          }catch(eRe){}
+        });
         return merged;
       }catch(e){return []}
     }
@@ -8685,18 +8711,26 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
     }
     function findGameTaskBySession(gameId, sessionId){
       var arr=listGameTasksForUser();
+      var fallback=null;
       for(var i=0;i<arr.length;i++){
         var t=arr[i];
         if(!t) continue;
-        if(String(t.gameId||'')===String(gameId||'') && String(t.sessionId||'')===String(sessionId||'')) return t;
+        if(String(t.gameId||'')!==String(gameId||'') || String(t.sessionId||'')!==String(sessionId||'')) continue;
+        // Prefer an active row; never revive deleted/skipped via session match.
+        if(!isInactiveGameTaskStatus(t.status)) return t;
+        if(!fallback) fallback=t;
       }
-      return null;
+      return fallback;
     }
     function assignGameTask(opts){
       opts=opts||{};
       var gameId=String(opts.gameId||'challenges');
       var sessionId=String(opts.sessionId||opts.playId||('sess_'+Date.now().toString(36)));
       var existing=findGameTaskBySession(gameId, sessionId);
+      // Deleted/skipped tasks stay terminal — spawn a fresh task for a new accept/save.
+      if(existing && isInactiveGameTaskStatus(existing.status) && String(existing.status)!=='completed'){
+        existing=null;
+      }
       if(existing && existing.status!=='completed'){
         // Idempotent: same match/spin never duplicates a pending task.
         if(opts.challengeId) existing.challengeId=opts.challengeId;
@@ -8794,6 +8828,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
       var found=null;
       for(var i=0;i<arr.length;i++){
         if(arr[i]&&String(arr[i].id)===String(taskId)){
+          if(isInactiveGameTaskStatus(arr[i].status)){
+            // Deleted/skipped/completed cannot be re-accepted / re-saved as active.
+            found=arr[i];
+            break;
+          }
           // Opening alone must NOT complete — only mark accepted.
           if(arr[i].status==='assigned') arr[i].status='accepted';
           arr[i].acceptedAt=arr[i].acceptedAt||Date.now();
@@ -8802,9 +8841,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
           break;
         }
       }
-      if(found) persistGameTasksForUser(arr);
-      if(found) window.__activeGameTaskId=found.id;
-      try{if(found) syncPendingTaskToServer(found)}catch(eAcc){}
+      if(found && !isInactiveGameTaskStatus(found.status)) persistGameTasksForUser(arr);
+      if(found && !isInactiveGameTaskStatus(found.status)) window.__activeGameTaskId=found.id;
+      try{if(found && !isInactiveGameTaskStatus(found.status)) syncPendingTaskToServer(found)}catch(eAcc){}
       return found;
     }
     function completeGameTask(taskId, postId){
@@ -9024,22 +9063,49 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
       try{
         if(found){
           // Server validates ownership + idempotency; deletion never awards XP/coins.
-          apiGamePlay({
-            action:'delete_pending_task',
-            task_id:found.id,
-            play_id:'del_'+found.id,
-            game:found.gameId||'',
-            user:coinUserId(),
-            reason:found.deleteReason||'user_delete'
-          }).then(function(j){
-            try{
-              if(j&&j.ok===false){
-                toast((j&&j.message)||'Could not delete task');
-              }
-            }catch(eMsg){}
-          }).catch(function(){}).then(function(){
-            delete __deletingGameTaskIds[taskId];
-          });
+          // Also upsert deleted status so persistence survives even if the delete action 404s
+          // (task never synced) or a concurrent stale upsert races.
+          Promise.resolve()
+            .then(function(){
+              return apiGamePlay({
+                action:'delete_pending_task',
+                task_id:found.id,
+                play_id:'del_'+found.id,
+                game:found.gameId||'',
+                user:coinUserId(),
+                reason:found.deleteReason||'user_delete'
+              });
+            })
+            .then(function(j){
+              if(j&&j.ok) return j;
+              // Fallback: force a deleted upsert so the board keeps the terminal status.
+              return apiGamePlay({
+                action:'upsert_pending_task',
+                game:found.gameId||'challenges',
+                play_id:found.sessionId||found.id,
+                task:Object.assign({},found,{status:'deleted',deletedAt:found.deletedAt||Date.now(),updatedAt:Date.now()}),
+                user:coinUserId()
+              }).then(function(j2){
+                if(j&&j.ok===false&&!(j2&&j2.ok)){
+                  toast((j&&j.message)||(j2&&j2.message)||'Could not delete task on server');
+                }
+                return j2||j;
+              });
+            })
+            .catch(function(){
+              try{
+                return apiGamePlay({
+                  action:'upsert_pending_task',
+                  game:found.gameId||'challenges',
+                  play_id:found.sessionId||found.id,
+                  task:Object.assign({},found,{status:'deleted',deletedAt:found.deletedAt||Date.now(),updatedAt:Date.now()}),
+                  user:coinUserId()
+                });
+              }catch(eFb){return null}
+            })
+            .then(function(){
+              delete __deletingGameTaskIds[taskId];
+            });
         }else{
           delete __deletingGameTaskIds[taskId];
         }
@@ -12569,6 +12635,16 @@ async function claimPayPalPack(p){
         try{delete window.__fcSpendLocks[userLock]}catch(e){}
       }
     }
+    async function getSbAccessTokenForGames(){
+      try{
+        var client=null;
+        try{client=(typeof ensureSb==='function')?await ensureSb():(window.sb||null)}catch(e0){client=window.sb||null}
+        if(!client||!client.auth) return '';
+        var res=await sbAuthTimeout(client.auth.getSession(),4000);
+        var tok=res&&res.data&&res.data.session&&res.data.session.access_token;
+        return tok?String(tok):'';
+      }catch(e){return ''}
+    }
     async function apiGamePlay(payload){
       payload=payload||{};
       var uid=payload.user||coinUserId();
@@ -12581,9 +12657,14 @@ async function claimPayPalPack(p){
       if(isAnonPlayer() || String(uid).indexOf('anon_')===0){
         payload.user='anon_'+getAnonSessionId();
       }
+      var headers={'Content-Type':'application/json'};
+      try{
+        var tok=await getSbAccessTokenForGames();
+        if(tok) headers.Authorization='Bearer '+tok;
+      }catch(eTok){}
       var r=await fetch('/api/game-play',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:headers,
         credentials:'include',
         body:JSON.stringify(payload),
         cache:'no-store'
@@ -12596,6 +12677,13 @@ async function claimPayPalPack(p){
         try{await loadFagBalance()}catch(e){}
       }
       try{
+        if(j&&j.qa_unlimited){
+          window.__qaUnlimitedPlays=true;
+          window.__gameFreeLeft=Object.assign({},window.__gameFreeLeft||{},{
+            roulette:999,dice:999,tic_tac_toe:999
+          });
+          window.__rouletteFreeLeft=999;
+        }
         if(j&&j.free_left_map) window.__gameFreeLeft=Object.assign({},window.__gameFreeLeft||{},j.free_left_map);
         else if(j&&j.game!=null&&j.free_left!=null){
           window.__gameFreeLeft=window.__gameFreeLeft||{};
@@ -12616,8 +12704,20 @@ async function claimPayPalPack(p){
         var u=coinUserId();
         var anon=getAnonSessionId();
         var q='/api/game-play?user='+encodeURIComponent(u)+'&anon_id='+encodeURIComponent(anon)+(game?('&game='+encodeURIComponent(game)):'');
-        var r=await fetch(q,{cache:'no-store',credentials:'include'});
+        var headers={};
+        try{
+          var tok=await getSbAccessTokenForGames();
+          if(tok) headers.Authorization='Bearer '+tok;
+        }catch(eTok2){}
+        var r=await fetch(q,{cache:'no-store',credentials:'include',headers:headers});
         var j=await r.json().catch(function(){return{}});
+        if(j&&j.ok&&j.qa_unlimited){
+          window.__qaUnlimitedPlays=true;
+          window.__gameFreeLeft=Object.assign({},window.__gameFreeLeft||{},{roulette:999,dice:999,tic_tac_toe:999});
+          window.__rouletteFreeLeft=999;
+        }else if(j&&j.ok){
+          window.__qaUnlimitedPlays=false;
+        }
         if(j&&j.ok&&j.free_left){
           window.__gameFreeLeft=Object.assign({roulette:GAME_FREE_USES,dice:GAME_FREE_USES,tic_tac_toe:GAME_FREE_USES},j.free_left);
         }
@@ -13493,12 +13593,13 @@ async function claimPayPalPack(p){
     }
     function updateRouletteSpinsUI(){
       var d = getRouletteSpins();
+      var qaUnlimited=!!window.__qaUnlimitedPlays;
       var serverFree = (window.__gameFreeLeft&&window.__gameFreeLeft.roulette!=null)
         ? window.__gameFreeLeft.roulette
         : window.__rouletteFreeLeft;
-      var freeLeft = (serverFree!=null && isFinite(Number(serverFree)))
+      var freeLeft = qaUnlimited ? 999 : ((serverFree!=null && isFinite(Number(serverFree)))
         ? Math.max(0, Number(serverFree))
-        : Math.max(0, GAME_FREE_USES - Number(d.used||0));
+        : Math.max(0, GAME_FREE_USES - Number(d.used||0)));
       window.__rouletteFreeLeft=freeLeft;
       var paidLeft = Math.max(0, d.paidSpins||0);
       if(window.__roulettePackSpins!=null && isFinite(Number(window.__roulettePackSpins))){
@@ -13508,14 +13609,15 @@ async function claimPayPalPack(p){
       var recLbl=gameRecoveryLabel('roulette');
       var el = document.getElementById('roulette-spins-left');
       if(el){
-        if(freeLeft>0) el.textContent = 'Free: '+freeLeft+' · Purchased: '+paidLeft+' · 24h recovery after 3 free';
+        if(qaUnlimited) el.textContent = 'QA unlimited plays · Purchased: '+paidLeft;
+        else if(freeLeft>0) el.textContent = 'Free: '+freeLeft+' · Purchased: '+paidLeft+' · 24h recovery after 3 free';
         else if(recLbl) el.textContent = 'Free: 0 · Purchased: '+paidLeft+' · '+recLbl;
         else if(paidLeft>0) el.textContent = 'Free: 0 · Purchased: '+paidLeft+' · '+bal+' Coins';
         else el.textContent = 'Free: 0 · Purchased: 0 · buy 10 spins for '+ROULETTE_PACK_FC+' Coins';
       }
       var balEl=document.getElementById('roulette-fc-balance');
       if(balEl) balEl.textContent = bal+' Coins';
-      var spinLabel = rouletteSpinning ? '...' : (freeLeft>0?'PLAY · free':(paidLeft>0?'PLAY · pack':'PLAY'));
+      var spinLabel = rouletteSpinning ? '...' : (qaUnlimited?'PLAY · QA':(freeLeft>0?'PLAY · free':(paidLeft>0?'PLAY · pack':'PLAY')));
       var btn = document.getElementById('btn-spin-roulette');
       if(btn){
         btn.textContent = spinLabel;
@@ -13532,7 +13634,7 @@ async function claimPayPalPack(p){
         });
       }catch(e){}
       // Show buy UI whenever free spins are exhausted (even if pack spins remain — allow successive packs).
-      var showPay = freeLeft<=0;
+      var showPay = !qaUnlimited && freeLeft<=0;
       var unlockBox = document.getElementById('roulette-unlock-box');
       if(unlockBox) unlockBox.style.display = showPay ? 'block' : 'none';
       try{restoreRoulettePackReviewBanner()}catch(e){}
