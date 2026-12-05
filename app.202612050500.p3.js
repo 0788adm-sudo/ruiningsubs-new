@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 4/8 build 202612050415 */
+/* Ruinexpose app chunk 4/8 build 202612050500 */
     function setupUI(){
       // Bind bottom nav first so a later setup error cannot leave the app unnavigable.
       try{bindBottomNav()}catch(e){console.warn('bindBottomNav',e)}
@@ -435,9 +435,7 @@
       setExploreSearchClearVisible(false);
       setExploreBrowseHidden(false);
       try{normalFeedQuery='';renderNormalFeed()}catch(e){}
-      try{
-        if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview();
-      }catch(e){}
+      // Map preview is static/cached — clearing search must not re-pull pins.
       try{
         var se=document.scrollingElement||document.documentElement;
         if(se&&typeof se.scrollTo==='function') se.scrollTo({top:0,behavior:'smooth'});

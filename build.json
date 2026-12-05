@@ -1,6 +1,6 @@
 {
-  "build": "202612050415",
+  "build": "202612050500",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "XP redeem registered-only + Sub public usernames"
+  "note": "XP redeem + Sub usernames; Explore static map directory (merge main)"
 }

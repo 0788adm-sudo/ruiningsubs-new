@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612050415"/>
+  <meta name="rs-app-build" content="202612050500"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612050415';
+  window.__RS_APP_BUILD='202612050500';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1151,6 +1151,16 @@
     .wall-posts-intro.is-on{display:block}
     .wall-posts-intro-title{font-size:13px;font-weight:900;letter-spacing:.2px;color:#f5f5f7;margin:0 0 4px}
     .wall-posts-intro-desc{font-size:12px;font-weight:600;color:#9a9aa3;margin:0;line-height:1.4}
+    .wall-videos-cta{display:none;margin:0 8px 10px}
+    .wall-videos-cta.is-on{display:block}
+    .wall-videos-cta-row{display:grid;grid-template-columns:1fr;gap:6px}
+    .wall-videos-cta-row .btn{width:100%;padding:12px 10px;font-weight:900;font-size:13px;letter-spacing:.06em;border-radius:12px;border:0;line-height:1.2;min-height:46px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    #btn-wall-videos{background:linear-gradient(135deg,#7c3aed,#ff6a00);color:#fff;box-shadow:0 0 18px rgba(124,58,237,.35)}
+    #btn-wall-videos-back{background:linear-gradient(135deg,#2a2a36,#1a1a22);color:#f5f5f7;border:1px solid rgba(167,139,250,.35)!important}
+    .wall-videos-cta-note{font-size:11px;color:#9a9aa3;text-align:center;margin-top:6px;line-height:1.35}
+    @media(min-width:720px){
+      .wall-videos-cta-row{max-width:420px;margin:0 auto}
+    }
     .wall-confessions-composer{display:none;margin:0 8px 12px;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(160deg,rgba(124,58,237,.16),rgba(255,106,0,.08) 55%,#101016);border:1px solid rgba(167,139,250,.35);box-shadow:0 0 24px rgba(124,58,237,.12);position:relative}
     .wall-confessions-composer.is-on{display:block}
     .wall-confessions-prompt{font-size:15px;font-weight:900;letter-spacing:-.2px;color:#f3e8ff;margin:0 0 6px}
@@ -1422,7 +1432,8 @@
       #explore-normal-posts .nf-compact-media{aspect-ratio:3/4}
     }
     #explore-normal-wrap.wall-dominants-mode #wall-confessions-composer,
-    #explore-normal-wrap.wall-dominants-mode #wall-posts-intro{display:none!important}
+    #explore-normal-wrap.wall-dominants-mode #wall-posts-intro,
+    #explore-normal-wrap.wall-dominants-mode #wall-videos-cta{display:none!important}
     .wall-dominants-soon{display:none;margin:8px 4px 24px;padding:48px 22px;border-radius:20px;text-align:center;position:relative;overflow:hidden;background:
       radial-gradient(ellipse at 30% 20%,rgba(124,58,237,.28),transparent 55%),
       radial-gradient(ellipse at 70% 80%,rgba(236,72,153,.18),transparent 50%),
@@ -1439,6 +1450,7 @@
     #explore-normal-wrap.wall-dominants-mode #wall-roulette-cta,
     #explore-normal-wrap.wall-dominants-mode #wall-tasks-cta,
     #explore-normal-wrap.wall-dominants-mode #wall-id-pea-cta,
+    #explore-normal-wrap.wall-dominants-mode #wall-videos-cta,
     #explore-normal-wrap.wall-dominants-mode #explore-normal-posts{display:none!important}
     .wall-sort-bar{display:flex;gap:6px;padding:0 4px 8px;margin:0 0 6px}
     .wall-sort-chip{flex:1;border:1px solid #2a2a32;background:#0e0e14;color:#9a9aa3;border-radius:10px;padding:7px 8px;font-size:11px;font-weight:800;cursor:pointer;touch-action:manipulation;min-height:36px}
@@ -4062,7 +4074,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 }
 #id-archive-list > div[style*="color:var(--muted)"]{grid-column:1/-1}
 
-/* Exposure map UX */
+/* Exposure map UX — static preview + location directory */
 #panel-map .map-flow{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 #panel-map .map-flow label{display:block;font-size:11px;font-weight:800;letter-spacing:.4px;color:#9a9aa3;margin:0 0 6px;text-transform:uppercase}
 #panel-map .map-selected{
@@ -4070,10 +4082,73 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   background:rgba(255,106,0,.1);color:#fff;font-size:14px;font-weight:800;
 }
 #panel-map .map-selected.on{display:block}
-#panel-map .map-hint{font-size:12px;color:#9a9aa3;line-height:1.4;margin:0}
-#rs-map{height:min(52vh,420px)!important;min-height:280px;touch-action:manipulation}
+#panel-map .map-hint{font-size:12px;color:#9a9aa3;line-height:1.4;margin:0 0 10px}
+#rs-map{height:min(42vh,320px)!important;min-height:220px;touch-action:manipulation}
+#rs-map .leaflet-control-attribution{
+  font-size:9px!important;line-height:1.2!important;max-width:70%;
+  background:rgba(0,0,0,.45)!important;color:#9a9aa3!important;padding:2px 6px!important;
+}
+#rs-map .leaflet-control-attribution a{color:#9a9aa3!important}
 #panel-map .btn{min-height:46px}
-/* Explore: read-only map preview + search results under the search bar */
+.map-dir-total{
+  margin:0 0 10px;padding:12px 14px;border-radius:14px;border:1px solid #2a2a32;background:#101014;
+  font-size:15px;font-weight:900;color:#fff;letter-spacing:.02em;
+}
+.map-dir-total span{color:#ff6a00}
+.map-dir-search{margin:0 0 12px}
+.map-dir-search input{
+  width:100%;background:#101014;border:1px solid #2a2a32;border-radius:12px;color:#fff;
+  padding:14px;font-size:16px;box-sizing:border-box;
+}
+.map-dir-search-results{margin:0 0 12px}
+.map-dir-search-results .map-dir-empty{
+  padding:14px;border-radius:12px;border:1px solid #2a2a32;background:#101014;
+  color:#9a9aa3;font-size:13px;font-weight:700;text-align:center;
+}
+.map-dir-continents{display:flex;flex-direction:column;gap:8px;margin:12px 0 16px}
+.map-dir-continent{
+  border:1px solid #2a2a32;border-radius:14px;background:#101014;overflow:hidden;
+}
+.map-dir-continent-btn{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:transparent;border:0;color:#fff;padding:14px;font-size:13px;font-weight:900;
+  letter-spacing:.08em;text-transform:uppercase;cursor:pointer;text-align:left;
+  -webkit-tap-highlight-color:transparent;min-height:48px;
+}
+.map-dir-continent-btn .map-dir-count{color:#ff6a00;font-weight:900;letter-spacing:.04em;white-space:nowrap}
+.map-dir-continent-btn .map-dir-chevron{color:#666;font-size:16px;transition:transform .15s ease}
+.map-dir-continent.open .map-dir-chevron{transform:rotate(90deg)}
+.map-dir-continent-body{display:none;padding:0 12px 12px;border-top:1px solid #1c1c22}
+.map-dir-continent.open .map-dir-continent-body{display:block}
+.map-dir-country{
+  border-bottom:1px solid #1c1c22;
+}
+.map-dir-country:last-child{border-bottom:0}
+.map-dir-country-btn{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:transparent;border:0;color:#c8c8d0;padding:12px 4px;font-size:14px;font-weight:800;
+  cursor:pointer;text-align:left;min-height:44px;
+}
+.map-dir-country-btn .map-dir-count{color:#9a9aa3;font-size:12px}
+.map-dir-country-locs{display:none;padding:0 0 8px 8px}
+.map-dir-country.open .map-dir-country-locs{display:block}
+.map-dir-loc{
+  padding:8px 0;border-bottom:1px solid #16161c;font-size:13px;color:#9a9aa3;line-height:1.35;
+}
+.map-dir-loc strong{color:#fff;font-weight:800}
+.map-dir-more{
+  width:100%;margin-top:6px;min-height:40px;border-radius:10px;border:1px solid #2a2a32;
+  background:rgba(255,255,255,.04);color:#c8c8d0;font-weight:800;cursor:pointer;
+}
+.map-dir-add{
+  margin:8px 0 20px;border:1px solid #2a2a32;border-radius:14px;background:#101014;padding:0 12px 12px;
+}
+.map-dir-add > summary{
+  list-style:none;cursor:pointer;padding:14px 2px;font-size:13px;font-weight:900;
+  letter-spacing:.08em;text-transform:uppercase;color:#fff;
+}
+.map-dir-add > summary::-webkit-details-marker{display:none}
+/* Explore: lightweight static map preview */
 .explore-map-card{
   width:100%;text-align:left;border-radius:16px;border:1px solid #2a2a32;background:#101014;
   padding:14px;color:#fff;margin:0 0 14px;box-sizing:border-box;
@@ -4085,7 +4160,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   height:180px;min-height:180px;max-height:180px;width:100%;
   cursor:pointer;box-sizing:border-box;
   -webkit-tap-highlight-color:rgba(126,182,255,.2);
-  /* Keep Leaflet tiles painted while scrolling on iOS/WebKit */
   -webkit-backface-visibility:hidden;backface-visibility:hidden;
   transform:translateZ(0);contain:strict;
 }
@@ -4113,7 +4187,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   padding:16px;text-align:center;font-size:13px;font-weight:700;color:#c8c8d0;background:#121218;
 }
 .explore-map-preview-hit{
-  /* Stay inside the preview wrap — never above the fixed bottom nav (Chrome hit-testing). */
   position:absolute;inset:0;z-index:2;background:transparent;cursor:pointer;
 }
 .explore-map-meta{font-size:12px;color:#9a9aa3;margin-top:8px;line-height:1.35}
@@ -4138,7 +4211,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   color:#9a9aa3;font-size:14px;font-weight:700;text-align:center;
 }
 @media(max-width:480px){
-  #rs-map{height:min(48vh,360px)!important}
+  #rs-map{height:min(38vh,280px)!important;min-height:200px}
   .explore-map-preview-wrap{height:150px;min-height:150px;max-height:150px}
   #home-random-strip .home-strip-card{flex:0 0 calc(20% - 5px);min-width:58px}
 }
@@ -4517,27 +4590,37 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 
       
         <div id="panel-map" class="panel">
-        <div class="page-head"><button class="back" type="button" onclick="showPanel('explore')">←</button><h2>Exposure map</h2></div>
-        <p class="map-hint">City/country only — never your exact address. One pin per account · every confirmed location (anonymous included) appears on the map.</p>
-        <div class="map-flow">
-          <div>
-            <label for="map-city">Search city</label>
-            <input id="map-city" placeholder="Enter city" autocomplete="address-level2" style="width:100%;background:#101014;border:1px solid #2a2a32;border-radius:12px;color:#fff;padding:14px;font-size:16px"/>
-          </div>
-          <div>
-            <label for="map-country">Country (optional)</label>
-            <input id="map-country" placeholder="Select or type country" maxlength="40" autocomplete="country-name" style="width:100%;background:#101014;border:1px solid #2a2a32;border-radius:12px;color:#fff;padding:14px;font-size:16px"/>
-          </div>
-          <div>
-            <label for="map-note">Public note (optional)</label>
-            <input id="map-note" placeholder="Short public note" maxlength="80" style="width:100%;background:#101014;border:1px solid #2a2a32;border-radius:12px;color:#fff;padding:14px;font-size:16px"/>
-          </div>
-          <button class="btn btn-secondary" type="button" id="btn-map-locate" onclick="focusMapSelection()">Select location on map</button>
-          <div id="rs-map" style="border-radius:16px;overflow:hidden;background:#0c1b33;border:1px solid #2a2a32"></div>
-          <div id="map-selected" class="map-selected" aria-live="polite"></div>
-          <button class="btn btn-primary" type="button" id="btn-map-confirm" onclick="saveMapPin()">Confirm location</button>
+        <div class="page-head"><button class="back" type="button" onclick="showPanel('explore')">←</button><h2>Location directory</h2></div>
+        <p class="map-hint">City/country only — never your exact address. One pin per account · every confirmed location (anonymous included) is listed here.</p>
+        <div id="map-dir-total" class="map-dir-total" aria-live="polite">Loading locations…</div>
+        <div class="map-dir-search">
+          <label for="map-dir-search" class="sr-only" style="position:absolute;left:-9999px">Search locations</label>
+          <input id="map-dir-search" type="search" placeholder="Search country, city or location…" autocomplete="off" enterkeyhint="search"/>
         </div>
-        <div id="map-pin-list" style="margin-top:12px"></div>
+        <div id="map-dir-search-results" class="map-dir-search-results" style="display:none" aria-live="polite"></div>
+        <div id="rs-map" style="border-radius:16px;overflow:hidden;background:#121218;border:1px solid #2a2a32"></div>
+        <div id="map-dir-continents" class="map-dir-continents" aria-label="Locations by continent"></div>
+        <details class="map-dir-add" id="map-dir-add">
+          <summary>Add your location</summary>
+          <div class="map-flow">
+            <div>
+              <label for="map-city">Search city</label>
+              <input id="map-city" placeholder="Enter city" autocomplete="address-level2" style="width:100%;background:#0c0c10;border:1px solid #2a2a32;border-radius:12px;color:#fff;padding:14px;font-size:16px"/>
+            </div>
+            <div>
+              <label for="map-country">Country (optional)</label>
+              <input id="map-country" placeholder="Select or type country" maxlength="40" autocomplete="country-name" style="width:100%;background:#0c0c10;border:1px solid #2a2a32;border-radius:12px;color:#fff;padding:14px;font-size:16px"/>
+            </div>
+            <div>
+              <label for="map-note">Public note (optional)</label>
+              <input id="map-note" placeholder="Short public note" maxlength="80" style="width:100%;background:#0c0c10;border:1px solid #2a2a32;border-radius:12px;color:#fff;padding:14px;font-size:16px"/>
+            </div>
+            <button class="btn btn-secondary" type="button" id="btn-map-locate" onclick="focusMapSelection()">Select location on map</button>
+            <div id="map-selected" class="map-selected" aria-live="polite"></div>
+            <button class="btn btn-primary" type="button" id="btn-map-confirm" onclick="saveMapPin()">Confirm location</button>
+          </div>
+        </details>
+        <div id="map-pin-list" style="display:none" aria-hidden="true"></div>
       </div>
 
       <div id="panel-challenges" class="panel">
@@ -4632,7 +4715,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <div class="explore-map-preview-hit" aria-hidden="true"></div>
             </div>
             <div id="explore-map-meta" class="explore-map-meta">Loading locations…</div>
-            <button class="btn btn-secondary" type="button" id="btn-explore-open-map" onclick="openExposureMap()" style="width:100%;margin-top:10px;min-height:44px;font-weight:800">Open Map</button>
+            <button class="btn btn-secondary" type="button" id="btn-explore-open-map" onclick="openExposureMap()" style="width:100%;margin-top:10px;min-height:44px;font-weight:800">Open Map · Directory</button>
           </div>
           <div class="explore-tools-grid">
             <div class="tasks-entry explore-tool-card" id="btn-explore-idcard" role="button">
@@ -4798,6 +4881,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <div id="wall-posts-intro" class="wall-posts-intro" aria-label="Permanent posts" hidden>
               <div class="wall-posts-intro-title">Permanent Posts</div>
               <p class="wall-posts-intro-desc">Posts with no time limit.</p>
+            </div>
+            <div id="wall-videos-cta" class="wall-videos-cta" aria-label="Open video publications" hidden>
+              <div class="wall-videos-cta-row">
+                <button type="button" class="btn btn-primary" id="btn-wall-videos" onclick="try{openWallVideosView()}catch(e){setWallFilter('videos')}">VIDEOS</button>
+                <button type="button" class="btn btn-secondary" id="btn-wall-videos-back" style="display:none" onclick="try{closeWallVideosView()}catch(e){setWallFilter('normal')}">← BACK TO POSTS</button>
+              </div>
+              <div class="wall-videos-cta-note" id="wall-videos-cta-note">Video publications only · same sorting as POSTS</div>
             </div>
             <div id="wall-confessions-composer" class="wall-confessions-composer" aria-label="Write a confession" hidden>
               <div class="wall-confessions-prompt">What’s on your mind?</div>
@@ -5962,7 +6052,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612050415';
+    window.__RS_APP_BUILD='202612050500';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6017,8 +6107,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612050415';
-    var CHUNKS=["/app.202612050415.p0.js", "/app.202612050415.p1.js", "/app.202612050415.p2.js", "/app.202612050415.p3.js", "/app.202612050415.p4.js", "/app.202612050415.p5.js", "/app.202612050415.p6.js", "/app.202612050415.p7.js"];
+    var BUILD='202612050500';
+    var CHUNKS=["/app.202612050500.p0.js", "/app.202612050500.p1.js", "/app.202612050500.p2.js", "/app.202612050500.p3.js", "/app.202612050500.p4.js", "/app.202612050500.p5.js", "/app.202612050500.p6.js", "/app.202612050500.p7.js"];
 
     function paintEntered(){
       try{
@@ -6973,6 +7063,63 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   var leafletLoading=null;
   // City-level privacy: no street zoom, no exact house coordinates.
   var MAP_MAX_ZOOM=11;
+  var PREVIEW_MAX_MARKERS=10;
+  var DIR_PAGE_SIZE=25;
+  var PINS_CACHE_TTL_MS=5*60*1000;
+  var pinsFetchAt=0;
+  var pinsFetchPromise=null;
+  var pinsHydrated=false;
+  var dirAggCache=null;
+  var dirExpanded={};
+  var dirCountryExpanded={};
+  var dirCountryShown={};
+  var dirSearchShown=0;
+  var dirSearchTimer=null;
+  var previewStaticDrawn=false;
+  var CONTINENT_ORDER=[
+    {id:'north_america',label:'North America'},
+    {id:'south_america',label:'South America'},
+    {id:'europe',label:'Europe'},
+    {id:'asia',label:'Asia'},
+    {id:'africa',label:'Africa'},
+    {id:'oceania',label:'Oceania'}
+  ];
+  var COUNTRY_TO_CONTINENT={
+    'united states':'north_america','usa':'north_america','us':'north_america','america':'north_america',
+    'canada':'north_america','mexico':'north_america','guatemala':'north_america','honduras':'north_america',
+    'salvador':'north_america','el salvador':'north_america','nicaragua':'north_america','costa rica':'north_america',
+    'panama':'north_america','belize':'north_america','cuba':'north_america','jamaica':'north_america',
+    'haiti':'north_america','dominican republic':'north_america','puerto rico':'north_america',
+    'trinidad and tobago':'north_america','bahamas':'north_america','barbados':'north_america',
+    'colombia':'south_america','brazil':'south_america','brasil':'south_america','argentina':'south_america',
+    'chile':'south_america','peru':'south_america','venezuela':'south_america','ecuador':'south_america',
+    'bolivia':'south_america','paraguay':'south_america','uruguay':'south_america','guyana':'south_america',
+    'suriname':'south_america','french guiana':'south_america',
+    'united kingdom':'europe','uk':'europe','england':'europe','scotland':'europe','wales':'europe','ireland':'europe',
+    'france':'europe','germany':'europe','deutschland':'europe','spain':'europe','españa':'europe','italy':'europe',
+    'italia':'europe','portugal':'europe','netherlands':'europe','holland':'europe','belgium':'europe',
+    'poland':'europe','sweden':'europe','norway':'europe','norge':'europe','denmark':'europe','finland':'europe',
+    'switzerland':'europe','austria':'europe','romania':'europe','hungary':'europe','czech':'europe',
+    'czech republic':'europe','czechia':'europe','greece':'europe','turkey':'europe','türkiye':'europe',
+    'ukraine':'europe','russia':'europe','portugal':'europe','croatia':'europe','serbia':'europe',
+    'bulgaria':'europe','slovakia':'europe','slovenia':'europe','lithuania':'europe','latvia':'europe',
+    'estonia':'europe','iceland':'europe','luxembourg':'europe','malta':'europe','cyprus':'europe',
+    'bosnia':'europe','albania':'europe','moldova':'europe','belarus':'europe','north macedonia':'europe',
+    'japan':'asia','india':'asia','china':'asia','korea':'asia','south korea':'asia','north korea':'asia',
+    'philippines':'asia','thailand':'asia','vietnam':'asia','indonesia':'asia','malaysia':'asia',
+    'singapore':'asia','israel':'asia','saudi arabia':'asia','uae':'asia','united arab emirates':'asia',
+    'pakistan':'asia','bangladesh':'asia','taiwan':'asia','hong kong':'asia','nepal':'asia','sri lanka':'asia',
+    'cambodia':'asia','laos':'asia','myanmar':'asia','iran':'asia','iraq':'asia','jordan':'asia',
+    'lebanon':'asia','kuwait':'asia','qatar':'asia','oman':'asia','bahrain':'asia','afghanistan':'asia',
+    'kazakhstan':'asia','uzbekistan':'asia','mongolia':'asia','georgia':'asia','armenia':'asia','azerbaijan':'asia',
+    'egypt':'africa','south africa':'africa','nigeria':'africa','morocco':'africa','algeria':'africa',
+    'tunisia':'africa','kenya':'africa','ghana':'africa','ethiopia':'africa','tanzania':'africa',
+    'uganda':'africa','senegal':'africa','ivory coast':'africa','cote divoire':'africa',"cote d'ivoire":'africa',
+    'cameroon':'africa','angola':'africa','mozambique':'africa','zimbabwe':'africa','libya':'africa',
+    'sudan':'africa','rwanda':'africa','botswana':'africa','namibia':'africa','zambia':'africa',
+    'australia':'oceania','new zealand':'oceania','fiji':'oceania','papua new guinea':'oceania',
+    'samoa':'oceania','tonga':'oceania','vanuatu':'oceania','guam':'oceania','new caledonia':'oceania'
+  };
   var COUNTRY_FLAG={
     'united states':'🇺🇸','usa':'🇺🇸','us':'🇺🇸','colombia':'🇨🇴','brazil':'🇧🇷','brasil':'🇧🇷',
     'mexico':'🇲🇽','spain':'🇪🇸','españa':'🇪🇸','france':'🇫🇷','germany':'🇩🇪','deutschland':'🇩🇪',
@@ -7053,6 +7200,71 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     if(!isFinite(lat)||!isFinite(lng)) return {lat:0,lng:0};
     return {lat:Math.round(lat*50)/50, lng:Math.round(lng*50)/50};
   }
+  function continentForPin(p){
+    var keys=[String(p&&p.country||'').trim().toLowerCase(), String(p&&p.city||'').trim().toLowerCase()];
+    for(var i=0;i<keys.length;i++){
+      if(keys[i] && COUNTRY_TO_CONTINENT[keys[i]]) return COUNTRY_TO_CONTINENT[keys[i]];
+    }
+    var lat=Number(p&&p.lat), lng=Number(p&&p.lng);
+    if(!isFinite(lat)||!isFinite(lng)) return 'oceania';
+    if(lat>=7 && lat<=72 && lng>=-170 && lng<=-50) return 'north_america';
+    if(lat>=7 && lat<=25 && lng>=-90 && lng<=-60) return 'north_america';
+    if(lat>=-56 && lat<=13 && lng>=-82 && lng<=-34) return 'south_america';
+    if(lat>=34 && lat<=72 && lng>=-25 && lng<=45) return 'europe';
+    if(lat>=-35 && lat<=38 && lng>=-20 && lng<=52) return 'africa';
+    if(lat>=-50 && lat<=0 && lng>=110 && lng<=180) return 'oceania';
+    if(lat>=-10 && lat<=80 && lng>=40 && lng<=180) return 'asia';
+    if(lng<-100 || lng>150) return 'oceania';
+    return 'asia';
+  }
+  function titleCasePlace(s){
+    s=String(s||'').trim();
+    if(!s) return '';
+    // Keep short acronyms (UK, USA, UAE) uppercase; otherwise title-case words.
+    if(/^[A-Z]{2,4}$/.test(s)) return s;
+    return s.toLowerCase().replace(/\b([a-zÀ-ÿ])/g, function(m){return m.toUpperCase()});
+  }
+  function countryLabelForPin(p){
+    var c=sanitizePlaceText(p&&p.country||'');
+    if(c) return titleCasePlace(c);
+    var city=sanitizePlaceText(p&&p.city||'');
+    if(city && COUNTRY_TO_CONTINENT[city.toLowerCase()]) return titleCasePlace(city);
+    return 'Unspecified';
+  }
+  function buildDirectoryAgg(){
+    var byContinent={};
+    CONTINENT_ORDER.forEach(function(c){
+      byContinent[c.id]={id:c.id,label:c.label,total:0,countries:{}};
+    });
+    (pins||[]).forEach(function(p){
+      if(!p||p.lat==null||p.lng==null) return;
+      var cid=continentForPin(p);
+      var bucket=byContinent[cid];
+      if(!bucket){
+        bucket=byContinent[cid]={id:cid,label:cid,total:0,countries:{}};
+      }
+      bucket.total++;
+      var country=countryLabelForPin(p);
+      var ck=country.toLowerCase();
+      if(!bucket.countries[ck]) bucket.countries[ck]={name:country,count:0,pins:[]};
+      bucket.countries[ck].count++;
+      bucket.countries[ck].pins.push(p);
+    });
+    dirAggCache={
+      total:(pins||[]).length,
+      continents:CONTINENT_ORDER.map(function(c){
+        var b=byContinent[c.id];
+        var countries=Object.keys(b.countries).map(function(k){return b.countries[k]})
+          .sort(function(a,b2){return b2.count-a.count || String(a.name).localeCompare(String(b2.name))});
+        return {id:c.id,label:c.label,total:b.total,countries:countries};
+      })
+    };
+    return dirAggCache;
+  }
+  function getDirectoryAgg(){
+    if(dirAggCache && dirAggCache.total===(pins||[]).length) return dirAggCache;
+    return buildDirectoryAgg();
+  }
   function addBasemap(targetMap){
     if(!targetMap||!window.L)return null;
     // CAUSE: CARTO free basemap CDN now returns HTTP 200 watermark tiles
@@ -7123,12 +7335,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     pins=Object.keys(byUser).map(function(k){return byUser[k]});
     pins.sort(function(a,b){return Number(a.t||0)-Number(b.t||0)});
     savePins();
+    dirAggCache=null;
+    previewStaticDrawn=false;
   }
   async function pushPin(pin){
     try{
       var key=pinUserKey(pin);
       var r=await fetch(MAP_API+'/notifs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to_username:'__MAP_PINS__',from_username:pin.user||key||'anon',type:'pin',post_id:key,message:JSON.stringify(pin)})});
       if(!r.ok) throw new Error('HTTP '+r.status);
+      pinsFetchAt=0; // allow a fresh pull after write
       return true;
     }catch(e){
       if(typeof toast==='function')toast('Saved on this phone · sync pending');
@@ -7201,10 +7416,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     }
     return false;
   }
-  async function healMisplacedPins(list){
+  async function healMisplacedPins(list, limit){
     var out=list||[];
     var changed=false;
+    var max=typeof limit==='number'?limit:8;
+    var healed=0;
     for(var i=0;i<out.length;i++){
+      if(healed>=max) break;
       var p=out[i];
       if(!p||p._geoHealed||!pinLooksMisplaced(p)) continue;
       try{
@@ -7213,39 +7431,57 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           p.lat=geo.lat; p.lng=geo.lng; p._geoHealed=true;
           if(geo.country && !p.country) p.country=geo.country;
           changed=true;
+          healed++;
         }
       }catch(e){}
     }
     return changed;
   }
-  async function pullPins(){
-    try{
-      var r=await fetch(MAP_API+'/notifs?to=__MAP_PINS__',{cache:'no-store'});
-      var j=await r.json().catch(function(){return{}});
-      var remote=((j&&j.notifs)||[]).map(function(n){
-        try{
-          var p=JSON.parse(n.message||'{}');
-          if(!p) return null;
-          // Preserve from_username / post_id when message omitted a stable user.
-          if(!p.user && n.from_username) p.user=n.from_username;
-          if(!p.uid && n.post_id) p.uid=n.post_id;
-          return p;
-        }catch(e){return null}
-      }).filter(function(x){return x && x.lat!=null && x.lng!=null && isFinite(Number(x.lat)) && isFinite(Number(x.lng))});
-      if(remote.length){
-        try{ await healMisplacedPins(remote); }catch(e){}
-        mergePins(remote);
-        redrawMarkers(); redrawPreviewMarkers(); updateExploreMapMeta(); list();
+  async function pullPins(opts){
+    opts=opts||{};
+    var now=Date.now();
+    if(!opts.force && pinsFetchAt && (now-pinsFetchAt)<PINS_CACHE_TTL_MS){
+      return (pins||[]).length;
+    }
+    if(pinsFetchPromise && !opts.force) return pinsFetchPromise;
+    pinsFetchPromise=(async function(){
+      try{
+        var r=await fetch(MAP_API+'/notifs?to=__MAP_PINS__',{cache:'no-store'});
+        var j=await r.json().catch(function(){return{}});
+        var remote=((j&&j.notifs)||[]).map(function(n){
+          try{
+            var p=JSON.parse(n.message||'{}');
+            if(!p) return null;
+            // Preserve from_username / post_id when message omitted a stable user.
+            if(!p.user && n.from_username) p.user=n.from_username;
+            if(!p.uid && n.post_id) p.uid=n.post_id;
+            return p;
+          }catch(e){return null}
+        }).filter(function(x){return x && x.lat!=null && x.lng!=null && isFinite(Number(x.lat)) && isFinite(Number(x.lng))});
+        if(remote.length){
+          // Heal only when opening the directory (or forced) — never on Explore preview.
+          if(opts.heal){
+            try{ await healMisplacedPins(remote, 6); }catch(e){}
+          }
+          mergePins(remote);
+        }
+        pinsFetchAt=Date.now();
+        pinsHydrated=true;
+        return remote.length;
+      }catch(e){
+        pinsHydrated=true;
+        return 0;
+      }finally{
+        pinsFetchPromise=null;
       }
-      return remote.length;
-    }catch(e){return 0}
+    })();
+    return pinsFetchPromise;
   }
+  // Continuous live polling removed — Explore must stay static/lightweight.
   var pinPollTimer=null;
   function startPinPolling(){
-    if(pinPollTimer) return;
-    pinPollTimer=setInterval(function(){
-      pullPins().catch(function(){});
-    }, 25000);
+    // no-op: map is a static preview / directory, not a live tracker
+    if(pinPollTimer){ clearInterval(pinPollTimer); pinPollTimer=null; }
   }
   function stopPinPolling(){
     if(!pinPollTimer) return;
@@ -7256,48 +7492,53 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     var el=document.getElementById('explore-map-meta');
     if(!el)return;
     var n=(pins||[]).length;
-    if(!n){el.textContent='No locations yet · open map to drop your city';return}
-    el.textContent=n+' location'+(n===1?'':'s')+' · tap map to open';
+    if(!pinsHydrated && !n){el.textContent='Loading locations…';return}
+    if(!n){el.textContent='No locations yet · open map to browse or add yours';return}
+    el.textContent=n+' location'+(n===1?'':'s')+' registered · tap to open directory';
+  }
+  function updateDirectoryTotal(){
+    var el=document.getElementById('map-dir-total');
+    if(!el)return;
+    var n=(pins||[]).length;
+    if(!n){el.innerHTML='No locations registered yet';return}
+    el.innerHTML='<span>'+n+'</span> location'+(n===1?'':'s')+' registered';
+  }
+  function samplePreviewPins(list, maxN){
+    var src=(list||[]).filter(function(p){return p&&p.lat!=null&&p.lng!=null});
+    if(src.length<=maxN) return src.slice();
+    // Spread sample across the list so continents aren't all from one region.
+    var out=[];
+    var step=src.length/maxN;
+    for(var i=0;i<maxN;i++){
+      out.push(src[Math.min(src.length-1, Math.floor(i*step))]);
+    }
+    return out;
   }
   function bumpExploreMapPreview(){
     if(!previewMap)return;
-    try{previewMap.invalidateSize(true)}catch(e){}
-    try{redrawPreviewMarkers()}catch(e2){}
+    try{previewMap.invalidateSize(false)}catch(e){}
   }
   function bindExploreMapPreviewKeepAlive(el){
+    // One-shot size fix when first visible — no scroll redraw loop.
     if(!el||el.__rsPreviewKeepAlive)return;
     el.__rsPreviewKeepAlive=1;
     var wrap=el.parentNode;
     var target=wrap||el;
-    function onVisible(){
-      bumpExploreMapPreview();
-      setTimeout(bumpExploreMapPreview,120);
-    }
     if(window.IntersectionObserver){
       try{
         var io=new IntersectionObserver(function(entries){
           for(var i=0;i<entries.length;i++){
-            if(entries[i].isIntersecting){ onVisible(); break; }
+            if(entries[i].isIntersecting){
+              bumpExploreMapPreview();
+              try{io.disconnect()}catch(e){}
+              break;
+            }
           }
-        },{root:null,threshold:[0,0.15,0.5]});
+        },{root:null,threshold:[0.1]});
         io.observe(target);
         el.__rsPreviewIO=io;
       }catch(e){}
     }
-    var scrollT=0;
-    function onScrollEnd(){
-      try{
-        var act=document.querySelector('.panel.active');
-        if(!act||act.id!=='panel-explore')return;
-        var r=target.getBoundingClientRect();
-        if(r.bottom<0||r.top>(window.innerHeight||0))return;
-        bumpExploreMapPreview();
-      }catch(e){}
-    }
-    window.addEventListener('scroll',function(){
-      clearTimeout(scrollT);
-      scrollT=setTimeout(onScrollEnd,140);
-    },{passive:true});
   }
   function startPreview(){
     var el=document.getElementById('explore-map-preview');
@@ -7326,9 +7567,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     }catch(eLock){}
     bindExploreMapPreviewKeepAlive(el);
     if(previewMap){
-      setTimeout(bumpExploreMapPreview,60);
-      setTimeout(bumpExploreMapPreview,180);
-      setTimeout(bumpExploreMapPreview,600);
+      setTimeout(bumpExploreMapPreview,80);
       return;
     }
     previewMap=L.map(el,{
@@ -7342,17 +7581,12 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       boxZoom:false,
       keyboard:false,
       maxZoom:MAP_MAX_ZOOM
-    }).setView([20,0],2);
+    }).setView([20,0],1);
     addBasemap(previewMap);
-    if(L.markerClusterGroup){
-      previewCluster=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:40,spiderfyOnMaxZoom:false});
-      previewMap.addLayer(previewCluster);
-      previewLayer=previewCluster;
-    }else{
-      previewLayer=L.layerGroup().addTo(previewMap);
-    }
+    // Lightweight layer — no markerCluster on Explore preview (cheaper on mobile).
+    previewLayer=L.layerGroup().addTo(previewMap);
+    previewCluster=null;
     setTimeout(bumpExploreMapPreview,120);
-    setTimeout(bumpExploreMapPreview,450);
   }
   function ensureLeaflet(cb){
     if(window.L && window.L.markerClusterGroup){ cb(); return; }
@@ -7385,19 +7619,21 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     cjs.onerror=function(){ done(); };
     document.body.appendChild(cjs);
   }
-  window.refreshExploreMapPreview=function(){
-    loadPins(); mergePins([]); updateExploreMapMeta();
-    startPinPolling();
+  window.refreshExploreMapPreview=function(opts){
+    opts=opts||{};
+    stopPinPolling();
+    loadPins(); mergePins([]);
+    if((pins||[]).length) pinsHydrated=true;
+    updateExploreMapMeta();
     ensureLeaflet(function(){
       startPreview();
-      redrawPreviewMarkers();
+      redrawPreviewMarkers({force:!!opts.force});
       updateExploreMapMeta();
-      pullPins().then(function(){
-        redrawPreviewMarkers();
+      // Preview path: cached pull, no heal, no continuous polling.
+      pullPins({force:!!opts.force, heal:false}).then(function(){
+        redrawPreviewMarkers({force:true});
         updateExploreMapMeta();
-        if(map) redrawMarkers();
-        list();
-      });
+      }).catch(function(){});
     });
   };
   function publicPinMeta(p){
@@ -7410,30 +7646,164 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     var label=country?(flag+' '+country):(city?(flag+' '+city):(flag+' Location'));
     return {who:who,raw:raw,anon:anon,city:city,country:country,flag:flag,label:label,note:String(p.note||'').slice(0,80)};
   }
-  function list(){
-    var box=document.getElementById('map-pin-list');
-    if(!box)return;
-    loadPins(); mergePins([]);
-    box.innerHTML=pins.length?pins.slice().reverse().slice(0,60).map(function(p){
+  function locRowHtml(p){
+    var m=publicPinMeta(p);
+    var place=(m.city&&m.country && m.city.toLowerCase()!==m.country.toLowerCase())
+      ?(m.city+' · '+m.country)
+      :(m.country||m.city||'Location');
+    var nameHtml=m.anon
+      ?('<strong>@'+m.who.replace(/</g,'')+'</strong>')
+      :('<button type="button" onclick="openUser(\''+m.raw.replace(/'/g,'')+'\')" style="background:none;border:0;color:#fff;font-weight:800;padding:0">@'+m.who.replace(/</g,'')+'</button>');
+    return '<div class="map-dir-loc">'+nameHtml+' · '+m.flag+' '+String(place).replace(/</g,'')+'</div>';
+  }
+  function renderDirectoryShell(){
+    var box=document.getElementById('map-dir-continents');
+    if(!box) return;
+    updateDirectoryTotal();
+    var agg=getDirectoryAgg();
+    box.innerHTML=agg.continents.map(function(c){
+      var open=!!dirExpanded[c.id];
+      return '<div class="map-dir-continent'+(open?' open':'')+'" data-continent="'+c.id+'">'
+        +'<button type="button" class="map-dir-continent-btn" data-continent-toggle="'+c.id+'" aria-expanded="'+(open?'true':'false')+'">'
+        +'<span>'+c.label+'</span>'
+        +'<span style="display:flex;align-items:center;gap:10px">'
+        +'<span class="map-dir-count">'+c.total+' location'+(c.total===1?'':'s')+'</span>'
+        +'<span class="map-dir-chevron" aria-hidden="true">›</span>'
+        +'</span></button>'
+        +'<div class="map-dir-continent-body" data-continent-body="'+c.id+'">'
+        +(open?renderContinentBody(c):'<div class="map-dir-empty" style="padding:8px 4px;color:#666;font-size:12px">Expand to load countries</div>')
+        +'</div></div>';
+    }).join('');
+    if(!box.__rsDirBound){
+      box.__rsDirBound=1;
+      box.addEventListener('click',function(ev){
+        var t=ev.target;
+        if(!t) return;
+        var ct=t.closest('[data-continent-toggle]');
+        if(ct){
+          var id=ct.getAttribute('data-continent-toggle');
+          dirExpanded[id]=!dirExpanded[id];
+          renderDirectoryShell();
+          return;
+        }
+        var cy=t.closest('[data-country-toggle]');
+        if(cy){
+          var key=cy.getAttribute('data-country-toggle');
+          dirCountryExpanded[key]=!dirCountryExpanded[key];
+          if(dirCountryExpanded[key] && !dirCountryShown[key]) dirCountryShown[key]=DIR_PAGE_SIZE;
+          renderDirectoryShell();
+          return;
+        }
+        var more=t.closest('[data-country-more]');
+        if(more){
+          var mk=more.getAttribute('data-country-more');
+          dirCountryShown[mk]=(dirCountryShown[mk]||DIR_PAGE_SIZE)+DIR_PAGE_SIZE;
+          renderDirectoryShell();
+        }
+      });
+    }
+  }
+  function renderContinentBody(c){
+    if(!c.countries.length){
+      return '<div style="padding:10px 4px;color:#666;font-size:13px">No locations in this continent yet.</div>';
+    }
+    return c.countries.map(function(country){
+      var key=c.id+'::'+String(country.name||'').toLowerCase();
+      var open=!!dirCountryExpanded[key];
+      var shown=dirCountryShown[key]||DIR_PAGE_SIZE;
+      var list=country.pins||[];
+      var slice=open?list.slice(0,shown):[];
+      var more=open && list.length>shown;
+      return '<div class="map-dir-country'+(open?' open':'')+'">'
+        +'<button type="button" class="map-dir-country-btn" data-country-toggle="'+key.replace(/"/g,'&quot;')+'">'
+        +'<span>'+countryFlag(country.name)+' '+String(country.name).replace(/</g,'')+'</span>'
+        +'<span class="map-dir-count">'+country.count+'</span>'
+        +'</button>'
+        +'<div class="map-dir-country-locs">'
+        +slice.map(locRowHtml).join('')
+        +(more?('<button type="button" class="map-dir-more" data-country-more="'+key.replace(/"/g,'&quot;')+'">Show more</button>'):'')
+        +'</div></div>';
+    }).join('');
+  }
+  function renderDirectorySearch(q){
+    var box=document.getElementById('map-dir-search-results');
+    var continents=document.getElementById('map-dir-continents');
+    if(!box) return;
+    q=String(q||'').trim().toLowerCase();
+    if(!q){
+      box.style.display='none';
+      box.innerHTML='';
+      if(continents) continents.style.display='';
+      return;
+    }
+    if(continents) continents.style.display='none';
+    box.style.display='block';
+    var matches=(pins||[]).filter(function(p){
       var m=publicPinMeta(p);
-      var when=p.t?(typeof ago==='function'?ago(p.t):''):'';
-      var nameHtml=m.anon
-        ?('<span style="color:#fff;font-weight:800">@'+m.who.replace(/</g,'')+'</span>')
-        :('<button type="button" onclick="openUser(\''+m.raw.replace(/'/g,'')+'\')" style="background:none;border:0;color:#fff;font-weight:800;padding:0">@'+m.who.replace(/</g,'')+'</button>');
-      return '<div style="padding:8px 0;border-bottom:1px solid #1c1c22;font-size:13px">'
-        +nameHtml
-        +' · '+m.label
-        +(m.city&&m.country && m.city.toLowerCase()!==m.country.toLowerCase()?(' · '+m.city):'')
-        +(when?' <span style="color:#666;font-size:11px">· '+when+'</span>':'')
-        +'</div>';
-    }).join(''):'<div style="color:#9a9aa3;font-size:13px">No pins yet. Tap the map or type a city.</div>';
+      var hay=((m.city||'')+' '+(m.country||'')+' '+(m.who||'')+' '+(m.note||'')).toLowerCase();
+      return hay.indexOf(q)>=0;
+    });
+    if(!matches.length){
+      box.innerHTML='<div class="map-dir-empty">No locations match “'+String(q).replace(/</g,'')+'”</div>';
+      return;
+    }
+    var shown=dirSearchShown||DIR_PAGE_SIZE;
+    if(shown<DIR_PAGE_SIZE) shown=DIR_PAGE_SIZE;
+    dirSearchShown=shown;
+    var slice=matches.slice(0,shown);
+    box.innerHTML='<div style="font-size:12px;font-weight:800;color:#9a9aa3;margin:0 0 8px">'
+      +matches.length+' match'+(matches.length===1?'':'es')+'</div>'
+      +slice.map(locRowHtml).join('')
+      +(matches.length>shown
+        ?('<button type="button" class="map-dir-more" id="map-dir-search-more">Show more</button>')
+        :'');
+    var moreBtn=document.getElementById('map-dir-search-more');
+    if(moreBtn){
+      moreBtn.onclick=function(){
+        dirSearchShown=(dirSearchShown||DIR_PAGE_SIZE)+DIR_PAGE_SIZE;
+        renderDirectorySearch(q);
+      };
+    }
+  }
+  function wireDirectorySearch(){
+    var inp=document.getElementById('map-dir-search');
+    if(!inp || inp.dataset.dirBound) return;
+    inp.dataset.dirBound='1';
+    inp.addEventListener('input',function(){
+      clearTimeout(dirSearchTimer);
+      var val=inp.value||'';
+      dirSearchTimer=setTimeout(function(){
+        dirSearchShown=DIR_PAGE_SIZE;
+        renderDirectorySearch(val);
+      },180);
+    });
+  }
+  function list(){
+    // Legacy pin list kept hidden — directory UI is the source of truth now.
+    var box=document.getElementById('map-pin-list');
+    if(box){ box.innerHTML=''; box.style.display='none'; }
+    renderDirectoryShell();
+    updateDirectoryTotal();
   }
   window.openExposureMap=async function(){
+    stopPinPolling();
     if(typeof showPanel==='function') showPanel('map');
-    loadPins(); mergePins([]); list();
-    startPinPolling();
+    loadPins(); mergePins([]);
+    wireDirectorySearch();
+    list();
+    updateDirectoryTotal();
     setTimeout(boot,30);
-    try{ await pullPins(); list(); redrawMarkers(); redrawPreviewMarkers(); updateExploreMapMeta(); }catch(e){}
+    try{
+      await pullPins({force:false, heal:true});
+      list();
+      redrawMarkers();
+      // Keep Explore preview in sync once, without starting live updates.
+      redrawPreviewMarkers({force:true});
+      updateExploreMapMeta();
+      updateDirectoryTotal();
+      var qEl=document.getElementById('map-dir-search');
+      if(qEl && qEl.value) renderDirectorySearch(qEl.value);
+    }catch(e){}
   };
   var map, pending;
   function boot(){
@@ -7477,10 +7847,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       placePendingMarker(pending);
       updateSelectedLabel();
       if(typeof toast==='function')toast('City area selected · confirm below');
+      try{
+        var add=document.getElementById('map-dir-add');
+        if(add && !add.open) add.open=true;
+      }catch(e2){}
     });
     setTimeout(function(){try{map.invalidateSize(true)}catch(e){}},200);
     setTimeout(function(){try{map.invalidateSize(true)}catch(e){}},700);
-    pullPins().then(function(){redrawMarkers();list()});
+    // Directory map uses cached pins; heal already requested by openExposureMap.
+    pullPins({force:false, heal:false}).then(function(){redrawMarkers();list()});
     wireMapSearch();
   }
   var pendingMarker=null;
@@ -7555,6 +7930,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   }
   window.focusMapSelection=function(){
     if(typeof toast==='function')toast('Tap the map to place your marker');
+    try{
+      var add=document.getElementById('map-dir-add');
+      if(add && !add.open) add.open=true;
+    }catch(e){}
     var el=document.getElementById('rs-map');
     if(el) try{el.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}
     if(map){try{map.invalidateSize()}catch(e){}}
@@ -7581,40 +7960,37 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     else markerLayer.clearLayers();
     (pins||[]).forEach(function(p){addMarker(p)});
   }
-  function redrawPreviewMarkers(){
+  function redrawPreviewMarkers(opts){
+    opts=opts||{};
     if(!previewMap||!window.L)return;
+    if(previewStaticDrawn && !opts.force) return;
     if(!previewLayer){
-      if(L.markerClusterGroup){
-        previewCluster=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:40,spiderfyOnMaxZoom:false});
-        previewMap.addLayer(previewCluster);
-        previewLayer=previewCluster;
-      }else{
-        previewLayer=L.layerGroup().addTo(previewMap);
-      }
+      previewLayer=L.layerGroup().addTo(previewMap);
+      previewCluster=null;
     }
-    if(previewCluster) previewCluster.clearLayers();
-    else previewLayer.clearLayers();
-    (pins||[]).forEach(function(p){
+    try{previewLayer.clearLayers()}catch(e){}
+    var sample=samplePreviewPins(pins, PREVIEW_MAX_MARKERS);
+    sample.forEach(function(p){
       if(!p||p.lat==null||p.lng==null)return;
       var ll=markerLatLng(p); if(!ll)return;
-      var marker=L.circleMarker(ll,{radius:7,color:'#ff6a00',fillColor:'#ff6a00',fillOpacity:.9,interactive:false});
-      (previewCluster||previewLayer).addLayer(marker);
+      var marker=L.circleMarker(ll,{radius:6,color:'#ff6a00',fillColor:'#ff6a00',fillOpacity:.85,interactive:false});
+      previewLayer.addLayer(marker);
     });
     try{
-      var layers=(previewCluster&&previewCluster.getLayers)?previewCluster.getLayers():(pins||[]);
-      if(layers&&layers.length>1 && previewCluster && previewCluster.getBounds){
-        var b=previewCluster.getBounds();
-        if(b&&b.isValid&&b.isValid()) previewMap.fitBounds(b.pad(0.2),{maxZoom:4,animate:false});
+      if(sample.length>1){
+        var bounds=L.latLngBounds(sample.map(function(p){return markerLatLng(p)||[p.lat,p.lng]}));
+        if(bounds&&bounds.isValid&&bounds.isValid()) previewMap.fitBounds(bounds.pad(0.35),{maxZoom:3,animate:false});
         else previewMap.setView([20,0],1);
-      }else if((pins||[]).length===1){
-        var one=markerLatLng(pins[0])||[pins[0].lat,pins[0].lng];
-        previewMap.setView(one,3);
+      }else if(sample.length===1){
+        var one=markerLatLng(sample[0])||[sample[0].lat,sample[0].lng];
+        previewMap.setView(one,2);
       }else{
         previewMap.setView([20,0],1);
       }
     }catch(e){
       try{previewMap.setView([20,0],1)}catch(e2){}
     }
+    previewStaticDrawn=true;
   }
   async function enrichPopupStats(who){
     var xp=0, level=1, rank='Rookie';
@@ -7688,9 +8064,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     }catch(e){}
     mergePins([pin]);
     var ok=await pushPin(pin);
-    redrawMarkers(); redrawPreviewMarkers(); updateExploreMapMeta(); list();
+    redrawMarkers(); redrawPreviewMarkers({force:true}); updateExploreMapMeta(); list();
+    updateDirectoryTotal();
     updateSelectedLabel();
-    startPinPolling();
+    stopPinPolling();
     if(map){try{map.setView([pin.lat,pin.lng],Math.min(6,MAP_MAX_ZOOM))}catch(e){}}
     // 10 XP only when a registered user successfully confirms a location pin (server-deduped forever).
     var mapXpGot=0;
@@ -7709,6 +8086,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   };
 })();
 </script>
+
 
 
 <script>

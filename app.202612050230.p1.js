@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/8 build 202612050415 */
+/* Ruinexpose app chunk 2/8 build 202612050230 */
     async function fetchSbPostsForAccount(username, opts){
       opts=opts||{};
       var limit=Number(opts.limit||120)||120;
@@ -4147,18 +4147,7 @@
       }catch(e){}
       var headers={'Content-Type':'application/json'};
       try{if(payload.admin_token) headers.Authorization='Bearer '+payload.admin_token}catch(eH){}
-      // Authorization from session for XP — server rejects anon + username spoofing.
-      try{
-        if(!headers.Authorization && sb && sb.auth){
-          var sessXp=null;
-          try{sessXp=(await sb.auth.getSession()).data.session}catch(eSess){}
-          if(sessXp && sessXp.access_token){
-            headers.Authorization='Bearer '+sessXp.access_token;
-            if(!payload.user_id && sessXp.user) payload.user_id=sessXp.user.id;
-          }
-        }
-      }catch(eAuthHdr){}
-      var r=await fetch('/api/game-xp',{method:'POST',headers:headers,credentials:'include',body:JSON.stringify(payload),cache:'no-store'});
+      var r=await fetch('/api/game-xp',{method:'POST',headers:headers,body:JSON.stringify(payload),cache:'no-store'});
       return await r.json().catch(function(){return{ok:false}});
     }
     window.apiGameXp=apiGameXp;
@@ -4332,21 +4321,13 @@
       });
       return html+'</div>';
     }
-    function games2RedeemHtml(st, opts){
-      opts=opts||{};
-      var registered=!!opts.registered;
+    function games2RedeemHtml(st){
       var rewards=(st&&st.rewards)||[];
       var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP REWARDS</div>';
       html+='<div class="rs-g2-sec-sub">500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
-      if(!registered){
-        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Pin one eligible post. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
-        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Submit one eligible post for Print in Public (admin review). Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div>';
-        html+='<div class="rs-g2-missing">Sign in with a registered account to redeem XP. Guest / anonymous sessions cannot redeem.</div></div>';
-        return html;
-      }
       if(!rewards.length){
-        html+='<div class="rs-game-card rs-g2-reward" data-reward="pin"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
-        html+='<div class="rs-game-card rs-g2-reward" data-reward="print_in_public"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to submit one eligible post for Print in Public (admin review).</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div></div>';
+        html+='<div class="rs-game-card"><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div></div>';
+        html+='<div class="rs-game-card"><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to feature one eligible post in the Public section.</div></div></div>';
         return html;
       }
       rewards.forEach(function(r){
@@ -4360,7 +4341,8 @@
         if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
         else if(!r.can_redeem&&(r.missing_xp||0)>0) html+='<div class="rs-g2-missing">Need '+(Number(r.missing_xp)||0).toLocaleString()+' more XP</div>';
         html+='<div class="rs-game-foot">';
-        html+='<button type="button" class="btn rs-game-btn'+(r.can_redeem?'':' is-locked')+'" data-g2-redeem="'+esc(r.id)+'"'+(r.can_redeem?'':' data-locked="1"')+'>REDEEM</button>';
+        if(r.can_redeem) html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="'+esc(r.id)+'">REDEEM</button>';
+        else html+='<span class="rs-game-done">LOCKED</span>';
         html+='</div></div>';
       });
       var reqs=(st&&st.requests)||[];
@@ -4373,7 +4355,7 @@
       }
       return html+'</div>';
     }
-function games2HistoryHtml(st){
+    function games2HistoryHtml(st){
       var hist=(st&&st.history)||[];
       var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP HISTORY</div>';
       if(!hist.length){html+='<div class="rs-game-card"><div class="rs-game-desc">No XP movements yet.</div></div></div>';return html}
@@ -4436,100 +4418,37 @@ function games2HistoryHtml(st){
       html+='</div></div>';
       return html;
     }
-    async function pickEligiblePostForReward(rewardId){
-      return new Promise(function(resolve){
+    async function redeemGames2Reward(rewardId){
+      try{
+        if(typeof isRegistered!=='function'||!isRegistered()){toast('Login required');return}
+        rewardId=String(rewardId||'');
         var mine=[];
         try{
           var uname=String(currentUser.name||'').replace(/^@/,'').toLowerCase();
-          var pool=(posts||[]).concat(typeof normalFeedPosts!=='undefined'?(normalFeedPosts||[]):[]);
-          var seen={};
-          mine=pool.filter(function(p){
-            if(!p||!p.id||seen[p.id]) return false;
-            var owner=String(p.user||p.username||'').replace(/^@/,'').toLowerCase();
-            var ok=false;
-            try{ok=typeof sameAccountPost==='function'?sameAccountPost(p,currentUser.name):(owner===uname)}catch(e){ok=owner===uname}
-            if(!ok) return false;
-            // Eligible: not deleted, preferably still live / own publication.
-            if(p.deleted||p.removed) return false;
-            seen[p.id]=1;
-            return true;
+          mine=(posts||[]).concat(typeof normalFeedPosts!=='undefined'?(normalFeedPosts||[]):[]).filter(function(p){
+            return p&&String(p.user||p.username||'').replace(/^@/,'').toLowerCase()===uname;
           });
         }catch(e){mine=[]}
-        if(!mine.length){resolve(null);return}
-        if(mine.length===1){resolve(mine[0]);return}
-        var ov=document.createElement('div');
-        ov.className='modal-bg show';
-        ov.style.zIndex='12050';
-        ov.setAttribute('data-rs-xp-pick','1');
-        var rows=mine.slice(0,20).map(function(p){
-          var title=String(p.title||p.desc||'Post').slice(0,64);
-          return '<button type="button" class="btn btn-secondary" data-xp-pick="'+esc(String(p.id))+'" style="width:100%;text-align:left;margin:0 0 8px">#'+esc(String(p.id))+' · '+esc(title)+'</button>';
-        }).join('');
-        ov.innerHTML='<div class="modal" style="max-width:420px"><div class="modal-h"><strong>Select a post</strong><button type="button" class="icon-btn" data-xp-pick-close="1">✕</button></div><div class="modal-b"><div style="font-size:13px;color:var(--muted);margin-bottom:10px">Choose which eligible post to use for <b>'+esc(String(rewardId||'reward').toUpperCase())+'</b>.</div>'+rows+'</div></div>';
-        function close(val){ try{ov.remove()}catch(e){} resolve(val||null); }
-        ov.addEventListener('click',function(ev){
-          if(ev.target===ov || (ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-xp-pick-close'))) close(null);
-          var btn=ev.target&&ev.target.closest?ev.target.closest('[data-xp-pick]'):null;
-          if(btn){
-            var id=btn.getAttribute('data-xp-pick');
-            var hit=mine.filter(function(p){return String(p.id)===String(id)})[0]||null;
-            close(hit);
-          }
-        });
-        document.body.appendChild(ov);
-      });
-    }
-    async function redeemGames2Reward(rewardId){
-      try{
-        if(typeof isRegistered!=='function'||!isRegistered()){
-          toast('Register / sign in to redeem XP');
-          try{if(typeof showAuth==='function') showAuth('login')}catch(eA){}
-          return;
+        if(!mine.length){toast('Publish a post first, then redeem');return}
+        var pick=mine[0];
+        if(mine.length>1){
+          var labels=mine.slice(0,12).map(function(p,i){return (i+1)+') #'+p.id+' '+String(p.title||p.desc||'').slice(0,40)}).join('\n');
+          var ans=prompt('Select post number for this reward:\n'+labels,'1');
+          var idx=Math.max(1,Math.min(mine.length,Number(ans)||1))-1;
+          pick=mine[idx];
         }
-        rewardId=String(rewardId||'').toLowerCase().trim();
-        if(!rewardId) return;
-        // Prefer live status for missing XP messaging before spending a pick.
-        var st=null;
-        try{st=await loadGames2Status(true)}catch(eS){st=__rsGames2Cache}
-        var card=null;
-        try{
-          ((st&&st.rewards)||[]).forEach(function(r){
-            if(r&&(String(r.id)===rewardId||String(r.kind)===rewardId)) card=r;
-          });
-        }catch(eC){}
-        if(card && !card.can_redeem){
-          if(card.requirements_missing&&card.requirements_missing.length){
-            toast('Missing: '+card.requirements_missing.join(' · '));
-            return;
-          }
-          var need=Number(card.missing_xp)||Math.max(0,(Number(card.xp_cost)||0)-(Number(card.user_xp)||0));
-          if(need>0){ toast('Need '+need.toLocaleString()+' more XP'); return; }
-        }
-        var pick=await pickEligiblePostForReward(rewardId);
-        if(!pick){toast('Publish a post first, then redeem');return}
         var j=await apiGameXp({action:'redeem',reward_id:rewardId,post_id:String(pick.id)});
         if(!j||!j.ok){
-          if(j&&j.error==='registered_only'){ toast(j.message||'Registered accounts only'); return; }
-          if(j&&j.error==='auth_required'){ toast(j.message||'Sign in to redeem'); try{showAuth('login')}catch(e){} return; }
-          if(j&&j.error==='insufficient_xp'){
-            var miss=Number(j.missing_xp)||Math.max(0,(Number(j.need)||0)-(Number(j.xp)||0));
-            toast(miss>0?('Need '+miss.toLocaleString()+' more XP'):'Not enough XP');
-            return;
-          }
           if(j&&j.missing&&j.missing.length) toast(j.missing.join(' · '));
           else toast((j&&(j.message||j.error))||'Redeem failed');
           return;
         }
-        // XP deducted server-side — refresh balance + history immediately.
-        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Number(j.xp)||0); }catch(eX){}
+        toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING');
         __rsGames2Cache=null;
-        toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING · XP updated');
-        try{await loadGames2Status(true)}catch(eL){}
         try{renderChallengesHub()}catch(e){}
       }catch(e){toast('Redeem failed')}
     }
-    window.pickEligiblePostForReward=pickEligiblePostForReward;
-window.redeemGames2Reward=redeemGames2Reward;
+    window.redeemGames2Reward=redeemGames2Reward;
     async function renderAdminXpRewardRequests(){
       var box=document.getElementById('admin-xp-reward-list');
       if(!box) return;
@@ -4546,7 +4465,7 @@ window.redeemGames2Reward=redeemGames2Reward;
         var html='';
         list.forEach(function(q){
           html+='<div class="admin-card" style="margin-bottom:10px">';
-          html+='<div style="font-weight:900">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(q.username):q.username)+' · '+esc(q.reward_name||q.reward_kind)+'</div>';
+          html+='<div style="font-weight:900">@'+esc(q.username)+' · '+esc(q.reward_name||q.reward_kind)+'</div>';
           html+='<div style="font-size:12px;color:var(--muted);margin:4px 0">User ID: '+esc(q.user_id||'—')+' · Post #'+esc(q.post_id)+'</div>';
           html+='<div style="font-size:12px">XP before: '+(q.xp_before||0)+' · Spent: '+(q.xp_spent||0)+' · Status: <b>'+esc(String(q.status||'').toUpperCase())+'</b></div>';
           html+='<div style="font-size:12px">Age: '+(q.account_age_days||0)+'d · Active days: '+(q.active_days||0)+' · Extensions: '+(q.extensions_count||0)+'</div>';
@@ -5200,3 +5119,108 @@ window.redeemGames2Reward=redeemGames2Reward;
     window.RS_TASK_CATALOG_SEED=RS_TASK_CATALOG_SEED;
     window.apiGameTasks=apiGameTasks;
 
+    function sanitizeTaskPublicText(text){
+      // Strip internal matching / telegram / play identifiers from user-facing copy.
+      var s=String(text||'');
+      s=s.replace(/\bMatch:\s*\S+/gi,'');
+      s=s.replace(/\btele(?:gram)?:\s*@?[\w.-]+/gi,'');
+      s=s.replace(/\bChallenge ID:\s*\S+/gi,'');
+      s=s.replace(/\bplay:\s*\S+/gi,'');
+      s=s.replace(/\bsession(?:Id|_id)?:\s*\S+/gi,'');
+      s=s.replace(/\btask_id:\s*\S+/gi,'');
+      s=s.replace(/\broulett[e]?_[a-z0-9]+_[a-z0-9]+/gi,'');
+      s=s.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+      return s;
+    }
+    function pinPublicationPublicCopy(){
+      return 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.';
+    }
+    /**
+     * Shared PIN A NEW PUBLICATION unlock for Roulette / Dice / Triki.
+     * Creates one pending reward task (autoPin) + server grant. Idempotent per session.
+     */
+    function unlockPinPublicationReward(game, sessionId, opts){
+      opts=opts||{};
+      game=String(game||'roulette');
+      if(game==='triki') game='tic_tac_toe';
+      sessionId=String(sessionId||opts.playId||('pin_'+game+'_'+Date.now().toString(36))).trim();
+      if(!sessionId) return null;
+      if(typeof isAnonPlayer==='function' && isAnonPlayer()){
+        try{toast('Register to unlock PIN A NEW PUBLICATION')}catch(e){}
+        return null;
+      }
+      // PIN rewards are special — never drop a won prize because challenge capacity is full.
+      var taskOpts={
+        gameId:game,
+        sessionId:sessionId,
+        challengeId:opts.challengeId||null,
+        title:'PIN A NEW PUBLICATION',
+        desc:pinPublicationPublicCopy(),
+        instructions:'PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy(),
+        badge:opts.badge||game,
+        requireMedia:true,
+        rewardKind:'pin_new_publication',
+        autoPin:true
+      };
+      var pinTask=null;
+      // Roulette + Dice: progressive play store. Triki: direct game-task store.
+      if(game==='roulette'||game==='dice'){
+        pinTask=registerProgressivePlayTask(game, sessionId, taskOpts);
+      }else{
+        pinTask=assignGameTask(taskOpts);
+      }
+      if(!pinTask) return null;
+      try{
+        apiGamePlay({
+          action:'grant_pin_publication_task',
+          game:game,
+          play_id:sessionId,
+          session_id:sessionId,
+          task_id:pinTask.id,
+          user:coinUserId()
+        }).catch(function(){});
+      }catch(eGrant){}
+      try{
+        if(game==='roulette') renderProgressiveTasks('roulette');
+        else if(game==='dice') renderProgressiveTasks('dice');
+        else renderGameTasksSection('tic_tac_toe');
+      }catch(eRend){}
+      return pinTask;
+    }
+    window.unlockPinPublicationReward=unlockPinPublicationReward;
+    function buildGameProofCaption(task){
+      task=task||{};
+      // Pin rewards: clean user-facing instructions only — never Match/tele/IDs.
+      if(isPinPublicationTask(task)){
+        return 'PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy();
+      }
+      var lines=[];
+      var body=sanitizeTaskPublicText(task.instructions||task.desc||'');
+      if(body) lines.push(body);
+      // Ensure WEAR/POSE/PROOF/WHERE blocks stay intact when present on the task.
+      try{
+        ['wear','pose','proof','where'].forEach(function(k){
+          if(!task[k]) return;
+          var label=k.toUpperCase();
+          if(body.toUpperCase().indexOf(label+':')>=0) return;
+          lines.push(label+': '+String(task[k]));
+        });
+      }catch(e){}
+      // Keep Match / Challenge IDs out of the visible caption — they stay in tags for validation.
+      return lines.join('\n').trim() || String(task.title||'Game proof');
+    }
+    function buildGameProofTags(task, badgeKey){
+      task=task||{};
+      badgeKey=badgeKey||task.badge||task.gameId||'challenges';
+      var badge=RS_GAME_BADGES[badgeKey]||RS_GAME_BADGES.challenges;
+      var tags=['normal_feed','exposed',badge.tag];
+      tags.push('game_origin:'+badgeKey);
+      tags.push('game_task:'+String(task.id||'').replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40));
+      if(task.challengeId) tags.push('challenge_id:'+String(task.challengeId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,48));
+      if(task.sessionId) tags.push('play:'+String(task.sessionId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,48));
+      if(task.gameId==='roulette'){ tags.push('roulette','roulette_task'); }
+      if(task.gameId==='dice'){ tags.push('dice','exposure_dice'); }
+      if(task.gameId==='tic_tac_toe'){ tags.push('tic_tac_toe','ttt_challenge'); }
+      if(task.gameId==='challenges'||badgeKey==='challenges'){ tags.push('challenge','challenge_proof'); }
+      return tags.filter(function(x,i,a){return x&&a.indexOf(x)===i});
+    }

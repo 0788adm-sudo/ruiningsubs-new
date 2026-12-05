@@ -1,4 +1,327 @@
-/* Ruinexpose app chunk 8/8 build 202612050415 */
+/* Ruinexpose app chunk 8/8 build 202612050500 */
+    async function submitFreeRemovalForm(){
+      var btn=document.getElementById('btn-free-removal-submit');
+      if(btn && btn.disabled) return;
+      if(window.__freeRemovalSubmitting) return;
+      var contentUrl=String((document.getElementById('fr-content-url')||{}).value||'').trim();
+      var email=String((document.getElementById('fr-email')||{}).value||'').trim();
+      var reason=String((document.getElementById('fr-reason')||{}).value||'').trim();
+      var info=String((document.getElementById('fr-info')||{}).value||'').trim();
+      var website=String((document.getElementById('fr-website')||{}).value||'').trim();
+      setFreeRemovalError('');
+      if(!contentUrl){setFreeRemovalError('Content URL is required.');toast('Content URL is required.');return}
+      // Email is OPTIONAL — only validate format when the user typed something.
+      if(email && email.indexOf('@')<0){setFreeRemovalError('Email is invalid. Leave it blank or enter a valid address.');toast('Email is invalid.');return}
+      if(!reason){setFreeRemovalError('Select a reason for reporting.');toast('Select a reason.');return}
+      // Prevent accidental duplicate submits of the same URL within 2 minutes.
+      try{
+        var dupKey=String(contentUrl).toLowerCase()+'|'+String(reason);
+        var last=window.__freeRemovalLastOk;
+        if(last && last.key===dupKey && (Date.now()-last.at)<120000){
+          var wrapDup=document.getElementById('free-removal-form-wrap');
+          var confDup=document.getElementById('free-removal-confirm');
+          var msgDup=document.getElementById('free-removal-confirm-msg');
+          if(msgDup) msgDup.textContent=last.message||'Your request has been received. Our team will review it.';
+          if(wrapDup) wrapDup.style.display='none';
+          if(confDup) confDup.style.display='block';
+          toast('Report already submitted');
+          return;
+        }
+      }catch(eDup){}
+      window.__freeRemovalSubmitting=true;
+      if(btn){btn.disabled=true;btn.textContent='Submitting…'}
+      try{
+        var reporter='';
+        try{reporter=String((currentUser&&currentUser.name)||coinUserId()||getAnonSessionId()||'')}catch(eR){}
+        var idemKey='';
+        try{
+          if(window.crypto&&crypto.randomUUID) idemKey=crypto.randomUUID();
+          else idemKey='fr_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+        }catch(eId){idemKey='fr_'+Date.now().toString(36)}
+        var r=await fetchWithTimeout('/api/removal-request',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({
+            action:'submit',
+            content_url:contentUrl,
+            contact_email:email||'',
+            reason:reason,
+            additional_info:info,
+            post_id:window.__freeRemovalPostId||'',
+            author_id:window.__freeRemovalAuthorId||'',
+            content_type:window.__freeRemovalContentType||'',
+            reporter_id:reporter||'',
+            website:website,
+            idempotency_key:idemKey
+          }),
+          cache:'no-store'
+        },25000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok){
+          var errEn=(j&&(j.message||j.error))||'Could not submit your report. Please try again.';
+          if(j&&j.error==='persist_failed') errEn=j.message||'Could not save your report. Please try again.';
+          try{console.error('[removal-request] submit failed', j||{status:r.status})}catch(eLog){}
+          setFreeRemovalError(errEn);
+          toast(errEn);
+          return;
+        }
+        var okMsg=(j&&j.message)||'Your request has been received. Our team will review it.';
+        try{
+          window.__freeRemovalLastOk={
+            key:String(contentUrl).toLowerCase()+'|'+String(reason),
+            at:Date.now(),
+            id:j.id||j.public_id||'',
+            message:okMsg
+          };
+        }catch(eOk){}
+        var wrap=document.getElementById('free-removal-form-wrap');
+        var conf=document.getElementById('free-removal-confirm');
+        var msg=document.getElementById('free-removal-confirm-msg');
+        if(msg) msg.textContent=okMsg;
+        if(wrap) wrap.style.display='none';
+        if(conf) conf.style.display='block';
+      }catch(e){
+        var netErr='Network error. Your details were kept — please try again.';
+        try{console.error('[removal-request] network error', e)}catch(eLog2){}
+        setFreeRemovalError(netErr);
+        toast(netErr);
+      }finally{
+        window.__freeRemovalSubmitting=false;
+        if(btn){btn.disabled=false;btn.textContent='Submit report'}
+      }
+    }
+    window.submitFreeRemovalForm=submitFreeRemovalForm;
+    function setupFreeRemovalUi(){
+      mountFreeRemovalSlots();
+      var m=document.getElementById('free-removal-modal');
+      if(m) m.onclick=function(e){if(e.target===m)closeModals()};
+      var x=document.getElementById('btn-free-removal-x');
+      if(x) x.onclick=closeModals;
+      var c=document.getElementById('btn-free-removal-cancel');
+      if(c) c.onclick=closeModals;
+      var d=document.getElementById('btn-free-removal-done');
+      if(d) d.onclick=closeModals;
+      var s=document.getElementById('btn-free-removal-submit');
+      if(s) s.onclick=function(){submitFreeRemovalForm()};
+    }
+    async function adminFreeRemovalAuthHeaders(){
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      if(!token){
+        try{token=await cfAdminLogin()}catch(e){token=''}
+      }
+      if(!token) throw new Error('Admin login required');
+      return {Authorization:'Bearer '+token,'Content-Type':'application/json'};
+    }
+    async function adminFreeRemovalApi(body){
+      var headers=await adminFreeRemovalAuthHeaders();
+      var r=await fetchWithTimeout('/api/removal-request',{
+        method:'POST',headers:headers,body:JSON.stringify(body||{}),cache:'no-store'
+      },55000);
+      var j=await r.json().catch(function(){return{}});
+      if(r.status===401){
+        try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
+        headers=await adminFreeRemovalAuthHeaders();
+        r=await fetchWithTimeout('/api/removal-request',{
+          method:'POST',headers:headers,body:JSON.stringify(body||{}),cache:'no-store'
+        },55000);
+        j=await r.json().catch(function(){return{}});
+      }
+      if(!r.ok||(j&&j.ok===false&&!j.status)) throw new Error((j&&j.error)||('HTTP '+r.status));
+      return j;
+    }
+    function mapSbContentRemovalReport(rep){
+      if(!rep) return null;
+      var payload={};
+      try{payload=JSON.parse(String(rep.reason||'{}'))}catch(e){return null}
+      if(!payload||payload.type!=='content_removal') return null;
+      return {
+        id:payload.cf_request_id||payload.public_id||('RPT-'+rep.id),
+        public_id:payload.public_id||String(rep.id),
+        content_url:payload.content_url||'',
+        contact_email:payload.contact_email||null,
+        reason:payload.reason||'other_privacy',
+        additional_info:payload.additional_info||'',
+        post_id:String(payload.post_id||rep.post_id||''),
+        status:payload.status||'pending',
+        priority:Number(payload.priority||0)||0,
+        created_at:payload.created_at||rep.created_at,
+        storage:'reports'
+      };
+    }
+    async function loadFreeRemovalsFromReports(){
+      if(!window.sb) return [];
+      try{
+        var rn=await sb.from('reports').select('*').eq('from_user','content_removal').order('created_at',{ascending:false}).limit(80);
+        return (rn.data||[]).map(mapSbContentRemovalReport).filter(Boolean);
+      }catch(e){return []}
+    }
+    async function renderAdminFreeRemovals(){
+      var box=document.getElementById('admin-free-removal-list');
+      var detail=document.getElementById('admin-free-removal-detail');
+      if(detail){detail.style.display='none';detail.innerHTML=''}
+      if(!box) return;
+      box.innerHTML='<div class="empty">Loading Removal Requests…</div>';
+      try{
+        var rows=[];
+        var apiOk=false;
+        try{
+          var headers=await adminFreeRemovalAuthHeaders();
+          var r=await fetchWithTimeout('/api/removal-request?status=open&limit=80',{headers:headers,cache:'no-store'},12000);
+          var j=await r.json().catch(function(){return{}});
+          if(r.ok&&j&&j.ok&&Array.isArray(j.requests)){
+            rows=j.requests;
+            apiOk=true;
+          }
+        }catch(eApi){}
+        // Durable fallback: public.reports always holds content_removal rows.
+        if(!apiOk||!rows.length){
+          var mirrored=await loadFreeRemovalsFromReports();
+          if(mirrored.length){
+            var open=mirrored.filter(function(x){
+              return ['pending','under_review','approved','cleanup_pending'].indexOf(String(x.status||'pending'))>=0;
+            });
+            if(!apiOk) rows=open;
+            else if(!rows.length) rows=open;
+          }
+        }
+        if(!apiOk&&!rows.length){
+          box.innerHTML='<div class="empty">Could not load requests<br><span style="font-size:12px">Admin auth or network error</span></div>';
+          return;
+        }
+        setAdminBadge('ab-freeremoval', rows.length);
+        if(!rows.length){
+          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Report / Request removal” submissions appear here.</span></div>';
+          return;
+        }
+        box.innerHTML=rows.map(function(row){
+          var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
+          var pri=Number(row.priority||0)>=70?'<span class="admin-fr-priority">PRIORITY</span>':'';
+          var when=(typeof formatAdminBogotaDateTime==='function')
+            ? formatAdminBogotaDateTime(row.created_at)
+            : (row.created_at?new Date(row.created_at).toLocaleString():'');
+          var st=freeRemovalStatusLabel(row.status||row.status_label||'pending');
+          var idAttr=JSON.stringify(String(row.id));
+          var stClass=(row.status==='rejected'?'bad':(row.status==='completed'||row.status==='resolved'?'ok':'pending'));
+          var pubUrl=String(row.content_url||'').trim();
+          var pubHref=pubUrl||'#';
+          return '<div class="admin-card admin-fr-card" data-fr-id="'+esc(String(row.id))+'">'
+            +'<div style="font-weight:900">Request #'+esc(String(row.id))+pri
+            +' <span class="admin-status '+stClass+'">'+esc(st)+'</span></div>'
+            +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#ddd">'+esc(when||'—')+'</b></div>'
+            +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
+            +'<div class="admin-fr-meta">Publication: <a href="'+esc(pubHref)+'" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;font-weight:700;word-break:break-all">'+(esc(pubUrl?String(pubUrl).slice(0,110):'(no URL)'))+'</a></div>'
+            +(row.additional_info?'<div class="admin-fr-meta">Additional: '+esc(String(row.additional_info).slice(0,160))+'</div>':'')
+            +'<div class="admin-fr-meta">Email: <span class="admin-fr-email">'+esc(row.contact_email||'(not provided)')+'</span>'
+            +(row.post_id?' · Post ID: #'+esc(String(row.post_id)):'')+'</div>'
+            +'<div class="admin-actions" style="margin-top:8px">'
+            +'<button class="btn btn-secondary btn-sm" type="button" onclick="openAdminFreeRemovalDetail('+idAttr+')">Open</button>'
+            +(pubUrl?'<a class="btn btn-secondary btn-sm" href="'+esc(pubHref)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center">Open publication</a>':'')
+            +(row.post_id?'<button class="btn btn-ghost btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View in app</button>':'')
+            +'</div></div>';
+        }).join('');
+        try{
+          if(!window.__frPollTimer){
+            window.__frPollTimer=setInterval(function(){
+              try{
+                if(window.__adminSec==='freeremoval' && typeof isSiteAdmin==='function' && isSiteAdmin()){
+                  renderAdminFreeRemovals();
+                }
+              }catch(eP){}
+            },20000);
+          }
+        }catch(ePoll){}
+      }catch(e){
+        box.innerHTML='<div class="empty">Could not load Removal Requests<br><span style="font-size:12px">'+esc((e&&e.message)||'error')+'</span></div>';
+      }
+    }
+    window.renderAdminFreeRemovals=renderAdminFreeRemovals;
+    async function openAdminFreeRemovalDetail(id){
+      var detail=document.getElementById('admin-free-removal-detail');
+      if(!detail) return;
+      detail.style.display='block';
+      detail.innerHTML='<div class="empty">Loading request #'+esc(String(id))+'…</div>';
+      try{
+        var headers=await adminFreeRemovalAuthHeaders();
+        var r=await fetchWithTimeout('/api/removal-request?id='+encodeURIComponent(String(id)),{headers:headers,cache:'no-store'},12000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok||!j||!j.ok||!j.request){
+          detail.innerHTML='<div class="empty">'+esc((j&&(j.message||j.error))||'not found')+'</div>';
+          return;
+        }
+        var row=j.request;
+        var post=j.post;
+        var keys=j.media_keys||row.media_keys||[];
+        var remaining=row.remaining_keys||[];
+        var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
+        var del=row.deletion_result&&typeof row.deletion_result==='object'?row.deletion_result:{};
+        var idLit=JSON.stringify(String(row.id));
+        var stLabel=freeRemovalStatusLabel(row.status_label||row.status||'pending');
+        var pubUrl=String(row.content_url||'').trim();
+        detail.innerHTML='<div class="admin-card">'
+          +'<strong>Request #'+esc(String(row.id))+'</strong>'
+          +'<div class="admin-fr-meta">Status: <b>'+esc(stLabel)+'</b></div>'
+          +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#ddd">'+esc((typeof formatAdminBogotaDateTime==='function'?formatAdminBogotaDateTime(row.created_at):'')||(row.created_at?new Date(row.created_at).toLocaleString():'—'))+'</b></div>'
+          +'<div class="admin-fr-meta">Public ID: '+esc(String(row.public_id||''))+'</div>'
+          +'<div class="admin-fr-meta">Publication URL: '+(pubUrl
+            ?('<a href="'+esc(pubUrl)+'" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;font-weight:700;word-break:break-all">'+esc(pubUrl)+'</a>')
+            :'—')+'</div>'
+          +'<div class="admin-fr-meta">Contact email: <span class="admin-fr-email">'+esc(row.contact_email||'(not provided)')+'</span></div>'
+          +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
+          +'<div class="admin-fr-meta">Additional information: '+esc(row.additional_info||'—')+'</div>'
+          +'<div class="admin-fr-meta">Post ID: '+(row.post_id?('#'+esc(String(row.post_id))+(post?' · @'+esc(post.username||'')+' · '+esc(String(post.title||'').slice(0,60)):' · not found in DB')):'not identified')+'</div>'
+          +'<p style="font-size:12px;color:#fbbf24;margin:10px 0 0;line-height:1.4">Manual removal only — open the publication link, review evidence, then delete the post yourself. No automatic deletion from this panel.</p>'
+          +(row.admin_notes?'<div class="admin-fr-meta">Notes:<br><pre style="white-space:pre-wrap;font-size:11px;color:#ccc;margin:4px 0 0">'+esc(row.admin_notes)+'</pre></div>':'')
+          +'<div class="form-group" style="margin-top:10px"><label>Internal note</label><textarea id="fr-admin-note" rows="2" placeholder="Admin note…"></textarea></div>'
+          +'<div class="admin-actions">'
+          +(pubUrl?'<a class="btn btn-primary btn-sm" href="'+esc(pubUrl)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open publication</a>':'')
+          +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View in app</button>':'')
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("add_note",'+idLit+')\'>Save note</button>'
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("update_status",'+idLit+',"under_review")\'>Under review</button>'
+          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("update_status",'+idLit+',"resolved")\'>Mark resolved</button>'
+          +'<button class="btn btn-ghost btn-sm" type="button" onclick=\'adminFreeRemovalAction("reject",'+idLit+')\'>Reject</button>'
+          +'</div></div>';
+        try{detail.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}
+      }catch(e){
+        detail.innerHTML='<div class="empty">'+esc((e&&e.message)||'error')+'</div>';
+      }
+    }
+    window.openAdminFreeRemovalDetail=openAdminFreeRemovalDetail;
+    async function adminFreeRemovalAction(action, id, status){
+      try{
+        // Manual workflow only — never trigger automatic post deletion from the admin UI.
+        if(action==='approve_delete'||action==='retry_cleanup'||action==='process_cleanup_queue'){
+          toast('Automatic deletion is disabled. Open the publication link and remove it manually.');
+          return;
+        }
+        var body={action:action,id:id};
+        if(action==='update_status') body.status=status||'under_review';
+        if(action==='add_note'||action==='reject'){
+          var noteEl=document.getElementById('fr-admin-note');
+          body.note=noteEl?String(noteEl.value||''):'';
+        }
+        await adminFreeRemovalApi(body);
+        if(action==='reject') toast('Request rejected');
+        else if(action==='update_status'&&(status==='resolved'||status==='completed')) toast('Marked resolved (manual)');
+        else toast('Updated');
+        await renderAdminFreeRemovals();
+        if(action!=='reject') await openAdminFreeRemovalDetail(id);
+        try{refreshAdminBadges()}catch(e){}
+      }catch(e){
+        toast((e&&e.message)||'Action failed');
+      }
+    }
+    window.adminFreeRemovalAction=adminFreeRemovalAction;
+    async function adminFreeRemovalProcessQueue(){
+      try{
+        toast('Processing cleanup queue…');
+        var j=await adminFreeRemovalApi({action:'process_cleanup_queue'});
+        toast('Processed '+(j.processed||0)+' cleanup job(s)');
+        await renderAdminFreeRemovals();
+      }catch(e){toast((e&&e.message)||'Queue failed')}
+    }
+    window.adminFreeRemovalProcessQueue=adminFreeRemovalProcessQueue;
+
     async function adminGamesRequestAuthHeaders(){
       var token='';
       try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
@@ -4169,7 +4492,7 @@
           var job=Promise.resolve();
           if(pid==='panel-explore'){
             try{renderExploreCommunities()}catch(e){}
-            try{if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview()}catch(e2){}
+            // Static map preview — skip force re-pull on pull-to-refresh.
             job=Promise.resolve();
           }
           else if(pid==='panel-goontok') job=Promise.resolve(typeof fetchVideoPosts==='function'?fetchVideoPosts():null).then(function(){try{renderGoonTok()}catch(e){}});
@@ -4206,9 +4529,7 @@
             if(pid==='panel-wall'){
               try{refreshWallSection({force:false,quiet:true})}catch(eW){loadNormalFeed(false,{quiet:true})}
             }
-            if(pid==='panel-explore'){
-              try{if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview()}catch(eEx){}
-            }
+            // Explore map is a static cached preview — do not re-fetch on tab focus.
           }catch(e){}
         }
       });
@@ -4257,7 +4578,7 @@
 /* —— chunk complete: mark app ready and start if light entry already happened —— */
 try{
   window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
+  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050500';
   if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
     setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
   }

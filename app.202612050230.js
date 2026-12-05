@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612050415 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
+/* Ruinexpose app bundle build 202612050230 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050230';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -5412,11 +5412,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
         if(kind==='followers'){
           var r=await sb.from('follows').select('follower').eq('following',currentUser.name).limit(200);
           var rows=r.data||[];
-          box.innerHTML=rows.length?rows.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.follower).replace(/'/g,'')+'\')">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(x.follower):x.follower)+'</div>'}).join(''):'<div class="empty" style="padding:16px">No followers yet</div>';
+          box.innerHTML=rows.length?rows.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.follower).replace(/'/g,'')+'\')">@'+esc(x.follower)+'</div>'}).join(''):'<div class="empty" style="padding:16px">No followers yet</div>';
         }else{
           var r2=await sb.from('follows').select('following').eq('follower',currentUser.name).limit(200);
           var rows2=r2.data||[];
-          box.innerHTML=rows2.length?rows2.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.following).replace(/'/g,'')+'\')">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(x.following):x.following)+'</div>'}).join(''):'<div class="empty" style="padding:16px">Not following anyone</div>';
+          box.innerHTML=rows2.length?rows2.map(function(x){return '<div class="notif-item" style="cursor:pointer;padding:8px" onclick="openUser(\''+String(x.following).replace(/'/g,'')+'\')">@'+esc(x.following)+'</div>'}).join(''):'<div class="empty" style="padding:16px">Not following anyone</div>';
         }
       }catch(e){box.innerHTML='<div class="empty">Error</div>'}
     }
@@ -5699,18 +5699,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
         if(/^\d{1,6}$/.test(rest)) return 'Sub'+rest;
         try{ if(!__anonSubMap[rest]) loadLocalAnonSubMap(); }catch(e){}
         if(__anonSubMap[rest]) return 'Sub'+__anonSubMap[rest];
-        // Never invent a hash Sub — that created unstable public names.
-        // Ask the server for a permanent SubN once; until then show Sub… (not anon_*).
-        try{
-          if(typeof ensureAnonSubNumbers==='function' && !window.__rsSubEnsureBusy){
-            window.__rsSubEnsureBusy=1;
-            ensureAnonSubNumbers([rest]).then(function(){
-              window.__rsSubEnsureBusy=0;
-              try{ if(typeof refreshProfileUI==='function') refreshProfileUI(); }catch(eR){}
-            }).catch(function(){ window.__rsSubEnsureBusy=0; });
-          }
-        }catch(eE){}
-        return 'Sub…';
+        var h=0;
+        for(var i=0;i<rest.length;i++){ h=((h<<5)-h)+rest.charCodeAt(i); h|=0; }
+        // Temporary fallback until consecutive Sub is assigned/loaded from server.
+        var num=(Math.abs(h)%9000)+1;
+        return 'Sub'+num;
       }
       if(n.length>16) return n.slice(0,14)+'…';
       return n;
@@ -10177,18 +10170,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
       }catch(e){}
       var headers={'Content-Type':'application/json'};
       try{if(payload.admin_token) headers.Authorization='Bearer '+payload.admin_token}catch(eH){}
-      // Authorization from session for XP — server rejects anon + username spoofing.
-      try{
-        if(!headers.Authorization && sb && sb.auth){
-          var sessXp=null;
-          try{sessXp=(await sb.auth.getSession()).data.session}catch(eSess){}
-          if(sessXp && sessXp.access_token){
-            headers.Authorization='Bearer '+sessXp.access_token;
-            if(!payload.user_id && sessXp.user) payload.user_id=sessXp.user.id;
-          }
-        }
-      }catch(eAuthHdr){}
-      var r=await fetch('/api/game-xp',{method:'POST',headers:headers,credentials:'include',body:JSON.stringify(payload),cache:'no-store'});
+      var r=await fetch('/api/game-xp',{method:'POST',headers:headers,body:JSON.stringify(payload),cache:'no-store'});
       return await r.json().catch(function(){return{ok:false}});
     }
     window.apiGameXp=apiGameXp;
@@ -10362,21 +10344,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
       });
       return html+'</div>';
     }
-    function games2RedeemHtml(st, opts){
-      opts=opts||{};
-      var registered=!!opts.registered;
+    function games2RedeemHtml(st){
       var rewards=(st&&st.rewards)||[];
       var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP REWARDS</div>';
       html+='<div class="rs-g2-sec-sub">500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
-      if(!registered){
-        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Pin one eligible post. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
-        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Submit one eligible post for Print in Public (admin review). Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div>';
-        html+='<div class="rs-g2-missing">Sign in with a registered account to redeem XP. Guest / anonymous sessions cannot redeem.</div></div>';
-        return html;
-      }
       if(!rewards.length){
-        html+='<div class="rs-game-card rs-g2-reward" data-reward="pin"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
-        html+='<div class="rs-game-card rs-g2-reward" data-reward="print_in_public"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to submit one eligible post for Print in Public (admin review).</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div></div>';
+        html+='<div class="rs-game-card"><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div></div>';
+        html+='<div class="rs-game-card"><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to feature one eligible post in the Public section.</div></div></div>';
         return html;
       }
       rewards.forEach(function(r){
@@ -10390,7 +10364,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
         if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
         else if(!r.can_redeem&&(r.missing_xp||0)>0) html+='<div class="rs-g2-missing">Need '+(Number(r.missing_xp)||0).toLocaleString()+' more XP</div>';
         html+='<div class="rs-game-foot">';
-        html+='<button type="button" class="btn rs-game-btn'+(r.can_redeem?'':' is-locked')+'" data-g2-redeem="'+esc(r.id)+'"'+(r.can_redeem?'':' data-locked="1"')+'>REDEEM</button>';
+        if(r.can_redeem) html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="'+esc(r.id)+'">REDEEM</button>';
+        else html+='<span class="rs-game-done">LOCKED</span>';
         html+='</div></div>';
       });
       var reqs=(st&&st.requests)||[];
@@ -10403,7 +10378,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
       }
       return html+'</div>';
     }
-function games2HistoryHtml(st){
+    function games2HistoryHtml(st){
       var hist=(st&&st.history)||[];
       var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP HISTORY</div>';
       if(!hist.length){html+='<div class="rs-game-card"><div class="rs-game-desc">No XP movements yet.</div></div></div>';return html}
@@ -10466,100 +10441,37 @@ function games2HistoryHtml(st){
       html+='</div></div>';
       return html;
     }
-    async function pickEligiblePostForReward(rewardId){
-      return new Promise(function(resolve){
+    async function redeemGames2Reward(rewardId){
+      try{
+        if(typeof isRegistered!=='function'||!isRegistered()){toast('Login required');return}
+        rewardId=String(rewardId||'');
         var mine=[];
         try{
           var uname=String(currentUser.name||'').replace(/^@/,'').toLowerCase();
-          var pool=(posts||[]).concat(typeof normalFeedPosts!=='undefined'?(normalFeedPosts||[]):[]);
-          var seen={};
-          mine=pool.filter(function(p){
-            if(!p||!p.id||seen[p.id]) return false;
-            var owner=String(p.user||p.username||'').replace(/^@/,'').toLowerCase();
-            var ok=false;
-            try{ok=typeof sameAccountPost==='function'?sameAccountPost(p,currentUser.name):(owner===uname)}catch(e){ok=owner===uname}
-            if(!ok) return false;
-            // Eligible: not deleted, preferably still live / own publication.
-            if(p.deleted||p.removed) return false;
-            seen[p.id]=1;
-            return true;
+          mine=(posts||[]).concat(typeof normalFeedPosts!=='undefined'?(normalFeedPosts||[]):[]).filter(function(p){
+            return p&&String(p.user||p.username||'').replace(/^@/,'').toLowerCase()===uname;
           });
         }catch(e){mine=[]}
-        if(!mine.length){resolve(null);return}
-        if(mine.length===1){resolve(mine[0]);return}
-        var ov=document.createElement('div');
-        ov.className='modal-bg show';
-        ov.style.zIndex='12050';
-        ov.setAttribute('data-rs-xp-pick','1');
-        var rows=mine.slice(0,20).map(function(p){
-          var title=String(p.title||p.desc||'Post').slice(0,64);
-          return '<button type="button" class="btn btn-secondary" data-xp-pick="'+esc(String(p.id))+'" style="width:100%;text-align:left;margin:0 0 8px">#'+esc(String(p.id))+' · '+esc(title)+'</button>';
-        }).join('');
-        ov.innerHTML='<div class="modal" style="max-width:420px"><div class="modal-h"><strong>Select a post</strong><button type="button" class="icon-btn" data-xp-pick-close="1">✕</button></div><div class="modal-b"><div style="font-size:13px;color:var(--muted);margin-bottom:10px">Choose which eligible post to use for <b>'+esc(String(rewardId||'reward').toUpperCase())+'</b>.</div>'+rows+'</div></div>';
-        function close(val){ try{ov.remove()}catch(e){} resolve(val||null); }
-        ov.addEventListener('click',function(ev){
-          if(ev.target===ov || (ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-xp-pick-close'))) close(null);
-          var btn=ev.target&&ev.target.closest?ev.target.closest('[data-xp-pick]'):null;
-          if(btn){
-            var id=btn.getAttribute('data-xp-pick');
-            var hit=mine.filter(function(p){return String(p.id)===String(id)})[0]||null;
-            close(hit);
-          }
-        });
-        document.body.appendChild(ov);
-      });
-    }
-    async function redeemGames2Reward(rewardId){
-      try{
-        if(typeof isRegistered!=='function'||!isRegistered()){
-          toast('Register / sign in to redeem XP');
-          try{if(typeof showAuth==='function') showAuth('login')}catch(eA){}
-          return;
+        if(!mine.length){toast('Publish a post first, then redeem');return}
+        var pick=mine[0];
+        if(mine.length>1){
+          var labels=mine.slice(0,12).map(function(p,i){return (i+1)+') #'+p.id+' '+String(p.title||p.desc||'').slice(0,40)}).join('\n');
+          var ans=prompt('Select post number for this reward:\n'+labels,'1');
+          var idx=Math.max(1,Math.min(mine.length,Number(ans)||1))-1;
+          pick=mine[idx];
         }
-        rewardId=String(rewardId||'').toLowerCase().trim();
-        if(!rewardId) return;
-        // Prefer live status for missing XP messaging before spending a pick.
-        var st=null;
-        try{st=await loadGames2Status(true)}catch(eS){st=__rsGames2Cache}
-        var card=null;
-        try{
-          ((st&&st.rewards)||[]).forEach(function(r){
-            if(r&&(String(r.id)===rewardId||String(r.kind)===rewardId)) card=r;
-          });
-        }catch(eC){}
-        if(card && !card.can_redeem){
-          if(card.requirements_missing&&card.requirements_missing.length){
-            toast('Missing: '+card.requirements_missing.join(' · '));
-            return;
-          }
-          var need=Number(card.missing_xp)||Math.max(0,(Number(card.xp_cost)||0)-(Number(card.user_xp)||0));
-          if(need>0){ toast('Need '+need.toLocaleString()+' more XP'); return; }
-        }
-        var pick=await pickEligiblePostForReward(rewardId);
-        if(!pick){toast('Publish a post first, then redeem');return}
         var j=await apiGameXp({action:'redeem',reward_id:rewardId,post_id:String(pick.id)});
         if(!j||!j.ok){
-          if(j&&j.error==='registered_only'){ toast(j.message||'Registered accounts only'); return; }
-          if(j&&j.error==='auth_required'){ toast(j.message||'Sign in to redeem'); try{showAuth('login')}catch(e){} return; }
-          if(j&&j.error==='insufficient_xp'){
-            var miss=Number(j.missing_xp)||Math.max(0,(Number(j.need)||0)-(Number(j.xp)||0));
-            toast(miss>0?('Need '+miss.toLocaleString()+' more XP'):'Not enough XP');
-            return;
-          }
           if(j&&j.missing&&j.missing.length) toast(j.missing.join(' · '));
           else toast((j&&(j.message||j.error))||'Redeem failed');
           return;
         }
-        // XP deducted server-side — refresh balance + history immediately.
-        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Number(j.xp)||0); }catch(eX){}
+        toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING');
         __rsGames2Cache=null;
-        toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING · XP updated');
-        try{await loadGames2Status(true)}catch(eL){}
         try{renderChallengesHub()}catch(e){}
       }catch(e){toast('Redeem failed')}
     }
-    window.pickEligiblePostForReward=pickEligiblePostForReward;
-window.redeemGames2Reward=redeemGames2Reward;
+    window.redeemGames2Reward=redeemGames2Reward;
     async function renderAdminXpRewardRequests(){
       var box=document.getElementById('admin-xp-reward-list');
       if(!box) return;
@@ -10576,7 +10488,7 @@ window.redeemGames2Reward=redeemGames2Reward;
         var html='';
         list.forEach(function(q){
           html+='<div class="admin-card" style="margin-bottom:10px">';
-          html+='<div style="font-weight:900">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(q.username):q.username)+' · '+esc(q.reward_name||q.reward_kind)+'</div>';
+          html+='<div style="font-weight:900">@'+esc(q.username)+' · '+esc(q.reward_name||q.reward_kind)+'</div>';
           html+='<div style="font-size:12px;color:var(--muted);margin:4px 0">User ID: '+esc(q.user_id||'—')+' · Post #'+esc(q.post_id)+'</div>';
           html+='<div style="font-size:12px">XP before: '+(q.xp_before||0)+' · Spent: '+(q.xp_spent||0)+' · Status: <b>'+esc(String(q.status||'').toUpperCase())+'</b></div>';
           html+='<div style="font-size:12px">Age: '+(q.account_age_days||0)+'d · Active days: '+(q.active_days||0)+' · Extensions: '+(q.extensions_count||0)+'</div>';
@@ -17277,7 +17189,7 @@ function pendingRouletteTasks(){
             if(cleanBio) bio=esc(cleanBio.slice(0,60));
           }catch(e){}
           // data-user + getAttribute avoids broken onclick when names contain quotes.
-          return '<div class="post explore-search-hit" role="button" tabindex="0" style="cursor:pointer;padding:10px;margin-bottom:8px" data-user="'+String(a.name).replace(/"/g,'&quot;')+'" onclick="event.preventDefault();event.stopPropagation();openUser(this.getAttribute(\'data-user\'))"><div style="display:flex;gap:10px;align-items:center"><div class="av" style="width:44px;height:44px;border-radius:50%;overflow:hidden;flex-shrink:0;background:var(--elev);display:flex;align-items:center;justify-content:center;font-weight:700">'+av+'</div><div style="min-width:0"><div style="font-weight:700;color:var(--orange)">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(a.name):a.name)+'</div>'+(bio?'<div style="font-size:12px;color:var(--muted)">'+bio+'</div>':'')+'</div></div></div>';
+          return '<div class="post explore-search-hit" role="button" tabindex="0" style="cursor:pointer;padding:10px;margin-bottom:8px" data-user="'+String(a.name).replace(/"/g,'&quot;')+'" onclick="event.preventDefault();event.stopPropagation();openUser(this.getAttribute(\'data-user\'))"><div style="display:flex;gap:10px;align-items:center"><div class="av" style="width:44px;height:44px;border-radius:50%;overflow:hidden;flex-shrink:0;background:var(--elev);display:flex;align-items:center;justify-content:center;font-weight:700">'+av+'</div><div style="min-width:0"><div style="font-weight:700;color:var(--orange)">@'+esc(a.name)+'</div>'+(bio?'<div style="font-size:12px;color:var(--muted)">'+bio+'</div>':'')+'</div></div></div>';
         }).join('');
       }
       if(list.length){
@@ -17291,7 +17203,7 @@ function pendingRouletteTasks(){
           var timerTxt=timerExp?fmt(timerExp-Date.now()):'—';
           var pinHtml=pinUntil>Date.now()?'<span style="color:var(--orange);font-weight:800">Pinned · '+fmt(pinUntil-Date.now())+'</span>':'';
           // jsId quotes UUID/CF ids — bare openDetail(+p.id) throws for hyphenated ids and freezes navigation.
-          return '<div class="post explore-search-hit" role="button" tabindex="0" style="cursor:pointer;padding:10px" data-pid="'+String(p.id).replace(/"/g,'&quot;')+'" onclick="event.preventDefault();event.stopPropagation();window.__suppressDetailOpen=0;openDetail('+jsId(p.id)+')"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><div class="post-title">'+esc(p.title)+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user):p.user)+' · '+(p.tags||[]).map(function(tg){return '#'+tg}).join(' ')+'</div><div class="post-stats" style="padding:8px 0 0;border:0"><span>👀 '+displayViews(p.views)+'</span><span>❤️ '+(p.likes||0)+'</span><span>⏱ '+timerTxt+'</span>'+(pinHtml?' · '+pinHtml:'')+'</div></div></div></div>';
+          return '<div class="post explore-search-hit" role="button" tabindex="0" style="cursor:pointer;padding:10px" data-pid="'+String(p.id).replace(/"/g,'&quot;')+'" onclick="event.preventDefault();event.stopPropagation();window.__suppressDetailOpen=0;openDetail('+jsId(p.id)+')"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><div class="post-title">'+esc(p.title)+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">@'+esc(p.user)+' · '+(p.tags||[]).map(function(tg){return '#'+tg}).join(' ')+'</div><div class="post-stats" style="padding:8px 0 0;border:0"><span>👀 '+displayViews(p.views)+'</span><span>❤️ '+(p.likes||0)+'</span><span>⏱ '+timerTxt+'</span>'+(pinHtml?' · '+pinHtml:'')+'</div></div></div></div>';
         }).join('');
       }
       box.innerHTML=html;
@@ -22788,7 +22700,7 @@ function pendingRouletteTasks(){
           }
           return '<button type="button" class="wall-day-photo" onclick="openDetail(\''+String(p.id).replace(/'/g,'')+'\')">'
             +thumb
-            +'<div class="wall-day-photo-meta">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user||''):(p.user||''))+'</div>'
+            +'<div class="wall-day-photo-meta">@'+esc(p.user||'')+'</div>'
             +'</button>';
         }).join('')
         +'</div>';
@@ -22842,9 +22754,10 @@ function pendingRouletteTasks(){
         if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
         // CONFESSIONS = former TEXTS subsection (keep key `text` for storage compatibility).
         if(f==='confessions'||f==='confession'||f==='texts') f='text';
+        if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
         // Secondary destinations moved to Explore — collapse to All.
         if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
-        if(['all','tasks','id_pea','normal','text'].indexOf(f)<0) f='all';
+        if(['all','tasks','id_pea','normal','text','videos'].indexOf(f)<0) f='all';
         localStorage.setItem('rs_wall_filter',f);
         return f;
       }catch(e){return'all'}
@@ -22881,7 +22794,8 @@ function pendingRouletteTasks(){
       // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS
       // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
       // POSTS = former REGULAR POSTS (filter key remains `normal`).
-      var allowed=['all','tasks','id_pea','normal','text'];
+      // VIDEOS = sub-view under POSTS (banner button — not a primary chip).
+      var allowed=['all','tasks','id_pea','normal','text','videos'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
       if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
       if(f==='roulette'||f==='games') f='tasks';
@@ -22889,6 +22803,7 @@ function pendingRouletteTasks(){
       if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
       // CONFESSIONS = former TEXTS (filter key remains `text`).
       if(f==='confessions'||f==='confession'||f==='texts') f='text';
+      if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
       if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
       if(allowed.indexOf(f)<0) f='all';
       wallFilter=f;
@@ -22926,7 +22841,7 @@ function pendingRouletteTasks(){
           if(f==='id_pea'){idPeaCta.style.display='block';idPeaCta.classList.add('is-on')}
           else{idPeaCta.style.display='none';idPeaCta.classList.remove('is-on')}
         }
-        syncWallPostsIntro(f==='normal');
+        syncWallPostsIntro(f==='normal' || f==='videos');
         syncWallConfessionsComposer(f==='text');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
@@ -22934,7 +22849,7 @@ function pendingRouletteTasks(){
       window.__wallPaintSig='';
       window.__wallPaintIds='';
       try{cancelFeedScrollRestore()}catch(e){}
-      // Category corpora (ID/PEA, GAMES, CONFESSIONS): if the in-memory pool only has a
+      // Category corpora (ID/PEA, GAMES, CONFESSIONS, POSTS): if the in-memory pool only has a
       // thin recent-window hit (often ~2 ID/PEA cards), wait for the tagged corpus
       // before treating the section as loaded — never flash a partial category as final.
       function countWallCategory(pred){
@@ -22965,13 +22880,16 @@ function pendingRouletteTasks(){
             renderNormalFeed({force:true});
             ensureIdPeaWallCorpus({force:true});
           }
-        }else if((f==='tasks'||f==='text') && typeof ensureWallCategoryCorpus==='function'){
+        }else if((f==='tasks'||f==='text'||f==='normal') && typeof ensureWallCategoryCorpus==='function'){
           var pred=f==='tasks'
             ? function(p){return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}
-            : function(p){return typeof isWallTextPost==='function'&&isWallTextPost(p)};
+            : (f==='normal'
+              ? function(p){return typeof isWallNormalPost==='function'&&isWallNormalPost(p)}
+              : function(p){return typeof isWallTextPost==='function'&&isWallTextPost(p)});
           var haveCat=countWallCategory(pred);
-          var stampKey=f==='tasks'?'__gamesCorpusAt':'__confessCorpusAt';
-          if(haveCat<6 || !window[stampKey]){
+          var stampKey=f==='tasks'?'__gamesCorpusAt':(f==='normal'?'__postsCorpusAt':'__confessCorpusAt');
+          var thin=f==='normal'?4:6;
+          if(haveCat<thin || !window[stampKey]){
             try{
               var catBox=document.getElementById('explore-normal-posts');
               if(catBox && haveCat<2) catBox.innerHTML='<div class="normal-feed-empty">Loading…</div>';
@@ -22989,6 +22907,21 @@ function pendingRouletteTasks(){
             renderNormalFeed({force:true});
             ensureWallCategoryCorpus(f,{force:true});
           }
+        }else if(f==='videos'){
+          renderNormalFeed({force:true});
+          try{
+            if(typeof ensureWallCategoryCorpus==='function') ensureWallCategoryCorpus('normal',{force:false,keepVisible:true});
+            if(typeof fetchVideoPosts==='function'){
+              Promise.resolve(fetchVideoPosts()).then(function(){
+                try{
+                  if(wallFilter==='videos'){
+                    window.__wallRest=null;
+                    renderNormalFeed({keepVisible:true});
+                  }
+                }catch(eVidRen){}
+              }).catch(function(){});
+            }
+          }catch(eVidLoad){}
         }else{
           renderNormalFeed({force:true});
           var n=(window.__lastWallListLen||0);
@@ -23009,17 +22942,14 @@ function pendingRouletteTasks(){
       var force=!!opts.force;
       if(window.__idPeaCorpusLoading) return window.__idPeaCorpusLoading;
       if(!force && window.__idPeaCorpusAt && (Date.now()-window.__idPeaCorpusAt)<60000){
-        try{if(wallFilter==='id_pea') renderNormalFeed({keepVisible:true})}catch(e){}
+        try{if(wallFilter==='id_pea'||wallFilter==='all') renderNormalFeed({keepVisible:true})}catch(e){}
         return Promise.resolve(normalFeedPosts||[]);
       }
       // Primary generated_* first so PEA is not behind legacy id/idcard pages.
       var tags=['generated_id','generated_pea','idcard','pea','id'];
+      var primaryTags=['generated_id','generated_pea'];
       var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
-      window.__idPeaCorpusLoading=Promise.resolve(
-        typeof fetchSbPostsByTagsPaged==='function'
-          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:100,maxPages:30})
-          : []
-      ).then(function(rows){
+      function mergeIdPeaRows(rows, paintForce){
         var mapped=[];
         try{
           mapped=(rows||[]).map(function(r){
@@ -23028,7 +22958,6 @@ function pendingRouletteTasks(){
           }).filter(Boolean);
         }catch(eMap){mapped=[]}
         if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
-        var before=normalFeedPosts.length;
         var seen={};
         normalFeedPosts.forEach(function(p){if(p&&p.id!=null)seen[String(p.id)]=1});
         var added=0;
@@ -23051,8 +22980,7 @@ function pendingRouletteTasks(){
           normalFeedPosts.push(p);
           added++;
         });
-        window.__idPeaCorpusAt=Date.now();
-        if(added>0 || force){
+        if(added>0 || paintForce){
           try{
             if(typeof pinBrandNewFirst==='function' && typeof wallRankScore==='function'){
               normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), typeof BRAND_NEW_MS!=='undefined'?BRAND_NEW_MS:0);
@@ -23060,16 +22988,32 @@ function pendingRouletteTasks(){
           }catch(eSort){}
           try{if(typeof writePostCache==='function') writePostCache('rs_wall_cache',normalFeedPosts)}catch(eC){}
           try{
-            if(wallFilter==='id_pea'){
-              // Keep current window if user already scrolled; otherwise show first page.
-              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12;
+            if(wallFilter==='id_pea' || wallFilter==='all'){
+              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12 || wallFilter==='all';
               if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
-              renderNormalFeed({force:!!force && !keep, keepVisible:keep});
+              renderNormalFeed({force:!!paintForce && !keep && wallFilter==='id_pea', keepVisible:keep});
             }
           }catch(eRen){}
         }
+        return added;
+      }
+      // Fast path: first page of primary generated_* tags paints immediately; full
+      // archive continues in the same promise so ID/PEA is not blocked by games/text.
+      window.__idPeaCorpusLoading=Promise.resolve(
+        typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(primaryTags,{cols:cols,pageSize:40,maxPages:1})
+          : []
+      ).then(function(firstRows){
+        mergeIdPeaRows(firstRows||[], !!force);
+        return typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:100,maxPages:30})
+          : [];
+      }).then(function(rows){
+        mergeIdPeaRows(rows||[], !!force);
+        window.__idPeaCorpusAt=Date.now();
         return normalFeedPosts;
       }).catch(function(){
+        try{window.__idPeaCorpusAt=Date.now()}catch(eAt){}
         return normalFeedPosts||[];
       }).finally(function(){
         window.__idPeaCorpusLoading=null;
@@ -23078,29 +23022,39 @@ function pendingRouletteTasks(){
     }
     window.ensureIdPeaWallCorpus=ensureIdPeaWallCorpus;
     /**
-     * Page tagged corpora for GAMES / CONFESSIONS so those chips are not limited to
-     * whatever happened to land in the recent Wall window. Dedupes by id into
-     * normalFeedPosts. Does not touch EXTENDED / coins / payments.
+     * Page tagged corpora for GAMES / CONFESSIONS / POSTS so those chips are not
+     * limited to whatever happened to land in the recent Wall window. Dedupes by
+     * id into normalFeedPosts. Does not touch EXTENDED / coins / payments.
+     * Re-renders ALL (and VIDEOS) when rows arrive so first paint is never left
+     * looking complete with a thin confession/posts slice.
      */
     function ensureWallCategoryCorpus(kind, opts){
       opts=opts||{};
       kind=String(kind||'');
-      if(kind!=='tasks' && kind!=='text') return Promise.resolve(normalFeedPosts||[]);
+      if(kind!=='tasks' && kind!=='text' && kind!=='normal') return Promise.resolve(normalFeedPosts||[]);
       var force=!!opts.force;
-      var loadKey=kind==='tasks'?'__gamesCorpusLoading':'__confessCorpusLoading';
-      var atKey=kind==='tasks'?'__gamesCorpusAt':'__confessCorpusAt';
+      var loadKey=kind==='tasks'?'__gamesCorpusLoading':(kind==='normal'?'__postsCorpusLoading':'__confessCorpusLoading');
+      var atKey=kind==='tasks'?'__gamesCorpusAt':(kind==='normal'?'__postsCorpusAt':'__confessCorpusAt');
       if(window[loadKey]) return window[loadKey];
       if(!force && window[atKey] && (Date.now()-window[atKey])<60000){
-        try{if(wallFilter===kind) renderNormalFeed({keepVisible:true})}catch(e){}
+        try{
+          if(wallFilter===kind || wallFilter==='all' || (kind==='normal' && wallFilter==='videos')){
+            renderNormalFeed({keepVisible:true});
+          }
+        }catch(e){}
         return Promise.resolve(normalFeedPosts||[]);
       }
       var tags=kind==='tasks'
         ? ['roulette','roulette_task','dice','exposure_dice','tic_tac_toe','ttt_challenge','challenge','challenge_proof','public_task','game_badge_roulette','game_badge_dice','game_badge_ttt','game_badge_challenge']
-        : ['confession','confessions','wall_text','confession_post'];
+        : (kind==='normal'
+          ? ['normal_feed','profile_gallery','profile_only']
+          : ['confession','confessions','wall_text','confession_post']);
       var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+      var pageSize=kind==='normal'?80:100;
+      var maxPages=kind==='text'?20:(kind==='normal'?25:20);
       window[loadKey]=Promise.resolve(
         typeof fetchSbPostsByTagsPaged==='function'
-          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:100,maxPages:20})
+          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:pageSize,maxPages:maxPages})
           : []
       ).then(function(rows){
         var mapped=[];
@@ -23113,6 +23067,7 @@ function pendingRouletteTasks(){
         // Keep only rows that actually match this chip (tag overlap can be noisy).
         mapped=mapped.filter(function(p){
           if(kind==='tasks') return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p);
+          if(kind==='normal') return typeof isWallNormalPost==='function'&&isWallNormalPost(p);
           return typeof isWallTextPost==='function'&&isWallTextPost(p);
         });
         if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
@@ -23136,10 +23091,13 @@ function pendingRouletteTasks(){
           }catch(eSort){}
           try{if(typeof writePostCache==='function') writePostCache('rs_wall_cache',normalFeedPosts)}catch(eC){}
           try{
-            if(wallFilter===kind){
-              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12;
+            // ALWAYS refresh ALL / VIDEOS / matching chip — corpus rows used to land
+            // in memory while ALL stayed stuck on the thin recent-window paint.
+            var shouldPaint=wallFilter===kind || wallFilter==='all' || (kind==='normal' && wallFilter==='videos') || (kind==='text' && wallFilter==='all');
+            if(shouldPaint){
+              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12 || wallFilter==='all';
               if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
-              renderNormalFeed({force:!!force && !keep, keepVisible:keep});
+              renderNormalFeed({force:!!force && !keep && wallFilter===kind, keepVisible:keep});
             }
           }catch(eRen){}
         }
@@ -23165,7 +23123,9 @@ function pendingRouletteTasks(){
     }
     function syncWallFilterChips(){
       document.querySelectorAll('#wall-filter-bar .wall-filter-chip').forEach(function(b){
-        var on=b.getAttribute('data-wall-filter')===wallFilter;
+        var chip=b.getAttribute('data-wall-filter');
+        // VIDEOS is a POSTS sub-view — keep the POSTS chip highlighted.
+        var on=chip===wallFilter || (wallFilter==='videos' && chip==='normal');
         b.classList.toggle('on',on);
         b.setAttribute('aria-selected',on?'true':'false');
       });
@@ -23177,6 +23137,7 @@ function pendingRouletteTasks(){
           box.classList.toggle('wall-text-mode', wallFilter==='text');
           box.classList.toggle('wall-roulette-mode', wallFilter==='tasks');
           box.classList.toggle('wall-tasks-mode', wallFilter==='tasks');
+          box.classList.toggle('wall-videos-mode', wallFilter==='videos');
         }
         var cta=document.getElementById('wall-tasks-cta')||document.getElementById('wall-roulette-cta');
         if(cta){
@@ -23188,24 +23149,53 @@ function pendingRouletteTasks(){
           if(wallFilter==='id_pea'){idPeaCta.style.display='block';idPeaCta.classList.add('is-on')}
           else{idPeaCta.style.display='none';idPeaCta.classList.remove('is-on')}
         }
-        syncWallPostsIntro(wallFilter==='normal');
+        syncWallPostsIntro(wallFilter==='normal' || wallFilter==='videos');
         syncWallConfessionsComposer(wallFilter==='text');
         syncWallDominantsMode();
       }catch(e){}
     }
     function syncWallPostsIntro(on){
       var el=document.getElementById('wall-posts-intro');
-      if(!el) return;
-      if(on){
-        el.hidden=false;
-        el.classList.add('is-on');
-        el.style.display='block';
-      }else{
-        el.hidden=true;
-        el.classList.remove('is-on');
-        el.style.display='none';
+      if(el){
+        if(on){
+          el.hidden=false;
+          el.classList.add('is-on');
+          el.style.display='block';
+        }else{
+          el.hidden=true;
+          el.classList.remove('is-on');
+          el.style.display='none';
+        }
+      }
+      var videosCta=document.getElementById('wall-videos-cta');
+      if(videosCta){
+        var showVideos=on;
+        if(showVideos){
+          videosCta.hidden=false;
+          videosCta.classList.add('is-on');
+          videosCta.style.display='block';
+        }else{
+          videosCta.hidden=true;
+          videosCta.classList.remove('is-on');
+          videosCta.style.display='none';
+        }
+        var openBtn=document.getElementById('btn-wall-videos');
+        var backBtn=document.getElementById('btn-wall-videos-back');
+        var note=document.getElementById('wall-videos-cta-note');
+        var inVideos=wallFilter==='videos';
+        if(openBtn) openBtn.style.display=inVideos?'none':'block';
+        if(backBtn) backBtn.style.display=inVideos?'block':'none';
+        if(note) note.textContent=inVideos?'Showing video publications · Most Recent / Most Interaction apply':'Video publications only · same sorting as POSTS';
       }
     }
+    function openWallVideosView(){
+      try{setWallFilter('videos')}catch(e){wallFilter='videos';try{syncWallFilterChips()}catch(e2){}try{renderNormalFeed({force:true})}catch(e3){}}
+    }
+    function closeWallVideosView(){
+      try{setWallFilter('normal')}catch(e){wallFilter='normal';try{syncWallFilterChips()}catch(e2){}try{renderNormalFeed({force:true})}catch(e3){}}
+    }
+    window.openWallVideosView=openWallVideosView;
+    window.closeWallVideosView=closeWallVideosView;
     function syncWallConfessionsComposer(on){
       var el=document.getElementById('wall-confessions-composer');
       if(!el) return;
@@ -23366,8 +23356,34 @@ function pendingRouletteTasks(){
       if(!isTimelessWallPost(p))return false;
       return !wallPostHasMedia(p);
     }
+    function isWallCatalogVideoPost(p){
+      // GoonTok / Videos catalog clips — permanent, but not Wall → POSTS feed items.
+      if(!p)return false;
+      try{
+        if(p._kind==='video') return true;
+        var tg=wallPostTagList(p);
+        if(tg.indexOf('goontok')>=0) return true;
+        if(tg.indexOf('video')>=0){
+          // Wall-composed uploads keep normal_feed / profile_* — those stay in POSTS.
+          if(tg.indexOf('normal_feed')>=0||tg.indexOf('profile_gallery')>=0||tg.indexOf('profile_only')>=0) return false;
+          return true;
+        }
+      }catch(e){}
+      return false;
+    }
+    window.isWallCatalogVideoPost=isWallCatalogVideoPost;
+    function isWallVideoPublication(p){
+      // Permanent posts that contain playable video (Wall-native or catalog).
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
+      if(isWallTimedPost(p))return false;
+      if(!isTimelessWallPost(p))return false;
+      if(typeof isVideoPost==='function') return !!isVideoPost(p);
+      return false;
+    }
+    window.isWallVideoPublication=isWallVideoPublication;
     function isWallNormalPost(p){
-      // POSTS (permanent): timeless photo/video community posts — not games / ID·PEA / confessions / timed.
+      // POSTS (permanent): timeless photo/video community posts — not games / ID·PEA / confessions / timed / GoonTok catalog.
       if(!p)return false;
       if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
@@ -23375,6 +23391,7 @@ function pendingRouletteTasks(){
       if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p))return false;
       if(isWallTimedPost(p))return false;
       if(isConfessionTaggedPost(p))return false;
+      if(isWallCatalogVideoPost(p))return false;
       if(!isTimelessWallPost(p))return false;
       // Text-only / confession posts live under CONFESSIONS, not POSTS.
       if(!wallPostHasMedia(p))return false;
@@ -23471,7 +23488,11 @@ function pendingRouletteTasks(){
       }
       // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
       if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
-      // Regular posts = community posts that are not timed / games / ID / PEA / confessions.
+      // VIDEOS = permanent publications that contain video (opened from POSTS banner).
+      if(filter==='videos'||filter==='video'||filter==='wall_videos'){
+        return !!(typeof isWallVideoPublication==='function'&&isWallVideoPublication(p));
+      }
+      // Regular posts = community posts that are not timed / games / ID / PEA / confessions / catalog clips.
       if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return false;
       if(isWallTimedPost(p)) return false;
       if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
@@ -23480,7 +23501,8 @@ function pendingRouletteTasks(){
       }
       if(filter==='generated') return false;
       if(isWallTextPost(p)) return false;
-      if(!isWallNativePost(p) && filter!=='generated') return false;
+      if(isWallCatalogVideoPost(p) && filter!=='videos') return false;
+      if(!isWallNativePost(p) && filter!=='generated' && filter!=='videos') return false;
       if(filter==='normal') return isWallNormalPost(p);
       if(filter==='following') return isWallFollowingPost(p);
       if(filter==='new') return isWallNewPost(p);
@@ -23595,13 +23617,21 @@ function pendingRouletteTasks(){
     window.wallFeedGroupedHtml=wallFeedGroupedHtml;
     function buildWallFilteredList(){
       var q=(normalFeedQuery||'').trim().toLowerCase();
-      var mixed=(normalFeedPosts||[]).concat(posts||[]).concat(window.__videoCache||[]);
+      // Do NOT merge the full GoonTok __videoCache into Wall → POSTS / ALL.
+      // That flooded permanent posts with older catalog clips and broke Most Recent.
+      // VIDEOS view may include catalog clips that are already in normalFeedPosts or posts.
+      var mixed=(normalFeedPosts||[]).concat(posts||[]);
+      if((wallFilter||'')==='videos'){
+        try{mixed=mixed.concat(window.__videoCache||[])}catch(eVid){}
+      }
       var list=dedupePostList(mixed.slice()).filter(function(p){
         if(!p||p.id==null)return false;
         if(typeof isDeletedId==='function'&&isDeletedId(p.id))return false;
         if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return false;
         if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
         var exp=Number(p.expires||0);
+        // Expired timed exposures leave Wall — permanent (null/0/far-future) stay.
+        // Do not treat far-future permanent expiry as "gone after 24h".
         if(exp>0 && exp<=Date.now() && exp<Date.now()+60*24*3600*1000) return false;
         var media=String((p.image||p.media_url||'')+(p.images||[]).join(' '));
         if(media.indexOf('1792566465151')>=0) return false;
@@ -23619,7 +23649,12 @@ function pendingRouletteTasks(){
         }catch(e){}
         return true;
       });
-      var sortByCreated=function(a,b){return (Number(b.created)||0)-(Number(a.created)||0)};
+      // Most Recent = actual created_at descending (no wallRankScore / age penalty here).
+      var sortByCreated=function(a,b){
+        var cb=Number(b&&b.created||0)||0, ca=Number(a&&a.created||0)||0;
+        if(cb!==ca) return cb-ca;
+        return String(b&&b.id||'').localeCompare(String(a&&a.id||''));
+      };
       var sortByInteraction=function(a,b){
         var ib=wallInteractionScore(b), ia=wallInteractionScore(a);
         if(ib!==ia) return ib-ia;
@@ -23706,10 +23741,11 @@ function pendingRouletteTasks(){
           });
           return;
         }
-        if((wallFilter==='tasks'||wallFilter==='text') && typeof ensureWallCategoryCorpus==='function'){
-          var catAt=wallFilter==='tasks'?window.__gamesCorpusAt:window.__confessCorpusAt;
+        if((wallFilter==='tasks'||wallFilter==='text'||wallFilter==='normal'||wallFilter==='videos') && typeof ensureWallCategoryCorpus==='function'){
+          var corpusKind=wallFilter==='videos'?'normal':wallFilter;
+          var catAt=corpusKind==='tasks'?window.__gamesCorpusAt:(corpusKind==='normal'?window.__postsCorpusAt:window.__confessCorpusAt);
           if(!catAt){
-            ensureWallCategoryCorpus(wallFilter,{force:true,keepVisible:true}).then(function(){
+            ensureWallCategoryCorpus(corpusKind,{force:true,keepVisible:true}).then(function(){
               try{
                 window.__wallRest=null;
                 var nextCat=buildWallFilteredList();
@@ -23814,6 +23850,7 @@ function pendingRouletteTasks(){
         moment:'Nothing on the wall yet. Post something.',
         all:'Nothing in All Posts yet. Publish a post, confession, or game proof.',
         normal:'No permanent posts yet.',
+        videos:'No video publications yet.',
         id:'No ID publications yet.',
         pea:'No PEA publications yet.',
         generated:'No generated IDs / PEAs yet.',
@@ -24834,7 +24871,7 @@ function pendingRouletteTasks(){
       }
       var u=document.getElementById('sv-user');
       var a=document.getElementById('sv-ago');
-      if(u)u.textContent='@'+(typeof shortDisplayUser==='function'?shortDisplayUser(s.user||'anon'):(s.user||'anon'));
+      if(u)u.textContent='@'+(s.user||'anon');
       if(a)a.textContent=typeof ago==='function'?ago(s.at):'';
       var av=document.getElementById('sv-av');
       if(av){
@@ -25825,7 +25862,7 @@ function pendingRouletteTasks(){
         // Note: .gt-keep / .gt-ext / .dx-ext already handled above — not excluded here.
         // Avatar / @username open the profile — do not steal those taps for openDetail.
         if(el.closest('.av,.normal-feed-post-user'))return false;
-        if(el.closest('.modal-bg,.bottom-nav,.nav-row,.feed-float-switch,#feed-float-switch,.gt-rail,.gt-top,.gt-scroller,.gt-slide,.feat-dots,.feat-nav,.feat-prev,.feat-next,.dx-actions,.dx-thumbs,.dx-nav,input,textarea,a,#react-picker,#need-coins-modal,#soft-pay-modal,#boost-modal,#lightbox,.tasks-entry,.wall-filter-bar,.wall-sort-bar,.wall-quick-actions,.wall-filter-chip,.wall-sort-chip,#wall-roulette-cta,#wall-tasks-cta,#wall-id-pea-cta,#wall-confessions-composer,.wall-confessions-composer,.wall-head,#btn-create-normal-post-explore,.entry-ico,.gender-filter,#feed-gender-filter,#feed-gender-row,.gender-btn,.feed-sort-row,.feed-search-wrap'))return false;
+        if(el.closest('.modal-bg,.bottom-nav,.nav-row,.feed-float-switch,#feed-float-switch,.gt-rail,.gt-top,.gt-scroller,.gt-slide,.feat-dots,.feat-nav,.feat-prev,.feat-next,.dx-actions,.dx-thumbs,.dx-nav,input,textarea,a,#react-picker,#need-coins-modal,#soft-pay-modal,#boost-modal,#lightbox,.tasks-entry,.wall-filter-bar,.wall-sort-bar,.wall-quick-actions,.wall-filter-chip,.wall-sort-chip,#wall-roulette-cta,#wall-tasks-cta,#wall-id-pea-cta,#wall-videos-cta,#wall-confessions-composer,.wall-confessions-composer,.wall-head,#btn-create-normal-post-explore,.entry-ico,.gender-filter,#feed-gender-filter,#feed-gender-row,.gender-btn,.feed-sort-row,.feed-search-wrap'))return false;
         // Spotlight: open on tap, but ignore right after a horizontal swipe.
         if(el.closest('.feat-carousel,#feat-carousel,.feat-slide') && window.__featSwipeUntil && Date.now()<window.__featSwipeUntil) return false;
         // Wall / Explore explicit open targets must react on first pointerup (not wait for delayed click).
@@ -26091,7 +26128,7 @@ function pendingRouletteTasks(){
         +'<div style="padding:0 14px 8px;font-size:11px;color:var(--muted);line-height:1.35">Most liked photo from the last 24 hours. Updates every 24 hours.</div>'
         +(src?'<img src="'+feedThumb(src,640)+'" data-orig="'+src+'" alt="" decoding="async" style="width:100%;max-height:320px;object-fit:cover;display:block" onerror="this.onerror=null;if(this.dataset.orig)this.src=this.dataset.orig"/>':'')
         +'<div style="padding:12px 14px 14px">'
-        +'<div style="font-weight:800;color:var(--orange)">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user||''):(p.user||''))+'</div>'
+        +'<div style="font-weight:800;color:var(--orange)">@'+esc(p.user||'')+'</div>'
         +'<div style="font-size:13px;margin:4px 0 10px">'+esc((p.title||'').slice(0,80))+'</div>'
         +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">❤️ '+(p.likes||0)+' · 👀 '+displayViews(p.views||0)+'</div>'
         +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
@@ -26149,10 +26186,12 @@ function pendingRouletteTasks(){
     function wallMergeLocalExtras(list){
       list=list||[];
       try{
-        (posts||[]).concat(window.__videoCache||[]).forEach(function(p){
+        // Merge local `posts` only — never dump the full GoonTok __videoCache into Wall.
+        // Catalog clips belong in Videos / VIDEOS sub-view, not mixed into POSTS chronology.
+        (posts||[]).forEach(function(p){
           if(!p||isDeletedId(p.id))return;
+          if(typeof isWallCatalogVideoPost==='function' && isWallCatalogVideoPost(p)) return;
           // Timed/Extended exposures stay on Feed → EXTENDED; matchesWallFilter excludes them from All Posts.
-          // Still merge so other destinations (detail, profile) can resolve the row.
           if(!list.some(function(x){return String(x.id)===String(p.id)})) list.push(p);
         });
       }catch(e){}
@@ -26246,21 +26285,25 @@ function pendingRouletteTasks(){
         function fetchWallSbPage(offset, limit){
           // Progressive Wall discovery — CF /feed is usually empty, so SB offset
           // paging is required or older Wall / confession / game posts never arrive.
+          // CRITICAL: page permanent Wall-tagged rows only. A global created_at page
+          // is ~75% Extended/Stories/GoonTok → first paint often had ≤3 confessions
+          // and looked "done" while most Wall content was still pages away.
           offset=Math.max(0, Number(offset)||0);
           limit=Math.max(12, Math.min(80, Number(limit)||40));
+          var WALL_SB_FILTER='expires_at=is.null&or=(tags.cs.%7Bnormal_feed%7D,tags.cs.%7Bconfession%7D,tags.cs.%7Bconfessions%7D,tags.cs.%7Bwall_text%7D,tags.cs.%7Bconfession_post%7D,tags.cs.%7Bgenerated_id%7D,tags.cs.%7Bgenerated_pea%7D,tags.cs.%7Bidcard%7D,tags.cs.%7Bpea%7D,tags.cs.%7Broulette%7D,tags.cs.%7Bdice%7D,tags.cs.%7Btic_tac_toe%7D,tags.cs.%7Bpublic_task%7D,tags.cs.%7Bchallenge_proof%7D,tags.cs.%7Bprofile_gallery%7D)&order=created_at.desc&offset='+offset;
           function pack(rows, ok){
             rows=Array.isArray(rows)?rows:[];
             // ok:false means transport/timeout/error — must NOT flip __wallDone.
             return {rawCount:rows.length, mapped:mapWallRows(rows), ok:ok!==false};
           }
           if(typeof fetchPublicSbPosts==='function'){
-            return Promise.resolve(fetchPublicSbPosts('order=created_at.desc&offset='+offset, limit))
+            return Promise.resolve(fetchPublicSbPosts(WALL_SB_FILTER, limit))
               .then(function(rows){return pack(rows, true)})
               .catch(function(){return pack([], false)});
           }
           if(typeof sb==='undefined' || !sb) return Promise.resolve(pack([], false));
           return sbQueryTimeout(
-            sb.from('posts').select(WALL_SB_COLS).order('created_at',{ascending:false}).range(offset, offset+limit-1).then(function(res){
+            sb.from('posts').select(WALL_SB_COLS).is('expires_at', null).or('tags.cs.{normal_feed},tags.cs.{confession},tags.cs.{confessions},tags.cs.{wall_text},tags.cs.{confession_post},tags.cs.{generated_id},tags.cs.{generated_pea},tags.cs.{idcard},tags.cs.{pea},tags.cs.{roulette},tags.cs.{dice},tags.cs.{tic_tac_toe},tags.cs.{public_task},tags.cs.{challenge_proof},tags.cs.{profile_gallery}').order('created_at',{ascending:false}).range(offset, offset+limit-1).then(function(res){
               if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return pack([], false); }
               return pack((res&&res.data)||[], true);
             }),
@@ -26347,6 +26390,7 @@ function pendingRouletteTasks(){
                 if(typeof isPeaOrIdPost==='function' && isPeaOrIdPost(p)) return true;
                 if(typeof isGameTaskWallPost==='function' && isGameTaskWallPost(p)) return true;
                 if(typeof isWallTextPost==='function' && isWallTextPost(p)) return true;
+                if(typeof isWallNormalPost==='function' && isWallNormalPost(p)) return true;
                 return false;
               }));
             }
@@ -26374,30 +26418,46 @@ function pendingRouletteTasks(){
         try{renderWallTopics()}catch(e){}
         try{prefetchAvatars(normalFeedPosts.slice(0,window.__wallVisible||8)).then(function(){try{paintAvatarsInDom()}catch(e){}})}catch(e){}
         if(!more && !quiet){
-          // Background: ID/PEA + GAMES + CONFESSIONS tag corpora + wider CF enrich.
+          // Background enrich — run ID/PEA, GAMES, CONFESSIONS, POSTS corpora in
+          // parallel so one category never blocks another. Each corpus re-renders
+          // ALL (and its own chip) when rows arrive; never flash a thin first page
+          // as the complete feed.
           var wallBeforeSb=(normalFeedPosts&&normalFeedPosts.length)||0;
           var hadCards=false;
           try{hadCards=!!document.querySelector('#explore-normal-posts article.normal-feed-post, #normal-feed-posts article.normal-feed-post')}catch(e){}
-          Promise.resolve(mergeSbIdPeaInto(normalFeedPosts||[])).then(function(merged){
-            return fetchWallSbRecent(80).then(function(moreRecent){
-              pushWallUnique(merged||normalFeedPosts||[], moreRecent||[]);
-              try{window.__wallSbOffset=Math.max(Number(window.__wallSbOffset)||0, 80)}catch(eOff){}
-              return merged||normalFeedPosts||[];
-            });
-          }).then(function(merged){
-            var after=(merged&&merged.length)||0;
-            if(after>wallBeforeSb || (after>0 && wallBeforeSb===0)){
-              normalFeedPosts=pinBrandNewFirst((merged||[]).sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), BRAND_NEW_MS);
-              try{writePostCache('rs_wall_cache',normalFeedPosts)}catch(e){}
-              // Remount only when recovering from empty/Loading shell — otherwise soft merge.
-              renderNormalFeed({force:!hadCards,keepVisible:true});
+          function softWallRefreshFromCorpus(){
+            try{
+              normalFeedPosts=pinBrandNewFirst((normalFeedPosts||[]).sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), BRAND_NEW_MS);
+              writePostCache('rs_wall_cache',normalFeedPosts);
+            }catch(e){}
+            try{renderNormalFeed({force:!hadCards && !(normalFeedPosts&&normalFeedPosts.length), keepVisible:true})}catch(eRen){}
+          }
+          // Wider permanent Wall page (same filter as fetchWallSbPage) — advance
+          // offset only by what this enrich actually covers from 0, never jump past
+          // an unfetched gap if the first page was smaller.
+          Promise.resolve(fetchWallSbRecent(80)).then(function(moreRecent){
+            var before=(normalFeedPosts&&normalFeedPosts.length)||0;
+            pushWallUnique(normalFeedPosts||[], moreRecent||[]);
+            var got=Array.isArray(moreRecent)?moreRecent.length:0;
+            if(got>0){
+              try{window.__wallSbOffset=Math.max(Number(window.__wallSbOffset)||0, got)}catch(eOff){}
+            }
+            if(((normalFeedPosts&&normalFeedPosts.length)||0)>before || (before===0 && wallBeforeSb===0)){
+              softWallRefreshFromCorpus();
             }
           }).catch(function(){});
-          // Prefetch GAMES + CONFESSIONS corpora so those chips are complete on first open.
+          // ID/PEA — independent of confession/games/posts corpora.
+          Promise.resolve(mergeSbIdPeaInto(normalFeedPosts||[])).then(function(merged){
+            if(merged && merged.length>wallBeforeSb){
+              normalFeedPosts=merged;
+              softWallRefreshFromCorpus();
+            }
+          }).catch(function(){});
           try{
             if(typeof ensureWallCategoryCorpus==='function'){
               ensureWallCategoryCorpus('tasks',{force:false,keepVisible:true});
               ensureWallCategoryCorpus('text',{force:false,keepVisible:true});
+              ensureWallCategoryCorpus('normal',{force:false,keepVisible:true});
             }
           }catch(eCatPrefetch){}
           if(!window.__wallEnriching){
@@ -28906,8 +28966,8 @@ function profileStatsHtml(userPosts, extra){
         html+=games2DailyTasksHtml(g2st);
       }
       html+=games2PendingTasksHtml();
-      html+=games2RedeemHtml(g2st,{registered:registered});
       if(registered){
+        html+=games2RedeemHtml(g2st);
         html+=games2HistoryHtml(g2st);
       }
 

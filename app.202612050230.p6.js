@@ -1,4 +1,371 @@
-/* Ruinexpose app chunk 7/8 build 202612050415 */
+/* Ruinexpose app chunk 7/8 build 202612050230 */
+    async function openUser(username){
+      try{if(username&&typeof reportDailyActivity==='function') reportDailyActivity('profile_visit', String(username).replace(/^@/,''))}catch(ePV){}
+      if(!userClickable(username))return;
+      var requested=String(username||'').replace(/^@/,'').trim();
+      if(!requested)return;
+      // Resolve aliases from local/cache first so first paint is instant; refresh in background.
+      try{seedKnownUsernameAliases()}catch(e){}
+      try{
+        var localAliases=loadLocalUsernameAliases();
+        Object.keys(localAliases||{}).forEach(function(k){__usernameAliasMap[k]=localAliases[k]});
+      }catch(e){}
+      username=resolveCurrentUsername(requested)||requested;
+      if(isUserBanned(username)){
+        toast('This account is banned');
+        return;
+      }
+      // Remember where we came from (search/explore) so Back does not dump to Extend.
+      try{
+        var act=document.querySelector('.panel.active');
+        var pid=act&&act.id||'';
+        if(pid && pid!=='panel-user'){
+          window.__userFrom=pid.replace('panel-','');
+        }
+      }catch(e){}
+      window.__openUserGen=(Number(window.__openUserGen)||0)+1;
+      var navGen=window.__openUserGen;
+      viewingUser=username;
+      var featBadge=isFeaturedProfile(username)?featuredProfileBadgeHtml():'';
+      function paintUserChrome(name){
+        var ut=document.getElementById('user-title');
+        if(ut){
+          if(isVerifiedUser(name)) ut.innerHTML=nameWithVerified(name)+featBadge;
+          else if(featBadge) ut.innerHTML='@'+esc(name)+featBadge;
+          else ut.textContent='@'+name;
+        }
+        var un=document.getElementById('user-name');
+        if(un){
+          if(isVerifiedUser(name)) un.innerHTML=nameWithVerified(name)+featBadge;
+          else if(featBadge) un.innerHTML='@'+esc(name)+featBadge;
+          else un.textContent='@'+name;
+        }
+      }
+      paintUserChrome(username);
+      var av=document.getElementById('user-avatar');
+      if(av){
+        var cachedAv=null;
+        try{cachedAv=avatarUrlFor(username)||avatarUrlFor(requested)}catch(e){}
+        if(cachedAv) av.innerHTML='<img src="'+cachedAv+'" alt=""/>';
+        else av.textContent=username.charAt(0).toUpperCase();
+      }
+      var bioEl=document.getElementById('user-bio');
+      if(bioEl) bioEl.innerHTML='<span style="color:var(--muted)">Loading profile…</span>';
+      var links=document.getElementById('user-links');
+      if(links) links.innerHTML='';
+      var ups=posts.filter(function(x){return sameAccountPost(x, username)});
+      var statsEl=document.getElementById('user-stats');
+      if(statsEl){
+        statsEl.innerHTML=profileStatsHtml(ups,{comments:0,saves:sumSavesOnPosts(ups),username:username,xp:0});
+      }
+      var upBox=document.getElementById('user-posts');
+      var gCount=document.getElementById('user-gallery-count');
+      if(upBox){
+        if(ups.length){
+          // Instant local posts so search→profile never looks frozen while SB/CF load.
+          upBox.innerHTML='<div class="user-posts-grid">'+ups.slice(0,24).map(function(p){return postCardHtml(p,true)}).join('')+'</div>';
+        }else{
+          upBox.innerHTML='<div class="gallery-empty">Loading gallery…</div>';
+        }
+      }
+      if(gCount) gCount.textContent=ups.length?(ups.length+' posts'):'';
+      var fb=document.getElementById('btn-follow');
+      var mb=document.getElementById('btn-msg-user');
+      var can=isRegistered()&&currentUser&&currentUser.name&&!accountNamesMatch(username, currentUser.name);
+      if(fb){fb.style.display=can?'inline-block':'none';fb.textContent='Follow'}
+      if(mb) mb.style.display=can?'inline-block':'none';
+      window.__profileFeedView='all';
+      // Paint-first: leave search immediately; never await network before showPanel.
+      showPanel('user');
+      try{setPanelRoute('user',{extra:username,replace:true})}catch(e){}
+      try{forceTop()}catch(e){}
+      try{loadFollowCounts(username,'user-follow-stats')}catch(e){}
+      try{paintProfileStoryRing('user-av-wrap', username, accountNamesMatch(username, currentUser&&currentUser.name))}catch(e){}
+
+      (async function(){
+        var stillHere=function(){return window.__openUserGen===navGen && normUserKey(viewingUser)===normUserKey(username)};
+        var p=null;
+        var otherXp=0;
+        try{await refreshUsernameAliasMap(false)}catch(e){}
+        if(!stillHere()) return;
+        var resolved=resolveCurrentUsername(requested)||requested;
+        if(resolved && normUserKey(resolved)!==normUserKey(username)){
+          username=resolved;
+          viewingUser=username;
+          paintUserChrome(username);
+          try{setPanelRoute('user',{extra:username,replace:true})}catch(e){}
+        }
+        if(isUserBanned(username)){
+          toast('This account is banned');
+          try{showPanel(window.__userFrom||'explore')}catch(e){}
+          return;
+        }
+        try{
+          delete profileCache[username];
+          delete profileCache[requested];
+          p=await loadProfile(username,true);
+          if(!p && requested && normUserKey(requested)!==normUserKey(username)){
+            try{p=await loadProfile(requested,true)}catch(e){}
+          }
+        }catch(e){console.warn('profile load',e);p=null}
+        if(!stillHere()) return;
+        try{
+          if(sb){
+            var xr=await sbQueryTimeout(sb.from('profiles').select('xp').ilike('username',username).maybeSingle(),6000,{data:null,error:null});
+            if((!xr.data||xr.data.xp==null) && requested){
+              xr=await sbQueryTimeout(sb.from('profiles').select('xp').ilike('username',requested).maybeSingle(),6000,{data:null,error:null});
+            }
+            if(xr.data&&xr.data.xp!=null) otherXp=Number(xr.data.xp)||0;
+            if(p) p.xp=otherXp;
+            else if(xr.data) p={username:username,xp:otherXp};
+          }
+        }catch(e){console.warn('xp fetch',e)}
+        if(!stillHere()) return;
+        if(av){
+          if(p&&p.avatar_url) av.innerHTML='<img src="'+p.avatar_url+'" alt=""/>';
+          else av.textContent=username.charAt(0).toUpperCase();
+        }
+        try{paintProfileStoryRing('user-av-wrap', username, accountNamesMatch(username, currentUser&&currentUser.name))}catch(e){}
+        var pxu=parseProfileExtra(p&&p.bio?p.bio:'');
+        try{paintProfileBanner('user-banner', pxu.bn||'')}catch(eBn){}
+        if(bioEl) bioEl.innerHTML=(pxu.text?esc(pxu.text):'No bio yet')+profileChipsHtml(pxu);
+        if(links){
+          links.innerHTML='';
+          if(p&&p.twitter){var _tw=String(p.twitter).trim();if(_tw.indexOf('http')===0){_tw=_tw.replace(/^.*x\.com\//i,'').replace(/^.*twitter\.com\//i,'').split(/[/?#]/)[0];}_tw=_tw.replace(/^@/,'');links.innerHTML+='<a href="'+linkUrl(p.twitter,'x')+'" target="_blank" rel="noopener">𝕏 @'+esc(_tw||'twitter')+'</a>';}
+          if(p&&p.telegram){var _tg=String(p.telegram).trim();if(/t\.me\//i.test(_tg)){_tg=_tg.replace(/^.*t\.me\//i,'').split(/[/?#]/)[0];}else{_tg=_tg.replace(/^@/,'');}links.innerHTML+='<a href="'+linkUrl(p.telegram,'tg')+'" target="_blank" rel="noopener">✈️ @'+esc(_tg||'telegram')+'</a>';}
+          if(p&&p.link){links.innerHTML+='<a href="'+linkUrl(p.link,'web')+'" target="_blank" rel="noopener">🔗 Link</a>';}
+        }
+        can=isRegistered()&&currentUser&&currentUser.name&&!accountNamesMatch(username, currentUser.name);
+        if(fb){
+          fb.style.display=can?'inline-block':'none';fb.textContent='Follow';
+          if(can&&sb){
+            sbQueryTimeout(sb.from('follows').select('*').eq('follower',currentUser.name).eq('following',username).maybeSingle(),5000,{data:null})
+              .then(function(r){if(stillHere()&&r&&r.data)fb.textContent='Following'});
+          }
+        }
+        if(mb) mb.style.display=can?'inline-block':'none';
+        ups=posts.filter(function(x){return sameAccountPost(x, username)});
+        try{paintJoinedDate('user-joined', p, ups)}catch(eJ){}
+        if(statsEl){
+          statsEl.innerHTML=profileStatsHtml(ups,{comments:0,saves:sumSavesOnPosts(ups),username:username,xp:otherXp});
+        }
+
+        var gallery=[];
+        var uname=normUserKey(username);
+        var galleryTimedOut=false;
+        try{
+          var sbRows=await sbQueryTimeout(Promise.resolve(fetchSbPostsForAccount(username,{limit:120})).catch(function(){return[]}),10000,null);
+          if(sbRows==null){ galleryTimedOut=true; sbRows=[]; }
+          (sbRows||[]).forEach(function(item){
+            if(!item)return;
+            applyDisplayUsernameToPost(item);
+            gallery.push(item);
+            if(!posts.some(function(pp){return String(pp.id)===String(item.id)}))posts.push(item);
+          });
+        }catch(e){console.warn('sb user gallery',e)}
+        if(!stillHere()) return;
+        try{
+          var cf=await fetchCfFeed();
+          (cf||[]).forEach(function(row){
+            var who=String(row.username||row.user||'');
+            if(!accountNamesMatch(who, username) && normUserKey(who)!==uname) return;
+            var item=cfRowToFeed(row);
+            if(!item)return;
+            item._cf=true;
+            applyDisplayUsernameToPost(item);
+            if(!gallery.some(function(g){return String(g.id)===String(item.id)})) gallery.push(item);
+            if(!posts.some(function(pp){return String(pp.id)===String(item.id)}))posts.push(item);
+          });
+        }catch(e){console.warn('gallery',e)}
+        if(!stillHere()) return;
+        try{
+          var localArch=JSON.parse(localStorage.getItem('rs_id_archive')||'[]')||[];
+          localArch.forEach(function(r){
+            if(!accountNamesMatch(r.username, username) && normUserKey(r.username)!==uname) return;
+            if(gallery.some(function(g){return String(g.id)===String(r.id)}))return;
+            var item={id:r.id,user:resolveCurrentUsername(r.username)||r.username,title:r.title||'',desc:r.description||'',tags:r.tags||[],created:new Date(r.created_at||Date.now()).getTime(),expires:0,views:r.views||0,likes:r.likes_count||0,image:r.image_url,images:r.image_url?[r.image_url]:[],featuredUntil:0,_cf:true};
+            gallery.push(item);
+            if(!posts.some(function(pp){return String(pp.id)===String(item.id)}))posts.push(item);
+          });
+        }catch(e){}
+        if(!gallery.length) gallery=(ups||[]).filter(function(pp){return !!pp});
+        window.__profileGalleryItems=gallery;
+        try{setupProfileFeedTabs()}catch(e){}
+        if(gCount) gCount.textContent=gallery.length?(gallery.length+' posts'):'';
+        try{paintJoinedDate('user-joined', p, gallery)}catch(eJ2){}
+        if(statsEl){
+          statsEl.innerHTML=profileStatsHtml(gallery,{comments:0,saves:sumSavesOnPosts(gallery),username:username,xp:otherXp});
+          if(gallery.length){
+            countCommentsForPosts(gallery.map(function(pp){return pp.id})).then(function(c){
+              if(!stillHere()||!statsEl)return;
+              statsEl.innerHTML=profileStatsHtml(gallery,{comments:c,saves:sumSavesOnPosts(gallery),username:username,xp:otherXp});
+            });
+          }
+        }
+        if(upBox){
+          if(!gallery.length){
+            upBox.innerHTML=galleryTimedOut
+              ? '<div class="gallery-empty">Couldn’t load posts. <button type="button" class="btn btn-ghost btn-sm" onclick="openUser(\''+String(username).replace(/'/g,'')+'\')">Retry</button></div>'
+              : '<div class="gallery-empty">No publications yet</div>';
+          }else{
+            var mineProf=false;
+            try{mineProf=!!(currentUser&&currentUser.name&&accountNamesMatch(username, currentUser.name))}catch(eM){}
+            // One continuous publication history — regular / games / extend / IDs / etc.
+            upBox.innerHTML=typeof profilePublicationsHtml==='function'
+              ? profilePublicationsHtml(gallery,{mine:mineProf,empty:'No publications yet'})
+              : '<div class="user-posts-grid">'+gallery.map(function(pp){return postCardHtml(pp,true)}).join('')+'</div>';
+            try{setupProfileGallerySwipes()}catch(e){}
+          }
+        }
+        if(!p && !gallery.length && !ups.length){
+          try{toast('Profile could not be fully loaded')}catch(e){}
+        }
+      })().catch(function(err){
+        console.warn('openUser',err);
+        try{
+          if(window.__openUserGen===navGen && upBox && /Loading gallery/.test(upBox.innerHTML||'')){
+            upBox.innerHTML='<div class="gallery-empty">Couldn’t open profile. <button type="button" class="btn btn-ghost btn-sm" onclick="openUser(\''+String(username).replace(/'/g,'')+'\')">Retry</button></div>';
+          }
+        }catch(e){}
+        try{toast('Couldn’t load this profile')}catch(e2){}
+      });
+    }
+    window.openUser=openUser;
+    function compressVideoFile(file){
+      return new Promise(function(resolve,reject){
+        if(!file)return reject(new Error('no file'));
+        if(file.size>100*1024*1024)return reject(new Error('Video over 100 MB'));
+        if(file.size<40*1024*1024){
+          var r=new FileReader();
+          r.onload=function(){resolve(r.result)};
+          r.onerror=reject;r.readAsDataURL(file);return;
+        }
+        var url=URL.createObjectURL(file);
+        var v=document.createElement('video');
+        v.muted=true;v.playsInline=true;v.src=url;
+        v.onloadeddata=function(){
+          try{
+            var w=v.videoWidth||640,h=v.videoHeight||360;
+            var max=720;
+            if(w>max){h=Math.round(h*max/w);w=max}
+            var c=document.createElement('canvas');c.width=w;c.height=h;
+            var ctx=c.getContext('2d');
+            var stream=c.captureStream(15);
+            var rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp8')?'video/webm;codecs=vp8':'video/webm',videoBitsPerSecond:900000});
+            var chunks=[];
+            rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data)};
+            rec.onstop=function(){
+              URL.revokeObjectURL(url);
+              var blob=new Blob(chunks,{type:'video/webm'});
+              var fr=new FileReader();
+              fr.onload=function(){resolve(fr.result)};
+              fr.onerror=reject;fr.readAsDataURL(blob);
+            };
+            rec.start();
+            var t=0,dur=Math.min(v.duration||20,45);
+            function tick(){
+              if(t>=dur){try{rec.stop()}catch(e){}return}
+              v.currentTime=t;
+              ctx.drawImage(v,0,0,w,h);
+              t+=1/15;
+              setTimeout(tick,70);
+            }
+            tick();
+          }catch(err){
+            var r=new FileReader();
+            r.onload=function(){resolve(r.result)};
+            r.onerror=reject;r.readAsDataURL(file);
+          }
+        };
+        v.onerror=function(){
+          var r=new FileReader();
+          r.onload=function(){resolve(r.result)};
+          r.onerror=reject;r.readAsDataURL(file);
+        };
+      });
+    }
+    async function handlePhoto(e){
+      var files=e.target.files;if(!files||!files.length)return;
+      var maxPhotos=getPhotoMax();
+      if(photos.length>=maxPhotos){toast('Max '+maxPhotos+' files');return}
+      toast('Compressing…');
+      try{
+        for(var i=0;i<files.length&&photos.length<maxPhotos;i++){
+          var f=files[i];
+          var isVid=/video|\.mp4|\.mov|\.webm/i.test((f.type||'')+' '+(f.name||''));
+          if(isVid){
+            if(f.size>100*1024*1024){toast('Video max 100 MB');continue}
+            toast('Compressing video…');
+            photos.push(await compressVideoFile(f));
+          }else{
+            if(f.size>20*1024*1024){toast('Photo too large');continue}
+            photos.push(await compressImage(f,1200,350000,0.68));
+          }
+        }
+        renderPhotoPreviews();
+        toast(photos.length+' file(s) ready');
+      }catch(err){toast((err&&err.message)||'Media error')}
+      e.target.value='';
+    }
+    
+    function compressDataUrl(dataUrl, maxW, maxBytes, quality){
+      maxW=maxW||900; maxBytes=maxBytes||200000; quality=quality||0.55;
+      return new Promise(function(resolve){
+        if(!dataUrl||dataUrl.indexOf('data:')!==0){resolve(dataUrl);return}
+        var img=new Image();
+        img.onload=function(){
+          try{
+            var w=img.width,h=img.height;
+            if(w>maxW){h=Math.round(h*maxW/w);w=maxW}
+            if(h>maxW){w=Math.round(w*maxW/h);h=maxW}
+            var c=document.createElement('canvas');c.width=w;c.height=h;
+            c.getContext('2d').drawImage(img,0,0,w,h);
+            var q=quality;
+            function enc(){
+              var out=c.toDataURL('image/jpeg',q);
+              var bytes=Math.floor((out.length-22)*0.75);
+              if(bytes>maxBytes && q>0.3){q-=0.07;enc();return}
+              resolve(out);
+            }
+            enc();
+          }catch(e){resolve(dataUrl)}
+        };
+        img.onerror=function(){resolve(dataUrl)};
+        img.src=dataUrl;
+      });
+    }
+    async function compressOnePost(row){
+      var raw=row.image_url;
+      if(!raw)return null;
+      // already URL and not huge base64
+      if(typeof raw==='string' && raw.indexOf('http')===0 && raw.indexOf('data:')!==0)return null;
+      var list=[];
+      try{list=parseImages(raw)}catch(e){list=raw?[raw]:[]}
+      if(!list.length)return null;
+      var needs=list.some(function(s){return s&&s.indexOf('data:')===0});
+      if(!needs)return null;
+      var out=[];
+      for(var i=0;i<list.length;i++){
+        var src=list[i];
+        if(!src)continue;
+        if(src.indexOf('data:')===0){
+          var small=await compressDataUrl(src,1200,350000,0.68);
+          var blob=dataUrlToBlob(small);
+          if(blob&&sb){
+            try{
+              var path='feed/opt_'+row.id+'_'+i+'_'+Date.now()+'.jpg';
+              var up=await sb.storage.from('posts').upload(path,blob,{contentType:'image/jpeg',upsert:true});
+              if(!up.error){
+                var pub=sb.storage.from('posts').getPublicUrl(path);
+                out.push((pub.data&&pub.data.publicUrl)||small);
+              } else out.push(small);
+            }catch(e){out.push(small)}
+          } else out.push(small);
+        } else out.push(src);
+      }
+      if(!out.length)return null;
+      return out.length===1?out[0]:JSON.stringify(out);
+    }
     async function compressOldPosts(){
       if(!sb){toast('DB offline');return}
       var st=document.getElementById('compress-status');
@@ -5117,326 +5484,3 @@ async function onIdFace(e){
       el.style.display='block';
       el.textContent=text;
     }
-    async function submitFreeRemovalForm(){
-      var btn=document.getElementById('btn-free-removal-submit');
-      if(btn && btn.disabled) return;
-      if(window.__freeRemovalSubmitting) return;
-      var contentUrl=String((document.getElementById('fr-content-url')||{}).value||'').trim();
-      var email=String((document.getElementById('fr-email')||{}).value||'').trim();
-      var reason=String((document.getElementById('fr-reason')||{}).value||'').trim();
-      var info=String((document.getElementById('fr-info')||{}).value||'').trim();
-      var website=String((document.getElementById('fr-website')||{}).value||'').trim();
-      setFreeRemovalError('');
-      if(!contentUrl){setFreeRemovalError('Content URL is required.');toast('Content URL is required.');return}
-      // Email is OPTIONAL — only validate format when the user typed something.
-      if(email && email.indexOf('@')<0){setFreeRemovalError('Email is invalid. Leave it blank or enter a valid address.');toast('Email is invalid.');return}
-      if(!reason){setFreeRemovalError('Select a reason for reporting.');toast('Select a reason.');return}
-      // Prevent accidental duplicate submits of the same URL within 2 minutes.
-      try{
-        var dupKey=String(contentUrl).toLowerCase()+'|'+String(reason);
-        var last=window.__freeRemovalLastOk;
-        if(last && last.key===dupKey && (Date.now()-last.at)<120000){
-          var wrapDup=document.getElementById('free-removal-form-wrap');
-          var confDup=document.getElementById('free-removal-confirm');
-          var msgDup=document.getElementById('free-removal-confirm-msg');
-          if(msgDup) msgDup.textContent=last.message||'Your request has been received. Our team will review it.';
-          if(wrapDup) wrapDup.style.display='none';
-          if(confDup) confDup.style.display='block';
-          toast('Report already submitted');
-          return;
-        }
-      }catch(eDup){}
-      window.__freeRemovalSubmitting=true;
-      if(btn){btn.disabled=true;btn.textContent='Submitting…'}
-      try{
-        var reporter='';
-        try{reporter=String((currentUser&&currentUser.name)||coinUserId()||getAnonSessionId()||'')}catch(eR){}
-        var idemKey='';
-        try{
-          if(window.crypto&&crypto.randomUUID) idemKey=crypto.randomUUID();
-          else idemKey='fr_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
-        }catch(eId){idemKey='fr_'+Date.now().toString(36)}
-        var r=await fetchWithTimeout('/api/removal-request',{
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({
-            action:'submit',
-            content_url:contentUrl,
-            contact_email:email||'',
-            reason:reason,
-            additional_info:info,
-            post_id:window.__freeRemovalPostId||'',
-            author_id:window.__freeRemovalAuthorId||'',
-            content_type:window.__freeRemovalContentType||'',
-            reporter_id:reporter||'',
-            website:website,
-            idempotency_key:idemKey
-          }),
-          cache:'no-store'
-        },25000);
-        var j=await r.json().catch(function(){return{}});
-        if(!r.ok||!j||!j.ok){
-          var errEn=(j&&(j.message||j.error))||'Could not submit your report. Please try again.';
-          if(j&&j.error==='persist_failed') errEn=j.message||'Could not save your report. Please try again.';
-          try{console.error('[removal-request] submit failed', j||{status:r.status})}catch(eLog){}
-          setFreeRemovalError(errEn);
-          toast(errEn);
-          return;
-        }
-        var okMsg=(j&&j.message)||'Your request has been received. Our team will review it.';
-        try{
-          window.__freeRemovalLastOk={
-            key:String(contentUrl).toLowerCase()+'|'+String(reason),
-            at:Date.now(),
-            id:j.id||j.public_id||'',
-            message:okMsg
-          };
-        }catch(eOk){}
-        var wrap=document.getElementById('free-removal-form-wrap');
-        var conf=document.getElementById('free-removal-confirm');
-        var msg=document.getElementById('free-removal-confirm-msg');
-        if(msg) msg.textContent=okMsg;
-        if(wrap) wrap.style.display='none';
-        if(conf) conf.style.display='block';
-      }catch(e){
-        var netErr='Network error. Your details were kept — please try again.';
-        try{console.error('[removal-request] network error', e)}catch(eLog2){}
-        setFreeRemovalError(netErr);
-        toast(netErr);
-      }finally{
-        window.__freeRemovalSubmitting=false;
-        if(btn){btn.disabled=false;btn.textContent='Submit report'}
-      }
-    }
-    window.submitFreeRemovalForm=submitFreeRemovalForm;
-    function setupFreeRemovalUi(){
-      mountFreeRemovalSlots();
-      var m=document.getElementById('free-removal-modal');
-      if(m) m.onclick=function(e){if(e.target===m)closeModals()};
-      var x=document.getElementById('btn-free-removal-x');
-      if(x) x.onclick=closeModals;
-      var c=document.getElementById('btn-free-removal-cancel');
-      if(c) c.onclick=closeModals;
-      var d=document.getElementById('btn-free-removal-done');
-      if(d) d.onclick=closeModals;
-      var s=document.getElementById('btn-free-removal-submit');
-      if(s) s.onclick=function(){submitFreeRemovalForm()};
-    }
-    async function adminFreeRemovalAuthHeaders(){
-      var token='';
-      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
-      if(!token){
-        try{token=await cfAdminLogin()}catch(e){token=''}
-      }
-      if(!token) throw new Error('Admin login required');
-      return {Authorization:'Bearer '+token,'Content-Type':'application/json'};
-    }
-    async function adminFreeRemovalApi(body){
-      var headers=await adminFreeRemovalAuthHeaders();
-      var r=await fetchWithTimeout('/api/removal-request',{
-        method:'POST',headers:headers,body:JSON.stringify(body||{}),cache:'no-store'
-      },55000);
-      var j=await r.json().catch(function(){return{}});
-      if(r.status===401){
-        try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){}
-        headers=await adminFreeRemovalAuthHeaders();
-        r=await fetchWithTimeout('/api/removal-request',{
-          method:'POST',headers:headers,body:JSON.stringify(body||{}),cache:'no-store'
-        },55000);
-        j=await r.json().catch(function(){return{}});
-      }
-      if(!r.ok||(j&&j.ok===false&&!j.status)) throw new Error((j&&j.error)||('HTTP '+r.status));
-      return j;
-    }
-    function mapSbContentRemovalReport(rep){
-      if(!rep) return null;
-      var payload={};
-      try{payload=JSON.parse(String(rep.reason||'{}'))}catch(e){return null}
-      if(!payload||payload.type!=='content_removal') return null;
-      return {
-        id:payload.cf_request_id||payload.public_id||('RPT-'+rep.id),
-        public_id:payload.public_id||String(rep.id),
-        content_url:payload.content_url||'',
-        contact_email:payload.contact_email||null,
-        reason:payload.reason||'other_privacy',
-        additional_info:payload.additional_info||'',
-        post_id:String(payload.post_id||rep.post_id||''),
-        status:payload.status||'pending',
-        priority:Number(payload.priority||0)||0,
-        created_at:payload.created_at||rep.created_at,
-        storage:'reports'
-      };
-    }
-    async function loadFreeRemovalsFromReports(){
-      if(!window.sb) return [];
-      try{
-        var rn=await sb.from('reports').select('*').eq('from_user','content_removal').order('created_at',{ascending:false}).limit(80);
-        return (rn.data||[]).map(mapSbContentRemovalReport).filter(Boolean);
-      }catch(e){return []}
-    }
-    async function renderAdminFreeRemovals(){
-      var box=document.getElementById('admin-free-removal-list');
-      var detail=document.getElementById('admin-free-removal-detail');
-      if(detail){detail.style.display='none';detail.innerHTML=''}
-      if(!box) return;
-      box.innerHTML='<div class="empty">Loading Removal Requests…</div>';
-      try{
-        var rows=[];
-        var apiOk=false;
-        try{
-          var headers=await adminFreeRemovalAuthHeaders();
-          var r=await fetchWithTimeout('/api/removal-request?status=open&limit=80',{headers:headers,cache:'no-store'},12000);
-          var j=await r.json().catch(function(){return{}});
-          if(r.ok&&j&&j.ok&&Array.isArray(j.requests)){
-            rows=j.requests;
-            apiOk=true;
-          }
-        }catch(eApi){}
-        // Durable fallback: public.reports always holds content_removal rows.
-        if(!apiOk||!rows.length){
-          var mirrored=await loadFreeRemovalsFromReports();
-          if(mirrored.length){
-            var open=mirrored.filter(function(x){
-              return ['pending','under_review','approved','cleanup_pending'].indexOf(String(x.status||'pending'))>=0;
-            });
-            if(!apiOk) rows=open;
-            else if(!rows.length) rows=open;
-          }
-        }
-        if(!apiOk&&!rows.length){
-          box.innerHTML='<div class="empty">Could not load requests<br><span style="font-size:12px">Admin auth or network error</span></div>';
-          return;
-        }
-        setAdminBadge('ab-freeremoval', rows.length);
-        if(!rows.length){
-          box.innerHTML='<div class="empty">No open Removal Requests<br><span style="font-size:12px">Public “Report / Request removal” submissions appear here.</span></div>';
-          return;
-        }
-        box.innerHTML=rows.map(function(row){
-          var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
-          var pri=Number(row.priority||0)>=70?'<span class="admin-fr-priority">PRIORITY</span>':'';
-          var when=(typeof formatAdminBogotaDateTime==='function')
-            ? formatAdminBogotaDateTime(row.created_at)
-            : (row.created_at?new Date(row.created_at).toLocaleString():'');
-          var st=freeRemovalStatusLabel(row.status||row.status_label||'pending');
-          var idAttr=JSON.stringify(String(row.id));
-          var stClass=(row.status==='rejected'?'bad':(row.status==='completed'||row.status==='resolved'?'ok':'pending'));
-          var pubUrl=String(row.content_url||'').trim();
-          var pubHref=pubUrl||'#';
-          return '<div class="admin-card admin-fr-card" data-fr-id="'+esc(String(row.id))+'">'
-            +'<div style="font-weight:900">Request #'+esc(String(row.id))+pri
-            +' <span class="admin-status '+stClass+'">'+esc(st)+'</span></div>'
-            +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#ddd">'+esc(when||'—')+'</b></div>'
-            +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
-            +'<div class="admin-fr-meta">Publication: <a href="'+esc(pubHref)+'" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;font-weight:700;word-break:break-all">'+(esc(pubUrl?String(pubUrl).slice(0,110):'(no URL)'))+'</a></div>'
-            +(row.additional_info?'<div class="admin-fr-meta">Additional: '+esc(String(row.additional_info).slice(0,160))+'</div>':'')
-            +'<div class="admin-fr-meta">Email: <span class="admin-fr-email">'+esc(row.contact_email||'(not provided)')+'</span>'
-            +(row.post_id?' · Post ID: #'+esc(String(row.post_id)):'')+'</div>'
-            +'<div class="admin-actions" style="margin-top:8px">'
-            +'<button class="btn btn-secondary btn-sm" type="button" onclick="openAdminFreeRemovalDetail('+idAttr+')">Open</button>'
-            +(pubUrl?'<a class="btn btn-secondary btn-sm" href="'+esc(pubHref)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center">Open publication</a>':'')
-            +(row.post_id?'<button class="btn btn-ghost btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View in app</button>':'')
-            +'</div></div>';
-        }).join('');
-        try{
-          if(!window.__frPollTimer){
-            window.__frPollTimer=setInterval(function(){
-              try{
-                if(window.__adminSec==='freeremoval' && typeof isSiteAdmin==='function' && isSiteAdmin()){
-                  renderAdminFreeRemovals();
-                }
-              }catch(eP){}
-            },20000);
-          }
-        }catch(ePoll){}
-      }catch(e){
-        box.innerHTML='<div class="empty">Could not load Removal Requests<br><span style="font-size:12px">'+esc((e&&e.message)||'error')+'</span></div>';
-      }
-    }
-    window.renderAdminFreeRemovals=renderAdminFreeRemovals;
-    async function openAdminFreeRemovalDetail(id){
-      var detail=document.getElementById('admin-free-removal-detail');
-      if(!detail) return;
-      detail.style.display='block';
-      detail.innerHTML='<div class="empty">Loading request #'+esc(String(id))+'…</div>';
-      try{
-        var headers=await adminFreeRemovalAuthHeaders();
-        var r=await fetchWithTimeout('/api/removal-request?id='+encodeURIComponent(String(id)),{headers:headers,cache:'no-store'},12000);
-        var j=await r.json().catch(function(){return{}});
-        if(!r.ok||!j||!j.ok||!j.request){
-          detail.innerHTML='<div class="empty">'+esc((j&&(j.message||j.error))||'not found')+'</div>';
-          return;
-        }
-        var row=j.request;
-        var post=j.post;
-        var keys=j.media_keys||row.media_keys||[];
-        var remaining=row.remaining_keys||[];
-        var reason=FREE_REMOVAL_REASON_LABELS[row.reason]||row.reason||'';
-        var del=row.deletion_result&&typeof row.deletion_result==='object'?row.deletion_result:{};
-        var idLit=JSON.stringify(String(row.id));
-        var stLabel=freeRemovalStatusLabel(row.status_label||row.status||'pending');
-        var pubUrl=String(row.content_url||'').trim();
-        detail.innerHTML='<div class="admin-card">'
-          +'<strong>Request #'+esc(String(row.id))+'</strong>'
-          +'<div class="admin-fr-meta">Status: <b>'+esc(stLabel)+'</b></div>'
-          +'<div class="admin-fr-meta">Arrived (Colombia): <b style="color:#ddd">'+esc((typeof formatAdminBogotaDateTime==='function'?formatAdminBogotaDateTime(row.created_at):'')||(row.created_at?new Date(row.created_at).toLocaleString():'—'))+'</b></div>'
-          +'<div class="admin-fr-meta">Public ID: '+esc(String(row.public_id||''))+'</div>'
-          +'<div class="admin-fr-meta">Publication URL: '+(pubUrl
-            ?('<a href="'+esc(pubUrl)+'" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;font-weight:700;word-break:break-all">'+esc(pubUrl)+'</a>')
-            :'—')+'</div>'
-          +'<div class="admin-fr-meta">Contact email: <span class="admin-fr-email">'+esc(row.contact_email||'(not provided)')+'</span></div>'
-          +'<div class="admin-fr-meta">Reason: '+esc(reason)+'</div>'
-          +'<div class="admin-fr-meta">Additional information: '+esc(row.additional_info||'—')+'</div>'
-          +'<div class="admin-fr-meta">Post ID: '+(row.post_id?('#'+esc(String(row.post_id))+(post?' · @'+esc(post.username||'')+' · '+esc(String(post.title||'').slice(0,60)):' · not found in DB')):'not identified')+'</div>'
-          +'<p style="font-size:12px;color:#fbbf24;margin:10px 0 0;line-height:1.4">Manual removal only — open the publication link, review evidence, then delete the post yourself. No automatic deletion from this panel.</p>'
-          +(row.admin_notes?'<div class="admin-fr-meta">Notes:<br><pre style="white-space:pre-wrap;font-size:11px;color:#ccc;margin:4px 0 0">'+esc(row.admin_notes)+'</pre></div>':'')
-          +'<div class="form-group" style="margin-top:10px"><label>Internal note</label><textarea id="fr-admin-note" rows="2" placeholder="Admin note…"></textarea></div>'
-          +'<div class="admin-actions">'
-          +(pubUrl?'<a class="btn btn-primary btn-sm" href="'+esc(pubUrl)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open publication</a>':'')
-          +(row.post_id?'<button class="btn btn-secondary btn-sm" type="button" onclick="openDetail('+JSON.stringify(String(row.post_id))+')">View in app</button>':'')
-          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("add_note",'+idLit+')\'>Save note</button>'
-          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("update_status",'+idLit+',"under_review")\'>Under review</button>'
-          +'<button class="btn btn-secondary btn-sm" type="button" onclick=\'adminFreeRemovalAction("update_status",'+idLit+',"resolved")\'>Mark resolved</button>'
-          +'<button class="btn btn-ghost btn-sm" type="button" onclick=\'adminFreeRemovalAction("reject",'+idLit+')\'>Reject</button>'
-          +'</div></div>';
-        try{detail.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}
-      }catch(e){
-        detail.innerHTML='<div class="empty">'+esc((e&&e.message)||'error')+'</div>';
-      }
-    }
-    window.openAdminFreeRemovalDetail=openAdminFreeRemovalDetail;
-    async function adminFreeRemovalAction(action, id, status){
-      try{
-        // Manual workflow only — never trigger automatic post deletion from the admin UI.
-        if(action==='approve_delete'||action==='retry_cleanup'||action==='process_cleanup_queue'){
-          toast('Automatic deletion is disabled. Open the publication link and remove it manually.');
-          return;
-        }
-        var body={action:action,id:id};
-        if(action==='update_status') body.status=status||'under_review';
-        if(action==='add_note'||action==='reject'){
-          var noteEl=document.getElementById('fr-admin-note');
-          body.note=noteEl?String(noteEl.value||''):'';
-        }
-        await adminFreeRemovalApi(body);
-        if(action==='reject') toast('Request rejected');
-        else if(action==='update_status'&&(status==='resolved'||status==='completed')) toast('Marked resolved (manual)');
-        else toast('Updated');
-        await renderAdminFreeRemovals();
-        if(action!=='reject') await openAdminFreeRemovalDetail(id);
-        try{refreshAdminBadges()}catch(e){}
-      }catch(e){
-        toast((e&&e.message)||'Action failed');
-      }
-    }
-    window.adminFreeRemovalAction=adminFreeRemovalAction;
-    async function adminFreeRemovalProcessQueue(){
-      try{
-        toast('Processing cleanup queue…');
-        var j=await adminFreeRemovalApi({action:'process_cleanup_queue'});
-        toast('Processed '+(j.processed||0)+' cleanup job(s)');
-        await renderAdminFreeRemovals();
-      }catch(e){toast((e&&e.message)||'Queue failed')}
-    }
-    window.adminFreeRemovalProcessQueue=adminFreeRemovalProcessQueue;
-
