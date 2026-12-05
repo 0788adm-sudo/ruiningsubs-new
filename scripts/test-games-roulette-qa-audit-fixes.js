@@ -51,6 +51,8 @@ assert(!app.includes(".select('id,username,user')"), 'comments select no longer 
 // —— Roulette confession + coin prize content ——
 assert(app.includes("loss_task:'confess_something'") && app.includes('questionText:'), 'roulette confessions use confess_something + questionText');
 assert(app.includes("rewardKind:'coins_10'") && app.includes("action:'claim_coins'"), 'roulette 10-coin prize claim path');
+assert(app.includes('coin_indices:'), 'roulette sends coin_indices with spin');
+assert(api.includes("error: 'no_coin_prize'"), 'claim_coins rejects non-prize plays');
 assert(htmlHasClaim(), 'Claim button present for coin prizes');
 
 function htmlHasClaim() {
