@@ -3203,7 +3203,7 @@ module.exports = async function handler(req, res) {
       var resultIdx = null;
       var diceRoll = null;
       if (game === 'roulette') {
-        var optionCount = Number(body.option_count || body.options_count || 30) || 30;
+        var optionCount = Number(body.option_count || body.options_count || 40) || 40;
         optionCount = Math.max(2, Math.min(60, Math.floor(optionCount)));
         if (result && result.idx != null && Number(result.idx) >= 0 && Number(result.idx) < optionCount) {
           // Ignore client-suggested idx — always server pick

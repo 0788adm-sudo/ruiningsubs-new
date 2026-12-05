@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612052000 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052000';
+/* Ruinexpose app bundle build 202612052145 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052145';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8967,6 +8967,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052000';
         if(typeof renderChallengesHub==='function') renderChallengesHub();
         try{renderProgressiveTasks('roulette')}catch(eR){}
         try{renderProgressiveTasks('dice')}catch(eD){}
+        // Keep recent-spin OPEN badges in sync after delete/skip/complete.
+        try{if(typeof renderRouletteHistory==='function') renderRouletteHistory()}catch(eH){}
       }catch(eUi){}
     }
     function skipGameTask(taskId, reason){
@@ -9515,9 +9517,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052000';
       var cid=String(spawnId||CONFESS_SOMETHING_CHALLENGE_ID);
       var def=null;
       try{def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null}catch(e){}
-      var fixedQ=String(base.questionText||base.question_text||'').trim();
+      var fixedQ=String(base.questionText||base.question_text||base.desc||'').trim();
       var keepTitle=!!(base.confession || fixedQ || base.keepTitle);
-      var title=keepTitle && base.title ? String(base.title) : ((def&&def.title)||'Confess something.');
+      var rawTitle=keepTitle && base.title ? String(base.title) : ((def&&def.title)||'Confess something.');
+      // Prefer the real prompt over placeholder wheel labels like "Confession 34".
+      var title=rawTitle;
+      if(/^confession\s*\d+$/i.test(String(rawTitle||'').trim()) && fixedQ){
+        title=fixedQ.length>72 ? (fixedQ.slice(0,69)+'…') : fixedQ;
+      }
       var desc=(def&&def.desc)||'Publish a confession using Wall → Confessions. Opening the section is not enough — it must be published.';
       if(fixedQ){
         desc='Answer this confession prompt and publish it with the Wall text/Confessions format.\n\n'+fixedQ;
@@ -9647,9 +9654,20 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052000';
       task=ensureConfessSomethingAssignment(task);
       var done=String(task.status)==='completed';
       var skipped=String(task.status)==='skipped';
-      var html='<div class="rs-games-hero"><div class="rs-games-kicker">LOSS TASK · CONFESSION</div>'
-        +'<div class="rs-games-title">'+esc(task.title||'Confess something.')+'</div>'
-        +'<div class="rs-games-meta">'+(done?'Completed · published to Confessions':(skipped?'Skipped':'Optional · write your answer and publish'))+'</div></div>'
+      var gameLabel=(function(){
+        var g=String(task.gameId||task.badge||'').toLowerCase();
+        if(g==='roulette') return 'ROULETTE';
+        if(g==='dice') return 'DICE';
+        if(g==='tic_tac_toe'||g==='triki'||g==='ttt') return 'TRIKI';
+        return 'CHALLENGE';
+      })();
+      var displayTitle=task.questionText||task.title||'Confess something.';
+      if(/^confession\s*\d+$/i.test(String(task.title||'').trim()) && task.questionText){
+        displayTitle=task.questionText;
+      }
+      var html='<div class="rs-games-hero"><div class="rs-games-kicker">'+esc(gameLabel)+' · CONFESSION</div>'
+        +'<div class="rs-games-title">'+esc(displayTitle)+'</div>'
+        +'<div class="rs-games-meta">'+(done?'Completed · published to Confessions':(skipped?'Skipped':'Write your answer — publishes to Wall → Confessions'))+'</div></div>'
         +'<div class="rs-game-card" style="margin-bottom:10px">'
         +'<div style="font-size:11px;font-weight:900;letter-spacing:.08em;color:#ffb35c;margin-bottom:6px">YOUR PROMPT</div>'
         +'<div style="font-weight:800;line-height:1.4;margin-bottom:8px">'+esc(task.questionText||'Confess something.')+'</div>'
@@ -11026,14 +11044,16 @@ window.redeemGames2Reward=redeemGames2Reward;
         wrap.style.display='block';
         wrap.classList.add('show');
         var activeId=window.__activeGameTaskId||'';
+        var shownN=pendingRows.length;
         var capNoteR=pendingRows.length>=PROGRESSIVE_TASK_MAX
-          ? '<div class="rt-cap-full">Capacity full ('+esc(capLabel)+'). Complete or delete a pending task before receiving another mission.</div>'
-          : '<div class="rt-cap">Active '+esc(capLabel)+'</div>';
+          ? '<div class="rt-cap-full">Capacity full ('+esc(capLabel)+' shared). Complete or delete a pending task before receiving another mission.</div>'
+          : '<div class="rt-cap">Roulette '+shownN+' shown · Capacity '+esc(capLabel)+' shared with Dice &amp; Triki</div>';
         list.innerHTML=capNoteR+rows.map(function(row,i){
           var task=row.task;
           var st=String(task.status||'assigned');
           var isPin=isPinPublicationTask(task);
           var isCoins=isCoinsRewardTask(task);
+          var isConfess=!!(task.confession||task.taskKind==='confess'||String(task.challengeId||'')==='confess_something');
           var isSel=activeId&&String(task.id)===String(activeId);
           var cls='roulette-task-card is-available';
           if(isPin) cls+=' is-pin-reward';
@@ -11045,14 +11065,18 @@ window.redeemGames2Reward=redeemGames2Reward;
           var desc=isPin
             ? pinPublicationPublicCopy()
             : sanitizeTaskPublicText(task.desc||task.instructions||task.questionText||'').replace(/\s+/g,' ').trim().slice(0,180);
-          var cta=st==='completed'?'Done':(isPin?'Publish & pin':(isCoins?(task.coinsClaimed?'Claimed':'Claim'):'Open'));
+          var cta=st==='completed'?'Done':(isPin?'Publish & pin':(isCoins?(task.coinsClaimed?'Claimed':'Claim'):(isConfess?'Confess':'Open')));
+          var taskTitle=isPin?'PIN A NEW PUBLICATION':(task.title||'Roulette task');
+          if(isConfess && /^confession\s*\d+$/i.test(String(task.title||'').trim()) && task.questionText){
+            taskTitle=String(task.questionText).length>72 ? (String(task.questionText).slice(0,69)+'…') : String(task.questionText);
+          }
           var delBtn=(st!=='completed')
             ? '<button type="button" class="btn btn-danger btn-sm rt-del-btn" data-del-task="'+esc(task.id)+'">DELETE</button>'
             : '';
           return '<div class="'+cls+'" data-prog-wrap="'+esc(task.id)+'">'
             +'<button type="button" class="roulette-task-btn '+(isPin?'is-pin-reward':'')+(isCoins?' is-coin-reward':'')+(st==='completed'?' is-completed':'')+(isSel?' is-selected is-accepted':'')+'" data-prog-task="'+esc(task.id)+'" data-prog-game="roulette">'
-            +'<div class="rt-top"><span class="rt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="rt-cta">'+esc(cta)+'</span></div>'
-            +'<div class="rt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Roulette task'))+'</div>'
+            +'<div class="rt-top"><span class="rt-status">Roulette · Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="rt-cta">'+esc(cta)+'</span></div>'
+            +'<div class="rt-title">'+esc(taskTitle)+'</div>'
             +(desc?'<div class="rt-desc">'+esc(desc)+'</div>':'')
             +'</button>'
             +(delBtn?'<div class="rt-actions">'+delBtn+'</div>':'')
@@ -11086,9 +11110,10 @@ window.redeemGames2Reward=redeemGames2Reward;
         listEl.innerHTML='<div style="font-size:12px;color:var(--muted)">Play to unlock up to '+PROGRESSIVE_TASK_MAX+' challenges. Capacity '+esc(capLabel)+'. Pick any order.</div>';
         return;
       }
+      var shownDice=pendingRows.length;
       var capNoteD=pendingRows.length>=PROGRESSIVE_TASK_MAX
-        ? '<div class="gt-cap-full">Capacity full ('+esc(capLabel)+'). Complete or delete a pending task before receiving another mission.</div>'
-        : '<div class="gt-cap">Active '+esc(capLabel)+'</div>';
+        ? '<div class="gt-cap-full">Capacity full ('+esc(capLabel)+' shared). Complete or delete a pending task before receiving another mission.</div>'
+        : '<div class="gt-cap">Dice '+shownDice+' shown · Capacity '+esc(capLabel)+' shared with Roulette &amp; Triki</div>';
       listEl.innerHTML=capNoteD+rows.map(function(row,i){
         var task=row.task;
         var st=String(task.status||'assigned');
@@ -11107,7 +11132,7 @@ window.redeemGames2Reward=redeemGames2Reward;
           : '';
         return '<div class="'+cls+'" data-prog-wrap="'+esc(task.id)+'">'
           +'<button type="button" class="gt-open-btn" data-prog-task="'+esc(task.id)+'" data-prog-game="dice" style="display:block;width:100%;text-align:left;background:transparent;border:0;padding:0;color:inherit;font:inherit;cursor:pointer">'
-          +'<div class="gt-top"><span class="gt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="gt-cta" style="font-size:11px;font-weight:900;letter-spacing:.06em;opacity:.9">'+esc(ctaD)+'</span></div>'
+          +'<div class="gt-top"><span class="gt-status">Dice · Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="gt-cta" style="font-size:11px;font-weight:900;letter-spacing:.06em;opacity:.9">'+esc(ctaD)+'</span></div>'
           +'<div class="gt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Dice task'))+'</div>'
           +(desc?'<div class="gt-desc">'+esc(desc)+'</div>':'')
           +'</button>'
@@ -11244,8 +11269,8 @@ window.redeemGames2Reward=redeemGames2Reward;
           return;
         }
         var capNoteT=assigned.length>=(window.PROGRESSIVE_TASK_MAX||15)
-          ? '<div class="gt-cap-full">Capacity full ('+esc(capLabelT)+'). Complete or delete a pending task before receiving another mission.</div>'
-          : '<div class="gt-cap">Active '+esc(capLabelT)+'</div>';
+          ? '<div class="gt-cap-full">Capacity full ('+esc(capLabelT)+' shared). Complete or delete a pending task before receiving another mission.</div>'
+          : '<div class="gt-cap">Triki '+assigned.length+' shown · Capacity '+esc(capLabelT)+' shared with Roulette &amp; Dice</div>';
         listEl.innerHTML=capNoteT+assigned.map(function(t){
           var st=String(t.status||'assigned');
           var isPin=isPinPublicationTask(t);
@@ -13688,7 +13713,12 @@ async function claimPayPalPack(p){
         var span = document.createElement('div');
         span.style.cssText = 'position:absolute;left:18%;top:4%;width:78%;font-size:9px;font-weight:800;color:#111;text-align:center;line-height:1.1;text-shadow:0 1px 0 rgba(255,255,255,.35)';
         var t = ROULETTE_OPTIONS[j].title || '';
-        span.textContent = t.replace(/^[^\w]+/,'').slice(0,14);
+        // Compact wheel labels: keep enough characters to tell prizes/confessions apart.
+        var compact=t.replace(/^[^\w]+/,'');
+        if(/^confession\s*\d+$/i.test(compact)) compact=compact.replace(/confession\s*/i,'C');
+        else if(/pinned publication/i.test(compact)) compact='PIN';
+        else if(/you win 10 coins/i.test(compact)) compact='+10🪙';
+        span.textContent = compact.slice(0,16);
         label.appendChild(span);
         wheel.appendChild(label);
       }
@@ -15179,7 +15209,7 @@ function pendingRouletteTasks(){
           play_id:playId,
           force_paid:!useFree,
           paid:!useFree,
-          option_count:ROULETTE_OPTIONS.length||30,
+          option_count:ROULETTE_OPTIONS.length||40,
           prize_indices:(function(){
             var idxs=[];
             for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
