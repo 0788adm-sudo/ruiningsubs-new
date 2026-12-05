@@ -482,15 +482,128 @@ async function requireRegisteredXpUser(req, body, opts) {
   return { ok: true, user: user, user_id: userId || null };
 }
 
+/**
+ * Resolve profiles.xp with case-insensitive username match.
+ * Live DB stores casing like MasterSan while the Games ledger keys are lowercased.
+ */
+async function loadProfileXpRow(user) {
+  user = normUser(user);
+  if (!user) return null;
+  try {
+    var exact = await sbRest(
+      '/rest/v1/profiles?username=eq.' +
+        encodeURIComponent(user) +
+        '&select=username,xp,created_at,updated_at&limit=1'
+    );
+    if (exact.ok && Array.isArray(exact.data) && exact.data[0]) return exact.data[0];
+  } catch (e0) {}
+  try {
+    var soft = await sbRest(
+      '/rest/v1/profiles?username=ilike.' +
+        encodeURIComponent(user) +
+        '&select=username,xp,created_at,updated_at&limit=5'
+    );
+    if (soft.ok && Array.isArray(soft.data)) {
+      for (var i = 0; i < soft.data.length; i++) {
+        if (normUser(soft.data[i].username) === user) return soft.data[i];
+      }
+      if (soft.data[0]) return soft.data[0];
+    }
+  } catch (e1) {}
+  return null;
+}
+
+async function adjustProfileXp(user, delta, absoluteFloor) {
+  delta = Number(delta) || 0;
+  if (!delta) return null;
+  var row = await loadProfileXpRow(user);
+  var canon = (row && row.username) || user;
+  var before = row && row.xp != null ? Math.max(0, Number(row.xp) || 0) : null;
+  var after;
+  if (before == null) {
+    // No profile row — best-effort upsert with non-negative absolute.
+    after = Math.max(0, Number(absoluteFloor != null ? absoluteFloor : Math.max(0, delta)) || 0);
+  } else {
+    after = Math.max(0, before + delta);
+  }
+  try {
+    if (row) {
+      await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(canon), {
+        method: 'PATCH',
+        body: JSON.stringify({ xp: after, updated_at: new Date().toISOString() })
+      });
+    } else {
+      await sbRest('/rest/v1/profiles', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: JSON.stringify({ username: canon, xp: after, updated_at: new Date().toISOString() })
+      });
+    }
+  } catch (e) {}
+  return { username: canon, xp_before: before, xp_after: after, delta: delta };
+}
+
+/**
+ * Keep Games ledger redeemable XP aligned with profiles.xp (lifetime/UI balance).
+ * When profile is ahead (legacy grantXp / levels), credit the delta into the ledger.
+ * Idempotent per watermark: event_id profile_sync:{user}:{profileXp}.
+ * Does not reset balances — only tops the ledger up to the profile total.
+ */
+async function ensureLedgerMatchesProfile(rowsLedger, user) {
+  user = normUser(user);
+  var events = ledgerEvents(rowsLedger, user);
+  var ledgerBal = balanceFromLedger(events);
+  var row = await loadProfileXpRow(user);
+  var profileXp = row && row.xp != null ? Math.max(0, Number(row.xp) || 0) : 0;
+  var canon = (row && row.username) || user;
+  if (profileXp <= ledgerBal) {
+    return {
+      ok: true,
+      bootstrapped: false,
+      balance: ledgerBal,
+      profile_xp: profileXp,
+      ledger_xp: ledgerBal,
+      username_canon: canon
+    };
+  }
+  var delta = profileXp - ledgerBal;
+  var eventId = 'profile_sync:' + user + ':' + profileXp;
+  var grant = await grantXpServer(rowsLedger, user, 'bootstrap_profile_xp', delta, eventId, {
+    ref_id: 'profiles.xp',
+    profile_xp: profileXp,
+    ledger_before: ledgerBal,
+    note: 'Unify redeemable XP with profiles.xp (no balance reset)'
+  });
+  // Sync credit must NOT double-increment profiles.xp (see writeLedgerEvent skip).
+  return {
+    ok: !!(grant && grant.ok),
+    bootstrapped: !(grant && grant.reused),
+    reused: !!(grant && grant.reused),
+    balance: grant && grant.balance != null ? grant.balance : profileXp,
+    profile_xp: profileXp,
+    ledger_xp: ledgerBal,
+    delta: delta,
+    username_canon: canon,
+    event: grant && grant.event
+  };
+}
+
 async function writeLedgerEvent(ev) {
   await postBoard(BOARD_LEDGER, ev.username, 'xp_event', ev.event_id, ev);
-  // Best-effort profile.xp sync (non-authoritative mirror).
+  // Sync profiles.xp by DELTA — never overwrite with ledger-only balance_after.
+  // Overwriting previously wiped lifetime XP (e.g. 1461 → 70) whenever casing matched.
   try {
-    if (ev.status === 'applied' && ev.balance_after != null) {
-      await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(ev.username), {
-        method: 'PATCH',
-        body: JSON.stringify({ xp: Math.max(0, Number(ev.balance_after) || 0), updated_at: new Date().toISOString() })
-      });
+    if (ev.status === 'applied') {
+      var amt = Number(ev.amount) || 0;
+      var action = String(ev.action || '');
+      var eid = String(ev.event_id || '');
+      // Profile→ledger sync credits must not bump profiles.xp again.
+      if (action === 'bootstrap_profile_xp' || eid.indexOf('bootstrap_profile_xp:') === 0 || eid.indexOf('profile_sync:') === 0) {
+        return ev;
+      }
+      if (amt !== 0) {
+        await adjustProfileXp(ev.username, amt, ev.balance_after);
+      }
     }
   } catch (e) {}
   return ev;
@@ -711,9 +824,18 @@ async function loadUserEligibility(user) {
     created_at: null
   };
   try {
-    var prof = await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(user) + '&select=username,created_at,xp,updated_at&limit=1');
-    if (prof.ok && Array.isArray(prof.data) && prof.data[0]) {
-      out.created_at = prof.data[0].created_at || null;
+    var profRow = await loadProfileXpRow(user);
+    if (profRow) {
+      out.created_at = profRow.created_at || null;
+      // created_at may be absent from select — fetch if needed
+      if (!out.created_at) {
+        var prof = await sbRest(
+          '/rest/v1/profiles?username=eq.' +
+            encodeURIComponent(profRow.username || user) +
+            '&select=username,created_at,xp,updated_at&limit=1'
+        );
+        if (prof.ok && Array.isArray(prof.data) && prof.data[0]) out.created_at = prof.data[0].created_at || null;
+      }
       if (out.created_at) {
         var ageMs = Date.now() - new Date(out.created_at).getTime();
         out.account_age_days = Math.max(0, Math.floor(ageMs / 86400000));
@@ -728,7 +850,20 @@ async function loadUserEligibility(user) {
       var dk = String(e.day_key || dayKeyBogota(e.at));
       if (dk) days[dk] = 1;
     });
-    var posts = await sbRest('/rest/v1/posts?username=eq.' + encodeURIComponent(user) + '&select=id,created_at,extensions_count&order=created_at.desc&limit=200');
+    var canon = (await loadProfileXpRow(user));
+    var postUser = (canon && canon.username) || user;
+    var posts = await sbRest(
+      '/rest/v1/posts?username=eq.' +
+        encodeURIComponent(postUser) +
+        '&select=id,created_at,extensions_count&order=created_at.desc&limit=200'
+    );
+    if ((!posts.ok || !posts.data || !posts.data.length) && postUser !== user) {
+      posts = await sbRest(
+        '/rest/v1/posts?username=ilike.' +
+          encodeURIComponent(user) +
+          '&select=id,created_at,extensions_count&order=created_at.desc&limit=200'
+      );
+    }
     if (posts.ok && Array.isArray(posts.data)) {
       posts.data.forEach(function (p) {
         if (p.created_at) days[dayKeyBogota(new Date(p.created_at).getTime())] = 1;
@@ -1066,8 +1201,10 @@ module.exports = async function handler(req, res) {
       var configRows = await fetchBoard(BOARD_CONFIG);
       var cfg = configFromBoard(configRows);
       var ledgerRows = await fetchBoard(BOARD_LEDGER);
+      var boot = await ensureLedgerMatchesProfile(ledgerRows, user);
       var events = ledgerEvents(ledgerRows, user);
       var balance = balanceFromLedger(events);
+      if (boot && boot.balance != null) balance = Math.max(balance, Number(boot.balance) || 0);
       var dailyRows = await fetchBoard(BOARD_DAILY);
       var progressMap = progressRows(dailyRows, user, day);
       var tasks = buildTaskSnapshot(cfg, progressMap, day);
@@ -1101,7 +1238,11 @@ module.exports = async function handler(req, res) {
       return json(res, 200, {
         ok: true,
         username: user,
+        username_canon: boot && boot.username_canon ? boot.username_canon : user,
         xp: balance,
+        profile_xp: boot ? boot.profile_xp : null,
+        ledger_xp_before_bootstrap: boot ? boot.ledger_xp : null,
+        xp_bootstrapped: !!(boot && boot.bootstrapped),
         day_key: day,
         resets_in_ms: msUntilNextBogotaMidnight(),
         tasks_completed: completedCount,
@@ -1120,8 +1261,10 @@ module.exports = async function handler(req, res) {
       var regH = await requireRegisteredXpUser(req, body, { action: action });
       if (!regH.ok) return json(res, regH.status || 403, { ok: false, error: regH.error, message: regH.message });
       user = regH.user;
-      var hist = ledgerEvents(await fetchBoard(BOARD_LEDGER), user).slice().reverse().slice(0, 100);
-      return json(res, 200, { ok: true, xp: balanceFromLedger(hist), history: hist });
+      var ledH = await fetchBoard(BOARD_LEDGER);
+      await ensureLedgerMatchesProfile(ledH, user);
+      var hist = ledgerEvents(ledH, user).slice().reverse().slice(0, 100);
+      return json(res, 200, { ok: true, xp: balanceFromLedger(ledgerEvents(ledH, user)), history: hist });
     }
 
     // —— Activity report (daily tasks) ——
@@ -1229,7 +1372,9 @@ module.exports = async function handler(req, res) {
         }
 
         var led = await fetchBoard(BOARD_LEDGER);
+        var bootR = await ensureLedgerMatchesProfile(led, user);
         var bal = balanceFromLedger(ledgerEvents(led, user));
+        if (bootR && bootR.balance != null) bal = Math.max(bal, Number(bootR.balance) || 0);
         if (bal < reward.xp_cost) {
           return json(res, 400, {
             ok: false,
@@ -1237,6 +1382,25 @@ module.exports = async function handler(req, res) {
             xp: bal,
             need: reward.xp_cost,
             missing_xp: reward.xp_cost - bal
+          });
+        }
+
+        // Safe simulation — validates ownership / XP / requirements without debit or request write.
+        var dryRun = !!(body.dry_run || body.simulate || body.dryRun || query.dry_run);
+        if (dryRun) {
+          return json(res, 200, {
+            ok: true,
+            dry_run: true,
+            would_spend: reward.xp_cost,
+            xp_before: bal,
+            xp_after: Math.max(0, bal - reward.xp_cost),
+            missing_xp: 0,
+            reward_id: reward.id,
+            reward_kind: reward.kind,
+            reward_name: reward.name,
+            post_id: postId,
+            status: 'SIMULATED',
+            message: 'Dry run only — XP not deducted, no admin request created'
           });
         }
 

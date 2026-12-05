@@ -1,6 +1,6 @@
 {
-  "build": "202612050500",
+  "build": "202612050700",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "XP redeem + Sub usernames; Explore static map directory (merge main)"
+  "note": "Unify XP Rewards balance with profile XP + dry-run redeem"
 }
