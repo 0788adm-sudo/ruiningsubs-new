@@ -1,6 +1,6 @@
 {
-  "build": "202612050230",
+  "build": "202612050415",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Wall feed loading/order fix + VIDEOS under Permanent Posts"
+  "note": "Explore static map preview + continent location directory"
 }

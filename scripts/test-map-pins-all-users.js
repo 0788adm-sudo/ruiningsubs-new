@@ -45,7 +45,8 @@ assert(html.indexOf('function pickGeocodeFeature') >= 0, 'pickGeocodeFeature ran
 assert(html.indexOf('function healMisplacedPins') >= 0, 'healMisplacedPins present');
 assert(html.indexOf('function pinLooksMisplaced') >= 0, 'pinLooksMisplaced present');
 assert(html.indexOf('function markerLatLng') >= 0, 'markerLatLng offsets same-city accounts');
-assert(html.indexOf('function startPinPolling') >= 0, 'auto refresh polling');
+assert(html.indexOf('function startPinPolling') >= 0, 'startPinPolling retained as disabled no-op');
+assert(html.indexOf('Continuous live polling removed') >= 0 || html.indexOf('static preview') >= 0, 'live map polling disabled');
 assert(html.indexOf('typed city/country always wins') >= 0, 'saveMapPin prefers geocode over stale pending');
 assert(html.indexOf('anonymous included') >= 0 || /anonymous included/i.test(html), 'copy mentions anonymous pins');
 assert(html.indexOf('Public location only') >= 0, 'anon popup respects privacy');

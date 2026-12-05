@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612050230 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050230';
+/* Ruinexpose app bundle build 202612050415 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612050415';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -17099,9 +17099,7 @@ function pendingRouletteTasks(){
       setExploreSearchClearVisible(false);
       setExploreBrowseHidden(false);
       try{normalFeedQuery='';renderNormalFeed()}catch(e){}
-      try{
-        if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview();
-      }catch(e){}
+      // Map preview is static/cached — clearing search must not re-pull pins.
       try{
         var se=document.scrollingElement||document.documentElement;
         if(se&&typeof se.scrollTo==='function') se.scrollTo({top:0,behavior:'smooth'});
@@ -42769,7 +42767,7 @@ async function onIdFace(e){
           var job=Promise.resolve();
           if(pid==='panel-explore'){
             try{renderExploreCommunities()}catch(e){}
-            try{if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview()}catch(e2){}
+            // Static map preview — skip force re-pull on pull-to-refresh.
             job=Promise.resolve();
           }
           else if(pid==='panel-goontok') job=Promise.resolve(typeof fetchVideoPosts==='function'?fetchVideoPosts():null).then(function(){try{renderGoonTok()}catch(e){}});
@@ -42806,9 +42804,7 @@ async function onIdFace(e){
             if(pid==='panel-wall'){
               try{refreshWallSection({force:false,quiet:true})}catch(eW){loadNormalFeed(false,{quiet:true})}
             }
-            if(pid==='panel-explore'){
-              try{if(typeof refreshExploreMapPreview==='function') refreshExploreMapPreview()}catch(eEx){}
-            }
+            // Explore map is a static cached preview — do not re-fetch on tab focus.
           }catch(e){}
         }
       });
