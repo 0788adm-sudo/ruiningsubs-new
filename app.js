@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612052040 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052040';
+/* Ruinexpose app bundle build 202612052230 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11430,32 +11430,53 @@ window.redeemGames2Reward=redeemGames2Reward;
         listEl.innerHTML=capNoteT+assigned.map(function(t){
           var st=String(t.status||'assigned');
           var isPin=isPinPublicationTask(t);
+          var isCoins=typeof isCoinsRewardTask==='function'&&isCoinsRewardTask(t);
           var isCmt=typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(t);
           var isConfess=typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(t);
           var isHum=typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(t);
           var isSelf=typeof isSelfConfirmLossTask==='function'&&isSelfConfirmLossTask(t);
           try{if(isCmt) t=ensureCommentPostsAssignment(t)||t}catch(eEnsT){}
           try{if(isHum) t=ensureHumiliatingAnswerAssignment(t)||t}catch(eEnsH){}
-          var label=isPin?'PIN A NEW PUBLICATION':(isCmt?('COMMENTS '+commentPostsProgressLabel(t)):(isConfess?'CONFESS':(isHum?(t.answerSaved?'ANSWER SAVED':'ANSWER QUESTION'):(isSelf?progressiveStatusLabel(st,t):(st==='accepted'?'IN PROGRESS':(st==='assigned'?'AVAILABLE':'PENDING'))))));
-          var xpHint=isPin?'PIN':'';
+          var label='PENDING';
+          if(isPin) label='PIN A NEW PUBLICATION';
+          else if(isCoins) label='COIN REWARD';
+          else if(isCmt) label='COMMENTS '+commentPostsProgressLabel(t);
+          else if(isConfess) label='CONFESS';
+          else if(isHum) label=t.answerSaved?'ANSWER SAVED':'ANSWER QUESTION';
+          else if(isSelf) label=progressiveStatusLabel(st,t);
+          else if(st==='accepted') label='IN PROGRESS';
+          else if(st==='assigned') label='AVAILABLE';
+          var xpHint=isPin?'PIN':(isCoins?'+10 Coins':'');
           try{
-            if(!isPin){
+            if(!isPin && !isCoins){
               var def=t.challengeId?getChallengeDef(t.challengeId):null;
               if(def&&def.xp) xpHint='+'+def.xp+' XP';
               else if(def&&def.points) xpHint='+'+def.points+' pts';
               else xpHint='+20 XP';
             }
           }catch(eX){}
-          var cls='game-task-card '+(isPin?'is-pin-reward':'is-progress');
-          var reqTxt=isPin?'Create a new post — it pins automatically after publish':(isCmt?'Comment on 3 assigned feed posts':(isConfess?'Write &amp; auto-publish to Confessions':(isHum?'Answer publishes to Confessions':(isSelf?'Optional — confirm or skip':'Complete the assigned match task'))));
-          var ctaTxt=isPin?'Publish &amp; pin':(isCmt?('Open · '+commentPostsProgressLabel(t)):(isConfess?'Write confession':(isHum?'Answer question':(isSelf?'Open challenge':'View task'))));
+          var cls='game-task-card '+(isPin||isCoins?'is-pin-reward':'is-progress')+(isCoins?' is-coin-reward':'');
+          var reqTxt='Complete the assigned match task';
+          if(isPin) reqTxt='Create a new post — it pins automatically after publish';
+          else if(isCoins) reqTxt='Tap Claim — credits 10 Coins immediately';
+          else if(isCmt) reqTxt='Comment on 3 assigned feed posts';
+          else if(isConfess) reqTxt='Write & auto-publish to Confessions';
+          else if(isHum) reqTxt='Answer publishes to Confessions';
+          else if(isSelf) reqTxt='Optional — confirm or skip';
+          var ctaTxt='View task';
+          if(isPin) ctaTxt='Publish & pin';
+          else if(isCoins) ctaTxt='Claim';
+          else if(isCmt) ctaTxt='Open · '+commentPostsProgressLabel(t);
+          else if(isConfess) ctaTxt='Write confession';
+          else if(isHum) ctaTxt='Answer question';
+          else if(isSelf) ctaTxt='Open challenge';
           return '<div class="'+cls+'" data-assigned-task="'+esc(t.id)+'">'
             +'<div class="gt-top"><span class="gt-status">'+esc(label)+'</span><span class="gt-pts">'+esc(xpHint)+'</span></div>'
             +'<div class="gt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(t.title||'Match task'))+'</div>'
             +'<div class="gt-desc">'+esc(isPin?pinPublicationPublicCopy():sanitizeTaskPublicText(t.desc||t.instructions||'').slice(0,200))+'</div>'
             +'<div class="gt-reqs">'+esc(reqTxt)+'</div>'
             +'<div class="gt-actions" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'
-            +'<button type="button" class="btn btn-primary btn-sm" style="flex:1;font-weight:900;min-height:44px" data-view-task="'+esc(t.id)+'">'+ctaTxt+'</button>'
+            +'<button type="button" class="btn btn-primary btn-sm" style="flex:1;font-weight:900;min-height:44px'+(isCoins?';background:#f5c518;color:#000;border:0':'')+'" data-view-task="'+esc(t.id)+'">'+esc(ctaTxt)+'</button>'
             +'<button type="button" class="btn btn-danger btn-sm gt-del-btn" style="min-height:44px;font-weight:900" data-del-task="'+esc(t.id)+'">DELETE</button>'
             +'</div>'
             +'</div>';
@@ -11968,7 +11989,13 @@ window.redeemGames2Reward=redeemGames2Reward;
         try{openDiceGame({restore:true})}catch(e){showPanel('dice')}
         return;
       }
-      if(ret==='tic_tac_toe'||ret==='challenges'){
+      if(ret==='tic_tac_toe'||ret==='triki'||ret==='ttt'){
+        try{startTicTacToeMenu()}catch(e){
+          try{openChallengesHub()}catch(e2){showPanel('challenges')}
+        }
+        return;
+      }
+      if(ret==='challenges'){
         try{openChallengesHub()}catch(e){showPanel('challenges')}
         return;
       }
@@ -15670,14 +15697,60 @@ function pendingRouletteTasks(){
       if(btn){btn.disabled=true;btn.textContent='Claiming…'}
       var j=null;
       try{
-        j=await apiGamePlay({
-          game:game,
-          action:'claim_coins',
-          play_id:playId,
-          coins:amount,
-          user:coinUserId(),
-          result:{title:(opt&&opt.title)||('You win '+amount+' coins'),coins:amount,coins_prize:true}
-        });
+        // Ensure prize eligibility exists on the server before credit (race-safe).
+        try{
+          if(!task){
+            task=unlockCoinsReward(game, playId, {
+              badge:game,
+              title:(opt&&opt.title)||('You win '+amount+' coins'),
+              desc:(opt&&opt.desc)||'',
+              coins:amount
+            });
+          }
+          if(task){
+            task.coins_prize=true;
+            task.rewardKind=task.rewardKind||'coins_10';
+            task.taskKind=task.taskKind||'coins_reward';
+            task.coins=amount;
+            try{syncPendingTaskToServer(task)}catch(eSyncPre){}
+            try{
+              await apiGamePlay({
+                action:'upsert_pending_task',
+                game:game,
+                play_id:playId,
+                task:task,
+                user:coinUserId()
+              });
+            }catch(eUp){}
+          }
+        }catch(ePrep){}
+        async function doClaim(){
+          return apiGamePlay({
+            game:game,
+            action:'claim_coins',
+            play_id:playId,
+            coins:amount,
+            user:coinUserId(),
+            result:{title:(opt&&opt.title)||('You win '+amount+' coins'),coins:amount,coins_prize:true}
+          });
+        }
+        try{j=await doClaim()}catch(e){j=null}
+        // One retry after upsert when eligibility raced the first claim.
+        if(j && !j.ok && String(j.error||'')==='no_coin_prize'){
+          try{
+            await new Promise(function(r){setTimeout(r,350)});
+            if(task){
+              await apiGamePlay({
+                action:'upsert_pending_task',
+                game:game,
+                play_id:playId,
+                task:Object.assign({},task,{coins_prize:true,rewardKind:'coins_10',taskKind:'coins_reward',status:'assigned'}),
+                user:coinUserId()
+              });
+            }
+            j=await doClaim();
+          }catch(eRetry){}
+        }
       }catch(e){j=null}
       try{
         if(j&&j.ok){
@@ -15692,6 +15765,7 @@ function pendingRouletteTasks(){
               task=unlockCoinsReward(game, playId, {badge:game,title:(opt&&opt.title)||('You win '+amount+' coins'),desc:(opt&&opt.desc)||'',coins:amount});
             }
             if(task){
+              // Mark claimed only after confirmed server credit (atomic with j.ok).
               task.coinsClaimed=true;
               task.claimed=true;
               task.claimedAt=Date.now();
@@ -15715,6 +15789,7 @@ function pendingRouletteTasks(){
           toast(j.reused?('Already claimed · balance updated'):('+'+amount+' Coins credited'));
           return j;
         }
+        // Never mark local task completed when credit failed.
         toast((j&&(j.message||j.error))||'Could not claim coins — try again');
         if(btn){btn.disabled=false;btn.textContent='Claim'}
         return j;
@@ -31184,6 +31259,17 @@ function profileStatsHtml(userPosts, extra){
       var exhausted=left<=0 && packLeft<=0 && !(ch.freeConsumed && ch.games<3);
       var recLbl=gameRecoveryLabel('tic_tac_toe');
       var packCost=(typeof TTT_PACK_FC!=='undefined'?TTT_PACK_FC:10);
+      var lastBanner='';
+      try{
+        var last=window.__tttLastResult||JSON.parse(localStorage.getItem('rs_ttt_last_result')||'null');
+        if(last && last.at && (Date.now()-Number(last.at))<6*60*60*1000){
+          lastBanner='<div class="rs-game-card" style="border-color:rgba(245,197,24,.35);margin-bottom:10px">'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">LAST MATCH</div>'
+            +'<div style="font-weight:900;margin-bottom:4px">'+esc(last.title||String(last.result||'result').toUpperCase())+'</div>'
+            +(last.taskTitle?'<div style="font-size:13px;color:var(--muted);line-height:1.45">Task: '+esc(last.taskTitle)+' — open YOUR MATCH TASKS below.</div>':'')
+            +'</div>';
+        }
+      }catch(eLastB){}
       showGamePlay(
         '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">vs Ruiningsubs</div>'
@@ -31191,11 +31277,12 @@ function profileStatsHtml(userPosts, extra){
         +'<div style="margin-top:8px;font-size:13px;color:#f5c518;font-weight:800">Games '+ch.games+'/'+ch.max+' · Wins '+ch.wins+'/3 · Free: '+left+' · Purchased: '+packLeft+'</div>'
         +(exhausted?'<div style="margin-top:8px;font-size:12px;color:#ff8a8a;font-weight:800">Free uses exhausted'+(recLbl?(' · '+recLbl):'')+'</div>':'')
         +'</div>'
+        +lastBanner
         +'<div class="rs-game-card">'
         +'<button type="button" class="btn btn-primary" id="ttt-vs-rs" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900"'+(ch.games>=3||exhausted?' disabled':'')+'>PLAY VS RUININGSUBS</button>'
         +(exhausted?'<button type="button" class="btn btn-secondary" id="ttt-buy-pack" style="width:100%;margin-bottom:8px;background:#f5c518;color:#000;font-weight:900">Buy 10 games — '+packCost+' Coins</button>':'')
         +(ch.games>=3?'<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Session complete.</div><button type="button" class="btn btn-primary" id="ttt-reset-ch" style="width:100%;margin-bottom:8px"'+(left<=0&&packLeft<=0?' disabled':'')+'>New challenge ×3</button>':'')
-        +'<button type="button" class="btn btn-ghost" id="ttt-back" style="width:100%">← Back</button>'
+        +'<button type="button" class="btn btn-ghost" id="ttt-back" style="width:100%">← Games list</button>'
         +'</div>'
         +'<div class="game-tasks-section show" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
         +'<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>'
@@ -31661,25 +31748,59 @@ function profileStatsHtml(userPosts, extra){
           return '<div style="aspect-ratio:1;border-radius:12px;border:1px solid #2a2a32;background:#101014;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center">'+(v||'')+'</div>';
         }).join('')+'</div>';
       }catch(e){}
+      var guestBlockedPrize=false;
+      try{guestBlockedPrize=!!(typeof isAnonPlayer==='function' && isAnonPlayer() && (trikiIsPin||trikiIsCoins))}catch(eG){}
       if(trikiOpt && (result==='win'||result==='loss')){
         var kicker=trikiIsPin?'PIN REWARD':(trikiIsCoins?'COIN REWARD':(trikiIsConfess?'CONFESSION':(result==='loss'?'DEFEAT TASK':'MATCH TASK')));
-        var cta=trikiIsPin?'Open PIN reward':(trikiIsCoins?'Claim':(trikiIsConfess?'Write confession':'View task'));
+        var cta=trikiIsPin?'Open PIN reward':(trikiIsCoins?'Preparing…':(trikiIsConfess?'Write confession':'View task'));
+        if(guestBlockedPrize && !lossTask) cta='Register to unlock';
         var border=trikiIsPin||trikiIsCoins?'rgba(245,197,24,.45)':'rgba(255,106,0,.45)';
         outcomeCard='<div class="rs-game-card" style="border-color:'+border+';margin-bottom:10px">'
           +'<div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">'+kicker+'</div>'
           +'<div style="font-weight:900;margin-bottom:4px">'+esc(trikiOpt.title||'Triki task')+'</div>'
           +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">'+esc(trikiOpt.desc||'')+'</div>'
-          +(trikiIsCoins?'<div style="font-size:12px;color:#f5c518;margin-bottom:10px">Tap Claim — 10 Coins credit immediately. No admin approval.</div>'
+          +(guestBlockedPrize && !lossTask
+            ? '<div style="font-size:12px;color:#ff8a8a;margin-bottom:10px">Registered account required to keep this reward. Guest play does not store pin/coin prizes.</div>'
+            :(trikiIsCoins?'<div style="font-size:12px;color:#f5c518;margin-bottom:10px">Tap Claim — 10 Coins credit immediately. No admin approval.</div>'
             :(trikiIsPin?'<div style="font-size:12px;color:#f5c518;margin-bottom:10px">Publish a NEW photo/video to redeem. Pins automatically — no admin approval.</div>'
-              :(trikiIsConfess?'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Answer with Wall → Confessions text format.</div>'
-                :'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Reward: +'+lossXp+' XP</div>')))
-          +'<button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900'+(trikiIsCoins?';background:#f5c518;color:#000;border:0':'')+'">'+cta+'</button>'
+              :(trikiIsConfess?'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Answer here — publishes to Wall → Confessions without leaving Triki.</div>'
+                :'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Reward: +'+lossXp+' XP</div>'))))
+          +'<button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900'+(trikiIsCoins && lossTask?';background:#f5c518;color:#000;border:0':'')+'"'+(trikiIsCoins && lossTask?' disabled':'')+'>'+cta+'</button>'
           +'</div>';
       }else if(result==='loss'){
         outcomeCard='<div class="rs-game-card" style="border-color:rgba(255,106,0,.35);margin-bottom:10px">'
           +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
           +'<div style="font-size:13px;color:var(--muted)">No task required for this result.</div></div>';
       }
+      var capNow='—/15';
+      try{capNow=pendingTaskCapacityLabel()}catch(eCap){}
+      var tasksStrip='';
+      if(lossTask || result==='win' || result==='loss'){
+        var assignLine=lossTask
+          ? ('Assigned: <b style="color:#fff">'+esc(lossTask.title||(trikiOpt&&trikiOpt.title)||'Match task')+'</b> · Capacity '+esc(capNow)+' shared with Roulette &amp; Dice.')
+          : (guestBlockedPrize
+            ? ('Reward shown above requires a registered account · Capacity '+esc(capNow)+'.')
+            : ('No new task stored this match · Capacity '+esc(capNow)+'.'));
+        tasksStrip='<div class="rs-game-card" style="margin-bottom:10px;border-color:rgba(245,197,24,.28)">'
+          +'<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">MATCH RESULT · TASKS</div>'
+          +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:10px">'+assignLine+'</div>'
+          +'<button type="button" class="btn btn-secondary" id="ttt-open-tasks" style="width:100%;min-height:48px;font-weight:900">Open my Triki tasks</button>'
+          +'</div>';
+      }
+      try{
+        window.__tttLastResult={
+          result:result,
+          title:title,
+          sessionId:session.id,
+          taskId:lossTask&&lossTask.id||null,
+          taskTitle:(lossTask&&lossTask.title)||'',
+          coins:!!(trikiIsCoins && lossTask),
+          pin:!!(trikiIsPin && lossTask),
+          confess:!!trikiIsConfess,
+          at:Date.now()
+        };
+        localStorage.setItem('rs_ttt_last_result', JSON.stringify(window.__tttLastResult));
+      }catch(eLast){}
       showGamePlay(
         '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">'+title+'</div>'
@@ -31688,51 +31809,74 @@ function profileStatsHtml(userPosts, extra){
         +(result==='loss'?boardHtml:'')
         +(result==='win'?winRewardHtml:'')
         +outcomeCard
+        +tasksStrip
         +'<div class="rs-game-card">'
         +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
         +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
           :'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">SUMMARY / NEW</button>')
-        +'<button type="button" class="btn btn-ghost" id="ttt-hub" style="width:100%;margin-top:8px">← Games</button></div>'
+        +'<button type="button" class="btn btn-ghost" id="ttt-hub" style="width:100%;margin-top:8px">← Triki hub</button></div>'
       );
       var os=document.getElementById('ttt-open-spawn');
       if(os) os.onclick=function(){
         try{
+          if(guestBlockedPrize && !lossTask){
+            toast('Register to unlock this reward');
+            return;
+          }
           if(trikiIsCoins){
+            if(os.disabled){toast('Syncing reward — try again in a moment');return}
             claimGameCoinsReward('tic_tac_toe', session.id, trikiOpt||lossTask);
             return;
           }
-          if(lossTask){ openGameTaskPublish(lossTask); return; }
+          if(lossTask){
+            window.__composerReturn='tic_tac_toe';
+            try{localStorage.setItem('rs_composer_return','tic_tac_toe')}catch(eCr){}
+            openGameTaskPublish(lossTask);
+            return;
+          }
           var cid=spawnedId||'confess_something';
           var def=getChallengeDef(cid);
           openChallengeWallPublish(Object.assign({},def||{},{id:cid}));
-        }catch(e){toast('Open Games → challenge')}
+        }catch(e){toast('Open Triki hub → YOUR MATCH TASKS')}
       };
+      var openTasksBtn=document.getElementById('ttt-open-tasks');
+      if(openTasksBtn) openTasksBtn.onclick=function(){ startTicTacToeMenu(); };
       var retryBtn=document.getElementById('ttt-retry');
       if(retryBtn) retryBtn.onclick=function(){
         // Draw already recorded; restart board vs same opponent without touching other game records.
         beginTicTacToe('ruiningsubs');
       };
       var a=document.getElementById('ttt-again'); if(a)a.onclick=function(){startTicTacToeMenu()};
-      var h=document.getElementById('ttt-hub'); if(h)h.onclick=function(){renderChallengesHub()};
+      var h=document.getElementById('ttt-hub'); if(h)h.onclick=function(){startTicTacToeMenu()};
       __ttt=null;
 
-      // Persist / rewards in background — never block DRAW · RETRY UI.
+      // Persist result — await for coin prizes so Claim is eligible before tap.
+      var resultPayload={
+        game:'tic_tac_toe',
+        action:'result',
+        play_id:session.id,
+        session_id:ch.sessionId,
+        wins:ch.wins,
+        games:ch.games,
+        result:result,
+        coins_prize:!!session.coins_prize,
+        pin_prize:!!session.pin_prize,
+        result_idx:session.trikiOptIdx!=null?session.trikiOptIdx:null,
+        option_count:(TRIKI_OPTIONS&&TRIKI_OPTIONS.length)||40,
+        user:coinUserId()
+      };
       try{
-        await apiGamePlay({
-          game:'tic_tac_toe',
-          action:'result',
-          play_id:session.id,
-          session_id:ch.sessionId,
-          wins:ch.wins,
-          games:ch.games,
-          result:result,
-          coins_prize:!!session.coins_prize,
-          pin_prize:!!session.pin_prize,
-          result_idx:session.trikiOptIdx!=null?session.trikiOptIdx:null,
-          option_count:(TRIKI_OPTIONS&&TRIKI_OPTIONS.length)||40,
-          user:coinUserId()
-        });
-      }catch(e){}
+        if(trikiIsCoins && lossTask){
+          try{syncPendingTaskToServer(lossTask)}catch(eSyncCoin){}
+          await apiGamePlay(resultPayload);
+          if(os){os.disabled=false;os.textContent='Claim'}
+        }else{
+          apiGamePlay(resultPayload).catch(function(){});
+          if(os && trikiIsCoins){os.disabled=false;os.textContent='Claim'}
+        }
+      }catch(e){
+        if(os && trikiIsCoins){os.disabled=false;os.textContent='Claim'}
+      }
       try{unlockBadge('first_game')}catch(e){}
       // Pin reward only on verified 3-win challenge completion — creates a pending PIN A NEW PUBLICATION task.
       if(result==='win' && ch.wins>=3 && !ch.pinGranted){
@@ -31746,8 +31890,12 @@ function profileStatsHtml(userPosts, extra){
                 if(!t){
                   t=pendingGameTasks().find(function(x){return x&&isPinPublicationTask(x)})||null;
                 }
-                if(t) openGameTaskPublish(t);
-                else toast('PIN reward not found — check PENDING GAME TASKS');
+                if(t){
+                  window.__composerReturn='tic_tac_toe';
+                  try{localStorage.setItem('rs_composer_return','tic_tac_toe')}catch(eCr2){}
+                  openGameTaskPublish(t);
+                }
+                else toast('PIN reward not found — open My Triki tasks');
               }catch(eOpen){toast('Could not open PIN reward')}
             };
           }
@@ -31758,14 +31906,18 @@ function profileStatsHtml(userPosts, extra){
           pinBtnEarly.onclick=function(){
             try{
               var t=pendingGameTasks().find(function(x){return x&&isPinPublicationTask(x)})||null;
-              if(t) openGameTaskPublish(t);
+              if(t){
+                window.__composerReturn='tic_tac_toe';
+                try{localStorage.setItem('rs_composer_return','tic_tac_toe')}catch(eCr3){}
+                openGameTaskPublish(t);
+              }
               else toast('PIN reward not ready yet');
             }catch(e){}
           };
         }
       }
       try{paintProfileRetention()}catch(e){}
-      try{if(result==='loss'||result==='win') renderGameTasksSection('tic_tac_toe')}catch(e){}
+      // Task list lives on Triki hub — do not call render here (result screen has no #ttt-task-list).
     }
     window.RS_GAME_REGISTRY=RS_GAME_REGISTRY;
     window.openRegisteredGame=openRegisteredGame;
