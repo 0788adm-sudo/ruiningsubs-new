@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612051916 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051916';
+/* Ruinexpose app bundle build 202612051922 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051922';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11577,7 +11577,10 @@ window.redeemGames2Reward=redeemGames2Reward;
       // Coin prize → immediate Claim (no media composer).
       try{
         if(typeof isCoinsRewardTask==='function' && isCoinsRewardTask(task)){
-          claimRouletteCoinsReward(task.sessionId||'', task);
+          var coinGame=String(task.gameId||'roulette');
+          if(coinGame==='triki'||coinGame==='ttt') coinGame='tic_tac_toe';
+          if(typeof claimGameCoinsReward==='function') claimGameCoinsReward(coinGame, task.sessionId||'', task);
+          else claimRouletteCoinsReward(task.sessionId||'', task);
           return true;
         }
       }catch(eCoins){}
@@ -15332,24 +15335,26 @@ function pendingRouletteTasks(){
       return j;
     }
     window.grantRouletteExtendReward=grantRouletteExtendReward;
-    async function claimRouletteCoinsReward(playId, opt){
+    async function claimGameCoinsReward(game, playId, opt){
+      game=String(game||'roulette');
+      if(game==='triki'||game==='ttt') game='tic_tac_toe';
       if(window.__claimingRouletteCoins){toast('Claim already in progress');return null}
-      playId=String(playId||lastRoulettePlayId||'');
-      opt=opt||lastRouletteOpt||{};
-      if(!playId){
+      playId=String(playId||(game==='roulette'?lastRoulettePlayId:'')||'');
+      opt=opt||(game==='roulette'?lastRouletteOpt:{})||{};
+      if(!playId && game==='roulette'){
         try{
           var saved=JSON.parse(localStorage.getItem('rs_roulette_last_challenge')||'null');
           if(saved&&saved.playId){ playId=String(saved.playId); opt=Object.assign({},opt,saved); }
         }catch(e){}
       }
-      if(!playId){toast('Spin first to claim coins');return null}
+      if(!playId){toast(game==='roulette'?'Spin first to claim coins':'Finish a Triki match to claim coins');return null}
       var amount=rouletteCoinsAmount(opt);
       var task=null;
-      try{task=findGameTaskBySession('roulette', playId)}catch(e){}
+      try{task=findGameTaskBySession(game, playId)}catch(e){}
       if(task&&isCoinsRewardTask(task)&&(task.coinsClaimed||task.claimed||String(task.status)==='completed')){
         toast('Already claimed');
         try{
-          var b0=document.getElementById('btn-roulette-claim-coins');
+          var b0=document.getElementById('btn-roulette-claim-coins')||document.getElementById('ttt-open-spawn');
           if(b0){b0.disabled=true;b0.textContent='Claimed'}
         }catch(eB0){}
         return {ok:true,reused:true};
@@ -15359,12 +15364,12 @@ function pendingRouletteTasks(){
         return null;
       }
       window.__claimingRouletteCoins=true;
-      var btn=document.getElementById('btn-roulette-claim-coins');
+      var btn=document.getElementById(game==='roulette'?'btn-roulette-claim-coins':'ttt-open-spawn');
       if(btn){btn.disabled=true;btn.textContent='Claiming…'}
       var j=null;
       try{
         j=await apiGamePlay({
-          game:'roulette',
+          game:game,
           action:'claim_coins',
           play_id:playId,
           coins:amount,
@@ -15382,7 +15387,7 @@ function pendingRouletteTasks(){
           try{await loadFagBalance()}catch(eL){}
           try{
             if(!task){
-              task=unlockCoinsReward('roulette', playId, {badge:'roulette',title:(opt&&opt.title)||('You win '+amount+' coins'),desc:(opt&&opt.desc)||'',coins:amount});
+              task=unlockCoinsReward(game, playId, {badge:game,title:(opt&&opt.title)||('You win '+amount+' coins'),desc:(opt&&opt.desc)||'',coins:amount});
             }
             if(task){
               task.coinsClaimed=true;
@@ -15396,8 +15401,14 @@ function pendingRouletteTasks(){
               try{completeGameTask(task.id, '')}catch(eC){}
             }
           }catch(eT){}
-          try{renderProgressiveTasks('roulette')}catch(eR){}
-          try{renderRouletteTaskPicker()}catch(eRp){}
+          try{
+            if(game==='roulette'){
+              renderProgressiveTasks('roulette');
+              renderRouletteTaskPicker();
+            }else if(game==='tic_tac_toe'){
+              renderGameTasksSection('tic_tac_toe');
+            }
+          }catch(eR){}
           if(btn){btn.disabled=true;btn.textContent='Claimed'}
           toast(j.reused?('Already claimed · balance updated'):('+'+amount+' Coins credited'));
           return j;
@@ -15409,6 +15420,10 @@ function pendingRouletteTasks(){
         window.__claimingRouletteCoins=false;
       }
     }
+    function claimRouletteCoinsReward(playId, opt){
+      return claimGameCoinsReward('roulette', playId, opt);
+    }
+    window.claimGameCoinsReward=claimGameCoinsReward;
     window.claimRouletteCoinsReward=claimRouletteCoinsReward;
     async function grantRoulettePinReward(playId, opt){
       if(isAnonPlayer()){toast('Register to claim the pin reward on your post');return null}
@@ -28878,18 +28893,92 @@ function profileStatsHtml(userPosts, extra){
       {id:'next_loss', text:'If you lose again, what confession will you owe?', defeat:true}
     ];
     // Triki / Tic-Tac-Toe defeat confessions — text-only Wall → Confessions prompts.
-    var RS_TRIKI_CONFESSION_QUESTIONS=[
-      {id:'triki_inferior_moment', title:'Inferior moment', text:'Tell what went through your head when you lost and actually felt inferior.'},
-      {id:'triki_loss_turned_on', title:'Loss turned on', text:'Confess if losing Triki turned you on… and which fetish shows up when you get beaten.'},
-      {id:'triki_loss_punishment', title:'Loss punishment', text:'Say what humiliating punishment you deserve for this loss (pay, kneel, expose… be specific).'},
-      {id:'triki_liked_humiliation', title:'Liked the humiliation', text:'Tell about a time they humiliated you and instead of getting mad… you liked it. What happened after.'},
-      {id:'triki_worse_shame', title:'Worse shame', text:'Confess what shame hits harder: being seen losing, being seen turned on, or being seen paying.'},
-      {id:'triki_after_loss_look', title:'After the loss', text:'Say how you look at yourself after losing: useless, exposable, ATM… pick one and explain with no filter.'},
-      {id:'triki_forced_proof', title:'Forced proof', text:'Tell what you’d do if they forced you to post degrading proof for this loss.'},
-      {id:'triki_asks_for_more', title:'Asks for more', text:'Confess since when you’ve known you’re the type who loses and then asks for more humiliation.'},
-      {id:'triki_findom_debt', title:'Findom debt', text:'Say what they’d “charge” you for this match if the loss were a findom debt… and admit it ugly.'},
-      {id:'triki_not_just_a_game', title:'Not just a game', text:'Write the most ruined confession this loss would force out of you if you couldn’t hide behind “it was just a game”.'}
+    // Triki / Tic-Tac-Toe outcome pool (40) — same reward kinds as Roulette.
+    var TRIKI_OPTIONS = [
+      {title:'SMALL DICK', desc:'Write “SMALL DICK” on your chest and “PUBLIC MOCKERY” on your stomach. Clear photo.', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Walking joke', desc:'Kneel and say: “Win or lose, I am still a walking joke.” 20 seconds.', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
+      {title:'Soft dick photo', desc:'Take a clear photo of your soft dick with the text: “Proud of how insignificant I am.”', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Face slap', desc:'Record 15 seconds of slapping your face while looking at the camera.', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'PISS TOILET', desc:'Write “PISS TOILET” on your chest. Photo.', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Mock my size', desc:'20s video confessing that you like people mocking your size.', pay:false, color:'#e03131', requireMedia:true},
+      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
+      {title:'Toilet + joke', desc:'Kneel, hands behind your back, and say: “My dick is a joke. Use me as a toilet and a laugh.”', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Defeated nude', desc:'Photo completely naked looking down with a defeated expression.', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Small & useless', desc:'Record 15 seconds of slapping yourself and saying “Small and useless.”', pay:false, color:'#0ca678', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'FAG TOILET', desc:'Write “FAG TOILET” and “TOY DICK” on your torso. Photo.', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Piss + laugh', desc:'Say on video: “I want people to laugh at me while they piss on my face.” 20s.', pay:false, color:'#74b816', requireMedia:true},
+      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
+      {title:'Laughingstock', desc:'Photo of your dick + face in the same frame with the text “Laughingstock.”', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Open mouth', desc:'15s video offering your open mouth without speaking.', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'SHIT PIG', desc:'Write “SHIT PIG” on your chest and “PROUD TO BE SMALL” on your stomach. Photo.', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Size for mockery', desc:'Record 20 seconds saying: “My size only exists so people can mock me.”', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Underwear face', desc:'Photo on your knees with your underwear on your face.', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Toilet joke kneel', desc:'Kneel, forehead on the floor, and say: “Use me as a toilet and a joke.”', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Public toilet', desc:'Write “PUBLIC TOILET + MOCKERY” on your chest. Photo with face.', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Doggy pose', desc:'15s video in doggy position looking at the camera.', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Useless meat', desc:'Say on video: “I am a small useless piece of meat ready to be pissed and shat on.” 20s.', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Confession 31', desc:'Tell what went through your head when you lost and actually felt inferior.', pay:false, color:'#5b21b6', loss_task:'confess_something', confession:true, questionText:'Tell what went through your head when you lost and actually felt inferior.', requireMedia:false},
+      {title:'Confession 32', desc:'Confess if losing Triki turned you on… and which fetish shows up when you get beaten.', pay:false, color:'#4c1d95', loss_task:'confess_something', confession:true, questionText:'Confess if losing Triki turned you on… and which fetish shows up when you get beaten.', requireMedia:false},
+      {title:'Confession 33', desc:'Say what humiliating punishment you deserve for this loss (pay, kneel, expose… be specific).', pay:false, color:'#7048e8', loss_task:'confess_something', confession:true, questionText:'Say what humiliating punishment you deserve for this loss (pay, kneel, expose… be specific).', requireMedia:false},
+      {title:'Confession 34', desc:'Tell about a time they humiliated you and instead of getting mad… you liked it. What happened after.', pay:false, color:'#ae3ec9', loss_task:'confess_something', confession:true, questionText:'Tell about a time they humiliated you and instead of getting mad… you liked it. What happened after.', requireMedia:false},
+      {title:'Confession 35', desc:'Confess what shame hits harder: being seen losing, being seen turned on, or being seen paying.', pay:false, color:'#c2255c', loss_task:'confess_something', confession:true, questionText:'Confess what shame hits harder: being seen losing, being seen turned on, or being seen paying.', requireMedia:false},
+      {title:'Confession 36', desc:'Say how you look at yourself after losing: useless, exposable, ATM… pick one and explain with no filter.', pay:false, color:'#4263eb', loss_task:'confess_something', confession:true, questionText:'Say how you look at yourself after losing: useless, exposable, ATM… pick one and explain with no filter.', requireMedia:false},
+      {title:'Confession 37', desc:'Tell what you would do if they forced you to post degrading proof for this loss.', pay:false, color:'#e03131', loss_task:'confess_something', confession:true, questionText:'Tell what you would do if they forced you to post degrading proof for this loss.', requireMedia:false},
+      {title:'Confession 38', desc:'Confess since when you have known you are the type who loses and then asks for more humiliation.', pay:false, color:'#c92a2a', loss_task:'confess_something', confession:true, questionText:'Confess since when you have known you are the type who loses and then asks for more humiliation.', requireMedia:false},
+      {title:'Confession 39', desc:'Say what they would “charge” you for this match if the loss were a findom debt… and admit it ugly.', pay:false, color:'#1c7ed6', loss_task:'confess_something', confession:true, questionText:'Say what they would “charge” you for this match if the loss were a findom debt… and admit it ugly.', requireMedia:false},
+      {title:'Confession 40', desc:'Write the most ruined confession this loss would force out of you if you could not hide behind “it was just a game.”', pay:false, color:'#0ca678', loss_task:'confess_something', confession:true, questionText:'Write the most ruined confession this loss would force out of you if you could not hide behind “it was just a game.”', requireMedia:false}
     ];
+    window.TRIKI_OPTIONS=TRIKI_OPTIONS;
+    var RS_TRIKI_CONFESSION_QUESTIONS=[
+      {id:'triki_inferior_moment', title:'Confession 31', text:'Tell what went through your head when you lost and actually felt inferior.'},
+      {id:'triki_loss_turned_on', title:'Confession 32', text:'Confess if losing Triki turned you on… and which fetish shows up when you get beaten.'},
+      {id:'triki_loss_punishment', title:'Confession 33', text:'Say what humiliating punishment you deserve for this loss (pay, kneel, expose… be specific).'},
+      {id:'triki_liked_humiliation', title:'Confession 34', text:'Tell about a time they humiliated you and instead of getting mad… you liked it. What happened after.'},
+      {id:'triki_worse_shame', title:'Confession 35', text:'Confess what shame hits harder: being seen losing, being seen turned on, or being seen paying.'},
+      {id:'triki_after_loss_look', title:'Confession 36', text:'Say how you look at yourself after losing: useless, exposable, ATM… pick one and explain with no filter.'},
+      {id:'triki_forced_proof', title:'Confession 37', text:'Tell what you would do if they forced you to post degrading proof for this loss.'},
+      {id:'triki_asks_for_more', title:'Confession 38', text:'Confess since when you have known you are the type who loses and then asks for more humiliation.'},
+      {id:'triki_findom_debt', title:'Confession 39', text:'Say what they would “charge” you for this match if the loss were a findom debt… and admit it ugly.'},
+      {id:'triki_not_just_a_game', title:'Confession 40', text:'Write the most ruined confession this loss would force out of you if you could not hide behind “it was just a game.”'}
+    ];
+    function pickTrikiTaskOption(sessionId){
+      var list=(TRIKI_OPTIONS||[]).filter(Boolean);
+      if(!list.length) return null;
+      var recent=[];
+      try{
+        var u=String((currentUser&&currentUser.name)||'guest').replace(/^@/,'').toLowerCase();
+        recent=JSON.parse(localStorage.getItem('rs_triki_task_hist_'+u)||'[]')||[];
+        if(!Array.isArray(recent)) recent=[];
+      }catch(eR){recent=[]}
+      var freshIdx=[];
+      for(var i=0;i<list.length;i++){
+        if(recent.indexOf(i)<0) freshIdx.push(i);
+      }
+      if(!freshIdx.length){
+        for(var j=0;j<list.length;j++) freshIdx.push(j);
+      }
+      var seed=String((currentUser&&currentUser.name)||'guest')+'|'+(sessionId||'')+'|triki_task';
+      var h=0; for(var s=0;s<seed.length;s++) h=(h*31+seed.charCodeAt(s))>>>0;
+      var idx=freshIdx[h%freshIdx.length];
+      if(idx==null||idx<0||idx>=list.length) idx=h%list.length;
+      try{
+        var u2=String((currentUser&&currentUser.name)||'guest').replace(/^@/,'').toLowerCase();
+        var hist=recent.filter(function(n){return Number(n)!==Number(idx)});
+        hist.unshift(Number(idx));
+        localStorage.setItem('rs_triki_task_hist_'+u2, JSON.stringify(hist.slice(0,30)));
+      }catch(eH){}
+      var opt=Object.assign({}, list[idx]);
+      opt._idx=idx;
+      return opt;
+    }
     function pickTrikiConfessionQuestion(sessionId){
       var list=RS_TRIKI_CONFESSION_QUESTIONS.filter(function(q){return q&&q.text});
       if(!list.length) return {id:'triki_default', title:'Triki confession', text:'Tell what this Triki loss proves about you.'};
@@ -28914,6 +29003,7 @@ function profileStatsHtml(userPosts, extra){
     }
     window.RS_TRIKI_CONFESSION_QUESTIONS=RS_TRIKI_CONFESSION_QUESTIONS;
     window.pickTrikiConfessionQuestion=pickTrikiConfessionQuestion;
+    window.pickTrikiTaskOption=pickTrikiTaskOption;
     function isConfessionChallenge(ch){
       if(!ch) return false;
       if(ch.confession===true||ch.proof_type==='confession') return true;
@@ -31140,87 +31230,121 @@ function profileStatsHtml(userPosts, extra){
       var spawnedId=null;
       var lossTask=null;
       var winRewardHtml='';
-      // Draw is NOT a defeat — only losses auto-spawn a challenge.
-      // Triki losses assign one of the dedicated text confession prompts (Wall → Confessions).
-      if(result==='loss'){
-        var trikiConfessQ=null;
-        try{trikiConfessQ=(typeof pickTrikiConfessionQuestion==='function')?pickTrikiConfessionQuestion(session.id):null}catch(eTq){trikiConfessQ=null}
-        session.forceId='confess_something';
-        if(trikiConfessQ){
-          session.questionId=trikiConfessQ.id;
-          session.questionText=trikiConfessQ.text;
-        }
-        try{spawnedId=spawnDefeatChallenge(session)}catch(e){}
-        try{
-          var spawnDef0=getChallengeDef(spawnedId)||getChallengeDef('confess_something')||getChallengeDef('defeat_response');
-          var xpReward=Number((spawnDef0&&(spawnDef0.xp||spawnDef0.points))||20)||20;
-          var lossOpts={
-            gameId:'tic_tac_toe',
-            sessionId:session.id,
-            challengeId:spawnedId||'confess_something',
-            title:(trikiConfessQ&&trikiConfessQ.title)||((spawnDef0&&spawnDef0.title)||'Triki confession'),
-            desc:(trikiConfessQ&&trikiConfessQ.text)||((spawnDef0&&spawnDef0.desc)||'Write your Triki defeat confession and publish it to Wall → Confessions.'),
-            instructions:'',
-            badge:'tic_tac_toe',
-            confession:true,
-            requireMedia:false,
-            questionId:(trikiConfessQ&&trikiConfessQ.id)||'',
-            questionText:(trikiConfessQ&&trikiConfessQ.text)||'',
-            keepTitle:true
-          };
+      var outcomeCard='';
+      var trikiOpt=null;
+      var trikiIsPin=false;
+      var trikiIsCoins=false;
+      var trikiIsConfess=false;
+      // Draw is NOT a defeat and does not consume a Triki task outcome.
+      // Win/loss land on one of the 40 Triki tasks (activities / pin / coins / confessions).
+      if(result==='win'||result==='loss'){
+        try{trikiOpt=(typeof pickTrikiTaskOption==='function')?pickTrikiTaskOption(session.id):null}catch(ePick){trikiOpt=null}
+        if(trikiOpt){
+          trikiIsPin=!!(trikiOpt.pin||trikiOpt.pin_prize||trikiOpt.rewardKind==='pin_new_publication');
+          trikiIsCoins=!!(trikiOpt.coins_prize||trikiOpt.coins||trikiOpt.rewardKind==='coins_10');
+          trikiIsConfess=!!(trikiOpt.confession||trikiOpt.loss_task==='confess_something');
+          session.trikiOptIdx=trikiOpt._idx;
+          session.trikiOptTitle=trikiOpt.title||'';
+          session.coins_prize=!!trikiIsCoins;
+          session.pin_prize=!!trikiIsPin;
           try{
-            if(typeof enrichLossTaskOptsFromSpawn==='function'){
-              lossOpts=enrichLossTaskOptsFromSpawn(lossOpts, spawnedId||'confess_something');
-              lossOpts.instructions=(lossOpts.instructions||lossOpts.desc||'')+'\n\nReward: +'+xpReward+' XP';
+            if(trikiIsPin){
+              lossTask=unlockPinPublicationReward('tic_tac_toe', session.id, {badge:'tic_tac_toe'});
+            }else if(trikiIsCoins){
+              lossTask=unlockCoinsReward('tic_tac_toe', session.id, {
+                badge:'tic_tac_toe',
+                title:trikiOpt.title||'You win 10 coins',
+                desc:trikiOpt.desc||'',
+                coins:rouletteCoinsAmount(trikiOpt)
+              });
+            }else if(trikiIsConfess){
+              session.forceId='confess_something';
+              session.questionText=trikiOpt.questionText||trikiOpt.desc||'';
+              try{spawnedId=spawnDefeatChallenge(session)}catch(eSp){}
+              var confessOpts={
+                gameId:'tic_tac_toe',
+                sessionId:session.id,
+                challengeId:spawnedId||'confess_something',
+                title:trikiOpt.title||'Triki confession',
+                desc:trikiOpt.desc||trikiOpt.questionText||'',
+                instructions:'',
+                badge:'tic_tac_toe',
+                confession:true,
+                requireMedia:false,
+                questionText:trikiOpt.questionText||trikiOpt.desc||'',
+                keepTitle:true
+              };
+              try{
+                if(typeof enrichLossTaskOptsFromSpawn==='function'){
+                  confessOpts=enrichLossTaskOptsFromSpawn(confessOpts, spawnedId||'confess_something');
+                }
+              }catch(eEn){}
+              if(!confessOpts.instructions){
+                confessOpts.instructions=(confessOpts.desc||'')+'\n\nPublishes to Wall → Confessions';
+              }
+              lossTask=assignGameTask(confessOpts);
+              try{if(lossTask&&typeof ensureConfessSomethingAssignment==='function') ensureConfessSomethingAssignment(lossTask)}catch(eEnsC){}
+            }else{
+              var mediaOpts={
+                gameId:'tic_tac_toe',
+                sessionId:session.id,
+                challengeId:null,
+                title:trikiOpt.title||'Triki task',
+                desc:trikiOpt.desc||'',
+                instructions:'Triki task: '+(trikiOpt.title||'')+((trikiOpt.desc)?('\n'+trikiOpt.desc):''),
+                badge:'tic_tac_toe',
+                requireMedia:trikiOpt.requireMedia!==false,
+                confession:false
+              };
+              lossTask=assignGameTask(mediaOpts);
             }
-          }catch(eCmtTtt){}
-          if(!lossOpts.instructions){
-            lossOpts.instructions=(lossOpts.desc||'')+'\n\nReward: +'+xpReward+' XP';
-          }
-          lossTask=assignGameTask(lossOpts);
-          try{if(lossTask&&typeof ensureConfessSomethingAssignment==='function') ensureConfessSomethingAssignment(lossTask)}catch(eEnsC){}
-          try{if(lossTask&&isCommentPostsLossTask(lossTask)) ensureCommentPostsAssignment(lossTask)}catch(eEns){}
-          try{if(lossTask&&typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(lossTask)) ensureHumiliatingAnswerAssignment(lossTask)}catch(eEnsH){}
-        }catch(e){}
-      } else if(result==='win'){
+          }catch(eAssign){console.warn(eAssign)}
+        }
+      }
+      if(result==='win'){
         if(ch.wins>=3){
           winRewardHtml='<div class="rs-game-card" style="border-color:rgba(245,197,24,.45);margin-bottom:10px">'
-            +'<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">VICTORY REWARD</div>'
-            +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
-            +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:10px">Reward unlocked: <b>PIN A NEW PUBLICATION</b>. Publish a new photo or video whenever you want — it pins globally after Publish succeeds.</div>'
+            +'<div style="font-size:11px;letter-spacing:1px;color:#f5c518;font-weight:900;margin-bottom:6px">VICTORY BONUS</div>'
+            +'<div style="font-weight:900;margin-bottom:4px">3 wins — bonus PIN A NEW PUBLICATION</div>'
+            +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:10px">Publish a new photo or video whenever you want — it pins globally after Publish succeeds. No admin approval.</div>'
             +'<button type="button" class="btn btn-primary" id="ttt-open-pin-task" style="width:100%;min-height:48px;font-weight:900">Open PIN reward</button>'
             +'</div>';
         }else{
           winRewardHtml='<div class="rs-game-card" style="border-color:rgba(124,58,237,.35);margin-bottom:10px">'
             +'<div style="font-size:11px;letter-spacing:1px;color:#c4b5fd;font-weight:900;margin-bottom:6px">VICTORY</div>'
             +'<div style="font-weight:900;margin-bottom:4px">Congratulations! You won.</div>'
-            +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Progress: '+ch.wins+'/3 wins toward PIN A NEW PUBLICATION.</div></div>';
+            +'<div style="font-size:13px;color:var(--muted);line-height:1.45">Progress: '+ch.wins+'/3 wins toward bonus PIN A NEW PUBLICATION.</div></div>';
         }
       }
       var spawnDef=spawnedId?getChallengeDef(spawnedId):null;
       var canRetry=result==='draw' && ch.games<3;
       var lossXp=20;
       try{if(spawnDef&&(spawnDef.xp||spawnDef.points)) lossXp=Number(spawnDef.xp||spawnDef.points)||20}catch(e){}
-      // Loss screen: clear defeat + one assigned task. Never show victory rewards or catalog dump.
       var boardHtml='';
       try{
         boardHtml='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:220px;margin:0 auto 12px">'+ended.board.map(function(v){
           return '<div style="aspect-ratio:1;border-radius:12px;border:1px solid #2a2a32;background:#101014;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center">'+(v||'')+'</div>';
         }).join('')+'</div>';
       }catch(e){}
-      var lossCard=result==='loss'?(lossTask||spawnDef?(
-        '<div class="rs-game-card" style="border-color:rgba(255,106,0,.45);margin-bottom:10px">'
-        +'<div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">DEFEAT</div>'
-        +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
-        +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">Optional task: '+esc((lossTask&&lossTask.title)||(spawnDef&&spawnDef.title)||'Publish your response on the Wall.')+'</div>'
-        +'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Reward: +'+lossXp+' XP</div>'
-        +'<button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900">View task</button>'
-        +'</div>'
-      ):(
-        '<div class="rs-game-card" style="border-color:rgba(255,106,0,.35);margin-bottom:10px">'
-        +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
-        +'<div style="font-size:13px;color:var(--muted)">No task required for this result.</div></div>'
-      )):'';
+      if(trikiOpt && (result==='win'||result==='loss')){
+        var kicker=trikiIsPin?'PIN REWARD':(trikiIsCoins?'COIN REWARD':(trikiIsConfess?'CONFESSION':(result==='loss'?'DEFEAT TASK':'MATCH TASK')));
+        var cta=trikiIsPin?'Open PIN reward':(trikiIsCoins?'Claim':(trikiIsConfess?'Write confession':'View task'));
+        var border=trikiIsPin||trikiIsCoins?'rgba(245,197,24,.45)':'rgba(255,106,0,.45)';
+        outcomeCard='<div class="rs-game-card" style="border-color:'+border+';margin-bottom:10px">'
+          +'<div style="font-size:11px;letter-spacing:1px;color:#ffb35c;font-weight:900;margin-bottom:6px">'+kicker+'</div>'
+          +'<div style="font-weight:900;margin-bottom:4px">'+esc(trikiOpt.title||'Triki task')+'</div>'
+          +'<div style="font-size:13px;color:var(--muted);line-height:1.45;margin-bottom:8px">'+esc(trikiOpt.desc||'')+'</div>'
+          +(trikiIsCoins?'<div style="font-size:12px;color:#f5c518;margin-bottom:10px">Tap Claim — 10 Coins credit immediately. No admin approval.</div>'
+            :(trikiIsPin?'<div style="font-size:12px;color:#f5c518;margin-bottom:10px">Publish a NEW photo/video to redeem. Pins automatically — no admin approval.</div>'
+              :(trikiIsConfess?'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Answer with Wall → Confessions text format.</div>'
+                :'<div style="font-size:12px;color:#c4b5fd;margin-bottom:10px">Reward: +'+lossXp+' XP</div>')))
+          +'<button type="button" class="btn btn-primary" id="ttt-open-spawn" style="width:100%;min-height:48px;font-weight:900'+(trikiIsCoins?';background:#f5c518;color:#000;border:0':'')+'">'+cta+'</button>'
+          +'</div>';
+      }else if(result==='loss'){
+        outcomeCard='<div class="rs-game-card" style="border-color:rgba(255,106,0,.35);margin-bottom:10px">'
+          +'<div style="font-weight:900;margin-bottom:4px">You lost this match.</div>'
+          +'<div style="font-size:13px;color:var(--muted)">No task required for this result.</div></div>';
+      }
       showGamePlay(
         '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">'+title+'</div>'
@@ -31228,7 +31352,7 @@ function profileStatsHtml(userPosts, extra){
         +(result==='draw'?' · draw — not a defeat':'')+'</div></div>'
         +(result==='loss'?boardHtml:'')
         +(result==='win'?winRewardHtml:'')
-        +lossCard
+        +outcomeCard
         +'<div class="rs-game-card">'
         +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
         +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
@@ -31238,8 +31362,12 @@ function profileStatsHtml(userPosts, extra){
       var os=document.getElementById('ttt-open-spawn');
       if(os) os.onclick=function(){
         try{
+          if(trikiIsCoins){
+            claimGameCoinsReward('tic_tac_toe', session.id, trikiOpt||lossTask);
+            return;
+          }
           if(lossTask){ openGameTaskPublish(lossTask); return; }
-          var cid=spawnedId||'defeat_response';
+          var cid=spawnedId||'confess_something';
           var def=getChallengeDef(cid);
           openChallengeWallPublish(Object.assign({},def||{},{id:cid}));
         }catch(e){toast('Open Games → challenge')}
@@ -31263,6 +31391,10 @@ function profileStatsHtml(userPosts, extra){
           wins:ch.wins,
           games:ch.games,
           result:result,
+          coins_prize:!!session.coins_prize,
+          pin_prize:!!session.pin_prize,
+          result_idx:session.trikiOptIdx!=null?session.trikiOptIdx:null,
+          option_count:(TRIKI_OPTIONS&&TRIKI_OPTIONS.length)||40,
           user:coinUserId()
         });
       }catch(e){}

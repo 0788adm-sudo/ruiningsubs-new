@@ -2850,8 +2850,11 @@ module.exports = async function handler(req, res) {
       return json(res, 200, outPin);
     }
 
-    // —— Roulette coin prize claim (registered only; immediate credit; idempotent by play_id) ——
-    if (game === 'roulette' && (action === 'claim_coins' || action === 'coins_reward' || action === 'claim_coin_prize')) {
+    // —— Coin prize claim (Roulette / Triki; immediate credit; idempotent by play_id) ——
+    if (
+      (game === 'roulette' || game === 'tic_tac_toe') &&
+      (action === 'claim_coins' || action === 'coins_reward' || action === 'claim_coin_prize')
+    ) {
       if (player.anon) {
         return json(res, 403, { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive coin rewards' });
       }
@@ -2861,7 +2864,8 @@ module.exports = async function handler(req, res) {
       );
       // Always credit the official prize size — never trust a larger client amount.
       coinAmount = ROULETTE_COIN_PRIZE;
-      var coinRef = 'roulette_coins_' + String(playId || '').slice(0, 80);
+      var coinGame = game === 'tic_tac_toe' ? 'tic_tac_toe' : 'roulette';
+      var coinRef = coinGame + '_coins_' + String(playId || '').slice(0, 80);
       if (!playId) {
         return json(res, 400, { ok: false, error: 'need_play_id' });
       }
@@ -2883,11 +2887,11 @@ module.exports = async function handler(req, res) {
           var reusedCoinOut = {
             ok: true,
             reused: true,
-            game: 'roulette',
+            game: coinGame,
             play_id: playId,
             coins: Number(crm.coins || coinAmount) || coinAmount,
             balance: reusedBal,
-            source: 'roulette',
+            source: coinGame,
             label: 'Already claimed'
           };
           recent.set(lockKey, { at: Date.now(), body: reusedCoinOut });
@@ -2895,7 +2899,7 @@ module.exports = async function handler(req, res) {
         }
       } catch (eCoinBoard) {}
 
-      // Eligibility: this play must have won a coins prize (spin record or pending coins task).
+      // Eligibility: this play must have won a coins prize (spin/match record or pending coins task).
       var coinEligible = false;
       try {
         var playRows = await fetchBoard(BOARD_PLAYS);
@@ -2934,14 +2938,14 @@ module.exports = async function handler(req, res) {
         return json(res, 403, {
           ok: false,
           error: 'no_coin_prize',
-          message: 'This spin did not win a coin prize'
+          message: 'This play did not win a coin prize'
         });
       }
 
       var credited = await creditViaWallet(
         user,
         coinAmount,
-        'roulette_coins',
+        coinGame + '_coins',
         coinRef,
         body.walletUsers || body.wallet_users || body.aliases || []
       );
@@ -2953,9 +2957,9 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      await postBoard(BOARD_COIN_REWARDS, user, 'roulette_coins', playId, {
+      await postBoard(BOARD_COIN_REWARDS, user, coinGame + '_coins', playId, {
         user: user,
-        game: 'roulette',
+        game: coinGame,
         kind: 'coins_10',
         play_id: playId,
         ref: coinRef,
@@ -2964,10 +2968,10 @@ module.exports = async function handler(req, res) {
         reused: !!credited.reused,
         at: Date.now()
       });
-      await postBoard(BOARD_PLAYS, user, 'roulette_coins', playId, {
+      await postBoard(BOARD_PLAYS, user, coinGame + '_coins', playId, {
         id: playId,
         user: user,
-        game: 'roulette',
+        game: coinGame,
         kind: 'coins_reward',
         coins: coinAmount,
         at: Date.now(),
@@ -2995,12 +2999,12 @@ module.exports = async function handler(req, res) {
       var outCoins = {
         ok: true,
         reused: !!credited.reused,
-        game: 'roulette',
+        game: coinGame,
         play_id: playId,
         coins: coinAmount,
         balance: credited.balance != null ? Number(credited.balance) : null,
         wallet_user: credited.user || user,
-        source: 'roulette',
+        source: coinGame,
         label: credited.reused ? 'Already claimed' : ('+' + coinAmount + ' Coins credited')
       };
       recent.set(lockKey, { at: Date.now(), body: outCoins });
@@ -3338,20 +3342,87 @@ module.exports = async function handler(req, res) {
           return json(res, 400, { ok: false, error: 'max_games', message: 'Max 3 games per challenge session', max: 3 });
         }
 
+        var trikiCoinsPrize = !!(body.coins_prize || body.coinsPrize || (result && result.coins_prize) || (typeof result === 'object' && result && result.coins));
+        var trikiPoolPinPrize = !!(body.pin_prize || body.pinPrize);
         await postBoard(BOARD_PLAYS, user, 'triki_play', playId, {
           id: playId, user: user, game: 'tic_tac_toe', session_id: sessionId,
-          result: result, wins: wins, games: gamesPlayed, anon: !!player.anon, at: Date.now()
+          result: result, wins: wins, games: gamesPlayed, anon: !!player.anon, at: Date.now(),
+          coins_prize: !!trikiCoinsPrize,
+          pin_prize: !!trikiPoolPinPrize,
+          result_idx: body.result_idx != null ? Number(body.result_idx) : null
         });
         await postBoard(BOARD_TRIKI, user, 'triki_session', sessionId, {
           user: user, session_id: sessionId, wins: wins, games: gamesPlayed,
-          result: result, play_id: playId, at: Date.now()
+          result: result, play_id: playId, at: Date.now(),
+          coins_prize: !!trikiCoinsPrize,
+          pin_prize: !!trikiPoolPinPrize
         });
+
+        // Persist Triki coin-prize eligibility as a pending claimable task.
+        if (trikiCoinsPrize && !player.anon) {
+          try {
+            var trikiCoinTaskId = 'coins_tic_tac_toe_' + String(playId).slice(0, 48);
+            await upsertPendingTaskRecord(user, {
+              id: trikiCoinTaskId,
+              gameId: 'tic_tac_toe',
+              sessionId: playId,
+              title: 'You win 10 coins',
+              desc: 'You win 10 coins. Tap Claim to credit them to your account immediately.',
+              instructions: 'You win 10 coins.\nTap Claim — coins are credited immediately. No admin approval.',
+              status: 'assigned',
+              badge: 'tic_tac_toe',
+              requireMedia: false,
+              rewardKind: 'coins_10',
+              coins: ROULETTE_COIN_PRIZE,
+              coins_prize: true,
+              coinsClaimed: false,
+              taskKind: 'coins_reward',
+              createdAt: Date.now(),
+              updatedAt: Date.now()
+            }, {});
+          } catch (eTrikiCoin) {}
+        }
 
         var pinGranted = false;
         var featuredUntil = 0;
         var pinLabel = '';
         var pinTaskGranted = null;
-        // Triki 3-win reward = pending PIN A NEW PUBLICATION (same as Roulette/Dice).
+        // Pool pin prize from the 40-task list (same PIN A NEW PUBLICATION path).
+        if (!player.anon && trikiPoolPinPrize && (action === 'result' || action === 'play')) {
+          try {
+            var poolPinId = 'pinpub_tic_tac_toe_' + String(playId).slice(0, 48);
+            var poolPinPayload = {
+              id: poolPinId,
+              gameId: 'tic_tac_toe',
+              sessionId: playId,
+              title: 'PIN A NEW PUBLICATION',
+              desc: 'Create a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+              instructions: 'PIN A NEW PUBLICATION\nCreate a new post (photo or video). Do not choose an existing publication. After successfully publishing, your new post will be pinned automatically.',
+              status: 'assigned',
+              badge: 'tic_tac_toe',
+              requireMedia: true,
+              rewardKind: 'pin_new_publication',
+              autoPin: true,
+              createdAt: Date.now(),
+              updatedAt: Date.now()
+            };
+            var poolPinGranted = await upsertPendingTaskRecord(user, poolPinPayload, {});
+            if (poolPinGranted && poolPinGranted.ok) {
+              pinTaskGranted = poolPinGranted;
+              pinLabel = 'PIN A NEW PUBLICATION unlocked';
+              await postBoard(BOARD_PIN_REWARDS, user, 'triki_pin_task', poolPinId, {
+                user: user,
+                kind: 'pin_new_publication_pending',
+                task_id: poolPinId,
+                session_id: playId,
+                game: 'tic_tac_toe',
+                status: 'pending',
+                at: Date.now()
+              });
+            }
+          } catch (ePoolPin) {}
+        }
+        // Triki 3-win bonus = pending PIN A NEW PUBLICATION (same as Roulette/Dice).
         // Do NOT pin an existing post_id here — user must publish a NEW photo/video, then claim_pin_new.
         if (!player.anon && wins >= 3 && (action === 'result' || action === 'play')) {
           try {
