@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612051930 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051930';
+/* Ruinexpose app bundle build 202612051909 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051909';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9550,6 +9550,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051930';
       task.taskKind='confess';
       task.requireMedia=false;
       task.proof_type='confession';
+      if(!task.questionText){
+        try{
+          var gid=String(task.gameId||task.badge||'').toLowerCase();
+          if((gid==='tic_tac_toe'||gid==='triki'||gid==='ttt') && typeof pickTrikiConfessionQuestion==='function'){
+            var tq=pickTrikiConfessionQuestion(task.sessionId||task.id||'');
+            if(tq){
+              task.questionId=task.questionId||tq.id;
+              task.questionText=tq.text;
+              if(tq.title && (!task.title || task.title==='Confess something.')) task.title=tq.title;
+            }
+          }
+        }catch(eT){}
+      }
       if(!task.questionText){
         try{
           var ch={id:task.challengeId||CONFESS_SOMETHING_CHALLENGE_ID,spawn:'defeat'};
@@ -28856,6 +28869,43 @@ function profileStatsHtml(userPosts, extra){
       {id:'defeat_lesson', text:'What lesson should this loss teach the community about you?', defeat:true},
       {id:'next_loss', text:'If you lose again, what confession will you owe?', defeat:true}
     ];
+    // Triki / Tic-Tac-Toe defeat confessions — text-only Wall → Confessions prompts.
+    var RS_TRIKI_CONFESSION_QUESTIONS=[
+      {id:'triki_inferior_moment', title:'Inferior moment', text:'Tell what went through your head when you lost and actually felt inferior.'},
+      {id:'triki_loss_turned_on', title:'Loss turned on', text:'Confess if losing Triki turned you on… and which fetish shows up when you get beaten.'},
+      {id:'triki_loss_punishment', title:'Loss punishment', text:'Say what humiliating punishment you deserve for this loss (pay, kneel, expose… be specific).'},
+      {id:'triki_liked_humiliation', title:'Liked the humiliation', text:'Tell about a time they humiliated you and instead of getting mad… you liked it. What happened after.'},
+      {id:'triki_worse_shame', title:'Worse shame', text:'Confess what shame hits harder: being seen losing, being seen turned on, or being seen paying.'},
+      {id:'triki_after_loss_look', title:'After the loss', text:'Say how you look at yourself after losing: useless, exposable, ATM… pick one and explain with no filter.'},
+      {id:'triki_forced_proof', title:'Forced proof', text:'Tell what you’d do if they forced you to post degrading proof for this loss.'},
+      {id:'triki_asks_for_more', title:'Asks for more', text:'Confess since when you’ve known you’re the type who loses and then asks for more humiliation.'},
+      {id:'triki_findom_debt', title:'Findom debt', text:'Say what they’d “charge” you for this match if the loss were a findom debt… and admit it ugly.'},
+      {id:'triki_not_just_a_game', title:'Not just a game', text:'Write the most ruined confession this loss would force out of you if you couldn’t hide behind “it was just a game”.'}
+    ];
+    function pickTrikiConfessionQuestion(sessionId){
+      var list=RS_TRIKI_CONFESSION_QUESTIONS.filter(function(q){return q&&q.text});
+      if(!list.length) return {id:'triki_default', title:'Triki confession', text:'Tell what this Triki loss proves about you.'};
+      var recent=[];
+      try{
+        var u=String((currentUser&&currentUser.name)||'guest').replace(/^@/,'').toLowerCase();
+        recent=JSON.parse(localStorage.getItem('rs_triki_confess_q_hist_'+u)||'[]')||[];
+        if(!Array.isArray(recent)) recent=[];
+      }catch(eR){recent=[]}
+      var fresh=list.filter(function(q){return recent.indexOf(String(q.id))<0});
+      if(!fresh.length) fresh=list;
+      var seed=String((currentUser&&currentUser.name)||'guest')+'|'+(sessionId||'')+'|triki_confess';
+      var h=0; for(var i=0;i<seed.length;i++) h=(h*31+seed.charCodeAt(i))>>>0;
+      var pick=fresh[h%fresh.length]||fresh[0]||list[0];
+      try{
+        var u2=String((currentUser&&currentUser.name)||'guest').replace(/^@/,'').toLowerCase();
+        var hist=recent.filter(function(id){return id!==String(pick.id)});
+        hist.unshift(String(pick.id));
+        localStorage.setItem('rs_triki_confess_q_hist_'+u2, JSON.stringify(hist.slice(0,24)));
+      }catch(eH){}
+      return pick;
+    }
+    window.RS_TRIKI_CONFESSION_QUESTIONS=RS_TRIKI_CONFESSION_QUESTIONS;
+    window.pickTrikiConfessionQuestion=pickTrikiConfessionQuestion;
     function isConfessionChallenge(ch){
       if(!ch) return false;
       if(ch.confession===true||ch.proof_type==='confession') return true;
@@ -31083,28 +31133,44 @@ function profileStatsHtml(userPosts, extra){
       var lossTask=null;
       var winRewardHtml='';
       // Draw is NOT a defeat — only losses auto-spawn a challenge.
+      // Triki losses assign one of the dedicated text confession prompts (Wall → Confessions).
       if(result==='loss'){
+        var trikiConfessQ=null;
+        try{trikiConfessQ=(typeof pickTrikiConfessionQuestion==='function')?pickTrikiConfessionQuestion(session.id):null}catch(eTq){trikiConfessQ=null}
+        session.forceId='confess_something';
+        if(trikiConfessQ){
+          session.questionId=trikiConfessQ.id;
+          session.questionText=trikiConfessQ.text;
+        }
         try{spawnedId=spawnDefeatChallenge(session)}catch(e){}
         try{
-          var spawnDef0=getChallengeDef(spawnedId)||getChallengeDef('defeat_response');
+          var spawnDef0=getChallengeDef(spawnedId)||getChallengeDef('confess_something')||getChallengeDef('defeat_response');
           var xpReward=Number((spawnDef0&&(spawnDef0.xp||spawnDef0.points))||20)||20;
           var lossOpts={
             gameId:'tic_tac_toe',
             sessionId:session.id,
-            challengeId:spawnedId||(spawnDef0&&spawnDef0.id)||'defeat_response',
-            title:(spawnDef0&&spawnDef0.title)||'Defeat Response',
-            desc:(spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.',
-            instructions:((spawnDef0&&spawnDef0.desc)||'Optional task: Publish your response on the Wall.')+((spawnDef0&&spawnDef0.prompt)?('\n\n'+spawnDef0.prompt):'')+'\n\nReward: +'+xpReward+' XP',
+            challengeId:spawnedId||'confess_something',
+            title:(trikiConfessQ&&trikiConfessQ.title)||((spawnDef0&&spawnDef0.title)||'Triki confession'),
+            desc:(trikiConfessQ&&trikiConfessQ.text)||((spawnDef0&&spawnDef0.desc)||'Write your Triki defeat confession and publish it to Wall → Confessions.'),
+            instructions:'',
             badge:'tic_tac_toe',
-            requireMedia:!(spawnDef0&&(spawnDef0.validate==='text'||spawnDef0.validate==='comment_posts'||spawnDef0.validate==='confess'||spawnDef0.validate==='humiliating_answer'||isCommentPostsLossTask(spawnDef0)||(typeof isConfessSomethingLossTask==='function'&&isConfessSomethingLossTask(spawnDef0))||(typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(spawnDef0))))
+            confession:true,
+            requireMedia:false,
+            questionId:(trikiConfessQ&&trikiConfessQ.id)||'',
+            questionText:(trikiConfessQ&&trikiConfessQ.text)||'',
+            keepTitle:true
           };
           try{
             if(typeof enrichLossTaskOptsFromSpawn==='function'){
-              lossOpts=enrichLossTaskOptsFromSpawn(lossOpts, spawnedId||(spawnDef0&&spawnDef0.id)||'');
+              lossOpts=enrichLossTaskOptsFromSpawn(lossOpts, spawnedId||'confess_something');
               lossOpts.instructions=(lossOpts.instructions||lossOpts.desc||'')+'\n\nReward: +'+xpReward+' XP';
             }
           }catch(eCmtTtt){}
+          if(!lossOpts.instructions){
+            lossOpts.instructions=(lossOpts.desc||'')+'\n\nReward: +'+xpReward+' XP';
+          }
           lossTask=assignGameTask(lossOpts);
+          try{if(lossTask&&typeof ensureConfessSomethingAssignment==='function') ensureConfessSomethingAssignment(lossTask)}catch(eEnsC){}
           try{if(lossTask&&isCommentPostsLossTask(lossTask)) ensureCommentPostsAssignment(lossTask)}catch(eEns){}
           try{if(lossTask&&typeof isHumiliatingAnswerLossTask==='function'&&isHumiliatingAnswerLossTask(lossTask)) ensureHumiliatingAnswerAssignment(lossTask)}catch(eEnsH){}
         }catch(e){}
