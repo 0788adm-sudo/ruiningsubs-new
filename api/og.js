@@ -197,10 +197,12 @@ async function publicDisplayUser(user, tags) {
   var raw = String(user || '').replace(/^@/, '').trim();
   if (!raw) return 'Sub0';
   if (/^Sub\d+$/i.test(raw)) return 'Sub' + raw.replace(/^Sub/i, '');
-  if (!isAnonPublicName(raw) && !anonIdFromNameOrTags(raw, tags)) return raw;
+  // Registered / normal usernames stay as-is (even if tags still carry a legacy anon_id).
+  if (!isAnonPublicName(raw)) return raw;
   if (/^Anon_\d{1,6}$/i.test(raw)) return 'Sub' + raw.replace(/^Anon_/i, '');
   var rest = raw.replace(/^anon[_:]?/i, '');
   if (/^\d{1,6}$/.test(rest)) return 'Sub' + rest;
+  // Only map via tags when the stored username itself is anonymous / empty.
   var anonId = anonIdFromNameOrTags(raw, tags) || (rest.length >= 8 ? rest : '');
   if (anonId) {
     var n = await lookupAnonSubNumber(anonId);
