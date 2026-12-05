@@ -6,7 +6,7 @@
  * - complete_pending_task requires post_id for PIN / media proof
  * - client completeGameTask refuses PIN/media without post
  * - comments progress query does not select missing `user` column
- * - Defeat pose photo no longer maps to confess_something
+ * - Roulette confessions (31–40) map to confess_something + Wall text
  * - publishRouletteToFeed routes via existing progressive task
  */
 var fs = require('fs');
@@ -48,13 +48,23 @@ assert(app.includes('Never allow PIN / media-proof rewards through the self-conf
 assert(app.includes(".select('id,username')"), 'comments select uses username only');
 assert(!app.includes(".select('id,username,user')"), 'comments select no longer requests missing user column');
 
-// —— Defeat pose photo mapping ——
-assert(/Defeat pose photo[\s\S]{0,180}loss_task:'defeat_photo'/.test(app), 'Defeat pose photo maps to defeat_photo');
-assert(!/Defeat pose photo[\s\S]{0,180}loss_task:'confess_something'/.test(app), 'Defeat pose photo no longer maps to confess');
+// —— Roulette confession + coin prize content ——
+assert(app.includes("loss_task:'confess_something'") && app.includes('questionText:'), 'roulette confessions use confess_something + questionText');
+assert(app.includes("rewardKind:'coins_10'") && app.includes("action:'claim_coins'"), 'roulette 10-coin prize claim path');
+assert(htmlHasClaim(), 'Claim button present for coin prizes');
+
+function htmlHasClaim() {
+  try {
+    var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    return html.indexOf('btn-roulette-claim-coins') >= 0;
+  } catch (e) {
+    return false;
+  }
+}
 
 // —— Roulette publish routing ——
 assert(app.includes('Prefer the already-assigned progressive task') || app.includes('findGameTaskBySession(\'roulette\''), 'publishRouletteToFeed prefers existing task');
-assert(app.includes("isCmtSpin?'Open comment task'") || app.includes('Open comment task'), 'result CTA labels match task type');
+assert(app.includes("isCmtSpin?'Open comment task'") || app.includes('Open comment task') || app.includes('Write confession'), 'result CTA labels match task type');
 
 // —— Unit: completion gate ——
 function canComplete(task, postId) {

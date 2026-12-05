@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612051500 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
+/* Ruinexpose app bundle build 202612051930 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051930';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8462,46 +8462,55 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
     }
 
 
-    /* ========== RUIN ROULETTE (16) ========== */
+    /* ========== RUIN ROULETTE (40) ========== */
     var rouletteAngle=0;
     var rouletteSpinning=false;
     var lastRouletteOpt=null;
     var lastRoulettePlayId=null;
     var PAY10_URL=(typeof THRONE_PACK_10!=='undefined'?THRONE_PACK_10:'https://throne.com/mastersan/item/13E99487-F711-43D2-9845-BEF75A3F8CCB');
     var ROULETTE_OPTIONS = [
-      {title:'Confession prompt', desc:'Answer: What have you never dared to confess publicly? Write it and publish to Confessions.', pay:false, color:'#5b21b6', loss_task:'confess_something'},
-      {title:'Humiliating question', desc:'Answer a randomly assigned humiliating question. Your answer publishes automatically to Confessions.', pay:false, color:'#4c1d95', loss_task:'answer_humiliating_question'},
-      {title:'Comment on 3 posts', desc:'Enter the Feed and comment on 3 randomly assigned posts. Progress 0/3 → 3/3.', pay:false, color:'#7048e8', loss_task:'comment_on_3_random_posts'},
-      {title:'Go to the living room', desc:'Stand up and go to the living room (or main shared space). Optional — skip anytime.', pay:false, color:'#ae3ec9', loss_task:'move_living_room'},
-      {title:'Go to your bedroom', desc:'Go to your bedroom and confirm. Optional entertainment challenge.', pay:false, color:'#c2255c', loss_task:'move_bedroom'},
-      {title:'Move to another room', desc:'Move somewhere different from where you are currently sitting.', pay:false, color:'#4263eb', loss_task:'move_another_room'},
-      {title:'Step outside safely', desc:'Step outside somewhere safe and legal for a moment. No trespassing, no harassment.', pay:false, color:'#e03131', loss_task:'move_step_outside'},
-      {title:'Short safe walk', desc:'Take a short walk somewhere safe. Keep it legal and respectful.', pay:false, color:'#c92a2a', loss_task:'move_short_walk'},
-      {title:'Change your shirt', desc:'Change into a different shirt. Optional — skip anytime.', pay:false, color:'#1c7ed6', loss_task:'wear_change_shirt'},
-      {title:'Different outfit', desc:'Put on a different outfit combination than what you are wearing now.', pay:false, color:'#0ca678', loss_task:'wear_different_outfit'},
-      {title:'Unusual look', desc:'Wear something you normally would not choose. Keep it safe and optional.', pay:false, color:'#37b24d', loss_task:'wear_unusual_look'},
-      {title:'Remove an accessory', desc:'Remove an optional accessory (hat, watch). Never remove required medical items.', pay:false, color:'#74b816', loss_task:'wear_remove_accessory'},
-      {title:'Timer confession', desc:'Write a timed confession about why you are on this site. Publish to Confessions.', pay:false, color:'#5b21b6', loss_task:'confess_something'},
-      {title:'Awkward experience', desc:'Confess an awkward experience you still think about. Publish it.', pay:false, color:'#4c1d95', loss_task:'confess_something'},
-      {title:'Uncomfortable truth', desc:'Share an uncomfortable truth about yourself in Confessions.', pay:false, color:'#7048e8', loss_task:'confess_something'},
-      {title:'Rank yourself', desc:'Answer: Rank yourself from 1–10 as a loser and justify it. Publishes to Confessions.', pay:false, color:'#ae3ec9', loss_task:'answer_humiliating_question'},
-      {title:'Funny secret', desc:'Reveal a funny secret you have never said out loud here.', pay:false, color:'#c2255c', loss_task:'confess_something'},
-      {title:'Voice shame note', desc:'Write (not film) what you would hate saying out loud — publish as a confession.', pay:false, color:'#4263eb', loss_task:'answer_humiliating_question'},
-      {title:'Defeat response', desc:'Post a short written response about this spin on the Wall.', pay:false, color:'#e03131', loss_task:'answer_humiliating_question'},
-      {title:'Defeat pose photo', desc:'Optional photo proof: calm standing or kneeling pose. Publish proof on the Wall — or skip.', pay:false, color:'#c92a2a', loss_task:'defeat_photo', requireMedia:true},
-      {title:'Caption trap', desc:'New post titled with your city + “ruin me”. Keep it up — or skip.', pay:false, color:'#1c7ed6'},
-      {title:'Repost your worst', desc:'Repost your most embarrassing old photo. Caption: “I still am this.” Optional.', pay:false, color:'#0ca678'},
-      {title:'Choose a different look', desc:'Choose a different look for a few minutes. Entertainment only — skip anytime.', pay:false, color:'#37b24d', loss_task:'wear_new_look'},
-      {title:'Go to the bathroom', desc:'Go to the bathroom (private) and confirm. Optional.', pay:false, color:'#74b816', loss_task:'move_bathroom'},
-      {title:'Go somewhere different', desc:'Go somewhere different from where you are currently sitting.', pay:false, color:'#5b21b6', loss_task:'move_elsewhere'},
-      {title:'Change outfit combo', desc:'Change your outfit combination (at least one layer or accessory).', pay:false, color:'#4c1d95', loss_task:'wear_change_combo'},
-      {title:'Deep confession', desc:'Answer a harder confession prompt and publish it publicly.', pay:false, color:'#7048e8', loss_task:'confess_something'},
-      {title:'Sorry note', desc:'Write a short apology note for being online and publish it as a confession.', pay:false, color:'#ae3ec9', loss_task:'confess_something'},
-      {title:'🔒 PERMANENT POST', desc:'Publish your proof as a PERMANENT Wall post. You must confirm permanence before posting. Free deletion will NOT be available for that post.', pay:false, color:'#7f1d1d', permanent:true, deletion_tier:'permanent'},
-      {title:'🗑️ FREE DELETE', desc:'Publish your proof with FREE DELETION enabled. You may remove that post later without paying the usual 10 Coins.', pay:false, color:'#0ca678', free_delete:true, deletion_tier:'deletable'},
-      {title:'📌 PIN A NEW PUBLICATION', desc:'Reward: publish a NEW photo or video. After Publish succeeds, it is pinned globally for everyone. Open anytime from Your Tasks — selecting it does not use another spin.', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
-      {title:'📅 +10 DAYS', desc:'Win reward — extend one of your timed posts by +10 real days (server updates expires_at).', pay:false, color:'#f5c518', extend_10d:true},
+      {title:'Public toilet', desc:'Kneel naked, open your mouth and say: “I’m a public toilet, piss on my face.” 20 seconds. Post the video.', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'SMALL DICK', desc:'Write “SMALL DICK” on your chest and “PROUD TO BE USELESS” on your stomach. Clear photo with face visible.', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
+      {title:'Soft dick photo', desc:'Take a clear photo of your soft dick and post it with the text: “I’m proud of how small I am.”', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Face slap video', desc:'Record 20 seconds slapping your face while saying “Deserved for having such a ridiculous dick.”', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'PISS PIG', desc:'Write “PISS PIG” on your chest and “SHIT SLUT” on your stomach. Photo.', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Walking joke', desc:'Kneel, stick out your tongue and say: “Use me as a joke, I’m a walking punchline.” 15s.', pay:false, color:'#e03131', requireMedia:true},
+      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
+      {title:'Laugh at me', desc:'20s video confessing you like people laughing at how small you are.', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Pig ass pose', desc:'Photo on your knees with your forehead on the floor and your ass up. Text: “Use this pig ass.”', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'PUBLIC MOCKERY', desc:'Write “PUBLIC MOCKERY” on your forehead. Selfie.', pay:false, color:'#0ca678', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Floor lick', desc:'Record 15 seconds licking the floor while saying “I deserve to be here for being useless.”', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Tiny joke dick', desc:'Take a photo of your dick and write on it (or in the caption): “So small it only serves as a joke.”', pay:false, color:'#74b816', requireMedia:true},
+      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
+      {title:'Urinal mouth', desc:'Kneel and say: “My dick is a joke. My mouth is a urinal.” 20s.', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Laughingstock', desc:'Video confessing it turns you on to be everyone’s laughingstock.', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'PISS ON ME', desc:'Write “PISS ON ME” and “RIDICULOUS DICK” on your torso. Photo.', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Tiny slap', desc:'Record 20 seconds slapping your face twice and saying “For being a fucking tiny loser.”', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Toilet + joke', desc:'Photo showing your ass and face with the text “This is a toilet + a joke.”', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Piss + laugh', desc:'Say on video: “I want people to laugh at me while they piss on my face.” 20s.', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'SHIT PIG', desc:'Write “SHIT PIG” on your forehead and “TINY” on your chest. Selfie.', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Pathetic pride', desc:'Kneel and say slowly: “I’m proud of how pathetic and small I am.”', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Silent kneel', desc:'15s silent video on your knees, just breathing and looking down.', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
+      {title:'Confession 31', desc:'Tell the exact moment you realized you were inferior… and what you were doing.', pay:false, color:'#5b21b6', loss_task:'confess_something', confession:true, questionText:'Tell the exact moment you realized you were inferior… and what you were doing.', requireMedia:false},
+      {title:'Confession 32', desc:'Confess the first time it turned you on to be treated like trash. No sugarcoating.', pay:false, color:'#4c1d95', loss_task:'confess_something', confession:true, questionText:'Confess the first time it turned you on to be treated like trash. No sugarcoating.', requireMedia:false},
+      {title:'Confession 33', desc:'Say how much you’ve spent on findom and what it made you feel to pay like a loser.', pay:false, color:'#7048e8', loss_task:'confess_something', confession:true, questionText:'Say how much you’ve spent on findom and what it made you feel to pay like a loser.', requireMedia:false},
+      {title:'Confession 34', desc:'Tell the filthiest / most embarrassing fetish you have and how long it’s controlled you.', pay:false, color:'#ae3ec9', loss_task:'confess_something', confession:true, questionText:'Tell the filthiest / most embarrassing fetish you have and how long it’s controlled you.', requireMedia:false},
+      {title:'Confession 35', desc:'Describe the time you almost got caught and how the fear of being exposed turned you on.', pay:false, color:'#c2255c', loss_task:'confess_something', confession:true, questionText:'Describe the time you almost got caught and how the fear of being exposed turned you on.', requireMedia:false},
+      {title:'Confession 36', desc:'Confess what would make you feel most ruined: being seen, being ordered, or having your money taken.', pay:false, color:'#4263eb', loss_task:'confess_something', confession:true, questionText:'Confess what would make you feel most ruined: being seen, being ordered, or having your money taken.', requireMedia:false},
+      {title:'Confession 37', desc:'Tell about a time you obeyed something humiliating… and regretted it, but would do it again.', pay:false, color:'#e03131', loss_task:'confess_something', confession:true, questionText:'Tell about a time you obeyed something humiliating… and regretted it, but would do it again.', requireMedia:false},
+      {title:'Confession 38', desc:'Say when you accepted you’re not a “fake dominant”: you’re the one who pays and swallows the humiliation.', pay:false, color:'#c92a2a', loss_task:'confess_something', confession:true, questionText:'Say when you accepted you’re not a “fake dominant”: you’re the one who pays and swallows the humiliation.', requireMedia:false},
+      {title:'Confession 39', desc:'Confess which part of you you want exposed first so everyone knows what kind of loser you are.', pay:false, color:'#1c7ed6', loss_task:'confess_something', confession:true, questionText:'Confess which part of you you want exposed first so everyone knows what kind of loser you are.', requireMedia:false},
+      {title:'Confession 40', desc:'Write the most degrading phrase someone could say that gets you hard… even if you’re ashamed to admit it.', pay:false, color:'#0ca678', loss_task:'confess_something', confession:true, questionText:'Write the most degrading phrase someone could say that gets you hard… even if you’re ashamed to admit it.', requireMedia:false}
     ];
+    window.ROULETTE_OPTIONS=ROULETTE_OPTIONS;
     var FC_PACKS = [
       {usd:5, coins:60, url:THRONE_PACK_5, paypal:PAYPAL_ME+'/5'},
       {usd:10, coins:110, url:THRONE_PACK_10, paypal:PAYPAL_ME+'/10'},
@@ -8608,6 +8617,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
       var title=String(task.title||'').toUpperCase();
       return title.indexOf('PIN A NEW PUBLICATION')>=0 || title.indexOf('PINNED 48')>=0;
     }
+    function isCoinsRewardTask(task){
+      if(!task) return false;
+      var kind=String(task.rewardKind||task.reward_kind||'').toLowerCase();
+      if(kind==='coins_10'||kind==='coins'||kind==='coin_prize') return true;
+      if(task.coins_prize||task.coinsPrize) return true;
+      var title=String(task.title||'').toLowerCase();
+      return title.indexOf('win 10 coins')>=0 || (title.indexOf('10 coins')>=0 && title.indexOf('win')>=0);
+    }
+    function rouletteCoinsAmount(optOrTask){
+      var n=Number((optOrTask&&(optOrTask.coins!=null?optOrTask.coins:optOrTask.coin_amount))||10);
+      if(!isFinite(n)||n<=0) n=10;
+      return Math.min(100, Math.floor(n));
+    }
     function syncPendingTaskToServer(task){
       if(!task||!task.id) return;
       try{
@@ -8653,6 +8675,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
       }catch(e){return []}
     }
     window.isPinPublicationTask=isPinPublicationTask;
+    window.isCoinsRewardTask=isCoinsRewardTask;
+    window.rouletteCoinsAmount=rouletteCoinsAmount;
     window.pullPendingTasksFromServer=pullPendingTasksFromServer;
     function findGameTask(taskId){
       var arr=listGameTasksForUser();
@@ -8686,6 +8710,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
         if(opts.rewardKind||opts.reward_kind) existing.rewardKind=opts.rewardKind||opts.reward_kind;
         if(opts.autoPin||opts.auto_pin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
         if(opts.taskKind) existing.taskKind=opts.taskKind;
+        if(opts.coins!=null) existing.coins=Number(opts.coins)||existing.coins||0;
+        if(opts.coins_prize||opts.coinsPrize||existing.rewardKind==='coins_10') existing.coins_prize=true;
+        if(opts.coinsClaimed) existing.coinsClaimed=true;
+        if(opts.confession) existing.confession=true;
         if(opts.requireMedia===false) existing.requireMedia=false;
         else if(opts.requireMedia===true) existing.requireMedia=true;
         if(Array.isArray(opts.assignedPostIds) && opts.assignedPostIds.length){
@@ -8743,6 +8771,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
         answerText:opts.answerText?String(opts.answerText):'',
         answerSaved:!!opts.answerSaved,
         proof_type:opts.proof_type?String(opts.proof_type):'',
+        coins:opts.coins!=null?Number(opts.coins)||0:0,
+        coins_prize:!!(opts.coins_prize||opts.coinsPrize||String(rewardKind)==='coins_10'),
+        coinsClaimed:!!opts.coinsClaimed,
+        confession:!!(opts.confession||opts.taskKind==='confess'),
         postId:null,
         createdAt:Date.now(),
         updatedAt:Date.now(),
@@ -8797,8 +8829,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
         (typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(found)) ||
         (typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(found)) ||
         (typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(found)) ||
+        (typeof isCoinsRewardTask==='function' && isCoinsRewardTask(found)) ||
         found.requireMedia===false ||
         String(found.taskKind||'')==='self_confirm' ||
+        String(found.taskKind||'')==='coins_reward' ||
         String(found.proof_type||'')==='self_confirm';
       if(!allowNoPost && found.requireMedia!==false && !resolvedPost){
         try{toast('Publish proof before completing this challenge')}catch(eMediaToast){}
@@ -9358,6 +9392,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
       if(typeof taskOrCh==='string'){
         return taskOrCh===CONFESS_SOMETHING_CHALLENGE_ID||taskOrCh==='defeat_text';
       }
+      if(taskOrCh.confession===true) return true;
       if(String(taskOrCh.taskKind||'')==='confess') return true;
       var cid=String(taskOrCh.challengeId||taskOrCh.id||'');
       if(cid===CONFESS_SOMETHING_CHALLENGE_ID) return true;
@@ -9414,16 +9449,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051500';
       var cid=String(spawnId||CONFESS_SOMETHING_CHALLENGE_ID);
       var def=null;
       try{def=(typeof getChallengeDef==='function')?getChallengeDef(cid):null}catch(e){}
-      var title=(def&&def.title)||'Confess something.';
+      var fixedQ=String(base.questionText||base.question_text||'').trim();
+      var keepTitle=!!(base.confession || fixedQ || base.keepTitle);
+      var title=keepTitle && base.title ? String(base.title) : ((def&&def.title)||'Confess something.');
       var desc=(def&&def.desc)||'Publish a confession using Wall → Confessions. Opening the section is not enough — it must be published.';
+      if(fixedQ){
+        desc='Answer this confession prompt and publish it with the Wall text/Confessions format.\n\n'+fixedQ;
+      }
       return Object.assign({}, base, {
         challengeId:cid,
         title:title,
         desc:desc,
-        instructions:desc+'\n\nStatus: waiting for a published confession',
+        instructions:(fixedQ?('Confession prompt:\n'+fixedQ+'\n\n'):'')+desc+'\n\nStatus: waiting for a published confession',
         requireMedia:false,
         taskKind:'confess',
-        proof_type:'confession'
+        proof_type:'confession',
+        confession:true,
+        questionText:fixedQ||String(base.questionText||'')
       });
     }
     function buildHumiliatingAnswerLossTaskOpts(base, spawnId){
@@ -10786,14 +10828,16 @@ window.redeemGames2Reward=redeemGames2Reward;
       }
       // Cap applies to pending (non-completed/deleted) challenges only — completed stay in history.
       // Shared across Roulette / Dice / Triki (not per-game silos).
-      // PIN A NEW PUBLICATION bypasses the challenge capacity — never lose a won reward.
-      var isPinProgressive=!!(opts.autoPin||opts.auto_pin||String(opts.rewardKind||opts.reward_kind||'')==='pin_new_publication');
+      // PIN / coin prizes bypass the challenge capacity — never lose a won reward.
+      var rewardKindProg=String(opts.rewardKind||opts.reward_kind||'').toLowerCase();
+      var isPinProgressive=!!(opts.autoPin||opts.auto_pin||rewardKindProg==='pin_new_publication');
+      var isCoinsProgressive=!!(opts.coins_prize||opts.coinsPrize||rewardKindProg==='coins_10'||rewardKindProg==='coins'||rewardKindProg==='coin_prize');
       var pendingCount=entries.filter(function(e){
         return !isInactiveGameTaskStatus(e.status);
       }).length;
       var globalPending=0;
       try{globalPending=pendingGameTasks().length}catch(eG){globalPending=pendingCount}
-      if(!isPinProgressive && (pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX)){
+      if(!isPinProgressive && !isCoinsProgressive && (pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX)){
         try{renderProgressiveTasks(game)}catch(e){}
         try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before receiving another mission.')}catch(e2){}
         return null;
@@ -10844,6 +10888,10 @@ window.redeemGames2Reward=redeemGames2Reward;
     }
     function progressiveStatusLabel(st, task){
       if(task&&isPinPublicationTask(task)&&String(st||'')!=='completed') return 'PIN A NEW PUBLICATION';
+      if(task&&isCoinsRewardTask(task)){
+        if(String(st||'')==='completed'||task.coinsClaimed||task.claimed) return 'CLAIMED';
+        return 'CLAIM 10 COINS';
+      }
       if(task&&typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask(task)&&String(st||'')!=='completed'){
         return 'COMMENTS '+commentPostsProgressLabel(task);
       }
@@ -10906,22 +10954,24 @@ window.redeemGames2Reward=redeemGames2Reward;
           var task=row.task;
           var st=String(task.status||'assigned');
           var isPin=isPinPublicationTask(task);
+          var isCoins=isCoinsRewardTask(task);
           var isSel=activeId&&String(task.id)===String(activeId);
           var cls='roulette-task-card is-available';
           if(isPin) cls+=' is-pin-reward';
+          if(isCoins) cls+=' is-coin-reward';
           if(st==='accepted'||st==='in_progress'||isSel) cls+=' is-accepted';
           if(isSel) cls+=' is-selected';
           if(st==='completed') cls+=' is-completed';
           if(st==='pending_review') cls+=' is-accepted';
           var desc=isPin
             ? pinPublicationPublicCopy()
-            : sanitizeTaskPublicText(task.desc||task.instructions||'').replace(/\s+/g,' ').trim().slice(0,180);
-          var cta=st==='completed'?'Done':(isPin?'Publish & pin':'Open');
+            : sanitizeTaskPublicText(task.desc||task.instructions||task.questionText||'').replace(/\s+/g,' ').trim().slice(0,180);
+          var cta=st==='completed'?'Done':(isPin?'Publish & pin':(isCoins?(task.coinsClaimed?'Claimed':'Claim'):'Open'));
           var delBtn=(st!=='completed')
             ? '<button type="button" class="btn btn-danger btn-sm rt-del-btn" data-del-task="'+esc(task.id)+'">DELETE</button>'
             : '';
           return '<div class="'+cls+'" data-prog-wrap="'+esc(task.id)+'">'
-            +'<button type="button" class="roulette-task-btn '+(isPin?'is-pin-reward':'')+(st==='completed'?' is-completed':'')+(isSel?' is-selected is-accepted':'')+'" data-prog-task="'+esc(task.id)+'" data-prog-game="roulette">'
+            +'<button type="button" class="roulette-task-btn '+(isPin?'is-pin-reward':'')+(isCoins?' is-coin-reward':'')+(st==='completed'?' is-completed':'')+(isSel?' is-selected is-accepted':'')+'" data-prog-task="'+esc(task.id)+'" data-prog-game="roulette">'
             +'<div class="rt-top"><span class="rt-status">Task '+(i+1)+' · '+esc(progressiveStatusLabel(st,task))+'</span><span class="rt-cta">'+esc(cta)+'</span></div>'
             +'<div class="rt-title">'+esc(isPin?'PIN A NEW PUBLICATION':(task.title||'Roulette task'))+'</div>'
             +(desc?'<div class="rt-desc">'+esc(desc)+'</div>':'')
@@ -11042,7 +11092,7 @@ window.redeemGames2Reward=redeemGames2Reward;
         }
       }
       if(!task){toast('Task not found');return false}
-      if(task.status==='completed'){toast('Already completed');return false}
+      if(task.status==='completed'&&!isCoinsRewardTask(task)){toast('Already completed');return false}
       if(task.status==='skipped'){toast('Challenge was skipped');return false}
       if(task.status==='deleted'){toast('Task was deleted');return false}
       try{acceptGameTask(task.id)}catch(e){}
@@ -11050,13 +11100,29 @@ window.redeemGames2Reward=redeemGames2Reward;
       if(game==='roulette'){
         try{
           lastRoulettePlayId=task.sessionId||lastRoulettePlayId;
-          lastRouletteOpt={title:task.title,desc:task.desc||task.instructions||'',permanent:!!task.permanent,free_delete:!!task.free_delete,deletion_tier:task.deletion_tier||''};
+          lastRouletteOpt={
+            title:task.title,
+            desc:task.desc||task.instructions||'',
+            permanent:!!task.permanent,
+            free_delete:!!task.free_delete,
+            deletion_tier:task.deletion_tier||'',
+            coins:Number(task.coins)||0,
+            coins_prize:!!(task.coins_prize||isCoinsRewardTask(task)),
+            confession:!!(task.confession||task.taskKind==='confess'),
+            questionText:task.questionText||'',
+            loss_task:task.challengeId||null
+          };
           window.__rouletteAccepted={playId:task.sessionId,title:task.title,at:Date.now(),challengeId:task.challengeId||null};
           localStorage.setItem('rs_roulette_accepted',JSON.stringify(window.__rouletteAccepted));
           if(task.challengeId) window.__pendingRouletteChallengeId=task.challengeId;
           window.__composerReturn='roulette';
           localStorage.setItem('rs_composer_return','roulette');
         }catch(e){}
+        if(isCoinsRewardTask(task)){
+          try{renderProgressiveTasks(game)}catch(eR){}
+          claimRouletteCoinsReward(task.sessionId||lastRoulettePlayId, lastRouletteOpt||task);
+          return true;
+        }
       }else if(game==='dice'){
         try{
           window.__composerReturn='dice';
@@ -11314,6 +11380,36 @@ window.redeemGames2Reward=redeemGames2Reward;
       return pinTask;
     }
     window.unlockPinPublicationReward=unlockPinPublicationReward;
+    function unlockCoinsReward(game, sessionId, opts){
+      opts=opts||{};
+      game=String(game||'roulette');
+      sessionId=String(sessionId||opts.playId||('coins_'+game+'_'+Date.now().toString(36))).trim();
+      if(!sessionId) return null;
+      var amount=rouletteCoinsAmount(opts);
+      var taskOpts={
+        gameId:game,
+        sessionId:sessionId,
+        challengeId:opts.challengeId||null,
+        title:opts.title||('You win '+amount+' coins'),
+        desc:opts.desc||('You win '+amount+' coins. Tap Claim to credit them immediately.'),
+        instructions:(opts.instructions||('You win '+amount+' coins.\nTap Claim — coins are credited immediately to your account. No admin approval.')),
+        badge:opts.badge||game,
+        requireMedia:false,
+        rewardKind:'coins_10',
+        coins:amount,
+        coins_prize:true,
+        coinsClaimed:false,
+        taskKind:'coins_reward'
+      };
+      var coinTask=null;
+      if(game==='roulette'||game==='dice'){
+        coinTask=registerProgressivePlayTask(game, sessionId, taskOpts);
+      }else{
+        coinTask=assignGameTask(taskOpts);
+      }
+      return coinTask;
+    }
+    window.unlockCoinsReward=unlockCoinsReward;
     function buildGameProofCaption(task){
       task=task||{};
       // Pin rewards: clean user-facing instructions only — never Match/tele/IDs.
@@ -11465,13 +11561,20 @@ window.redeemGames2Reward=redeemGames2Reward;
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Coin prize → immediate Claim (no media composer).
+      try{
+        if(typeof isCoinsRewardTask==='function' && isCoinsRewardTask(task)){
+          claimRouletteCoinsReward(task.sessionId||'', task);
+          return true;
+        }
+      }catch(eCoins){}
       // Comment-on-3-posts loss task → feed comment UI (never the media proof composer).
       try{
         if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(task)){
           return openCommentPostsLossTask(task);
         }
       }catch(eCmt){}
-      // Confess something → Wall Confessions section (opening alone does not complete).
+      // Confess something → Wall text / Confessions format (opening alone does not complete).
       try{
         if(typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(task) && String(task.challengeId||'')!=='defeat_text'){
           return openConfessSomethingLossTask(task);
@@ -13460,7 +13563,7 @@ async function claimPayPalPack(p){
         var dark = i%2===0 ? c : shadeColor(c, -18);
         stops.push(dark + ' ' + (i*seg) + 'deg ' + ((i+1)*seg) + 'deg');
       }
-      wheel.style.background = 'conic-gradient(from -11.25deg, ' + stops.join(', ') + ')';
+      wheel.style.background = 'conic-gradient(from -'+(seg/2)+'deg, ' + stops.join(', ') + ')';
       for(var j=0;j<n;j++){
         var label = document.createElement('div');
         label.style.cssText = 'position:absolute;left:50%;top:50%;width:50%;height:50%;transform-origin:0 0;transform:rotate('+(j*seg - 90 + seg/2)+'deg);pointer-events:none';
@@ -14697,6 +14800,10 @@ function pendingRouletteTasks(){
               pin:!!saved.pin,
               pin_prize:!!saved.pin,
               extend_10d:!!saved.extend_10d,
+              coins:Number(saved.coins)||0,
+              coins_prize:!!(saved.coins_prize||saved.coins),
+              confession:!!saved.confession,
+              questionText:saved.questionText||'',
               loss_task:saved.loss_task||null
             };
             playId=saved.playId||playId;
@@ -14711,7 +14818,18 @@ function pendingRouletteTasks(){
           var pend=pendingRouletteTasks();
           if(pend.length){
             var t=pend[0];
-            opt={title:t.title,desc:t.desc||t.instructions||'',permanent:!!t.permanent,free_delete:!!t.free_delete,deletion_tier:t.deletion_tier||''};
+            opt={
+              title:t.title,
+              desc:t.desc||t.instructions||'',
+              permanent:!!t.permanent,
+              free_delete:!!t.free_delete,
+              deletion_tier:t.deletion_tier||'',
+              coins:Number(t.coins)||0,
+              coins_prize:!!(t.coins_prize||isCoinsRewardTask(t)),
+              confession:!!(t.confession||t.taskKind==='confess'),
+              questionText:t.questionText||'',
+              loss_task:t.challengeId||null
+            };
             playId=t.sessionId||playId;
             lastRouletteOpt=opt;
             lastRoulettePlayId=playId;
@@ -14729,14 +14847,16 @@ function pendingRouletteTasks(){
       var payBox=document.getElementById('roulette-pay-box');
       var pubBtn=document.getElementById('btn-roulette-publish');
       var acceptBtn=document.getElementById('btn-roulette-accept');
+      var claimBtn=document.getElementById('btn-roulette-claim-coins');
       if(titleEl) titleEl.textContent=opt.title;
       if(descEl) descEl.textContent=opt.desc||'';
       if(payBox) payBox.style.display='none';
-      var isPrize=!!(opt.pin||opt.pin_prize||opt.extend_10d);
+      var isCoinsPrize=!!(opt.coins_prize||opt.coins||(opt.rewardKind==='coins_10'));
+      var isPrize=!!(opt.pin||opt.pin_prize||opt.extend_10d||isCoinsPrize);
       var lossId=String(opt.loss_task||window.__pendingRouletteChallengeId||'');
       var isSelfUi=lossId.indexOf('move_')===0||lossId.indexOf('wear_')===0;
       var isCmtUi=lossId==='comment_on_3_random_posts';
-      var isConfessUi=lossId==='confess_something';
+      var isConfessUi=lossId==='confess_something'||!!opt.confession;
       var isHumUi=lossId==='answer_humiliating_question';
       if(pubBtn){
         pubBtn.style.display=isPrize?'none':'block';
@@ -14745,6 +14865,16 @@ function pendingRouletteTasks(){
       if(acceptBtn){
         acceptBtn.style.display=isPrize?'none':'block';
         acceptBtn.textContent=isSelfUi||isCmtUi||isConfessUi||isHumUi?'Open challenge':'I accept — do it';
+      }
+      if(claimBtn){
+        var claimedUi=false;
+        try{
+          var ct=findGameTaskBySession('roulette', playId);
+          claimedUi=!!(ct&&isCoinsRewardTask(ct)&&(ct.coinsClaimed||ct.claimed||String(ct.status)==='completed'));
+        }catch(eCu){}
+        claimBtn.style.display=isCoinsPrize?'block':'none';
+        claimBtn.disabled=!!claimedUi;
+        claimBtn.textContent=claimedUi?'Claimed':'Claim';
       }
       if(resBox) resBox.classList.add('show');
       try{renderRouletteTaskPicker()}catch(e){}
@@ -14936,7 +15066,7 @@ function pendingRouletteTasks(){
             var idxs=[];
             for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
               var o=ROULETTE_OPTIONS[pi];
-              if(o&&(o.pin||o.pin_prize||o.extend_10d)) idxs.push(pi);
+              if(o&&(o.pin||o.pin_prize||o.extend_10d||o.coins_prize||o.coins)) idxs.push(pi);
             }
             return idxs;
           })(),
@@ -15021,6 +15151,10 @@ function pendingRouletteTasks(){
           deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':'')),
           pin:!!(opt.pin||opt.pin_prize),
           extend_10d:!!opt.extend_10d,
+          coins:Number(opt.coins)||0,
+          coins_prize:!!(opt.coins_prize||opt.coins),
+          confession:!!opt.confession,
+          questionText:opt.questionText||'',
           loss_task:opt.loss_task||null
         }))}catch(e){}
         var titleEl = document.getElementById('roulette-result-title');
@@ -15029,6 +15163,7 @@ function pendingRouletteTasks(){
         var payLink = document.getElementById('roulette-pay-link');
         var pubBtn = document.getElementById('btn-roulette-publish');
         var acceptBtn = document.getElementById('btn-roulette-accept');
+        var claimBtn = document.getElementById('btn-roulette-claim-coins');
         if(titleEl) titleEl.textContent = opt.title;
         if(descEl) descEl.textContent = opt.desc;
         if(payBox) payBox.style.display = 'none';
@@ -15036,11 +15171,12 @@ function pendingRouletteTasks(){
           payLink.href = (typeof THRONE_PACK_5!=='undefined'?THRONE_PACK_5:(typeof THRONE_PACK_10!=='undefined'?THRONE_PACK_10:'https://throne.com/mastersan'));
           payLink.textContent = 'Buy Coins ($5 → 60 Coins)';
         }
-        var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d));
+        var isCoinsPrize=!!(opt && (opt.coins_prize || opt.coins));
+        var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d || isCoinsPrize));
         var lossIdSpin=String((opt&&opt.loss_task)||'');
         var isSelfSpin=lossIdSpin.indexOf('move_')===0||lossIdSpin.indexOf('wear_')===0;
         var isCmtSpin=lossIdSpin==='comment_on_3_random_posts';
-        var isConfessSpin=lossIdSpin==='confess_something';
+        var isConfessSpin=lossIdSpin==='confess_something'||!!(opt&&opt.confession);
         var isHumSpin=lossIdSpin==='answer_humiliating_question';
         if(pubBtn){
           pubBtn.style.display = isPrize ? 'none' : 'block';
@@ -15050,10 +15186,22 @@ function pendingRouletteTasks(){
           acceptBtn.style.display = isPrize ? 'none' : 'block';
           acceptBtn.textContent = (isSelfSpin||isCmtSpin||isConfessSpin||isHumSpin)?'Open challenge':'I accept — do it';
         }
+        if(claimBtn){
+          var alreadyClaimed=false;
+          try{
+            var claimTask=findGameTaskBySession('roulette', playId);
+            alreadyClaimed=!!(claimTask&&(claimTask.coinsClaimed||claimTask.claimed||String(claimTask.status)==='completed')&&isCoinsRewardTask(claimTask));
+          }catch(eCl0){}
+          claimBtn.style.display = isCoinsPrize ? 'block' : 'none';
+          claimBtn.disabled = !!alreadyClaimed;
+          claimBtn.textContent = alreadyClaimed ? 'Claimed' : 'Claim';
+        }
         if(resBox) resBox.classList.add('show');
         try{ resBox.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(e){}
         if(opt && (opt.pin || opt.pin_prize)){
           toast('📌 PIN A NEW PUBLICATION unlocked — open it from Your Tasks anytime');
+        }else if(isCoinsPrize){
+          toast('🪙 You win '+rouletteCoinsAmount(opt)+' coins — tap Claim');
         }else if(opt && opt.extend_10d){
           try{grantRouletteExtendReward(playId, opt)}catch(e){console.warn(e)}
           toast('📅 +10 DAYS — pick a timed post to extend');
@@ -15061,6 +15209,8 @@ function pendingRouletteTasks(){
           toast('🔒 PERMANENT — pick the task & publish proof');
         }else if(opt && opt.free_delete){
           toast('🗑️ FREE DELETE — pick the task & publish proof');
+        }else if(isConfessSpin){
+          toast('Confession ready — write it with Wall text format');
         }else{
           toast('Challenge ready — open it from Your Tasks');
         }
@@ -15083,6 +15233,13 @@ function pendingRouletteTasks(){
             if(isPinPrize){
               // Shared unlock path — identical to Dice / Triki pin rewards.
               unlockPinPublicationReward('roulette', playId, {badge:'roulette'});
+            }else if(isCoinsPrize){
+              unlockCoinsReward('roulette', playId, {
+                badge:'roulette',
+                title:opt.title||'You win 10 coins',
+                desc:opt.desc||'',
+                coins:rouletteCoinsAmount(opt)
+              });
             }else{
               var rouTaskOpts={
                 gameId:'roulette',
@@ -15092,12 +15249,14 @@ function pendingRouletteTasks(){
                 desc:(opt.desc||''),
                 instructions:('Roulette task: '+(opt.title||'')+((opt.desc)?('\n'+opt.desc):'')+(isPrize?'\n\n(Prize outcome — still counts as your play challenge.)':'')),
                 badge:'roulette',
-                requireMedia:true,
+                requireMedia:opt.requireMedia!==false && !opt.confession,
                 permanent:!!opt.permanent,
                 free_delete:!!opt.free_delete,
                 deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':'')),
                 rewardKind:'',
-                autoPin:false
+                autoPin:false,
+                confession:!!opt.confession,
+                questionText:opt.questionText||(opt.confession?opt.desc:'')||''
               };
               // Shared loss-task pool: comment / confess / humiliating question (and existing defs).
               try{
@@ -15152,6 +15311,84 @@ function pendingRouletteTasks(){
       return j;
     }
     window.grantRouletteExtendReward=grantRouletteExtendReward;
+    async function claimRouletteCoinsReward(playId, opt){
+      if(window.__claimingRouletteCoins){toast('Claim already in progress');return null}
+      playId=String(playId||lastRoulettePlayId||'');
+      opt=opt||lastRouletteOpt||{};
+      if(!playId){
+        try{
+          var saved=JSON.parse(localStorage.getItem('rs_roulette_last_challenge')||'null');
+          if(saved&&saved.playId){ playId=String(saved.playId); opt=Object.assign({},opt,saved); }
+        }catch(e){}
+      }
+      if(!playId){toast('Spin first to claim coins');return null}
+      var amount=rouletteCoinsAmount(opt);
+      var task=null;
+      try{task=findGameTaskBySession('roulette', playId)}catch(e){}
+      if(task&&isCoinsRewardTask(task)&&(task.coinsClaimed||task.claimed||String(task.status)==='completed')){
+        toast('Already claimed');
+        try{
+          var b0=document.getElementById('btn-roulette-claim-coins');
+          if(b0){b0.disabled=true;b0.textContent='Claimed'}
+        }catch(eB0){}
+        return {ok:true,reused:true};
+      }
+      if(typeof isAnonPlayer==='function' && isAnonPlayer()){
+        toast('Register to claim coin rewards');
+        return null;
+      }
+      window.__claimingRouletteCoins=true;
+      var btn=document.getElementById('btn-roulette-claim-coins');
+      if(btn){btn.disabled=true;btn.textContent='Claiming…'}
+      var j=null;
+      try{
+        j=await apiGamePlay({
+          game:'roulette',
+          action:'claim_coins',
+          play_id:playId,
+          coins:amount,
+          user:coinUserId(),
+          result:{title:(opt&&opt.title)||('You win '+amount+' coins'),coins:amount,coins_prize:true}
+        });
+      }catch(e){j=null}
+      try{
+        if(j&&j.ok){
+          if(j.balance!=null){
+            window.__fcLast=Number(j.balance);
+            window.__fcBalOk=true;
+            try{paintFcBalanceUi(window.__fcLast)}catch(eP){}
+          }
+          try{await loadFagBalance()}catch(eL){}
+          try{
+            if(!task){
+              task=unlockCoinsReward('roulette', playId, {badge:'roulette',title:(opt&&opt.title)||('You win '+amount+' coins'),desc:(opt&&opt.desc)||'',coins:amount});
+            }
+            if(task){
+              task.coinsClaimed=true;
+              task.claimed=true;
+              task.claimedAt=Date.now();
+              task.status='completed';
+              task.updatedAt=Date.now();
+              var arr=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+              persistGameTasksForUser(arr);
+              try{syncPendingTaskToServer(task)}catch(eS){}
+              try{completeGameTask(task.id, '')}catch(eC){}
+            }
+          }catch(eT){}
+          try{renderProgressiveTasks('roulette')}catch(eR){}
+          try{renderRouletteTaskPicker()}catch(eRp){}
+          if(btn){btn.disabled=true;btn.textContent='Claimed'}
+          toast(j.reused?('Already claimed · balance updated'):('+'+amount+' Coins credited'));
+          return j;
+        }
+        toast((j&&(j.message||j.error))||'Could not claim coins — try again');
+        if(btn){btn.disabled=false;btn.textContent='Claim'}
+        return j;
+      }finally{
+        window.__claimingRouletteCoins=false;
+      }
+    }
+    window.claimRouletteCoinsReward=claimRouletteCoinsReward;
     async function grantRoulettePinReward(playId, opt){
       if(isAnonPlayer()){toast('Register to claim the pin reward on your post');return null}
       var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){

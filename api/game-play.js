@@ -42,7 +42,9 @@ const BOARD_PACKS = '__ROULETTE_PACKS__';
 const BOARD_TRIKI = '__TRIKI_SESSIONS__';
 const BOARD_PIN_REWARDS = '__PIN_REWARDS__';
 const BOARD_EXTEND_REWARDS = '__GAME_EXTEND_REWARDS__';
+const BOARD_COIN_REWARDS = '__GAME_COIN_REWARDS__';
 const BOARD_PENDING_TASKS = '__GAME_PENDING_TASKS__';
+const ROULETTE_COIN_PRIZE = Math.max(1, Number(process.env.ROULETTE_COIN_PRIZE || 10) || 10);
 /** Max simultaneous pending challenges (Exposure Dice / Roulette / Triki shared). */
 const MAX_PENDING_CHALLENGES = Math.max(1, Number(process.env.MAX_PENDING_CHALLENGES || 15) || 15);
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
@@ -1267,6 +1269,127 @@ async function spendSupabaseWallet(user, coins, action, ref) {
   }
 }
 
+async function creditViaWallet(user, coins, action, ref, extraUsers) {
+  coins = Math.max(0, Math.floor(Number(coins) || 0));
+  action = String(action || 'roulette_coins').slice(0, 64);
+  ref = String(ref || '').slice(0, 120);
+  var primary = walletUserKey(user);
+  if (!primary || primary === 'anon' || primary === 'guest') {
+    return { ok: false, error: 'login_required_for_reward' };
+  }
+  if (isAnonUser(primary.toLowerCase())) {
+    return { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive coin rewards' };
+  }
+  if (!coins || !ref) {
+    return { ok: false, error: 'bad_request' };
+  }
+  var candidates = walletUserCandidates(primary, extraUsers);
+  // Idempotent reuse across case variants.
+  for (var ci = 0; ci < candidates.length; ci++) {
+    try {
+      var led = await cfFetch('/wallet/ledger?user=' + encodeURIComponent(candidates[ci]));
+      var rows = (led.json && led.json.ledger) || [];
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i] || {};
+        var kind = String(row.kind || '');
+        if (
+          (kind === 'add' || kind === 'credit' || !kind) &&
+          String(row.action || '') === action &&
+          String(row.ref_id || row.ref || '') === String(ref)
+        ) {
+          var balReuse = null;
+          try {
+            balReuse = await cfWalletBalance(candidates[ci]);
+          } catch (eBal) {}
+          return {
+            ok: true,
+            reused: true,
+            balance: balReuse,
+            coins: coins,
+            user: candidates[ci],
+            source: 'ledger'
+          };
+        }
+      }
+    } catch (eLed) {}
+  }
+
+  var resolved = await resolveWalletBalance(primary, extraUsers);
+  var creditUser = walletUserKey(resolved.user || primary);
+  var res = await cfFetch('/wallet', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: SITE },
+    body: JSON.stringify({
+      user: creditUser,
+      add: coins,
+      action: action,
+      ref: ref,
+      admin: true
+    })
+  });
+  if (!(res.json && res.json.ok)) {
+    return {
+      ok: false,
+      error: (res.json && (res.json.error || res.json.message)) || 'credit_failed',
+      balance: Number(resolved.balance) || 0,
+      user: creditUser
+    };
+  }
+  var nextBal =
+    res.json.balance != null ? Number(res.json.balance) : Number(resolved.balance || 0) + coins;
+
+  // Best-effort Supabase mirror so loadFagBalance sees the same total.
+  try {
+    var sbTarget = nextBal != null ? Number(nextBal) : null;
+    if (sbTarget == null || !isFinite(sbTarget)) {
+      sbTarget = (Number(await sbWalletBalance(creditUser)) || 0) + coins;
+    }
+    var sbPatch = await fetch(
+      SB_URL +
+        '/rest/v1/coin_wallets?user_id=eq.' +
+        encodeURIComponent(creditUser),
+      {
+        method: 'PATCH',
+        headers: {
+          apikey: SB_KEY,
+          Authorization: 'Bearer ' + SB_KEY,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({ balance: sbTarget, updated_at: new Date().toISOString() }),
+        cache: 'no-store'
+      }
+    );
+    var sbRows = await sbPatch.json().catch(function () { return []; });
+    if (!sbPatch.ok || !Array.isArray(sbRows) || !sbRows.length) {
+      await fetch(SB_URL + '/rest/v1/coin_wallets', {
+        method: 'POST',
+        headers: {
+          apikey: SB_KEY,
+          Authorization: 'Bearer ' + SB_KEY,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify({
+          user_id: creditUser,
+          balance: sbTarget,
+          updated_at: new Date().toISOString()
+        }),
+        cache: 'no-store'
+      });
+    }
+  } catch (eSb) {}
+
+  return {
+    ok: true,
+    reused: false,
+    balance: nextBal,
+    coins: coins,
+    user: creditUser,
+    source: 'cf'
+  };
+}
+
 async function spendViaWallet(user, coins, action, ref, extraUsers) {
   // Preserve original casing for CF. Also accept explicit wallet_user aliases.
   var primary = walletUserKey(user);
@@ -2234,9 +2357,14 @@ module.exports = async function handler(req, res) {
         self_confirm: 1,
         comment_posts: 1,
         confess: 1,
-        humiliating_answer: 1
+        humiliating_answer: 1,
+        coins_reward: 1
       };
       var isPinReward = String(foundPend.rewardKind || '') === 'pin_new_publication' || !!foundPend.autoPin;
+      var isCoinsRewardPend =
+        String(foundPend.rewardKind || '') === 'coins_10' ||
+        !!foundPend.coins_prize ||
+        String(foundPend.taskKind || '') === 'coins_reward';
       var taskKindPend = String(foundPend.taskKind || '');
       if (isPinReward && !completePostId) {
         return json(res, 400, {
@@ -2247,6 +2375,7 @@ module.exports = async function handler(req, res) {
       }
       if (
         !isPinReward &&
+        !isCoinsRewardPend &&
         foundPend.requireMedia !== false &&
         !allowNoPostKinds[taskKindPend] &&
         !completePostId
@@ -2719,6 +2848,118 @@ module.exports = async function handler(req, res) {
       };
       recent.set(lockKey, { at: Date.now(), body: outPin });
       return json(res, 200, outPin);
+    }
+
+    // —— Roulette coin prize claim (registered only; immediate credit; idempotent by play_id) ——
+    if (game === 'roulette' && (action === 'claim_coins' || action === 'coins_reward' || action === 'claim_coin_prize')) {
+      if (player.anon) {
+        return json(res, 403, { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive coin rewards' });
+      }
+      var coinAmount = Math.max(
+        1,
+        Math.min(100, Math.floor(Number(body.coins || body.amount || (result && result.coins) || ROULETTE_COIN_PRIZE) || ROULETTE_COIN_PRIZE))
+      );
+      var coinRef = 'roulette_coins_' + String(playId || '').slice(0, 80);
+      if (!playId) {
+        return json(res, 400, { ok: false, error: 'need_play_id' });
+      }
+
+      // Board-level idempotency first (survives CF ledger gaps).
+      try {
+        var existingCoinRewards = await fetchBoard(BOARD_COIN_REWARDS);
+        for (var cri = 0; cri < existingCoinRewards.length; cri++) {
+          var crm = parseMsg(existingCoinRewards[cri] && existingCoinRewards[cri].message);
+          if (!crm) continue;
+          if (normUser(crm.user || existingCoinRewards[cri].from_username) !== user) continue;
+          if (String(crm.play_id || crm.ref || existingCoinRewards[cri].post_id || '') !== String(playId) &&
+              String(crm.ref || '') !== coinRef) continue;
+          var reusedBal = null;
+          try {
+            var reusedWallet = await resolveWalletBalance(user, body.walletUsers || body.wallet_users || []);
+            reusedBal = Number(reusedWallet.balance);
+          } catch (eRb) {}
+          var reusedCoinOut = {
+            ok: true,
+            reused: true,
+            game: 'roulette',
+            play_id: playId,
+            coins: Number(crm.coins || coinAmount) || coinAmount,
+            balance: reusedBal,
+            source: 'roulette',
+            label: 'Already claimed'
+          };
+          recent.set(lockKey, { at: Date.now(), body: reusedCoinOut });
+          return json(res, 200, reusedCoinOut);
+        }
+      } catch (eCoinBoard) {}
+
+      var credited = await creditViaWallet(
+        user,
+        coinAmount,
+        'roulette_coins',
+        coinRef,
+        body.walletUsers || body.wallet_users || body.aliases || []
+      );
+      if (!(credited && credited.ok)) {
+        return json(res, 400, {
+          ok: false,
+          error: (credited && credited.error) || 'credit_failed',
+          message: (credited && credited.message) || 'Could not credit coins'
+        });
+      }
+
+      await postBoard(BOARD_COIN_REWARDS, user, 'roulette_coins', playId, {
+        user: user,
+        game: 'roulette',
+        kind: 'coins_10',
+        play_id: playId,
+        ref: coinRef,
+        coins: coinAmount,
+        balance: credited.balance,
+        reused: !!credited.reused,
+        at: Date.now()
+      });
+      await postBoard(BOARD_PLAYS, user, 'roulette_coins', playId, {
+        id: playId,
+        user: user,
+        game: 'roulette',
+        kind: 'coins_reward',
+        coins: coinAmount,
+        at: Date.now(),
+        reused: !!credited.reused
+      });
+
+      // Mark matching pending coin task completed when present.
+      try {
+        var pendingCoins = await listPendingTasksForUser(user);
+        for (var pci = 0; pci < pendingCoins.length; pci++) {
+          var pct = pendingCoins[pci];
+          if (!pct) continue;
+          var pKind = String(pct.rewardKind || pct.reward_kind || '').toLowerCase();
+          if (String(pct.sessionId || pct.session_id || '') !== String(playId)) continue;
+          if (pKind !== 'coins_10' && pKind !== 'coins' && !pct.coins_prize && String(pct.taskKind || '') !== 'coins_reward') continue;
+          pct.status = 'completed';
+          pct.coinsClaimed = true;
+          pct.claimed = true;
+          pct.claimedAt = Date.now();
+          pct.updatedAt = Date.now();
+          await upsertPendingTaskRecord(user, pct, {});
+        }
+      } catch (ePendCoin) {}
+
+      var outCoins = {
+        ok: true,
+        reused: !!credited.reused,
+        game: 'roulette',
+        play_id: playId,
+        coins: coinAmount,
+        balance: credited.balance != null ? Number(credited.balance) : null,
+        wallet_user: credited.user || user,
+        source: 'roulette',
+        label: credited.reused ? 'Already claimed' : ('+' + coinAmount + ' Coins credited')
+      };
+      recent.set(lockKey, { at: Date.now(), body: outCoins });
+      return json(res, 200, outCoins);
     }
 
     // —— Claim +10 days extend reward (registered only) ——
