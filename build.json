@@ -1,6 +1,6 @@
 {
-  "build": "202612040845",
+  "build": "202612050230",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Stories 24h permanent purge + Print Public 4-video allowlist"
+  "note": "Wall feed loading/order fix + VIDEOS under Permanent Posts"
 }

@@ -49,8 +49,11 @@ assert(wallBar.indexOf('data-wall-filter="tasks"') < wallBar.indexOf('data-wall-
 assert(wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="id_pea"'), 'POSTS before ID / PEA');
 assert(wallBar.indexOf('data-wall-filter="id_pea"') < wallBar.indexOf('data-wall-filter="text"'), 'ID / PEA before CONFESSIONS');
 assert(html.includes('id="wall-posts-intro"') && html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
+assert(html.includes('id="wall-videos-cta"') && html.includes('id="btn-wall-videos"') && html.includes('>VIDEOS<'), 'VIDEOS button under Permanent Posts');
+assert(html.includes('id="btn-wall-videos-back"'), 'VIDEOS back-to-POSTS control');
 assert(app.includes('syncWallPostsIntro'), 'POSTS intro sync helper');
-assert(app.includes("allowed=['all','tasks','id_pea','normal','text']"), 'setWallFilter allowlist v6 (no timed)');
+assert(app.includes('openWallVideosView') && app.includes('closeWallVideosView'), 'VIDEOS open/close helpers');
+assert(app.includes("allowed=['all','tasks','id_pea','normal','text','videos']"), 'setWallFilter allowlist includes videos sub-view');
 assert(app.includes('rs_wall_filters_v4'), 'filters v4 migration');
 assert(app.includes('rs_wall_filters_v5'), 'filters v5 migration');
 assert(app.includes('rs_wall_filters_v6'), 'filters v6 drops TIMED');
