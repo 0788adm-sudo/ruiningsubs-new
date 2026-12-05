@@ -2859,6 +2859,8 @@ module.exports = async function handler(req, res) {
         1,
         Math.min(100, Math.floor(Number(body.coins || body.amount || (result && result.coins) || ROULETTE_COIN_PRIZE) || ROULETTE_COIN_PRIZE))
       );
+      // Always credit the official prize size — never trust a larger client amount.
+      coinAmount = ROULETTE_COIN_PRIZE;
       var coinRef = 'roulette_coins_' + String(playId || '').slice(0, 80);
       if (!playId) {
         return json(res, 400, { ok: false, error: 'need_play_id' });
@@ -2892,6 +2894,49 @@ module.exports = async function handler(req, res) {
           return json(res, 200, reusedCoinOut);
         }
       } catch (eCoinBoard) {}
+
+      // Eligibility: this play must have won a coins prize (spin record or pending coins task).
+      var coinEligible = false;
+      try {
+        var playRows = await fetchBoard(BOARD_PLAYS);
+        for (var pri = 0; pri < playRows.length; pri++) {
+          var prm = parseMsg(playRows[pri] && playRows[pri].message);
+          if (!prm) continue;
+          if (normUser(prm.user || playRows[pri].from_username) !== user) continue;
+          if (String(prm.id || prm.play_id || playRows[pri].post_id || '') !== String(playId)) continue;
+          if (prm.coins_prize || prm.coinsPrize || String(prm.kind || '') === 'coins_reward') {
+            coinEligible = true;
+            break;
+          }
+        }
+      } catch (ePlayCoin) {}
+      if (!coinEligible) {
+        try {
+          var pendCoinCheck = await listPendingTasksForUser(user);
+          for (var pce = 0; pce < pendCoinCheck.length; pce++) {
+            var pctElig = pendCoinCheck[pce];
+            if (!pctElig) continue;
+            if (String(pctElig.sessionId || pctElig.session_id || '') !== String(playId)) continue;
+            var eligKind = String(pctElig.rewardKind || pctElig.reward_kind || '').toLowerCase();
+            if (
+              eligKind === 'coins_10' ||
+              eligKind === 'coins' ||
+              pctElig.coins_prize ||
+              String(pctElig.taskKind || '') === 'coins_reward'
+            ) {
+              coinEligible = true;
+              break;
+            }
+          }
+        } catch (ePendElig) {}
+      }
+      if (!coinEligible) {
+        return json(res, 403, {
+          ok: false,
+          error: 'no_coin_prize',
+          message: 'This spin did not win a coin prize'
+        });
+      }
 
       var credited = await creditViaWallet(
         user,
@@ -3065,10 +3110,11 @@ module.exports = async function handler(req, res) {
         diceRoll = pickCoherentDiceRoll();
       }
 
-      // Server-authoritative pin prize:
-      // - Roulette: result_idx lands on a pin_indices slot (not extend-only prizes)
+      // Server-authoritative pin / coin prizes:
+      // - Roulette: result_idx lands on a pin_indices / coin_indices slot
       // - Dice: rare server roll grants PIN A NEW PUBLICATION (pending task; pin after new publish)
       var pinPrize = !!(body.pin_prize || (result && result.pin) || (result && result.pin_prize));
+      var coinsPrize = !!(body.coins_prize || (result && result.coins_prize) || (result && result.coins));
       if (game === 'roulette' && resultIdx != null) {
         var pinIdxList = Array.isArray(body.pin_indices || body.pinIndices) ? (body.pin_indices || body.pinIndices) : [];
         var pinHit = false;
@@ -3077,9 +3123,19 @@ module.exports = async function handler(req, res) {
         }
         // Prefer explicit pin_indices; fall back to body hint only when none provided.
         pinPrize = pinIdxList.length ? pinHit : pinPrize;
+
+        var coinIdxList = Array.isArray(body.coin_indices || body.coinIndices) ? (body.coin_indices || body.coinIndices) : [];
+        var coinHit = false;
+        for (var cii = 0; cii < coinIdxList.length; cii++) {
+          if (Math.floor(Number(coinIdxList[cii])) === Math.floor(Number(resultIdx))) { coinHit = true; break; }
+        }
+        coinsPrize = coinIdxList.length ? coinHit : coinsPrize;
+        // A single slot cannot be both pin and coins.
+        if (pinPrize) coinsPrize = false;
       }
       if (game === 'dice' && !player.anon) {
         pinPrize = Math.random() < DICE_PIN_PRIZE_RATE;
+        coinsPrize = false;
       }
       if (diceRoll) {
         diceRoll.pin_prize = !!pinPrize;
@@ -3122,6 +3178,37 @@ module.exports = async function handler(req, res) {
           spinPinTask = null;
         }
       }
+      // Persist coin prize eligibility on spin so Claim cannot invent rewards.
+      var spinCoinTask = null;
+      if (coinsPrize && !player.anon && game === 'roulette') {
+        try {
+          var spinCoinId = 'coins_' + game + '_' + String(playId).slice(0, 48);
+          var spinCoinPayload = {
+            id: spinCoinId,
+            gameId: game,
+            sessionId: playId,
+            title: 'You win 10 coins',
+            desc: 'You win 10 coins. Tap Claim to credit them to your account immediately.',
+            instructions: 'You win 10 coins.\nTap Claim — coins are credited immediately. No admin approval.',
+            status: 'assigned',
+            badge: game,
+            requireMedia: false,
+            rewardKind: 'coins_10',
+            coins: ROULETTE_COIN_PRIZE,
+            coins_prize: true,
+            coinsClaimed: false,
+            taskKind: 'coins_reward',
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          };
+          var spinCoinGranted = await upsertPendingTaskRecord(user, spinCoinPayload, {});
+          if (spinCoinGranted && spinCoinGranted.ok) {
+            spinCoinTask = spinCoinGranted.task || spinCoinPayload;
+          }
+        } catch (eSpinCoin) {
+          spinCoinTask = null;
+        }
+      }
       var playPayload = {
         id: playId,
         user: user,
@@ -3135,6 +3222,8 @@ module.exports = async function handler(req, res) {
         dice: diceRoll,
         pin_prize: pinPrize,
         pin_task_id: spinPinTask && spinPinTask.id || null,
+        coins_prize: !!coinsPrize,
+        coin_task_id: spinCoinTask && spinCoinTask.id || null,
         anon: !!player.anon,
         at: Date.now()
       };
@@ -3165,6 +3254,9 @@ module.exports = async function handler(req, res) {
         pin_prize: pinPrize,
         pin_task: spinPinTask,
         pin_task_id: spinPinTask && spinPinTask.id || null,
+        coins_prize: !!coinsPrize,
+        coin_task: spinCoinTask,
+        coin_task_id: spinCoinTask && spinCoinTask.id || null,
         result_idx: resultIdx,
         dice: diceRoll,
         label: useFree

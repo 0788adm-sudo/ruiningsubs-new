@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612051909 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051909';
+/* Ruinexpose app bundle build 202612051916 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051916';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8469,46 +8469,46 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612051909';
     var lastRoulettePlayId=null;
     var PAY10_URL=(typeof THRONE_PACK_10!=='undefined'?THRONE_PACK_10:'https://throne.com/mastersan/item/13E99487-F711-43D2-9845-BEF75A3F8CCB');
     var ROULETTE_OPTIONS = [
-      {title:'Public toilet', desc:'Kneel naked, open your mouth and say: “I’m a public toilet, piss on my face.” 20 seconds. Post the video.', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Public toilet', desc:'Kneel naked, open your mouth and say: “I am a public toilet, piss on my face.” 20 seconds. Publish the video.', pay:false, color:'#5b21b6', requireMedia:true},
       {title:'SMALL DICK', desc:'Write “SMALL DICK” on your chest and “PROUD TO BE USELESS” on your stomach. Clear photo with face visible.', pay:false, color:'#4c1d95', requireMedia:true},
       {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
-      {title:'Soft dick photo', desc:'Take a clear photo of your soft dick and post it with the text: “I’m proud of how small I am.”', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Soft dick photo', desc:'Take a clear photo of your soft dick and publish it with the text: “I am proud of how small I am.”', pay:false, color:'#ae3ec9', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
       {title:'Face slap video', desc:'Record 20 seconds slapping your face while saying “Deserved for having such a ridiculous dick.”', pay:false, color:'#c2255c', requireMedia:true},
       {title:'PISS PIG', desc:'Write “PISS PIG” on your chest and “SHIT SLUT” on your stomach. Photo.', pay:false, color:'#4263eb', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
-      {title:'Walking joke', desc:'Kneel, stick out your tongue and say: “Use me as a joke, I’m a walking punchline.” 15s.', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Walking joke', desc:'Kneel, stick out your tongue and say: “Use me as a joke, I am a walking punchline.” 15s.', pay:false, color:'#e03131', requireMedia:true},
       {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
-      {title:'Laugh at me', desc:'20s video confessing you like people laughing at how small you are.', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Laugh at me', desc:'20s video confessing that you like people laughing at how small you are.', pay:false, color:'#c92a2a', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
       {title:'Pig ass pose', desc:'Photo on your knees with your forehead on the floor and your ass up. Text: “Use this pig ass.”', pay:false, color:'#1c7ed6', requireMedia:true},
       {title:'PUBLIC MOCKERY', desc:'Write “PUBLIC MOCKERY” on your forehead. Selfie.', pay:false, color:'#0ca678', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
       {title:'Floor lick', desc:'Record 15 seconds licking the floor while saying “I deserve to be here for being useless.”', pay:false, color:'#37b24d', requireMedia:true},
-      {title:'Tiny joke dick', desc:'Take a photo of your dick and write on it (or in the caption): “So small it only serves as a joke.”', pay:false, color:'#74b816', requireMedia:true},
+      {title:'Tiny joke dick', desc:'Take a photo of your dick and write on it (or in the text): “So small it only serves for laughs.”', pay:false, color:'#74b816', requireMedia:true},
       {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
       {title:'Urinal mouth', desc:'Kneel and say: “My dick is a joke. My mouth is a urinal.” 20s.', pay:false, color:'#5b21b6', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
-      {title:'Laughingstock', desc:'Video confessing it turns you on to be everyone’s laughingstock.', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'Laughingstock', desc:'Video confessing that it turns you on to be everyone else’s laughingstock.', pay:false, color:'#4c1d95', requireMedia:true},
       {title:'PISS ON ME', desc:'Write “PISS ON ME” and “RIDICULOUS DICK” on your torso. Photo.', pay:false, color:'#7048e8', requireMedia:true},
-      {title:'Tiny slap', desc:'Record 20 seconds slapping your face twice and saying “For being a fucking tiny loser.”', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Tiny slap', desc:'Record 20 seconds slapping your face twice and saying “For being a fucking small one.”', pay:false, color:'#ae3ec9', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
       {title:'Toilet + joke', desc:'Photo showing your ass and face with the text “This is a toilet + a joke.”', pay:false, color:'#c2255c', requireMedia:true},
       {title:'Piss + laugh', desc:'Say on video: “I want people to laugh at me while they piss on my face.” 20s.', pay:false, color:'#4263eb', requireMedia:true},
-      {title:'SHIT PIG', desc:'Write “SHIT PIG” on your forehead and “TINY” on your chest. Selfie.', pay:false, color:'#e03131', requireMedia:true},
-      {title:'Pathetic pride', desc:'Kneel and say slowly: “I’m proud of how pathetic and small I am.”', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'SHIT PIG', desc:'Write “SHIT PIG” on your forehead and “SMALL” on your chest. Selfie.', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Pathetic pride', desc:'Kneel and say slowly: “I am proud of how pathetic and small I am.”', pay:false, color:'#c92a2a', requireMedia:true},
       {title:'Silent kneel', desc:'15s silent video on your knees, just breathing and looking down.', pay:false, color:'#1c7ed6', requireMedia:true},
       {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
       {title:'Confession 31', desc:'Tell the exact moment you realized you were inferior… and what you were doing.', pay:false, color:'#5b21b6', loss_task:'confess_something', confession:true, questionText:'Tell the exact moment you realized you were inferior… and what you were doing.', requireMedia:false},
       {title:'Confession 32', desc:'Confess the first time it turned you on to be treated like trash. No sugarcoating.', pay:false, color:'#4c1d95', loss_task:'confess_something', confession:true, questionText:'Confess the first time it turned you on to be treated like trash. No sugarcoating.', requireMedia:false},
-      {title:'Confession 33', desc:'Say how much you’ve spent on findom and what it made you feel to pay like a loser.', pay:false, color:'#7048e8', loss_task:'confess_something', confession:true, questionText:'Say how much you’ve spent on findom and what it made you feel to pay like a loser.', requireMedia:false},
-      {title:'Confession 34', desc:'Tell the filthiest / most embarrassing fetish you have and how long it’s controlled you.', pay:false, color:'#ae3ec9', loss_task:'confess_something', confession:true, questionText:'Tell the filthiest / most embarrassing fetish you have and how long it’s controlled you.', requireMedia:false},
+      {title:'Confession 33', desc:'Say how much you have spent on findom and what it made you feel to pay like a loser.', pay:false, color:'#7048e8', loss_task:'confess_something', confession:true, questionText:'Say how much you have spent on findom and what it made you feel to pay like a loser.', requireMedia:false},
+      {title:'Confession 34', desc:'Tell the filthiest / most embarrassing fetish you have and how long it has controlled you.', pay:false, color:'#ae3ec9', loss_task:'confess_something', confession:true, questionText:'Tell the filthiest / most embarrassing fetish you have and how long it has controlled you.', requireMedia:false},
       {title:'Confession 35', desc:'Describe the time you almost got caught and how the fear of being exposed turned you on.', pay:false, color:'#c2255c', loss_task:'confess_something', confession:true, questionText:'Describe the time you almost got caught and how the fear of being exposed turned you on.', requireMedia:false},
-      {title:'Confession 36', desc:'Confess what would make you feel most ruined: being seen, being ordered, or having your money taken.', pay:false, color:'#4263eb', loss_task:'confess_something', confession:true, questionText:'Confess what would make you feel most ruined: being seen, being ordered, or having your money taken.', requireMedia:false},
+      {title:'Confession 36', desc:'Confess what would make you feel more ruined: being seen, being ordered, or having your money taken.', pay:false, color:'#4263eb', loss_task:'confess_something', confession:true, questionText:'Confess what would make you feel more ruined: being seen, being ordered, or having your money taken.', requireMedia:false},
       {title:'Confession 37', desc:'Tell about a time you obeyed something humiliating… and regretted it, but would do it again.', pay:false, color:'#e03131', loss_task:'confess_something', confession:true, questionText:'Tell about a time you obeyed something humiliating… and regretted it, but would do it again.', requireMedia:false},
-      {title:'Confession 38', desc:'Say when you accepted you’re not a “fake dominant”: you’re the one who pays and swallows the humiliation.', pay:false, color:'#c92a2a', loss_task:'confess_something', confession:true, questionText:'Say when you accepted you’re not a “fake dominant”: you’re the one who pays and swallows the humiliation.', requireMedia:false},
+      {title:'Confession 38', desc:'Say when you accepted that you are not a “fake dominant”: you are the one who pays and swallows the humiliation.', pay:false, color:'#c92a2a', loss_task:'confess_something', confession:true, questionText:'Say when you accepted that you are not a “fake dominant”: you are the one who pays and swallows the humiliation.', requireMedia:false},
       {title:'Confession 39', desc:'Confess which part of you you want exposed first so everyone knows what kind of loser you are.', pay:false, color:'#1c7ed6', loss_task:'confess_something', confession:true, questionText:'Confess which part of you you want exposed first so everyone knows what kind of loser you are.', requireMedia:false},
-      {title:'Confession 40', desc:'Write the most degrading phrase someone could say that gets you hard… even if you’re ashamed to admit it.', pay:false, color:'#0ca678', loss_task:'confess_something', confession:true, questionText:'Write the most degrading phrase someone could say that gets you hard… even if you’re ashamed to admit it.', requireMedia:false}
+      {title:'Confession 40', desc:'Write the most degrading phrase they could say that leaves you hard… even if you are ashamed to admit it.', pay:false, color:'#0ca678', loss_task:'confess_something', confession:true, questionText:'Write the most degrading phrase they could say that leaves you hard… even if you are ashamed to admit it.', requireMedia:false}
     ];
     window.ROULETTE_OPTIONS=ROULETTE_OPTIONS;
     var FC_PACKS = [
@@ -15088,6 +15088,14 @@ function pendingRouletteTasks(){
             for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
               var o=ROULETTE_OPTIONS[pi];
               if(o&&(o.pin||o.pin_prize)) idxs.push(pi);
+            }
+            return idxs;
+          })(),
+          coin_indices:(function(){
+            var idxs=[];
+            for(var ci=0;ci<(ROULETTE_OPTIONS||[]).length;ci++){
+              var co=ROULETTE_OPTIONS[ci];
+              if(co&&(co.coins_prize||co.coins||co.rewardKind==='coins_10')) idxs.push(ci);
             }
             return idxs;
           })(),

@@ -100,8 +100,14 @@ assert(app.includes('function claimRouletteCoinsReward') && app.includes("action
 assert(html.includes('id="btn-roulette-claim-coins"') && html.includes('>Claim<'), 'Claim button in roulette result UI');
 assert(app.includes('function unlockCoinsReward') && app.includes("rewardKind:'coins_10'"), 'coin reward task unlock');
 assert(app.includes('function isCoinsRewardTask'), 'coins reward detector');
+assert(app.includes('coin_indices:'), 'client sends coin_indices on spin');
 assert(api.includes("action === 'claim_coins'") && api.includes('creditViaWallet') && api.includes('BOARD_COIN_REWARDS'), 'server claim_coins + creditViaWallet');
 assert(api.includes("label: credited.reused ? 'Already claimed'"), 'server prevents double coin claim');
+assert(api.includes("error: 'no_coin_prize'") && api.includes('coin_indices'), 'server requires a won coin prize before credit');
+assert(api.includes('coins_prize: !!coinsPrize') || api.includes('coins_prize:!!coinsPrize'), 'spin records coins_prize eligibility');
+assert(/So small it only serves for laughs/.test(opts[16]), 'task 17 uses for laughs wording');
+assert(/For being a fucking small one/.test(opts[22]), 'task 23 uses small one wording');
+assert(/“SMALL” on your chest|"SMALL" on your chest|“SMALL” on your chest/.test(opts[26]) || /SHIT PIG[\s\S]{0,80}SMALL/.test(opts[26]), 'task 27 writes SMALL on chest');
 assert(app.includes('unlockPinPublicationReward') && app.includes('pin_new_publication'), 'pinned publication reward path intact');
 assert(app.includes('function spinRoulette') && app.includes('settleRouletteOnIndex'), 'existing spin/animation system retained');
 assert(!/var ROULETTE_OPTIONS = \[[\s\S]*Custom 30/.test(app.slice(start, start + 200)), 'no second custom roulette list at options head');
