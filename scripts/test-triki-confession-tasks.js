@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Triki defeat confessions: 10 text-only prompts assigned on loss via confess_something.
+ * Triki defeat confessions: 10 text-only prompts (positions 31–40) via confess_something.
  */
 var fs = require('fs');
 var path = require('path');
@@ -32,13 +32,13 @@ var block = app.slice(start, end + 2);
 var ids = block.match(/id:'triki_[a-z0-9_]+'/g) || [];
 assert(ids.length === 10, 'exactly 10 Triki confession prompts (got ' + ids.length + ')');
 assert(block.indexOf('actually felt inferior') >= 0, 'inferior-moment prompt present');
-assert(block.indexOf('findom debt') >= 0 || block.indexOf('findom debt'.replace(' ', '')) >= 0 || /findom debt/i.test(block), 'findom debt prompt present');
+assert(/findom debt/i.test(block), 'findom debt prompt present');
 assert(/it was just a game/i.test(block), 'not-just-a-game prompt present');
 
-assert(app.includes("session.forceId='confess_something'"), 'Triki loss forces confess_something');
-assert(app.includes('pickTrikiConfessionQuestion(session.id)'), 'Triki loss picks from Triki bank');
-assert(app.includes("gameId:'tic_tac_toe'") && app.includes('confession:true'), 'Triki loss task marked confession');
-assert(app.includes('ensureConfessSomethingAssignment(lossTask)'), 'Triki loss ensures confess assignment');
+assert(app.includes('var TRIKI_OPTIONS = ['), 'TRIKI_OPTIONS 40-task pool present');
+assert(app.includes('function pickTrikiTaskOption'), 'pickTrikiTaskOption helper');
+assert(app.includes("session.forceId='confess_something'"), 'confession outcomes force confess_something');
+assert(app.includes('ensureConfessSomethingAssignment(lossTask)'), 'Triki confession ensures assignment');
 assert(
   app.includes("gid==='tic_tac_toe'") && app.includes('pickTrikiConfessionQuestion(task.sessionId'),
   'ensureConfess prefers Triki bank for tic_tac_toe'
