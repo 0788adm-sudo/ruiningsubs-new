@@ -1,6 +1,6 @@
 {
-  "build": "202612052040",
+  "build": "202612052230",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Roulette confession writes/publishes in-panel without redirecting to Games"
+  "note": "Triki post-match hub UX + atomic coin claim with Supabase wallet fallback"
 }

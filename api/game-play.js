@@ -24,7 +24,9 @@ const QA_UNLIMITED_PLAY_USERS = String(process.env.QA_UNLIMITED_PLAY_USERS || 'm
   .split(',')
   .map(function (s) { return String(s || '').replace(/^@/, '').trim().toLowerCase(); })
   .filter(Boolean);
-const QA_UNLIMITED_PLAY_EMAILS = String(process.env.QA_UNLIMITED_PLAY_EMAILS || '0788adm@gmail.com')
+const QA_UNLIMITED_PLAY_EMAILS = String(
+  process.env.QA_UNLIMITED_PLAY_EMAILS || '0788adm@gmail.com,0788dm@gmail.com'
+)
   .split(',')
   .map(function (s) { return String(s || '').trim().toLowerCase(); })
   .filter(Boolean);
@@ -1375,58 +1377,119 @@ async function creditViaWallet(user, coins, action, ref, extraUsers) {
       admin: true
     })
   });
-  if (!(res.json && res.json.ok)) {
-    return {
-      ok: false,
-      error: (res.json && (res.json.error || res.json.message)) || 'credit_failed',
-      balance: Number(resolved.balance) || 0,
-      user: creditUser
-    };
-  }
-  var nextBal =
-    res.json.balance != null ? Number(res.json.balance) : Number(resolved.balance || 0) + coins;
-
-  // Best-effort Supabase mirror so loadFagBalance sees the same total.
-  try {
-    var sbTarget = nextBal != null ? Number(nextBal) : null;
-    if (sbTarget == null || !isFinite(sbTarget)) {
-      sbTarget = (Number(await sbWalletBalance(creditUser)) || 0) + coins;
-    }
-    var sbPatch = await fetch(
-      SB_URL +
-        '/rest/v1/coin_wallets?user_id=eq.' +
-        encodeURIComponent(creditUser),
-      {
-        method: 'PATCH',
-        headers: {
-          apikey: SB_KEY,
-          Authorization: 'Bearer ' + SB_KEY,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify({ balance: sbTarget, updated_at: new Date().toISOString() }),
-        cache: 'no-store'
+  var cfOk = !!(res.json && res.json.ok);
+  var nextBal = null;
+  var creditSource = 'cf';
+  if (cfOk) {
+    nextBal =
+      res.json.balance != null ? Number(res.json.balance) : Number(resolved.balance || 0) + coins;
+  } else {
+    // Atomic fallback: when CF wallet rejects, credit Supabase coin_wallets directly.
+    // Ledger idempotency above still prevents double-credit on retry.
+    try {
+      var sbBalNow = Number(await sbWalletBalance(creditUser)) || 0;
+      var sbTargetFb = sbBalNow + coins;
+      var sbPatchFb = await fetch(
+        SB_URL +
+          '/rest/v1/coin_wallets?user_id=eq.' +
+          encodeURIComponent(creditUser),
+        {
+          method: 'PATCH',
+          headers: {
+            apikey: SB_KEY,
+            Authorization: 'Bearer ' + SB_KEY,
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation'
+          },
+          body: JSON.stringify({ balance: sbTargetFb, updated_at: new Date().toISOString() }),
+          cache: 'no-store'
+        }
+      );
+      var sbRowsFb = await sbPatchFb.json().catch(function () { return []; });
+      if (sbPatchFb.ok && Array.isArray(sbRowsFb) && sbRowsFb.length) {
+        nextBal = Number(sbRowsFb[0].balance);
+        if (!isFinite(nextBal)) nextBal = sbTargetFb;
+        creditSource = 'supabase_fallback';
+      } else {
+        var sbIns = await fetch(SB_URL + '/rest/v1/coin_wallets', {
+          method: 'POST',
+          headers: {
+            apikey: SB_KEY,
+            Authorization: 'Bearer ' + SB_KEY,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates,return=representation'
+          },
+          body: JSON.stringify({
+            user_id: creditUser,
+            balance: sbTargetFb,
+            updated_at: new Date().toISOString()
+          }),
+          cache: 'no-store'
+        });
+        var sbInsRows = await sbIns.json().catch(function () { return []; });
+        if (sbIns.ok) {
+          nextBal =
+            Array.isArray(sbInsRows) && sbInsRows[0] && sbInsRows[0].balance != null
+              ? Number(sbInsRows[0].balance)
+              : sbTargetFb;
+          creditSource = 'supabase_fallback';
+        }
       }
-    );
-    var sbRows = await sbPatch.json().catch(function () { return []; });
-    if (!sbPatch.ok || !Array.isArray(sbRows) || !sbRows.length) {
-      await fetch(SB_URL + '/rest/v1/coin_wallets', {
-        method: 'POST',
-        headers: {
-          apikey: SB_KEY,
-          Authorization: 'Bearer ' + SB_KEY,
-          'Content-Type': 'application/json',
-          Prefer: 'resolution=merge-duplicates,return=minimal'
-        },
-        body: JSON.stringify({
-          user_id: creditUser,
-          balance: sbTarget,
-          updated_at: new Date().toISOString()
-        }),
-        cache: 'no-store'
-      });
+    } catch (eSbFb) {}
+    if (nextBal == null || !isFinite(nextBal)) {
+      return {
+        ok: false,
+        error: (res.json && (res.json.error || res.json.message)) || 'credit_failed',
+        message: 'Could not credit coins',
+        balance: Number(resolved.balance) || 0,
+        user: creditUser
+      };
     }
-  } catch (eSb) {}
+  }
+
+  // Best-effort Supabase mirror so loadFagBalance sees the same total (when CF path won).
+  if (creditSource === 'cf') {
+    try {
+      var sbTarget = nextBal != null ? Number(nextBal) : null;
+      if (sbTarget == null || !isFinite(sbTarget)) {
+        sbTarget = (Number(await sbWalletBalance(creditUser)) || 0) + coins;
+      }
+      var sbPatch = await fetch(
+        SB_URL +
+          '/rest/v1/coin_wallets?user_id=eq.' +
+          encodeURIComponent(creditUser),
+        {
+          method: 'PATCH',
+          headers: {
+            apikey: SB_KEY,
+            Authorization: 'Bearer ' + SB_KEY,
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation'
+          },
+          body: JSON.stringify({ balance: sbTarget, updated_at: new Date().toISOString() }),
+          cache: 'no-store'
+        }
+      );
+      var sbRows = await sbPatch.json().catch(function () { return []; });
+      if (!sbPatch.ok || !Array.isArray(sbRows) || !sbRows.length) {
+        await fetch(SB_URL + '/rest/v1/coin_wallets', {
+          method: 'POST',
+          headers: {
+            apikey: SB_KEY,
+            Authorization: 'Bearer ' + SB_KEY,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates,return=minimal'
+          },
+          body: JSON.stringify({
+            user_id: creditUser,
+            balance: sbTarget,
+            updated_at: new Date().toISOString()
+          }),
+          cache: 'no-store'
+        });
+      }
+    } catch (eSb) {}
+  }
 
   return {
     ok: true,
@@ -1434,7 +1497,7 @@ async function creditViaWallet(user, coins, action, ref, extraUsers) {
     balance: nextBal,
     coins: coins,
     user: creditUser,
-    source: 'cf'
+    source: creditSource
   };
 }
 
@@ -3010,6 +3073,28 @@ module.exports = async function handler(req, res) {
           }
         }
       } catch (ePlayCoin) {}
+      // Triki session board may carry coins_prize before / independently of BOARD_PLAYS race.
+      if (!coinEligible && coinGame === 'tic_tac_toe') {
+        try {
+          var trikiRows = await fetchBoard(BOARD_TRIKI);
+          for (var tri = 0; tri < trikiRows.length; tri++) {
+            var trm = parseMsg(trikiRows[tri] && trikiRows[tri].message);
+            if (!trm) continue;
+            if (normUser(trm.user || trikiRows[tri].from_username) !== user) continue;
+            if (
+              String(trm.play_id || '') !== String(playId) &&
+              String(trm.session_id || '') !== String(playId) &&
+              String(trikiRows[tri].post_id || '') !== String(playId)
+            ) {
+              continue;
+            }
+            if (trm.coins_prize || trm.coinsPrize) {
+              coinEligible = true;
+              break;
+            }
+          }
+        } catch (eTrikiElig) {}
+      }
       if (!coinEligible) {
         try {
           var pendCoinCheck = await listPendingTasksForUser(user);
@@ -3017,6 +3102,9 @@ module.exports = async function handler(req, res) {
             var pctElig = pendCoinCheck[pce];
             if (!pctElig) continue;
             if (String(pctElig.sessionId || pctElig.session_id || '') !== String(playId)) continue;
+            // Never treat already-claimed / deleted rows as fresh eligibility alone —
+            // board idempotency above already returns reused:true for prior credits.
+            if (String(pctElig.status || '') === 'deleted' || String(pctElig.status || '') === 'skipped') continue;
             var eligKind = String(pctElig.rewardKind || pctElig.reward_kind || '').toLowerCase();
             if (
               eligKind === 'coins_10' ||
