@@ -36,9 +36,10 @@ var panelFn = app.slice(fnStart, fnEnd);
 assert(panelFn.includes('isRouletteConfessTask(task)'), 'panel routes roulette to inline composer');
 assert(panelFn.includes('renderRouletteConfessionComposer(task)'), 'panel calls inline composer');
 assert(
-  /if\(isRouletteConfessTask\(task\)\)\{[\s\S]*?return;[\s\S]*?showPanel\('challenges'\)/.test(panelFn),
-  'showPanel(challenges) only after roulette early-return'
+  /if\(isRouletteConfessTask\(task\)\)\{[\s\S]*?return;[\s\S]*?(ensureGamesPlaySurface|showPanel\('challenges')/.test(panelFn),
+  'non-roulette confess uses Games play surface only after roulette early-return'
 );
+assert(!/try\{showPanel\('challenges'\)\}/.test(panelFn), 'confess panel never bare-remounts Games hub');
 
 var inlineStart = app.indexOf('function renderRouletteConfessionComposer');
 var inlineEnd = app.indexOf('\n    function renderConfessSomethingLossTaskPanel', inlineStart);
