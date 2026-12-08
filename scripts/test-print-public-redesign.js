@@ -33,11 +33,15 @@ ok('chunks match build', chunks.build === build.build && Array.isArray(chunks.ch
 var iJobs = html.indexOf('id="print-jobs-list"');
 var iHow = html.indexOf('How it works');
 var iPay = html.indexOf('Pricing and payment');
-var iForm = html.indexOf('Order form');
+var iForm = html.indexOf('Your details');
+var iPack = html.indexOf('Choose your package');
+var iPublish = html.indexOf('Publication preference');
 var iConsent = html.indexOf('Consent and authorization');
 ok('jobs before how-it-works', iJobs > 0 && iJobs < iHow);
 ok('how before payment', iHow < iPay);
-ok('payment before form', iPay < iForm);
+ok('payment before form', iPay > 0 && iPay < iForm);
+ok('packages after details', iPack > iForm && iPack < iConsent);
+ok('publication after packages', iPublish > iPack && iPublish < iConsent);
 ok('consent section present', iConsent > iForm);
 
 // Required IDs preserved for existing JS
@@ -117,18 +121,35 @@ ok('videos API wantsPrintPublic', videosApi.indexOf('function wantsPrintPublic')
     var unpaid = await call({
       order_code:'PR-REDsgn1',
       user:'tester',
+      name:'tester',
       photos:['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/x.jpg'],
-      payment_method:''
+      payment_method:'',
+      package:'normal',
+      publish_public:'yes'
     });
     ok('print-submit rejects unpaid', unpaid.status === 402, unpaid.status + ' ' + (unpaid.json&&unpaid.json.error));
 
     var badPhotos = await call({
       order_code:'PR-REDsgn2',
       user:'tester',
+      name:'tester',
       photos:[],
-      payment_method:'fc'
+      payment_method:'fc',
+      package:'normal',
+      publish_public:'yes'
     });
     ok('print-submit requires photos', badPhotos.status >= 400, String(badPhotos.status));
+
+    var needPack = await call({
+      order_code:'PR-REDsgn3',
+      user:'tester',
+      name:'tester',
+      photos:['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/x.jpg'],
+      payment_method:'throne',
+      payment_proof:'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/proof.jpg',
+      publish_public:'yes'
+    });
+    ok('print-submit requires package', needPack.status === 400 && needPack.json.error === 'package_required', needPack.status + ' ' + (needPack.json&&needPack.json.error));
   } catch (e) {
     ok('print-submit smoke', false, e.message);
   }
