@@ -1,6 +1,6 @@
 {
-  "build": "202612081545",
+  "build": "202612081550",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "XP audit: server daily claim 24h, verified badge 300, admin ledger/config"
+  "note": "XP audit: claim_daily 24h, disable silent daily_login double-grant, verified 300"
 }

@@ -335,7 +335,9 @@ function configFromBoard(rows) {
 
 function isDailyClaimAction(action) {
   action = String(action || '');
-  return action === 'daily_claim' || action === 'daily_reward' || action === 'daily_login';
+  // Only explicit daily claim / devotion events gate the 24h window.
+  // Legacy silent daily_login must NOT block claim_daily (and is no longer auto-granted).
+  return action === 'daily_claim' || action === 'daily_reward';
 }
 
 function lastDailyClaimEvent(events) {

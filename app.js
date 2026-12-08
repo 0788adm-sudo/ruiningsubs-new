@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612081545 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081545';
+/* Ruinexpose app bundle build 202612081550 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -29150,7 +29150,8 @@ function profileStatsHtml(userPosts, extra){
       var map=loadStreakMap();
       var st=map[user]||{current:0,best:0,lastDay:'',days:[]};
       if(st.lastDay===today){
-        grantXp('daily_login','login:'+today,true);
+        // Streak already counted today — do NOT auto-grant daily_login XP.
+        // Daily XP is claimed explicitly via server claim_daily (24h cooldown).
         return st;
       }
       var yest=rsPrevDayKey(today);
@@ -29161,7 +29162,7 @@ function profileStatsHtml(userPosts, extra){
       st.days=(st.days||[]).concat([today]).slice(-40);
       map[user]=st;
       saveStreakMap(map);
-      grantXp('daily_login','login:'+today,true);
+      // Keep streak milestones; daily login XP moved to server claim_daily to avoid double grants.
       var reward=streakRewardAction(st.current);
       if(reward){
         // Forever-deduped milestone — cannot re-claim the same streak reward
@@ -29905,7 +29906,8 @@ function profileStatsHtml(userPosts, extra){
       if(window.__rsDailyClaimBusy){toast('Claim already in progress');return}
       window.__rsDailyClaimBusy=1;
       try{
-        tickDailyRetention();
+        // Update streak calendar only — XP comes solely from server claim_daily.
+        try{tickDailyRetention()}catch(eTick){}
         var j=await apiGameXp({action:'claim_daily'});
         if(!j||!j.ok){
           if(j&&j.error==='already_claimed'){

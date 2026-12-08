@@ -29,6 +29,7 @@ El hub de Games ya tenía tareas diarias, canjes PIN/PRINT, historial y admin de
 - Historial con fechas + saldo actual
 - Admin: config daily XP / costes, ledger, duplicados, suspicious
 - Migración opcional `20261208_xp_daily_claim_verified_badge.sql`
+- **Follow-up audit:** `tickDailyRetention` ya no auto-otorga `daily_login` XP (evita doble grant con `claim_daily`; el streak se mantiene)
 
 ## Pruebas
 

@@ -50,6 +50,8 @@ ok(app.indexOf("action:'claim_daily'") >= 0 || app.indexOf('action:"claim_daily"
 ok(app.indexOf('games2DailyClaimHtml') >= 0 && app.indexOf('data-g2-claim-daily') >= 0, 'daily claim UI in hub');
 ok(app.indexOf('CLAIM DAILY XP') >= 0, 'claim CTA label');
 ok(app.indexOf("__rsDailyClaimBusy") >= 0, 'client claim busy guard');
+ok(/Daily XP is claimed explicitly via server claim_daily/.test(app), 'silent daily_login XP disabled');
+ok(!/st\.lastDay===today\)\{\s*grantXp\('daily_login'/.test(app), 'no daily_login grant on same-day tick');
 ok(app.indexOf('verified_badge') >= 0 && app.indexOf('300 XP — VERIFIED') >= 0, 'verified badge in rewards catalog UI');
 ok(app.indexOf('markXpVerified') >= 0 && app.indexOf('rs_xp_verified') >= 0, 'verified persistence local map');
 ok(app.indexOf('isXpVerifiedUser') >= 0 && /function isVerifiedUser\(name\)\{[\s\S]*isXpVerifiedUser/.test(app), 'isVerifiedUser includes XP badge');
