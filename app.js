@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612052230 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
+/* Ruinexpose app bundle build 202612081430 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081430';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8964,7 +8964,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
       try{
         if(found&&(found.gameId==='roulette'||found.gameId==='dice')) renderProgressiveTasks(found.gameId);
         if(found&&found.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
-        if(typeof renderChallengesHub==='function') renderChallengesHub();
+        // Never remount the Games hub while Triki/loss-task play UI is on screen.
+        try{
+          if(typeof renderChallengesHub==='function' && (typeof __rsChallengeView==='undefined' || __rsChallengeView==='hub')){
+            renderChallengesHub();
+          }
+        }catch(eHub){}
         try{renderProgressiveTasks('roulette')}catch(eR){}
         try{renderProgressiveTasks('dice')}catch(eD){}
         // Keep recent-spin OPEN badges in sync after delete/skip/complete.
@@ -9356,7 +9361,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
         +'<button type="button" class="btn btn-ghost" id="cmt-task-feed" style="width:100%;margin-bottom:8px">Open feed</button>'
         +(String(task.status)!=='completed'?'<button type="button" class="btn btn-secondary" id="cmt-task-skip" style="width:100%;margin-bottom:8px;min-height:44px">Skip challenge</button>':'')
         +'<button type="button" class="btn btn-ghost" id="cmt-task-back" style="width:100%">← Back</button></div>';
-      try{showPanel('challenges')}catch(e){}
+      try{
+        if(typeof ensureGamesPlaySurface==='function') ensureGamesPlaySurface();
+        else showPanel('challenges',{skipHub:true});
+      }catch(e){}
       try{showGamePlay(html)}catch(e2){
         var play=document.getElementById('games-play')||document.getElementById('challenges-play');
         if(play){ play.style.display='block'; play.innerHTML=html; }
@@ -9843,7 +9851,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
         +(!done&&!skipped?'<button type="button" class="btn btn-secondary" id="confess-task-skip" style="width:100%;margin-bottom:8px;min-height:44px">Skip challenge</button>':'')
         +'<button type="button" class="btn btn-ghost" id="confess-task-back" style="width:100%">← Back</button></div>'
         +'<div id="confess-task-msg" class="rs-game-result"></div>';
-      try{showPanel('challenges')}catch(e){}
+      try{
+        if(typeof ensureGamesPlaySurface==='function') ensureGamesPlaySurface();
+        else showPanel('challenges',{skipHub:true});
+      }catch(e){}
       try{showGamePlay(html)}catch(e2){
         var play=document.getElementById('games-play')||document.getElementById('challenges-play');
         if(play){ play.style.display='block'; play.innerHTML=html; }
@@ -9945,7 +9956,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
         +(!done?'<button type="button" class="btn btn-secondary" id="hum-answer-skip" style="width:100%;margin-bottom:8px;min-height:44px">Skip challenge</button>':'')
         +'<button type="button" class="btn btn-ghost" id="hum-answer-back" style="width:100%">← Back</button></div>'
         +'<div id="hum-answer-msg" class="rs-game-result"></div>';
-      try{showPanel('challenges')}catch(e){}
+      try{
+        if(typeof ensureGamesPlaySurface==='function') ensureGamesPlaySurface();
+        else showPanel('challenges',{skipHub:true});
+      }catch(e){}
       try{showGamePlay(html)}catch(e2){
         var play=document.getElementById('games-play')||document.getElementById('challenges-play');
         if(play){ play.style.display='block'; play.innerHTML=html; }
@@ -10292,7 +10306,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
           +'<button type="button" class="btn btn-secondary" id="self-confirm-skip" style="width:100%;min-height:44px">Skip challenge</button></div>';
       }
       html+='<div class="rs-game-card"><button type="button" class="btn btn-ghost" id="self-confirm-back" style="width:100%">← Back</button></div>';
-      try{showPanel('challenges')}catch(e){}
+      try{
+        if(typeof ensureGamesPlaySurface==='function') ensureGamesPlaySurface();
+        else showPanel('challenges',{skipHub:true});
+      }catch(e){}
       try{showGamePlay(html)}catch(e2){
         var play=document.getElementById('games-play')||document.getElementById('challenges-play');
         if(play){ play.style.display='block'; play.innerHTML=html; }
@@ -10589,7 +10606,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612052230';
       try{
         Promise.resolve(pullPendingTasksFromServer()).then(function(merged){
           try{
-            if(merged && merged.length && typeof renderChallengesHub==='function'){
+            if(merged && merged.length && typeof renderChallengesHub==='function' && __rsChallengeView==='hub'){
               var after=pendingGameTasks();
               if(after.length!==pend.length) renderChallengesHub();
             }
@@ -15617,7 +15634,27 @@ function pendingRouletteTasks(){
                   rouTaskOpts=enrichLossTaskOptsFromSpawn(rouTaskOpts, spawnId);
                 }
               }catch(eCmtRou){}
-              registerProgressivePlayTask('roulette', playId, rouTaskOpts);
+              var rouAssigned=registerProgressivePlayTask('roulette', playId, rouTaskOpts);
+              // Open the landed task immediately inside Roulette / Games play — no hub bounce.
+              // assignGameTask is session-idempotent, so this never duplicates the same spin.
+              if(rouAssigned){
+                try{
+                  window.__rouletteAccepted={
+                    playId:playId,
+                    title:opt.title||rouAssigned.title||'',
+                    at:Date.now(),
+                    challengeId:spawnId||rouAssigned.challengeId||null
+                  };
+                  localStorage.setItem('rs_roulette_accepted', JSON.stringify(window.__rouletteAccepted));
+                }catch(eAcc){}
+                try{
+                  window.__composerReturn='roulette';
+                  try{localStorage.setItem('rs_composer_return','roulette')}catch(eCrR){}
+                  setTimeout(function(){
+                    try{openGameTaskPublish(rouAssigned)}catch(eAutoRou){}
+                  }, 0);
+                }catch(eOpenRou){}
+              }
             }
           }catch(e){}
         }
@@ -21120,7 +21157,11 @@ function pendingRouletteTasks(){
         try{setupWallTopicsUi();renderWallTopics()}catch(e){}
         try{scheduleSectionPrefetch('goontok')}catch(e){}
       }
-      if(name==='games'||name==='challenges'){try{renderChallengesHub()}catch(e){try{renderGamesHub()}catch(e2){}}}
+      // Loss-task / in-play surfaces call showPanel('challenges',{skipHub:true}) so we must
+      // NOT remount the Games hub here — that wipe was sending Triki/Roulette back to hub.
+      if((name==='games'||name==='challenges') && !(opts&&opts.skipHub)){
+        try{renderChallengesHub()}catch(e){try{renderGamesHub()}catch(e2){}}
+      }
       if(name==='goontok'){
         // openGoonTok already fetches + paints; avoid a second remount/re-arm storm.
         // Returning from detail: preserve scroll + keep armed players (TikTok feel).
@@ -31017,7 +31058,28 @@ function profileStatsHtml(userPosts, extra){
     function gamesHubBox(){
       return document.getElementById('games-hub')||document.getElementById('challenges-hub');
     }
+    // Keep Triki / loss-task play UI on the Games panel without remounting the hub.
+    // showPanel('challenges') alone remounts hub and was wiping post-match task screens.
+    function ensureGamesPlaySurface(){
+      try{
+        var panel=document.getElementById('panel-challenges')||document.getElementById('panel-games');
+        var already=!!(panel&&panel.classList.contains('active'));
+        if(!already){
+          showPanel('challenges',{skipHub:true});
+        }
+      }catch(e){
+        try{showPanel('challenges',{skipHub:true})}catch(e2){}
+      }
+      try{__rsChallengeView='play'}catch(eV){}
+      var hub=gamesHubBox();
+      var play=gamesPlayBox();
+      if(hub) hub.style.display='none';
+      if(play) play.style.display='block';
+      return play;
+    }
     function showGamePlay(html){
+      // Mark in-play so async hub refreshes (daily XP / pending sync) do not remount hub.
+      try{__rsChallengeView='play'}catch(eV){}
       var hub=gamesHubBox();
       var play=gamesPlayBox();
       if(hub)hub.style.display='none';
@@ -31025,6 +31087,7 @@ function profileStatsHtml(userPosts, extra){
       play.style.display='block';
       play.innerHTML=html;
     }
+    window.ensureGamesPlaySurface=ensureGamesPlaySurface;
 
     // —— WORD CHALLENGE ——
     var __wordState=null;
@@ -31849,6 +31912,20 @@ function profileStatsHtml(userPosts, extra){
       var a=document.getElementById('ttt-again'); if(a)a.onclick=function(){startTicTacToeMenu()};
       var h=document.getElementById('ttt-hub'); if(h)h.onclick=function(){startTicTacToeMenu()};
       __ttt=null;
+
+      // On loss: open the assigned task immediately inside the Triki/Games play surface.
+      // Skip pin/coin prizes (those keep Claim / Open PIN on the result card).
+      // Idempotent: assignGameTask already dedupes by session — do not re-assign here.
+      if(result==='loss' && lossTask && !trikiIsCoins && !trikiIsPin){
+        try{
+          window.__composerReturn='tic_tac_toe';
+          try{localStorage.setItem('rs_composer_return','tic_tac_toe')}catch(eCrAuto){}
+          // Defer one tick so the result DOM + __rsChallengeView='play' settle before task UI.
+          setTimeout(function(){
+            try{openGameTaskPublish(lossTask)}catch(eAutoOpen){}
+          }, 0);
+        }catch(eLossOpen){}
+      }
 
       // Persist result — await for coin prizes so Claim is eligible before tap.
       var resultPayload={

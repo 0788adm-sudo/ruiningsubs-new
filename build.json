@@ -1,6 +1,6 @@
 {
-  "build": "202612052230",
+  "build": "202612081430",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Triki post-match hub UX + atomic coin claim with Supabase wallet fallback"
+  "note": "Open Triki/Roulette loss tasks in-place without remounting Games hub"
 }

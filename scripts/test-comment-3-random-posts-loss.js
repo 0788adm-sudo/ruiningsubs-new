@@ -65,7 +65,8 @@ assert(
   'roulette loss can assign comment task'
 );
 assert(
-  /enrichLossTaskOptsFromSpawn\(lossOpts,/.test(app) ||
+  /enrichLossTaskOptsFromSpawn\(confessOpts,/.test(app) ||
+    /enrichLossTaskOptsFromSpawn\(lossOpts,/.test(app) ||
     /isCommentPostsLossTask\(spawnDef0\)[\s\S]{0,300}buildCommentPostsLossTaskOpts/.test(app) ||
     app.includes("buildCommentPostsLossTaskOpts(lossOpts"),
   'triki loss can assign comment task'
