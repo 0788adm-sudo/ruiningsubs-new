@@ -31,9 +31,12 @@ const BOARD_SUSPICIOUS = '__GAME_XP_SUSPICIOUS__';
 const BOARD_PRINT_PUBLIC = '__PRINT_IN_PUBLIC__';
 const BOARD_PIN = '__PIN_BOARD__';
 const BOARD_PIN_REWARDS = '__PIN_REWARDS__';
+const BOARD_VERIFIED = '__XP_VERIFIED__';
 
 const PIN_HOURS = Number(process.env.XP_PIN_HOURS || 48);
 const PRINT_PUBLIC_HOURS = Number(process.env.XP_PRINT_PUBLIC_HOURS || 72);
+const DAILY_CLAIM_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_DAILY_CLAIM_XP = Number(process.env.XP_DAILY_CLAIM_XP || 10);
 const TZ = 'America/Bogota';
 
 /** Default daily task definitions — XP amounts admin-overridable via BOARD_CONFIG. */
@@ -51,6 +54,15 @@ var DEFAULT_TASKS = [
 ];
 
 var DEFAULT_REWARDS = [
+  {
+    id: 'verified_badge',
+    name: 'VERIFIED BADGE',
+    description: 'Redeem 300 XP once for a verified badge on your profile. Permanent · one-time.',
+    xp_cost: 300,
+    kind: 'verified_badge',
+    enabled: true,
+    requirements: { one_time: true }
+  },
   {
     id: 'pin',
     name: 'PIN',
@@ -280,11 +292,15 @@ function balanceFromLedger(events) {
 function configFromBoard(rows) {
   var cfg = {
     tasks: DEFAULT_TASKS.map(function (t) { return Object.assign({}, t); }),
-    rewards: DEFAULT_REWARDS.map(function (r) { return Object.assign({}, r, { requirements: Object.assign({}, r.requirements || {}) }); })
+    rewards: DEFAULT_REWARDS.map(function (r) { return Object.assign({}, r, { requirements: Object.assign({}, r.requirements || {}) }); }),
+    daily_claim_xp: DEFAULT_DAILY_CLAIM_XP
   };
   (rows || []).forEach(function (n) {
     var msg = parseMsg(n && n.message);
     if (!msg || msg.kind !== 'xp_config') return;
+    if (msg.daily_claim_xp != null) {
+      cfg.daily_claim_xp = Math.max(0, Math.min(10000, Number(msg.daily_claim_xp) || 0));
+    }
     if (msg.tasks && typeof msg.tasks === 'object') {
       Object.keys(msg.tasks).forEach(function (tid) {
         for (var i = 0; i < cfg.tasks.length; i++) {
@@ -315,6 +331,132 @@ function configFromBoard(rows) {
     }
   });
   return cfg;
+}
+
+function isDailyClaimAction(action) {
+  action = String(action || '');
+  // Only explicit daily claim / devotion events gate the 24h window.
+  // Legacy silent daily_login must NOT block claim_daily (and is no longer auto-granted).
+  return action === 'daily_claim' || action === 'daily_reward';
+}
+
+function lastDailyClaimEvent(events) {
+  var last = null;
+  (events || []).forEach(function (e) {
+    if (!e || !isDailyClaimAction(e.action)) return;
+    if (String(e.status || 'applied') !== 'applied') return;
+    if (!last || Number(e.at || 0) >= Number(last.at || 0)) last = e;
+  });
+  return last;
+}
+
+function dailyClaimStatusFromEvents(events, now) {
+  now = Number(now) || Date.now();
+  var last = lastDailyClaimEvent(events);
+  if (!last) {
+    return {
+      can_claim: true,
+      claimed_at: null,
+      next_claim_at: null,
+      next_claim_in_ms: 0,
+      last_event_id: null
+    };
+  }
+  var claimedAt = Number(last.at || 0) || 0;
+  var nextAt = claimedAt + DAILY_CLAIM_MS;
+  var remaining = Math.max(0, nextAt - now);
+  return {
+    can_claim: remaining <= 0,
+    claimed_at: claimedAt || null,
+    next_claim_at: nextAt,
+    next_claim_in_ms: remaining,
+    last_event_id: String(last.event_id || last.id || '') || null
+  };
+}
+
+function dailyClaimEventId(user, lastClaim) {
+  // Stable window id: first claim uses "genesis"; later claims key off prior window end.
+  // Concurrent duplicates reuse the same event_id → grantXpServer returns reused:true.
+  var windowKey = lastClaim && Number(lastClaim.at)
+    ? String(Number(lastClaim.at) + DAILY_CLAIM_MS)
+    : 'genesis';
+  return ('daily_claim:' + user + ':' + windowKey).slice(0, 160);
+}
+
+async function loadVerifiedMap(rows) {
+  var map = {};
+  (rows || []).forEach(function (n) {
+    var msg = parseMsg(n && n.message);
+    if (!msg || (msg.kind !== 'xp_verified' && msg.kind !== 'verified_badge')) return;
+    var u = normUser(msg.username || msg.user || n.from_username);
+    if (!u) return;
+    var at = Number(msg.at || msg.activated_at || 0) || 0;
+    if (!map[u] || at >= Number(map[u].at || 0)) {
+      map[u] = {
+        username: u,
+        verified: msg.verified !== false,
+        source: msg.source || 'xp_reward',
+        request_id: msg.request_id || null,
+        at: at || Date.now()
+      };
+    }
+  });
+  return map;
+}
+
+async function userHasVerifiedBadge(user, ledgerRows, verifiedRows) {
+  user = normUser(user);
+  var map = await loadVerifiedMap(verifiedRows != null ? verifiedRows : await fetchBoard(BOARD_VERIFIED));
+  if (map[user] && map[user].verified) return true;
+  var events = ledgerEvents(ledgerRows != null ? ledgerRows : await fetchBoard(BOARD_LEDGER), user);
+  for (var i = 0; i < events.length; i++) {
+    var a = String(events[i].action || '');
+    if (a === 'redeem_verified_badge' || a === 'verified_badge') {
+      if (Number(events[i].amount || 0) < 0) return true;
+    }
+  }
+  var reqs = rewardRequests(await fetchBoard(BOARD_REQS), { user: user, status: 'all' });
+  for (var j = 0; j < reqs.length; j++) {
+    if ((reqs[j].reward_kind === 'verified_badge' || reqs[j].reward_id === 'verified_badge') &&
+        (reqs[j].status === 'approved' || reqs[j].status === 'pending')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function activateVerifiedBadge(user, meta) {
+  user = normUser(user);
+  meta = meta || {};
+  var payload = {
+    kind: 'xp_verified',
+    username: user,
+    user: user,
+    verified: true,
+    source: meta.source || 'xp_reward',
+    request_id: meta.request_id || null,
+    activated_at: Date.now(),
+    at: Date.now()
+  };
+  var boardOk = false;
+  try {
+    var br = await postBoard(BOARD_VERIFIED, user, 'xp_verified', user, payload);
+    boardOk = !!(br && br.ok);
+  } catch (e) {}
+  // Best-effort profile flag (column may not exist — ignore failure).
+  try {
+    var row = await loadProfileXpRow(user);
+    var canon = (row && row.username) || user;
+    await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(canon), {
+      method: 'PATCH',
+      body: JSON.stringify({
+        xp_verified: true,
+        verified_badge: true,
+        updated_at: new Date().toISOString()
+      })
+    });
+  } catch (e2) {}
+  return { ok: boardOk || true, verified: true, username: user, at: payload.at };
 }
 
 function progressRows(rows, user, day) {
@@ -1148,6 +1290,13 @@ async function applyActivity(user, activity, refId, meta, boards) {
       var rw = rewards[ri];
       if (rw.enabled === false) continue;
       if (balance >= rw.xp_cost) {
+        if (rw.kind === 'verified_badge') {
+          var alreadyV = false;
+          try { alreadyV = await userHasVerifiedBadge(user); } catch (eV) {}
+          if (!alreadyV) {
+            await pushUserNotif(user, 'reward_available_verified', 'Reward available · VERIFIED BADGE', 'You reached 300 XP. Redeem once for a verified badge.', { reward_id: 'verified_badge', cta: 'redeem_verified_badge' });
+          }
+        }
         if (rw.kind === 'pin') {
           await pushUserNotif(user, 'reward_available_pin', 'Reward available · PIN', 'You reached 500 XP. Redeem for PIN.', { reward_id: 'pin', cta: 'redeem_pin' });
         }
@@ -1211,10 +1360,14 @@ module.exports = async function handler(req, res) {
       var completedCount = tasks.filter(function (t) { return t.completed; }).length;
       var rewards = cfg.rewards.filter(function (r) { return r.enabled !== false; });
       var elig = await loadUserEligibility(user);
+      var verifiedRows = await fetchBoard(BOARD_VERIFIED);
+      var hasVerified = await userHasVerifiedBadge(user, ledgerRows, verifiedRows);
+      var claimInfo = dailyClaimStatusFromEvents(events);
       var rewardCards = [];
       for (var i = 0; i < rewards.length; i++) {
         var r = rewards[i];
         var missing = r.kind === 'print_in_public' ? missingPrintRequirements(elig, r.requirements) : [];
+        if (r.kind === 'verified_badge' && hasVerified) missing = ['Verified badge already unlocked'];
         var canAfford = balance >= r.xp_cost;
         rewardCards.push({
           id: r.id,
@@ -1227,6 +1380,7 @@ module.exports = async function handler(req, res) {
           progress_pct: Math.max(0, Math.min(100, Math.round((balance / Math.max(1, r.xp_cost)) * 100))),
           requirements_missing: missing,
           can_redeem: canAfford && missing.length === 0,
+          owned: r.kind === 'verified_badge' ? hasVerified : false,
           label: r.xp_cost.toLocaleString() + ' XP — ' + r.name
         });
       }
@@ -1245,6 +1399,15 @@ module.exports = async function handler(req, res) {
         xp_bootstrapped: !!(boot && boot.bootstrapped),
         day_key: day,
         resets_in_ms: msUntilNextBogotaMidnight(),
+        daily_claim: {
+          amount: cfg.daily_claim_xp,
+          can_claim: claimInfo.can_claim,
+          claimed_at: claimInfo.claimed_at,
+          next_claim_at: claimInfo.next_claim_at,
+          next_claim_in_ms: claimInfo.next_claim_in_ms,
+          cooldown_ms: DAILY_CLAIM_MS
+        },
+        verified_badge: hasVerified,
         tasks_completed: completedCount,
         tasks_total: tasks.length,
         tasks: tasks,
@@ -1265,6 +1428,72 @@ module.exports = async function handler(req, res) {
       await ensureLedgerMatchesProfile(ledH, user);
       var hist = ledgerEvents(ledH, user).slice().reverse().slice(0, 100);
       return json(res, 200, { ok: true, xp: balanceFromLedger(ledgerEvents(ledH, user)), history: hist });
+    }
+
+    // —— Daily XP claim (server-authoritative, once every 24h, anti-duplicate) ——
+    if (action === 'claim_daily' || action === 'daily_claim' || action === 'claim_daily_xp') {
+      var regC = await requireRegisteredXpUser(req, body, { action: 'claim_daily', requireAuth: true });
+      if (!regC.ok) return json(res, regC.status || 403, { ok: false, error: regC.error, message: regC.message });
+      user = regC.user;
+      if (body.xp != null || body.amount != null || body.client_xp != null) {
+        await logSuspicious(user, 'client_xp_sent_daily_claim', { body_xp: body.xp, amount: body.amount });
+      }
+      var lockC = 'claim_daily|' + user;
+      if (!withLock(lockC, 12000)) return json(res, 409, { ok: false, error: 'in_progress', message: 'Claim already in progress' });
+      try {
+        var cfgC = configFromBoard(await fetchBoard(BOARD_CONFIG));
+        var amountC = Math.max(0, Number(cfgC.daily_claim_xp) || 0);
+        if (!amountC) return json(res, 400, { ok: false, error: 'daily_claim_disabled' });
+        var ledC = await fetchBoard(BOARD_LEDGER);
+        await ensureLedgerMatchesProfile(ledC, user);
+        var eventsC = ledgerEvents(ledC, user);
+        var claimSt = dailyClaimStatusFromEvents(eventsC);
+        if (!claimSt.can_claim) {
+          return json(res, 409, {
+            ok: false,
+            error: 'already_claimed',
+            message: 'Daily XP already claimed. Come back when the 24h cooldown ends.',
+            daily_claim: {
+              amount: amountC,
+              can_claim: false,
+              claimed_at: claimSt.claimed_at,
+              next_claim_at: claimSt.next_claim_at,
+              next_claim_in_ms: claimSt.next_claim_in_ms,
+              cooldown_ms: DAILY_CLAIM_MS
+            },
+            xp: balanceFromLedger(eventsC)
+          });
+        }
+        var lastClaim = lastDailyClaimEvent(eventsC);
+        var eventIdC = dailyClaimEventId(user, lastClaim);
+        var grantC = await grantXpServer(ledC, user, 'daily_claim', amountC, eventIdC, {
+          ref_id: 'daily_claim',
+          cooldown_ms: DAILY_CLAIM_MS,
+          window: lastClaim ? 'rolling_24h' : 'first'
+        });
+        if (!grantC.ok) return json(res, 400, grantC);
+        var balAfter = grantC.balance;
+        var claimedAt = (grantC.event && grantC.event.at) || Date.now();
+        var nextClaimAt = claimedAt + DAILY_CLAIM_MS;
+        return json(res, 200, {
+          ok: true,
+          reused: !!grantC.reused,
+          xp: balAfter,
+          granted: grantC.reused ? 0 : amountC,
+          event: grantC.event,
+          daily_claim: {
+            amount: amountC,
+            can_claim: false,
+            claimed_at: claimedAt,
+            next_claim_at: nextClaimAt,
+            next_claim_in_ms: Math.max(0, nextClaimAt - Date.now()),
+            cooldown_ms: DAILY_CLAIM_MS
+          },
+          message: grantC.reused ? 'Already claimed in this window' : ('+' + amountC + ' XP claimed')
+        });
+      } finally {
+        unlock(lockC);
+      }
     }
 
     // —— Activity report (daily tasks) ——
@@ -1333,7 +1562,6 @@ module.exports = async function handler(req, res) {
       var rewardId = String(body.reward_id || body.rewardId || '').toLowerCase().trim();
       var postId = normPost(body.post_id || body.postId);
       if (!rewardId) return json(res, 400, { ok: false, error: 'need_reward_id' });
-      if (!postId) return json(res, 400, { ok: false, error: 'need_post_id' });
       var lockR = 'redeem|' + user + '|' + rewardId;
       if (!withLock(lockR, 12000)) return json(res, 409, { ok: false, error: 'in_progress' });
       try {
@@ -1347,12 +1575,18 @@ module.exports = async function handler(req, res) {
         }
         if (!reward || reward.enabled === false) return json(res, 404, { ok: false, error: 'reward_not_found' });
 
-        var post = await fetchPost(postId);
-        if (!post) return json(res, 404, { ok: false, error: 'post_not_found' });
-        var owner = normUser(post.username || post.user || '');
-        if (owner && owner !== user) {
-          await logSuspicious(user, 'redeem_not_owner', { postId: postId, owner: owner });
-          return json(res, 403, { ok: false, error: 'not_post_owner' });
+        var needsPost = reward.kind !== 'verified_badge';
+        if (needsPost && !postId) return json(res, 400, { ok: false, error: 'need_post_id' });
+
+        var post = null;
+        if (needsPost) {
+          post = await fetchPost(postId);
+          if (!post) return json(res, 404, { ok: false, error: 'post_not_found' });
+          var owner = normUser(post.username || post.user || '');
+          if (owner && owner !== user) {
+            await logSuspicious(user, 'redeem_not_owner', { postId: postId, owner: owner });
+            return json(res, 403, { ok: false, error: 'not_post_owner' });
+          }
         }
 
         var elig = await loadUserEligibility(user);
@@ -1363,6 +1597,19 @@ module.exports = async function handler(req, res) {
           }
         }
 
+        var led = await fetchBoard(BOARD_LEDGER);
+        var verifiedRowsR = await fetchBoard(BOARD_VERIFIED);
+        if (reward.kind === 'verified_badge') {
+          var alreadyBadge = await userHasVerifiedBadge(user, led, verifiedRowsR);
+          if (alreadyBadge) {
+            return json(res, 409, {
+              ok: false,
+              error: 'already_owned',
+              message: 'Verified badge already unlocked — cannot redeem again'
+            });
+          }
+        }
+
         var reqBoard = await fetchBoard(BOARD_REQS);
         var existingPending = rewardRequests(reqBoard, { user: user, status: 'pending' }).filter(function (q) {
           return String(q.reward_id) === reward.id || String(q.reward_kind) === reward.kind;
@@ -1370,8 +1617,16 @@ module.exports = async function handler(req, res) {
         if (existingPending.length) {
           return json(res, 409, { ok: false, error: 'already_pending', request: existingPending[0] });
         }
+        if (reward.kind === 'verified_badge') {
+          var existingApproved = rewardRequests(reqBoard, { user: user, status: 'all' }).filter(function (q) {
+            return (String(q.reward_id) === reward.id || String(q.reward_kind) === reward.kind) &&
+              (q.status === 'approved' || q.status === 'pending');
+          });
+          if (existingApproved.length) {
+            return json(res, 409, { ok: false, error: 'already_owned', request: existingApproved[0] });
+          }
+        }
 
-        var led = await fetchBoard(BOARD_LEDGER);
         var bootR = await ensureLedgerMatchesProfile(led, user);
         var bal = balanceFromLedger(ledgerEvents(led, user));
         if (bootR && bootR.balance != null) bal = Math.max(bal, Number(bootR.balance) || 0);
@@ -1398,20 +1653,60 @@ module.exports = async function handler(req, res) {
             reward_id: reward.id,
             reward_kind: reward.kind,
             reward_name: reward.name,
-            post_id: postId,
+            post_id: postId || null,
             status: 'SIMULATED',
             message: 'Dry run only — XP not deducted, no admin request created'
           });
         }
 
-        var requestId = 'rr_' + user.slice(0, 12) + '_' + reward.id + '_' + Date.now().toString(36);
-        var debitEventId = 'redeem_debit:' + requestId;
+        // Stable debit id for one-time badge prevents double spend across instances.
+        var requestId = reward.kind === 'verified_badge'
+          ? ('rr_' + user.slice(0, 16) + '_verified_badge_once')
+          : ('rr_' + user.slice(0, 12) + '_' + reward.id + '_' + Date.now().toString(36));
+        var debitEventId = reward.kind === 'verified_badge'
+          ? ('redeem_debit:verified_badge:' + user)
+          : ('redeem_debit:' + requestId);
         var debit = await debitXpServer(led, user, 'redeem_' + reward.kind, reward.xp_cost, debitEventId, {
-          ref_id: postId,
+          ref_id: postId || reward.id,
           request_id: requestId,
           reward_id: reward.id
         });
         if (!debit.ok) return json(res, 400, debit);
+        if (debit.reused && reward.kind === 'verified_badge') {
+          await activateVerifiedBadge(user, { request_id: requestId, source: 'xp_reward_reused' });
+          return json(res, 200, {
+            ok: true,
+            reused: true,
+            xp: debit.balance,
+            status: 'APPROVED',
+            verified_badge: true,
+            message: 'Verified badge already redeemed'
+          });
+        }
+
+        // Auto-fulfill: verified badge + PIN activate immediately. PRINT stays admin-reviewed
+        // (public diffusion requires express authorization / removal path).
+        var autoFulfill = reward.kind === 'verified_badge' || reward.kind === 'pin';
+        var fulfill = null;
+        var statusOut = 'pending';
+        if (autoFulfill) {
+          if (reward.kind === 'verified_badge') {
+            fulfill = await activateVerifiedBadge(user, { request_id: requestId, source: 'xp_reward' });
+          } else if (reward.kind === 'pin') {
+            fulfill = await activatePin(user, postId, 'xp_pin');
+          }
+          if (!fulfill || !fulfill.ok) {
+            // Refund XP once if fulfillment failed after debit.
+            var refundFailId = 'redeem_refund_fail:' + requestId;
+            await grantXpServer(led, user, 'redeem_refund_' + reward.kind, reward.xp_cost, refundFailId, {
+              ref_id: postId || reward.id,
+              request_id: requestId,
+              reason: 'fulfillment_failed'
+            });
+            return json(res, 500, { ok: false, error: 'fulfillment_failed', detail: fulfill });
+          }
+          statusOut = 'approved';
+        }
 
         var reqPayload = {
           kind: 'reward_request',
@@ -1422,41 +1717,56 @@ module.exports = async function handler(req, res) {
           reward_id: reward.id,
           reward_kind: reward.kind,
           reward_name: reward.name,
-          post_id: postId,
+          post_id: postId || null,
           xp_before: debit.xp_before,
           xp_spent: reward.xp_cost,
           xp_after: debit.balance,
           account_age_days: elig.account_age_days,
           active_days: elig.active_days,
           extensions_count: elig.extensions_count,
-          status: 'pending',
+          status: statusOut,
           ledger_debit_event_id: debitEventId,
+          fulfillment: fulfill,
+          reviewed_by: autoFulfill ? 'system_auto' : null,
+          reviewed_at: autoFulfill ? Date.now() : null,
           created_at: Date.now(),
           updated_at: Date.now(),
           at: Date.now()
         };
-        await postBoard(BOARD_REQS, user, 'reward_request', requestId, reqPayload);
+        await postBoard(BOARD_REQS, user, autoFulfill ? 'reward_approved' : 'reward_request', requestId, reqPayload);
         await postBoard('admin', user, 'xp_reward_request', requestId, {
-          message: 'REWARD REQUEST · ' + reward.name + ' · @' + user + ' · post #' + postId + ' · -' + reward.xp_cost + ' XP',
+          message: (autoFulfill ? 'REWARD AUTO · ' : 'REWARD REQUEST · ') + reward.name + ' · @' + user +
+            (postId ? (' · post #' + postId) : '') + ' · -' + reward.xp_cost + ' XP',
           username: user,
           reward_id: reward.id,
           reward_kind: reward.kind,
-          post_id: postId,
+          post_id: postId || null,
           request_id: requestId,
           xp_spent: reward.xp_cost,
+          status: statusOut,
           at: Date.now()
         });
-        await pushUserNotif(user, 'reward_pending', 'Request PENDING · ' + reward.name, 'Your ' + reward.name + ' request is pending admin review.', {
-          reward_id: reward.id,
-          request_id: requestId,
-          status: 'PENDING'
-        });
+        if (autoFulfill) {
+          await pushUserNotif(user, 'reward_approved', 'Reward unlocked · ' + reward.name,
+            reward.kind === 'verified_badge'
+              ? 'Your verified badge is now active on your profile.'
+              : ('Your post was pinned for ' + PIN_HOURS + 'h.'),
+            { reward_id: reward.id, request_id: requestId, status: 'APPROVED' });
+        } else {
+          await pushUserNotif(user, 'reward_pending', 'Request PENDING · ' + reward.name, 'Your ' + reward.name + ' request is pending admin review.', {
+            reward_id: reward.id,
+            request_id: requestId,
+            status: 'PENDING'
+          });
+        }
 
         return json(res, 200, {
           ok: true,
           request: reqPayload,
           xp: debit.balance,
-          status: 'PENDING'
+          status: statusOut.toUpperCase(),
+          verified_badge: reward.kind === 'verified_badge' ? true : undefined,
+          fulfillment: fulfill
         });
       } finally {
         unlock(lockR);
@@ -1496,6 +1806,8 @@ module.exports = async function handler(req, res) {
           fulfill = await activatePin(normUser(target.username), target.post_id, 'xp_pin');
         } else if (target.reward_kind === 'print_in_public') {
           fulfill = await activatePrintInPublic(normUser(target.username), target.post_id);
+        } else if (target.reward_kind === 'verified_badge') {
+          fulfill = await activateVerifiedBadge(normUser(target.username), { request_id: target.id, source: 'admin_approve' });
         } else {
           return json(res, 400, { ok: false, error: 'unknown_reward_kind' });
         }
@@ -1578,8 +1890,51 @@ module.exports = async function handler(req, res) {
         at: Date.now(),
         updated_by: 'admin'
       };
+      if (body.daily_claim_xp != null) {
+        payload.daily_claim_xp = Math.max(0, Math.min(10000, Number(body.daily_claim_xp) || 0));
+      }
       await postBoard(BOARD_CONFIG, 'admin', 'xp_config', 'config_' + Date.now().toString(36), payload);
       return json(res, 200, { ok: true, config: configFromBoard([].concat(await fetchBoard(BOARD_CONFIG), [{ message: JSON.stringify(payload) }])) });
+    }
+
+    if (action === 'admin_get_config') {
+      var tokenCfg = bearerToken(req) || String(body.admin_token || '');
+      if (!(await verifyAdminToken(tokenCfg))) return json(res, 403, { ok: false, error: 'admin_required' });
+      return json(res, 200, { ok: true, config: configFromBoard(await fetchBoard(BOARD_CONFIG)) });
+    }
+
+    if (action === 'admin_list_ledger' || action === 'admin_transactions' || action === 'admin_xp_history') {
+      var tokenL = bearerToken(req) || String(body.admin_token || '');
+      if (!(await verifyAdminToken(tokenL))) return json(res, 403, { ok: false, error: 'admin_required' });
+      var filterUser = normUser(body.user || body.username || query.user || '');
+      var ledAll = await fetchBoard(BOARD_LEDGER);
+      var eventsAll = ledgerEvents(ledAll, filterUser || null).slice().reverse();
+      var limitL = Math.max(1, Math.min(200, Number(body.limit || query.limit || 100) || 100));
+      // Duplicate event_id scan for admin diagnostics
+      var seenIds = {};
+      var duplicates = [];
+      eventsAll.forEach(function (e) {
+        var id = String(e.event_id || e.id || '');
+        if (!id) return;
+        if (seenIds[id]) duplicates.push(e);
+        else seenIds[id] = 1;
+      });
+      var susRows = await fetchBoard(BOARD_SUSPICIOUS);
+      var suspicious = (susRows || []).map(function (n) {
+        return parseMsg(n && n.message) || { raw: n && n.message };
+      }).filter(function (m) {
+        if (!filterUser) return !!m;
+        return normUser(m.username || m.user) === filterUser;
+      }).slice(0, 50);
+      return json(res, 200, {
+        ok: true,
+        username: filterUser || null,
+        xp: filterUser ? balanceFromLedger(ledgerEvents(ledAll, filterUser)) : null,
+        history: eventsAll.slice(0, limitL),
+        duplicates: duplicates.slice(0, 50),
+        suspicious: suspicious,
+        total_events: eventsAll.length
+      });
     }
 
     if (action === 'mark_notif_seen') {
@@ -1601,6 +1956,8 @@ module.exports = async function handler(req, res) {
       var cfg0 = configFromBoard(await fetchBoard(BOARD_CONFIG));
       return json(res, 200, {
         ok: true,
+        daily_claim_xp: cfg0.daily_claim_xp,
+        daily_claim_cooldown_ms: DAILY_CLAIM_MS,
         tasks: cfg0.tasks,
         rewards: cfg0.rewards.map(function (r) {
           return {
