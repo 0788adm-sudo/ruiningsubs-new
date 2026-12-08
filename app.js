@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612081430 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081430';
+/* Ruinexpose app bundle build 202612081545 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081545';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -5602,10 +5602,34 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081430';
     function normProfileName(name){
       return String(name||'').replace(/^@/,'').toLowerCase().replace(/[^a-z0-9_]/g,'');
     }
+    function loadXpVerifiedMap(){
+      try{return JSON.parse(localStorage.getItem('rs_xp_verified')||'{}')||{}}catch(e){return{}}
+    }
+    function saveXpVerifiedMap(m){
+      try{localStorage.setItem('rs_xp_verified',JSON.stringify(m||{}))}catch(e){}
+    }
+    function markXpVerified(name, on){
+      name=normProfileName(name);
+      if(!name) return;
+      var m=loadXpVerifiedMap();
+      if(on===false) delete m[name];
+      else m[name]=Date.now();
+      saveXpVerifiedMap(m);
+    }
+    function isXpVerifiedUser(name){
+      name=normProfileName(name);
+      if(!name) return false;
+      try{var m=loadXpVerifiedMap(); if(m[name]) return true}catch(e){}
+      return false;
+    }
     function isVerifiedUser(name){
       if(!name) return false;
-      return VERIFIED_USERS.indexOf(normProfileName(name)) >= 0;
+      var n=normProfileName(name);
+      if(VERIFIED_USERS.indexOf(n) >= 0) return true;
+      return isXpVerifiedUser(n);
     }
+    window.markXpVerified=markXpVerified;
+    window.isXpVerifiedUser=isXpVerifiedUser;
     function isFeaturedProfile(name){
       if(!name) return false;
       return FEATURED_PROFILES.indexOf(normProfileName(name)) >= 0;
@@ -10556,6 +10580,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081430';
               setUserXp(Math.max(0, Number(j.xp)||0));
             }
           }catch(e){}
+          try{
+            if(j.verified_badge && currentUser && currentUser.name){
+              markXpVerified(currentUser.name, true);
+            }
+          }catch(eV){}
           try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(eP){}
           return j;
         }
@@ -10580,6 +10609,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081430';
         if(n.status) html+='<div class="rs-g2-notif-status">'+esc(String(n.status).toUpperCase())+'</div>';
         if(n.cta==='redeem_pin') html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="pin">Request PIN</button>';
         if(n.cta==='redeem_print_in_public') html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">Request PRINT IN PUBLIC</button>';
+        if(n.cta==='redeem_verified_badge') html+='<button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">Redeem verified badge</button>';
         html+='</div>';
       });
       return html+'</div>';
@@ -10684,54 +10714,83 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081430';
       });
       return html+'</div>';
     }
+    function games2DailyClaimHtml(st){
+      var dc=(st&&st.daily_claim)||{};
+      var amount=Number(dc.amount!=null?dc.amount:10)||10;
+      var can=!!dc.can_claim;
+      var rem=Math.max(0,Number(dc.next_claim_in_ms)||0);
+      var html='<div id="rs-g2-daily-claim" class="rs-g2-section"><div class="rs-g2-sec-kicker">DAILY XP CLAIM</div>';
+      html+='<div class="rs-g2-sec-sub">Once every 24 hours · server-validated · America/Bogota ledger</div>';
+      html+='<div class="rs-game-card rs-g2-daily-claim">';
+      html+='<div class="rs-game-cat">🎁 DAILY</div>';
+      html+='<div class="rs-game-name">Claim +'+amount.toLocaleString()+' XP</div>';
+      if(can){
+        html+='<div class="rs-game-desc">Available now. One claim per 24h window — duplicates are blocked.</div>';
+        html+='<div class="rs-game-foot"><button type="button" class="btn rs-game-btn" id="rs-g2-claim-daily" data-g2-claim-daily="1">CLAIM DAILY XP</button></div>';
+      }else{
+        html+='<div class="rs-game-desc">Already claimed. Next claim in <b>'+esc(fmtGames2Reset(rem))+'</b>.</div>';
+        if(dc.claimed_at) html+='<div class="rs-g2-meta">Last claim: '+esc(new Date(Number(dc.claimed_at)).toLocaleString())+'</div>';
+        html+='<div class="rs-game-foot"><button type="button" class="btn rs-game-btn is-locked" disabled>AVAILABLE IN '+esc(fmtGames2Reset(rem))+'</button></div>';
+      }
+      html+='</div></div>';
+      return html;
+    }
     function games2RedeemHtml(st, opts){
       opts=opts||{};
       var registered=!!opts.registered;
       var rewards=(st&&st.rewards)||[];
       var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP REWARDS</div>';
-      html+='<div class="rs-g2-sec-sub">500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
+      html+='<div class="rs-g2-sec-sub">300 XP — VERIFIED · 500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
       if(!registered){
+        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">✅ REWARD</div><div class="rs-game-name">300 XP — VERIFIED BADGE</div><div class="rs-game-desc">One-time verified badge. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">REDEEM</button></div></div>';
         html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Pin one eligible post. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
         html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Submit one eligible post for Print in Public (admin review). Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div>';
         html+='<div class="rs-g2-missing">Sign in with a registered account to redeem XP. Guest / anonymous sessions cannot redeem.</div></div>';
         return html;
       }
       if(!rewards.length){
+        html+='<div class="rs-game-card rs-g2-reward" data-reward="verified_badge"><div class="rs-game-cat">✅ REWARD</div><div class="rs-game-name">300 XP — VERIFIED BADGE</div><div class="rs-game-desc">Redeem 300 XP once for a verified badge on your profile.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">REDEEM</button></div></div>';
         html+='<div class="rs-game-card rs-g2-reward" data-reward="pin"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
         html+='<div class="rs-game-card rs-g2-reward" data-reward="print_in_public"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to submit one eligible post for Print in Public (admin review).</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div></div>';
         return html;
       }
       rewards.forEach(function(r){
-        var icon=r.kind==='pin'?'📌':'📣';
+        var icon=r.kind==='verified_badge'?'✅':(r.kind==='pin'?'📌':'📣');
+        var owned=!!(r.owned || (r.kind==='verified_badge' && st && st.verified_badge));
         html+='<div class="rs-game-card rs-g2-reward" data-reward="'+esc(r.id)+'">';
-        html+='<div class="rs-game-cat">'+icon+' REWARD</div>';
+        html+='<div class="rs-game-cat">'+icon+(r.kind==='verified_badge'?' SPECIAL':'')+' REWARD</div>';
         html+='<div class="rs-game-name">'+esc(r.label||((Number(r.xp_cost)||0).toLocaleString()+' XP — '+r.name))+'</div>';
         html+='<div class="rs-game-desc">'+esc(r.description||'')+'</div>';
-        html+='<div class="rs-g2-bar"><i style="width:'+(r.progress_pct||0)+'%"></i></div>';
+        html+='<div class="rs-g2-bar"><i style="width:'+(owned?100:(r.progress_pct||0))+'%"></i></div>';
         html+='<div class="rs-g2-meta">Available XP: '+(Number(r.user_xp)!=null?Number(r.user_xp):0).toLocaleString()+' / '+(Number(r.xp_cost)||0).toLocaleString()+' needed</div>';
-        if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
+        if(owned) html+='<div class="rs-g2-missing">Already unlocked · permanent</div>';
+        else if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
         else if(!r.can_redeem&&(r.missing_xp||0)>0) html+='<div class="rs-g2-missing">Need '+(Number(r.missing_xp)||0).toLocaleString()+' more XP</div>';
         html+='<div class="rs-game-foot">';
-        html+='<button type="button" class="btn rs-game-btn'+(r.can_redeem?'':' is-locked')+'" data-g2-redeem="'+esc(r.id)+'"'+(r.can_redeem?'':' data-locked="1"')+'>REDEEM</button>';
+        if(owned) html+='<button type="button" class="btn rs-game-btn is-locked" disabled>OWNED</button>';
+        else html+='<button type="button" class="btn rs-game-btn'+(r.can_redeem?'':' is-locked')+'" data-g2-redeem="'+esc(r.id)+'"'+(r.can_redeem?'':' data-locked="1"')+'>REDEEM</button>';
         html+='</div></div>';
       });
       var reqs=(st&&st.requests)||[];
       if(reqs.length){
         html+='<div class="rs-g2-sec-sub" style="margin-top:10px">Your requests</div>';
         reqs.slice(0,5).forEach(function(q){
-          html+='<div class="rs-game-card"><div class="rs-game-name">'+esc(q.reward_name||q.reward_kind)+' · #'+esc(q.post_id)+'</div>';
-          html+='<div class="rs-game-desc">Status: <b>'+esc(String(q.status||'').toUpperCase())+'</b>'+(q.reject_reason?(' · '+esc(q.reject_reason)):'')+'</div></div>';
+          html+='<div class="rs-game-card"><div class="rs-game-name">'+esc(q.reward_name||q.reward_kind)+(q.post_id?(' · #'+esc(q.post_id)):'')+'</div>';
+          html+='<div class="rs-game-desc">Status: <b>'+esc(String(q.status||'').toUpperCase())+'</b>'+(q.reject_reason?(' · '+esc(q.reject_reason)):'')+' · Spent '+(Number(q.xp_spent)||0)+' XP</div></div>';
         });
       }
       return html+'</div>';
     }
 function games2HistoryHtml(st){
       var hist=(st&&st.history)||[];
+      var bal=st&&st.xp!=null?Number(st.xp):null;
       var html='<div id="rs-g2-history" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP HISTORY</div>';
+      if(bal!=null) html+='<div class="rs-g2-sec-sub">Current balance: <b>'+bal.toLocaleString()+' XP</b> · claims, spends &amp; redemptions</div>';
       if(!hist.length){html+='<div class="rs-game-card"><div class="rs-game-desc">No XP movements yet.</div></div></div>';return html}
       hist.slice(0,25).forEach(function(e){
         var amt=Number(e.amount)||0;
-        html+='<div class="rs-g2-hist-row"><span>'+esc(e.action||'xp')+'</span><span class="'+(amt<0?'neg':'pos')+'">'+(amt>=0?'+':'')+amt+' XP</span><span>'+esc(String(e.status||'applied'))+'</span></div>';
+        var when=e.at?new Date(Number(e.at)).toLocaleString():(e.day_key||'');
+        html+='<div class="rs-g2-hist-row"><span>'+esc(e.action||'xp')+'</span><span class="'+(amt<0?'neg':'pos')+'">'+(amt>=0?'+':'')+amt+' XP</span><span>'+esc(when)+'</span></div>';
       });
       return html+'</div>';
     }
@@ -10840,6 +10899,8 @@ function games2HistoryHtml(st){
         }
         rewardId=String(rewardId||'').toLowerCase().trim();
         if(!rewardId) return;
+        if(window.__rsXpRedeemBusy){ toast('Redeem already in progress'); return; }
+        window.__rsXpRedeemBusy=1;
         // Prefer live status for missing XP messaging before spending a pick.
         var st=null;
         try{st=await loadGames2Status(true)}catch(eS){st=__rsGames2Cache}
@@ -10849,41 +10910,63 @@ function games2HistoryHtml(st){
             if(r&&(String(r.id)===rewardId||String(r.kind)===rewardId)) card=r;
           });
         }catch(eC){}
+        if(card && (card.owned || (card.kind==='verified_badge' && st && st.verified_badge))){
+          toast('Verified badge already unlocked');
+          window.__rsXpRedeemBusy=0;
+          return;
+        }
         if(card && !card.can_redeem){
           if(card.requirements_missing&&card.requirements_missing.length){
             toast('Missing: '+card.requirements_missing.join(' · '));
+            window.__rsXpRedeemBusy=0;
             return;
           }
           var need=Number(card.missing_xp)||Math.max(0,(Number(card.xp_cost)||0)-(Number(card.user_xp)||0));
-          if(need>0){ toast('Need '+need.toLocaleString()+' more XP'); return; }
+          if(need>0){ toast('Need '+need.toLocaleString()+' more XP'); window.__rsXpRedeemBusy=0; return; }
         }
-        var pick=await pickEligiblePostForReward(rewardId);
-        if(!pick){toast('Publish a post first, then redeem');return}
+        var isBadge=rewardId==='verified_badge' || (card&&card.kind==='verified_badge');
+        var pick=null;
+        if(!isBadge){
+          pick=await pickEligiblePostForReward(rewardId);
+          if(!pick){toast('Publish a post first, then redeem'); window.__rsXpRedeemBusy=0; return}
+        }
         var dry=!!(window.__rsXpRedeemDryRun);
-        var j=await apiGameXp({action:'redeem',reward_id:rewardId,post_id:String(pick.id),dry_run:dry||undefined});
+        var payload={action:'redeem',reward_id:rewardId,dry_run:dry||undefined};
+        if(pick) payload.post_id=String(pick.id);
+        var j=await apiGameXp(payload);
         if(!j||!j.ok){
-          if(j&&j.error==='registered_only'){ toast(j.message||'Registered accounts only'); return; }
-          if(j&&j.error==='auth_required'){ toast(j.message||'Sign in to redeem'); try{showAuth('login')}catch(e){} return; }
+          if(j&&j.error==='registered_only'){ toast(j.message||'Registered accounts only'); window.__rsXpRedeemBusy=0; return; }
+          if(j&&j.error==='auth_required'){ toast(j.message||'Sign in to redeem'); try{showAuth('login')}catch(e){} window.__rsXpRedeemBusy=0; return; }
+          if(j&&j.error==='already_owned'){ toast(j.message||'Already unlocked'); window.__rsXpRedeemBusy=0; return; }
           if(j&&j.error==='insufficient_xp'){
             var miss=Number(j.missing_xp)||Math.max(0,(Number(j.need)||0)-(Number(j.xp)||0));
             toast(miss>0?('Need '+miss.toLocaleString()+' more XP'):'Not enough XP');
+            window.__rsXpRedeemBusy=0;
             return;
           }
           if(j&&j.missing&&j.missing.length) toast(j.missing.join(' · '));
           else toast((j&&(j.message||j.error))||'Redeem failed');
+          window.__rsXpRedeemBusy=0;
           return;
         }
         if(j.dry_run){
           toast('SIMULATED · '+((j.reward_name)||rewardId)+' · would spend '+(j.would_spend||0)+' XP · balance '+(j.xp_before||0)+'→'+(j.xp_after||0));
+          window.__rsXpRedeemBusy=0;
           return;
         }
         // XP deducted server-side — refresh balance + history immediately.
         try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0,Number(j.xp)||0)); }catch(eX){}
+        if(j.verified_badge || (j.request&&j.request.reward_kind==='verified_badge') || (String(j.status||'').toUpperCase()==='APPROVED' && isBadge)){
+          try{if(currentUser&&currentUser.name) markXpVerified(currentUser.name,true)}catch(eM){}
+        }
         __rsGames2Cache=null;
-        toast(((j.request&&j.request.reward_name)||rewardId)+' · PENDING · XP updated');
+        var stLabel=String(j.status||((j.request&&j.request.status)||'')).toUpperCase();
+        toast(((j.request&&j.request.reward_name)||rewardId)+' · '+ (stLabel||'OK') +' · XP updated');
         try{await loadGames2Status(true)}catch(eL){}
         try{renderChallengesHub()}catch(e){}
+        try{paintProfileRetention()}catch(eP){}
       }catch(e){toast('Redeem failed')}
+      finally{ window.__rsXpRedeemBusy=0; }
     }
     window.pickEligiblePostForReward=pickEligiblePostForReward;
 window.redeemGames2Reward=redeemGames2Reward;
@@ -10945,6 +11028,92 @@ window.redeemGames2Reward=redeemGames2Reward;
       }catch(e){box.innerHTML='<div class="empty">Error loading</div>'}
     }
     window.renderAdminXpRewardRequests=renderAdminXpRewardRequests;
+
+    async function adminXpToken(){
+      var token='';
+      try{token=localStorage.getItem('rs_admin_token')||localStorage.getItem('admin_token')||''}catch(e){}
+      if(!token&&sb&&sb.auth){try{var s=(await sb.auth.getSession()).data.session;if(s) token=s.access_token||''}catch(e){}}
+      return token;
+    }
+    async function loadAdminXpConfig(){
+      try{
+        var token=await adminXpToken();
+        var j=await apiGameXp({action:'admin_get_config',admin_token:token});
+        if(!(j&&j.ok&&j.config)){toast((j&&j.error)||'Failed to load XP config');return}
+        var c=j.config;
+        var el=document.getElementById('admin-xp-daily-claim');
+        if(el) el.value=String(c.daily_claim_xp!=null?c.daily_claim_xp:10);
+        var rewards=c.rewards||[];
+        rewards.forEach(function(r){
+          if(!r) return;
+          if(r.id==='verified_badge'||r.kind==='verified_badge'){
+            var v=document.getElementById('admin-xp-cost-verified'); if(v) v.value=String(r.xp_cost||300);
+          }
+          if(r.id==='pin'||r.kind==='pin'){
+            var p=document.getElementById('admin-xp-cost-pin'); if(p) p.value=String(r.xp_cost||500);
+          }
+          if(r.id==='print_in_public'||r.kind==='print_in_public'){
+            var pr=document.getElementById('admin-xp-cost-print'); if(pr) pr.value=String(r.xp_cost||3000);
+          }
+        });
+        toast('XP config loaded');
+      }catch(e){toast('XP config load failed')}
+    }
+    async function saveAdminXpConfig(){
+      try{
+        var token=await adminXpToken();
+        var daily=Number((document.getElementById('admin-xp-daily-claim')||{}).value);
+        var costV=Number((document.getElementById('admin-xp-cost-verified')||{}).value);
+        var costP=Number((document.getElementById('admin-xp-cost-pin')||{}).value);
+        var costPr=Number((document.getElementById('admin-xp-cost-print')||{}).value);
+        var j=await apiGameXp({
+          action:'admin_set_config',
+          admin_token:token,
+          daily_claim_xp:isFinite(daily)?daily:10,
+          rewards:{
+            verified_badge:{xp_cost:isFinite(costV)?costV:300},
+            pin:{xp_cost:isFinite(costP)?costP:500},
+            print_in_public:{xp_cost:isFinite(costPr)?costPr:3000}
+          }
+        });
+        toast((j&&j.ok)?'XP config saved':((j&&j.error)||'Save failed'));
+      }catch(e){toast('XP config save failed')}
+    }
+    async function renderAdminXpLedger(){
+      var box=document.getElementById('admin-xp-ledger');
+      if(!box) return;
+      box.innerHTML='Loading…';
+      try{
+        var token=await adminXpToken();
+        var user=((document.getElementById('admin-xp-user-filter')||{}).value||'').trim();
+        var j=await apiGameXp({action:'admin_list_ledger',admin_token:token,user:user||undefined,limit:100});
+        if(!(j&&j.ok)){box.innerHTML='<div class="empty">'+(j&&j.error||'Failed')+'</div>';return}
+        var html='';
+        if(j.xp!=null) html+='<div style="font-size:12px;margin-bottom:8px">Balance @'+esc(user)+': <b>'+Number(j.xp).toLocaleString()+' XP</b> · events '+Number(j.total_events||0)+'</div>';
+        if(j.duplicates&&j.duplicates.length){
+          html+='<div style="font-size:12px;color:#ff8a8a;margin-bottom:8px">⚠ Duplicate event_ids: '+j.duplicates.length+'</div>';
+        }
+        if(j.suspicious&&j.suspicious.length){
+          html+='<div style="font-size:12px;margin-bottom:8px">Suspicious rows: '+j.suspicious.length+'</div>';
+          j.suspicious.slice(0,8).forEach(function(s){
+            html+='<div style="font-size:11px;color:var(--muted);margin:2px 0">'+esc(s.reason||s.kind||'sus')+' · @'+esc(s.username||s.user||'')+'</div>';
+          });
+        }
+        var hist=j.history||[];
+        if(!hist.length) html+='<div class="empty">No ledger events</div>';
+        hist.forEach(function(e){
+          var amt=Number(e.amount)||0;
+          html+='<div class="admin-card" style="margin-bottom:6px;padding:8px 10px">';
+          html+='<div style="font-weight:800;font-size:12px">@'+esc(e.username||e.user||'')+' · '+esc(e.action||'xp')+' · <span style="color:'+(amt<0?'#ff8a8a':'#7dffa0')+'">'+(amt>=0?'+':'')+amt+' XP</span></div>';
+          html+='<div style="font-size:11px;color:var(--muted)">'+esc(e.event_id||e.id||'')+' · bal '+(e.balance_after!=null?e.balance_after:'—')+' · '+esc(e.at?new Date(Number(e.at)).toLocaleString():(e.day_key||''))+'</div>';
+          html+='</div>';
+        });
+        box.innerHTML=html;
+      }catch(e){box.innerHTML='<div class="empty">Error loading ledger</div>'}
+    }
+    window.loadAdminXpConfig=loadAdminXpConfig;
+    window.saveAdminXpConfig=saveAdminXpConfig;
+    window.renderAdminXpLedger=renderAdminXpLedger;
 
     async function apiGameTasks(payload){
       payload=payload||{};
@@ -16136,7 +16305,7 @@ function pendingRouletteTasks(){
         else if(sec==='removereq'){ window.__adminReqTab='remove'; await renderAdminReqTab('remove'); }
         else if(sec==='freeremoval'){ await renderAdminFreeRemovals(); }
         else if(sec==='gamesreq'){ await renderAdminGamesRequests(); }
-        else if(sec==='xpreq'){ await renderAdminXpRewardRequests(); }
+        else if(sec==='xpreq'){ try{await loadAdminXpConfig()}catch(eCfg){} try{await renderAdminXpLedger()}catch(eLed){} await renderAdminXpRewardRequests(); }
         else if(sec==='stories'){ await renderAdminStories(); }
         else if(sec==='print'){ window.__adminReqTab='print'; await renderAdminReqTab('print'); }
         else if(sec==='coins'){
@@ -29731,22 +29900,62 @@ function profileStatsHtml(userPosts, extra){
       });
       return parts.join(' · ');
     }
-    function claimDailyReward(){
+    async function claimDailyReward(){
       if(!isRegistered()){toast('Login first');showAuth('login');return}
-      tickDailyRetention();
-      var st=getStreakState(currentUser.name);
-      var dayN=((Number(st.current)||1)-1)%7+1;
-      var base=grantXp('daily_reward', rsDayKey(), false);
-      var bonus=0;
-      if(dayN===3||dayN===5||dayN===7) bonus=grantXp('daily_reward_bonus', rsDayKey(), false);
-      if(base<=0&&bonus<=0){toast('Already claimed today');renderChallengesHub();return}
-      if(dayN===7) try{unlockBadge('daily_7')}catch(e){}
-      toast('Daily devotion · +'+(base+bonus)+' XP');
-      try{pushNotif(currentUser.name,'system','streak',null,'🎁 Daily devotion claimed · day '+dayN)}catch(e){}
-      renderChallengesHub();
-      try{paintProfileRetention()}catch(e){}
+      if(window.__rsDailyClaimBusy){toast('Claim already in progress');return}
+      window.__rsDailyClaimBusy=1;
+      try{
+        tickDailyRetention();
+        var j=await apiGameXp({action:'claim_daily'});
+        if(!j||!j.ok){
+          if(j&&j.error==='already_claimed'){
+            var rem=Number((j.daily_claim&&j.daily_claim.next_claim_in_ms)||0);
+            toast(rem>0?('Next claim in '+fmtGames2Reset(rem)):((j.message)||'Already claimed'));
+          }else if(j&&j.error==='auth_required'){
+            toast(j.message||'Sign in to claim');
+            try{showAuth('login')}catch(e){}
+          }else{
+            toast((j&&(j.message||j.error))||'Claim failed');
+          }
+          try{
+            if(j&&j.daily_claim&&__rsGames2Cache){
+              __rsGames2Cache.daily_claim=j.daily_claim;
+              if(j.xp!=null) __rsGames2Cache.xp=j.xp;
+            }
+          }catch(eC){}
+          try{renderChallengesHub()}catch(eR){}
+          return;
+        }
+        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0,Number(j.xp)||0)); }catch(eX){}
+        // Mark local anti-farm ledger claimed WITHOUT adding XP again (server already credited).
+        try{
+          var gate=canGrantXp('daily_reward', rsDayKey());
+          if(gate&&gate.ok){
+            gate.bucket.counts.daily_reward=(Number(gate.bucket.counts.daily_reward||0)||0)+1;
+            if(gate.dedupeKey) gate.bucket.seen[gate.dedupeKey]=1;
+            gate.bucket.events=gate.bucket.events||{};
+            gate.bucket.events[gate.eventId]=1;
+            saveXpLedger(gate.ledger);
+          }
+        }catch(eL){}
+        var st=getStreakState(currentUser.name);
+        var dayN=((Number(st.current)||1)-1)%7+1;
+        if(dayN===7) try{unlockBadge('daily_7')}catch(e){}
+        var gained=Number(j.granted!=null?j.granted:((j.daily_claim&&j.daily_claim.amount)||0))||0;
+        toast(j.reused?'Already claimed in this window':('Daily XP · +'+gained+' XP'));
+        try{pushNotif(currentUser.name,'system','streak',null,'🎁 Daily XP claimed · +'+gained)}catch(e){}
+        __rsGames2Cache=null;
+        try{await loadGames2Status(true)}catch(eS){}
+        try{renderChallengesHub()}catch(e){}
+        try{paintProfileRetention()}catch(e){}
+      }catch(e){toast('Claim failed')}
+      finally{ window.__rsDailyClaimBusy=0; }
     }
     function dailyClaimStatus(){
+      try{
+        var dc=__rsGames2Cache&&__rsGames2Cache.daily_claim;
+        if(dc) return {available:!!dc.can_claim, reason:dc.can_claim?'ok':'cooldown', next_claim_in_ms:dc.next_claim_in_ms||0};
+      }catch(e){}
       var base=canGrantXp('daily_reward', rsDayKey());
       return {available:!!base.ok, reason:base.reason};
     }
@@ -29900,6 +30109,7 @@ function profileStatsHtml(userPosts, extra){
       }
       html+=games2MainGamesHtml(registered);
       if(registered){
+        html+=games2DailyClaimHtml(g2st);
         html+=games2DailyTasksHtml(g2st);
       }
       html+=games2PendingTasksHtml();
@@ -29926,6 +30136,9 @@ function profileStatsHtml(userPosts, extra){
           try{deleteGameTask(btn.getAttribute('data-del-pending-task'))}catch(eDel){}
           setTimeout(function(){try{btn.disabled=false}catch(e2){}},800);
         };
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-g2-claim-daily]'),function(btn){
+        btn.onclick=function(){ claimDailyReward(); };
       });
       Array.prototype.forEach.call(box.querySelectorAll('[data-g2-redeem]'),function(btn){
         btn.onclick=function(){ redeemGames2Reward(btn.getAttribute('data-g2-redeem')); };

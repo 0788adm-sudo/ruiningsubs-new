@@ -1,6 +1,6 @@
 {
-  "build": "202612081430",
+  "build": "202612081545",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Open Triki/Roulette loss tasks in-place without remounting Games hub"
+  "note": "XP audit: server daily claim 24h, verified badge 300, admin ledger/config"
 }
