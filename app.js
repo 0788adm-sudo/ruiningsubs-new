@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612081730 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081730';
+/* Ruinexpose app bundle build 202612081810 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6773,21 +6773,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081730';
       else box.classList.remove('is-open');
     }
     function syncPrintPackagePayLabels(){
-      var pack=getSelectedPrintPackage();
-      var price=pack?pack.price:40;
-      var label=pack?('Throne — $'+price+' USD'):'Throne — select a package';
-      var priceTxt=pack?('$'+price):'$40+';
+      // Print Throne CTA stays price-free: users pick the option on Throne itself.
+      var throneUrl='https://throne.com/mastersan';
       var throneTop=document.getElementById('pe-pay-throne-top');
       var throneLink=document.getElementById('pe-pay-link');
       var opt=throneTop&&throneTop.closest?throneTop.closest('.pe-pay-opt'):null;
       if(opt){
         var lab=opt.querySelector('.pe-pay-label');
         var pr=opt.querySelector('.pe-pay-price');
-        if(lab) lab.textContent=label;
-        if(pr) pr.textContent=priceTxt;
+        var desc=opt.querySelector('.pe-pay-desc');
+        if(lab) lab.textContent='Throne';
+        if(pr){ pr.textContent=''; pr.style.display='none'; }
+        if(desc) desc.textContent='Visit Throne, complete your payment, and choose the option you prefer.';
       }
-      if(throneTop) throneTop.textContent='Pay $'+price+' via Throne';
-      if(throneLink) throneLink.textContent='Pay $'+price+' via Throne';
+      if(throneTop){
+        throneTop.textContent='Go to Throne';
+        try{throneTop.setAttribute('href',throneUrl);throneTop.href=throneUrl}catch(e){}
+      }
+      if(throneLink){
+        throneLink.textContent='Go to Throne';
+        try{throneLink.setAttribute('href',throneUrl);throneLink.href=throneUrl}catch(e){}
+      }
     }
     function selectPrintPackage(packId){
       packId=String(packId||'').toLowerCase();

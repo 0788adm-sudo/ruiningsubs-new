@@ -185,15 +185,24 @@ async function call(body, headers) {
     const end = html.indexOf('id="panel-roulette"');
     const panel = start >= 0 && end > start ? html.slice(start, end) : '';
     const coinsIdx = panel.lastIndexOf('Pay 350 Coins');
-    const throneIdx = panel.indexOf('Pay $40 via Throne');
+    const throneIdx = panel.indexOf('Go to Throne');
     const detailsIdx = panel.indexOf('Your details');
     const receiptIdx = panel.indexOf('Payment receipt');
     const packIdx = panel.indexOf('Choose your package');
     const publishIdx = panel.indexOf('Publication preference');
     const privateIdx = panel.indexOf('id="pe-private-contact"');
-    const throneUrlOk = /href="https:\/\/throne\.com\/mastersan\/item\/01F215C1-ABE2-4A81-A582-49A7AFCA9C9E"/.test(panel);
+    const throneBlock = panel.slice(
+      panel.indexOf('id="pe-pay-throne-top"') > 0 ? panel.lastIndexOf('pe-pay-opt', panel.indexOf('id="pe-pay-throne-top"')) : 0,
+      panel.indexOf('id="pe-pay-throne-top"') + 400
+    );
+    const throneUrlOk = /id="pe-pay-throne-top"[^>]*href="https:\/\/throne\.com\/mastersan"/.test(panel);
+    const throneCopyOk =
+      /Visit Throne, complete your payment, and choose the option you prefer\./.test(panel) &&
+      !/\$40\+/.test(throneBlock) &&
+      !/Throne — \$/.test(throneBlock);
     const ok =
       panel &&
+      throneIdx >= 0 &&
       coinsIdx > throneIdx &&
       coinsIdx > detailsIdx &&
       coinsIdx > receiptIdx &&
@@ -206,8 +215,9 @@ async function call(body, headers) {
       /data-pe-pack="vip"/.test(panel) &&
       /id="btn-pe-pay-coins"/.test(panel) &&
       throneUrlOk &&
+      throneCopyOk &&
       !/<div class="pe-pay-grid">/.test(panel);
-    log('TEST form packages + Coins last + Throne URL intact', ok, 'throne=' + throneIdx + ' pack=' + packIdx + ' publish=' + publishIdx + ' coins=' + coinsIdx);
+    log('TEST form packages + Coins last + Throne profile CTA', ok, 'throne=' + throneIdx + ' pack=' + packIdx + ' publish=' + publishIdx + ' coins=' + coinsIdx);
   }
 
   // Admin panel must surface package + publication fields
