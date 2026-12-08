@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612081550 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
+/* Ruinexpose app bundle build 202612081700 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081700';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6739,6 +6739,114 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
     function printPaymentReady(){
       return !!(window.__peProofData) || window.__printPayMethod==='fc';
     }
+    var PRINT_PACKAGES={
+      normal:{id:'normal',label:'NORMAL',price:40,title:'Normal'},
+      premium:{id:'premium',label:'PREMIUM',price:50,title:'Premium'},
+      vip:{id:'vip',label:'VIP',price:60,title:'VIP'}
+    };
+    function getSelectedPrintPackage(){
+      var id=((document.getElementById('pe-package')&&document.getElementById('pe-package').value)||'').trim().toLowerCase();
+      return PRINT_PACKAGES[id]||null;
+    }
+    function getPrintPublishPreference(){
+      var v=((document.getElementById('pe-publish-public')&&document.getElementById('pe-publish-public').value)||'').trim().toLowerCase();
+      if(v==='yes'||v==='true'||v==='1') return 'yes';
+      if(v==='no'||v==='false'||v==='0') return 'no';
+      return '';
+    }
+    function getPrintPrivateContacts(){
+      return {
+        email:((document.getElementById('pe-contact-email')&&document.getElementById('pe-contact-email').value)||'').trim().slice(0,180),
+        telegram:((document.getElementById('pe-contact-telegram')&&document.getElementById('pe-contact-telegram').value)||'').trim().slice(0,180),
+        other:((document.getElementById('pe-contact-other')&&document.getElementById('pe-contact-other').value)||'').trim().slice(0,180)
+      };
+    }
+    function printPrivateContactReady(contacts){
+      contacts=contacts||getPrintPrivateContacts();
+      return !!(contacts.email||contacts.telegram||contacts.other);
+    }
+    function syncPrintPrivateContactUI(){
+      var box=document.getElementById('pe-private-contact');
+      var pref=getPrintPublishPreference();
+      if(!box) return;
+      if(pref==='no') box.classList.add('is-open');
+      else box.classList.remove('is-open');
+    }
+    function syncPrintPackagePayLabels(){
+      var pack=getSelectedPrintPackage();
+      var price=pack?pack.price:40;
+      var label=pack?('Throne — $'+price+' USD'):'Throne — select a package';
+      var priceTxt=pack?('$'+price):'$40+';
+      var throneTop=document.getElementById('pe-pay-throne-top');
+      var throneLink=document.getElementById('pe-pay-link');
+      var opt=throneTop&&throneTop.closest?throneTop.closest('.pe-pay-opt'):null;
+      if(opt){
+        var lab=opt.querySelector('.pe-pay-label');
+        var pr=opt.querySelector('.pe-pay-price');
+        if(lab) lab.textContent=label;
+        if(pr) pr.textContent=priceTxt;
+      }
+      if(throneTop) throneTop.textContent='Pay $'+price+' via Throne';
+      if(throneLink) throneLink.textContent='Pay $'+price+' via Throne';
+    }
+    function selectPrintPackage(packId){
+      packId=String(packId||'').toLowerCase();
+      var pack=PRINT_PACKAGES[packId];
+      if(!pack) return;
+      var packEl=document.getElementById('pe-package');
+      var priceEl=document.getElementById('pe-package-price');
+      if(packEl) packEl.value=pack.id;
+      if(priceEl) priceEl.value=String(pack.price);
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-pack-grid .pe-pack-card'),function(btn){
+        var on=String(btn.getAttribute('data-pe-pack')||'')===pack.id;
+        btn.classList.toggle('is-selected',on);
+        btn.setAttribute('aria-pressed',on?'true':'false');
+      });
+      syncPrintPackagePayLabels();
+      try{refreshPrintPayStatus()}catch(e){}
+    }
+    function selectPrintPublishPreference(value){
+      value=String(value||'').toLowerCase();
+      if(value!=='yes'&&value!=='no') return;
+      var el=document.getElementById('pe-publish-public');
+      if(el) el.value=value;
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-publish-grid .pe-choice'),function(btn){
+        var on=String(btn.getAttribute('data-pe-publish')||'')===value;
+        btn.classList.toggle('is-selected',on);
+        btn.setAttribute('aria-pressed',on?'true':'false');
+      });
+      syncPrintPrivateContactUI();
+      try{refreshPrintPayStatus()}catch(e){}
+    }
+    function resetPrintPackagePrivacyFields(){
+      try{
+        if(document.getElementById('pe-package')) document.getElementById('pe-package').value='';
+        if(document.getElementById('pe-package-price')) document.getElementById('pe-package-price').value='';
+        if(document.getElementById('pe-publish-public')) document.getElementById('pe-publish-public').value='';
+        if(document.getElementById('pe-contact-email')) document.getElementById('pe-contact-email').value='';
+        if(document.getElementById('pe-contact-telegram')) document.getElementById('pe-contact-telegram').value='';
+        if(document.getElementById('pe-contact-other')) document.getElementById('pe-contact-other').value='';
+        Array.prototype.forEach.call(document.querySelectorAll('#pe-pack-grid .pe-pack-card'),function(btn){
+          btn.classList.remove('is-selected');
+          btn.setAttribute('aria-pressed','false');
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#pe-publish-grid .pe-choice'),function(btn){
+          btn.classList.remove('is-selected');
+          btn.setAttribute('aria-pressed','false');
+        });
+        syncPrintPrivateContactUI();
+        syncPrintPackagePayLabels();
+      }catch(e){}
+    }
+    function collectPrintPackagePrivacyMissing(){
+      var missing=[];
+      var pack=getSelectedPrintPackage();
+      var pref=getPrintPublishPreference();
+      if(!pack) missing.push('select a package (Normal / Premium / VIP)');
+      if(!pref) missing.push('choose public or private publication');
+      if(pref==='no' && !printPrivateContactReady()) missing.push('add email, Telegram, or another contact for private delivery');
+      return missing;
+    }
     function refreshPrintPayStatus(){
       var el=document.getElementById('pe-pay-status');
       var hint=document.getElementById('pe-submit-hint');
@@ -6748,22 +6856,25 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
       var hasProof=!!window.__peProofData;
       var nameOk=!!((document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim());
       var consentOk=!!(document.getElementById('consent-pe')&&document.getElementById('consent-pe').checked);
+      var pack=getSelectedPrintPackage();
+      var packMissing=collectPrintPackagePrivacyMissing();
       if(el){
         if(window.__printPayMethod==='fc'){
           el.style.color='#f5c518';
-          el.textContent='Payment: Pay 350 Coins charges on the server after the order is saved · '+ensurePrintOrderCode();
+          el.textContent='Payment: Pay 350 Coins charges on the server after the order is saved · '+ensurePrintOrderCode()+(pack?' · '+pack.label+' $'+pack.price:'');
         }else if(hasProof){
           el.style.color='#f5c518';
-          el.textContent='Payment: Throne screenshot attached · '+ensurePrintOrderCode();
+          el.textContent='Payment: Throne screenshot attached · '+ensurePrintOrderCode()+(pack?' · '+pack.label+' $'+pack.price:'');
         }else{
           el.style.color='#9a9aa3';
-          el.textContent='Payment: upload Throne screenshot or use Pay 350 Coins at the bottom';
+          el.textContent='Payment: upload Throne screenshot or use Pay 350 Coins at the bottom'+(pack?' · selected '+pack.label+' $'+pack.price:'');
         }
       }
       var missingThrone=[];
       if(photosN<1) missingThrone.push('add 1–5 flyer photos');
       if(photosN>5) missingThrone.push('max 5 flyer photos');
       if(!nameOk) missingThrone.push('fill Name / @ / Telegram');
+      missingThrone=missingThrone.concat(packMissing);
       if(!hasProof) missingThrone.push('upload Throne payment screenshot');
       if(!consentOk) missingThrone.push('check consent');
       if(hint){
@@ -6774,16 +6885,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
         }else{
           hint.style.display='block';
           hint.style.color='#f5c518';
-          hint.textContent='Ready to send Throne request';
+          hint.textContent='Ready to send Throne request'+(pack?' · '+pack.label+' $'+pack.price:'');
         }
       }
       if(btn && !window.__printSubmitting){
         btn.disabled=missingThrone.length>0;
       }
       if(coinsBtn && !window.__printSubmitting){
-        coinsBtn.disabled=!!(photosN<1||photosN>5||!nameOk||!consentOk);
+        coinsBtn.disabled=!!(photosN<1||photosN>5||!nameOk||!consentOk||packMissing.length);
       }
     }
+    window.selectPrintPackage=selectPrintPackage;
+    window.selectPrintPublishPreference=selectPrintPublishPreference;
     function syncPrintOrderCodeUI(){
       var code=ensurePrintOrderCode();
       var codeEl=document.getElementById('pe-order-code');
@@ -7320,6 +7433,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
       if(consent) consent.addEventListener('change', function(){try{refreshPrintPayStatus()}catch(e){}});
       var nameInput=document.getElementById('pe-name');
       if(nameInput) nameInput.addEventListener('input', function(){try{refreshPrintPayStatus()}catch(e){}});
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-pack-grid .pe-pack-card'),function(btn){
+        btn.addEventListener('click', function(){
+          selectPrintPackage(btn.getAttribute('data-pe-pack'));
+        });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-publish-grid .pe-choice'),function(btn){
+        btn.addEventListener('click', function(){
+          selectPrintPublishPreference(btn.getAttribute('data-pe-publish'));
+        });
+      });
+      ['pe-contact-email','pe-contact-telegram','pe-contact-other'].forEach(function(id){
+        var input=document.getElementById(id);
+        if(input) input.addEventListener('input', function(){try{refreshPrintPayStatus()}catch(e){}});
+      });
+      try{syncPrintPrivateContactUI()}catch(e){}
+      try{syncPrintPackagePayLabels()}catch(e){}
       var sub=document.getElementById('btn-pe-submit');
       if(sub)sub.onclick=function(){return submitPublicExposureRequest({forceFc:false})};
       var adb=document.getElementById('btn-pe-admin-post');
@@ -7340,6 +7469,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
       if(!name){toast('Fill Name / @ / Telegram');refreshPrintPayStatus();return false}
       if(!pePhotosData.length){toast('Add at least 1 flyer photo');refreshPrintPayStatus();return false}
       if(pePhotosData.length>5){toast('Max 5 flyer photos');refreshPrintPayStatus();return false}
+      var pack=getSelectedPrintPackage();
+      var publishPref=getPrintPublishPreference();
+      var contacts=getPrintPrivateContacts();
+      var packMissing=collectPrintPackagePrivacyMissing();
+      if(packMissing.length){
+        toast(packMissing[0].charAt(0).toUpperCase()+packMissing[0].slice(1));
+        refreshPrintPayStatus();
+        return false;
+      }
 
       var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
       if(!wantFc && !peProofData){
@@ -7408,7 +7546,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
             socials:socials,
             photos:photos,
             payment_method:paymentMethod,
-            payment_proof:paymentProof||''
+            payment_proof:paymentProof||'',
+            package:pack.id,
+            package_id:pack.id,
+            package_label:pack.label,
+            package_price:pack.price,
+            publish_public:publishPref,
+            publication_preference:publishPref,
+            contact_email:publishPref==='no'?contacts.email:'',
+            contact_telegram:publishPref==='no'?contacts.telegram:'',
+            contact_other:publishPref==='no'?contacts.other:''
           })
         });
         var apiJson=await apiRes.json().catch(function(){return{}});
@@ -7419,7 +7566,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
         }
 
         var paidVia=apiJson.paid_via||paymentMethod;
-        var amountLabel=apiJson.amount||(wantFc?'350 Coins':'$40');
+        var amountLabel=apiJson.amount||(wantFc?'350 Coins':('$'+(pack.price||40)));
         var req={
           id:Date.now(),
           name:name,
@@ -7435,7 +7582,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
           paid:paidVia==='fc',
           payment_status:apiJson.payment_status||(wantFc?'pending':'pending_payment_verification'),
           cf_request_id:apiJson.request_id||'',
-          status:apiJson.status||'submitted'
+          status:apiJson.status||'submitted',
+          package:pack.id,
+          package_label:pack.label,
+          package_price:pack.price,
+          publish_public:publishPref,
+          contact_email:publishPref==='no'?contacts.email:'',
+          contact_telegram:publishPref==='no'?contacts.telegram:'',
+          contact_other:publishPref==='no'?contacts.other:''
         };
         try{
           var arr=JSON.parse(localStorage.getItem('rs_public_exposure_req')||'[]')||[];
@@ -7454,6 +7608,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
           if(document.getElementById('pe-proof')) document.getElementById('pe-proof').value='';
           if(document.getElementById('pe-proof-preview')) document.getElementById('pe-proof-preview').innerHTML='';
           var consentEl=document.getElementById('consent-pe'); if(consentEl) consentEl.checked=false;
+          resetPrintPackagePrivacyFields();
         }catch(e){}
         pePhotosData=[];
         peProofData='';
@@ -7468,7 +7623,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081550';
           ?('Already submitted · '+orderCode)
           :(paidVia==='fc'
             ?('Order saved · '+amountLabel+' charged · Pending · '+orderCode)
-            :('Order saved · '+orderCode)));
+            :('Order saved · '+pack.label+' $'+pack.price+' · '+orderCode)));
         showPanel('print-dirty');
         return true;
       }catch(e){
@@ -13620,6 +13775,12 @@ async function claimPayPalPack(p){
       if(pePhotosData.length>5){toast('Max 5 flyer photos');return}
       var name=(document.getElementById('pe-name')&&document.getElementById('pe-name').value||'').trim();
       if(!name){toast('Fill Name / @ / Telegram before paying with Coins');return}
+      var packMissing=collectPrintPackagePrivacyMissing();
+      if(packMissing.length){
+        toast(packMissing[0].charAt(0).toUpperCase()+packMissing[0].slice(1));
+        try{refreshPrintPayStatus()}catch(e){}
+        return;
+      }
       if(!requireConsent('consent-pe')) return;
       var bal=null;
       try{bal=await cfWalletGet(coinUserId())}catch(e){bal=null}
@@ -42939,6 +43100,10 @@ async function onIdFace(e){
         var requests=(rows||[]).map(function(row){
           var q={};
           try{q=JSON.parse(row.payload||'{}')||{}}catch(e){}
+          var publishRaw=q.publish_public!=null?q.publish_public:(q.publication_preference!=null?q.publication_preference:'');
+          var publishNorm=String(publishRaw).toLowerCase();
+          if(publishNorm==='true'||publishNorm==='1') publishNorm='yes';
+          if(publishNorm==='false'||publishNorm==='0') publishNorm='no';
           return {
             id:String(row.id||''),
             name:q.name||row.label||'Print request',
@@ -42956,6 +43121,14 @@ async function onIdFace(e){
             author:q.author||q.user_id||row.user_id||'',
             user_id:q.user_id||row.user_id||q.author||'',
             submitted_via:q.submitted_via||'',
+            package:q.package||q.package_id||'',
+            package_label:q.package_label||'',
+            package_price:q.package_price!=null?q.package_price:'',
+            publish_public:publishNorm,
+            publication_authorized:q.publication_authorized!=null?!!q.publication_authorized:(publishNorm==='yes'),
+            contact_email:q.contact_email||'',
+            contact_telegram:q.contact_telegram||'',
+            contact_other:q.contact_other||'',
             at:Number(row.created_at||Date.now()),
             cfRequest:true
           };
@@ -42990,12 +43163,29 @@ async function onIdFace(e){
           }else{
             actions='<button class="btn btn-danger btn-sm" type="button" data-admin="print-reject" data-id="'+esc(String(r.id))+'" data-paid="0">Reject</button>';
           }
+          var packLabel=String(r.package_label||r.package||'').toUpperCase();
+          var packPrice=r.package_price!=null&&r.package_price!==''?('$'+r.package_price):'';
+          var publishLabel=r.publish_public==='yes'?'YES — public authorized':(r.publish_public==='no'?'NO — keep private':'Not set');
+          var authLabel=r.publish_public==='yes'?'Authorized for reaction compilations / Print uses explained to the buyer':'No public publication authorization';
+          var contactBits=[];
+          if(r.contact_email) contactBits.push('Email: '+r.contact_email);
+          if(r.contact_telegram) contactBits.push('Telegram: '+r.contact_telegram);
+          if(r.contact_other) contactBits.push('Other: '+r.contact_other);
+          var packageHtml='<div style="margin:10px 0 0;padding:10px;border:1px solid var(--border);border-radius:10px;background:rgba(245,197,24,.05)">'
+            +'<div style="font-size:11px;font-weight:800;letter-spacing:.6px;color:#f5c518;text-transform:uppercase;margin-bottom:6px">Package &amp; publication</div>'
+            +'<div style="font-size:13px;font-weight:800">'+(packLabel?esc(packLabel):'Package not set')+(packPrice?' · '+esc(packPrice):'')+(r.amount&&String(r.amount)!==String(packPrice||'')?' · paid label '+esc(String(r.amount)):'')+'</div>'
+            +'<div style="font-size:12px;margin-top:6px"><b>Publication:</b> '+esc(publishLabel)+'</div>'
+            +'<div style="font-size:12px;margin-top:4px;color:var(--muted)">'+esc(authLabel)+'</div>'
+            +(r.city?'<div style="font-size:12px;margin-top:4px"><b>City:</b> '+esc(r.city)+'</div>':'')
+            +(contactBits.length?'<div style="font-size:12px;margin-top:6px;white-space:pre-wrap"><b>Private delivery contact</b><br>'+esc(contactBits.join('\n'))+'</div>':'')
+            +'</div>';
           return '<div class="admin-card" id="print-req-'+esc(String(r.id))+'">'
             +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">'
             +'<div><div style="font-weight:900">'+esc(r.name||'Request')+(r.order_code?' · <code style="color:#f5c518">'+esc(r.order_code)+'</code>':'')+'</div>'
             +'<div style="font-size:12px;color:var(--muted);margin-top:3px">@'+esc(r.author||'')+' · '+esc(r.id)+(when?' · '+esc(when):'')+'</div>'
-            +'<span class="admin-status '+st.cls+'">'+esc(st.label)+' · '+esc(st.viaLabel)+(r.amount?' · '+esc(String(r.amount)):'')+'</span></div></div>'
+            +'<span class="admin-status '+st.cls+'">'+esc(st.label)+' · '+esc(st.viaLabel)+(r.amount?' · '+esc(String(r.amount)):'')+(packLabel?' · '+esc(packLabel):'')+'</span></div></div>'
             +(r.socials?'<div style="font-size:12px;margin-top:8px;white-space:pre-wrap">'+esc(r.socials)+'</div>':'')
+            +packageHtml
             +proofHtml
             +(photosHtml?'<div style="font-size:11px;color:var(--muted);margin:8px 0 4px">Flyer photos ('+(r.photo_count||((r.photos&&r.photos.length)||0))+')</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">'+photosHtml+'</div>':'<div style="font-size:12px;color:var(--muted);margin:8px 0">No photos attached.</div>')
             +(st.canProcess?'<textarea id="print-sent-note-'+sid+'" placeholder="Optional note / chat proof text…" style="width:100%;min-height:54px;margin-top:10px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea>':'')

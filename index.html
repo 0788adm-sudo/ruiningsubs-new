@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612081550"/>
+  <meta name="rs-app-build" content="202612081700"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612081550';
+  window.__RS_APP_BUILD='202612081700';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -4395,6 +4395,24 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     #panel-print-dirty .form-group label{color:#cfcfd6}
     #panel-print-dirty .consent-box{border-color:#2a2a32;background:#121214}
     #panel-print-dirty #pe-submit-hint{color:#cfcfd6}
+    #panel-print-dirty .pe-pack-grid{display:grid;gap:10px;margin:0 0 14px}
+    @media(min-width:640px){#panel-print-dirty .pe-pack-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    #panel-print-dirty .pe-pack-card{appearance:none;-webkit-appearance:none;width:100%;text-align:left;cursor:pointer;background:#121214;border:1.5px solid #2a2a32;border-radius:14px;padding:14px;color:#fff;display:flex;flex-direction:column;gap:8px;min-height:148px;transition:border-color .15s ease,background .15s ease,transform .12s ease}
+    #panel-print-dirty .pe-pack-card:active{transform:scale(.985)}
+    #panel-print-dirty .pe-pack-card.is-selected{border-color:#f5c518;background:rgba(245,197,24,.08);box-shadow:inset 0 0 0 1px rgba(245,197,24,.35)}
+    #panel-print-dirty .pe-pack-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+    #panel-print-dirty .pe-pack-name{font-size:12px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase;color:#cfcfd6}
+    #panel-print-dirty .pe-pack-card.is-selected .pe-pack-name{color:#f5c518}
+    #panel-print-dirty .pe-pack-price{font-size:26px;font-weight:900;color:#f5c518;line-height:1}
+    #panel-print-dirty .pe-pack-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+    #panel-print-dirty .pe-pack-list li{font-size:12px;color:#9a9aa3;line-height:1.35;padding-left:12px;position:relative}
+    #panel-print-dirty .pe-pack-list li::before{content:"";position:absolute;left:0;top:.55em;width:5px;height:5px;border-radius:50%;background:#f5c518}
+    #panel-print-dirty .pe-choice-grid{display:grid;gap:8px;margin:0 0 10px}
+    #panel-print-dirty .pe-choice{appearance:none;-webkit-appearance:none;width:100%;text-align:left;cursor:pointer;background:#121214;border:1.5px solid #2a2a32;border-radius:12px;padding:12px 14px;color:#ececef;font-size:13px;font-weight:700;line-height:1.35}
+    #panel-print-dirty .pe-choice.is-selected{border-color:#f5c518;background:rgba(245,197,24,.08);color:#f5c518}
+    #panel-print-dirty #pe-private-contact{display:none;margin-top:4px}
+    #panel-print-dirty #pe-private-contact.is-open{display:block}
+    #panel-print-dirty .pe-auth-note{font-size:11px;color:#9a9aa3;line-height:1.4;margin:0 0 10px}
 </style>
 
 </head>
@@ -5333,6 +5351,50 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <input type="hidden" id="pe-age" value=""/>
             <input type="hidden" id="pe-city" value=""/>
 
+            <div class="pe-form-sec">Choose your package <span style="color:#f5c518">(required)</span></div>
+            <div class="pe-pack-grid" id="pe-pack-grid" role="radiogroup" aria-label="Print packages">
+              <button type="button" class="pe-pack-card" data-pe-pack="normal" data-pe-price="40" aria-pressed="false">
+                <div class="pe-pack-top"><span class="pe-pack-name">Normal</span><span class="pe-pack-price">$40</span></div>
+                <ul class="pe-pack-list">
+                  <li>Authorized appearance in reaction compilations</li>
+                  <li>Private delivery of 1–3 individual videos</li>
+                </ul>
+              </button>
+              <button type="button" class="pe-pack-card" data-pe-pack="premium" data-pe-price="50" aria-pressed="false">
+                <div class="pe-pack-top"><span class="pe-pack-name">Premium</span><span class="pe-pack-price">$50</span></div>
+                <ul class="pe-pack-list">
+                  <li>Reaction compilation appearance if you authorize it</li>
+                  <li>Delivery of up to 6 individual videos</li>
+                  <li>Letter-size print</li>
+                </ul>
+              </button>
+              <button type="button" class="pe-pack-card" data-pe-pack="vip" data-pe-price="60" aria-pressed="false">
+                <div class="pe-pack-top"><span class="pe-pack-name">VIP</span><span class="pe-pack-price">$60</span></div>
+                <ul class="pe-pack-list">
+                  <li>Reaction compilation appearance if you authorize it</li>
+                  <li>Delivery of up to 6 individual videos</li>
+                  <li>30 × 20 cm print</li>
+                </ul>
+              </button>
+            </div>
+            <input type="hidden" id="pe-package" value=""/>
+            <input type="hidden" id="pe-package-price" value=""/>
+
+            <div class="pe-form-sec">Publication preference <span style="color:#f5c518">(required)</span></div>
+            <div class="pe-muted" style="font-size:13px;margin:0 0 8px;line-height:1.4">Do you want your content published publicly?</div>
+            <div class="pe-choice-grid" id="pe-publish-grid" role="radiogroup" aria-label="Publication preference">
+              <button type="button" class="pe-choice" data-pe-publish="yes" aria-pressed="false">YES, I authorize publication</button>
+              <button type="button" class="pe-choice" data-pe-publish="no" aria-pressed="false">NO, I want to keep my content private</button>
+            </div>
+            <input type="hidden" id="pe-publish-public" value=""/>
+            <p class="pe-auth-note">Public authorization applies only to reaction compilations and the Print uses explained on this page — not to unrelated uses.</p>
+            <div id="pe-private-contact" class="pe-card" style="border-color:#2a2a32;margin-bottom:12px">
+              <div class="pe-muted" style="font-size:12px;line-height:1.45;margin-bottom:10px">Your content will not appear in public posts. Tell us where to deliver your private material (at least one contact required).</div>
+              <div class="form-group"><label>Email</label><input type="email" id="pe-contact-email" placeholder="you@email.com" autocomplete="email"/></div>
+              <div class="form-group"><label>Telegram user or link</label><input type="text" id="pe-contact-telegram" placeholder="@username or t.me/…"/></div>
+              <div class="form-group" style="margin-bottom:0"><label>Other contact</label><input type="text" id="pe-contact-other" placeholder="Another way to reach you"/></div>
+            </div>
+
             <div class="pe-form-sec">Consent and authorization</div>
             <label class="consent-box"><input type="checkbox" class="consent-check" id="consent-pe"/><span>I confirm I have the legal right and explicit authorization to publish and distribute the depicted person’s image. I will not submit minors, non-consensual intimate imagery, or identifying information intended to facilitate harassment or threats.</span></label>
             <div id="pe-submit-hint" style="font-size:12px;margin:0 0 8px;display:none"></div>
@@ -6083,7 +6145,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612081550';
+    window.__RS_APP_BUILD='202612081700';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6138,8 +6200,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612081550';
-    var CHUNKS=["/app.202612081550.p0.js", "/app.202612081550.p1.js", "/app.202612081550.p2.js", "/app.202612081550.p3.js", "/app.202612081550.p4.js", "/app.202612081550.p5.js", "/app.202612081550.p6.js", "/app.202612081550.p7.js", "/app.202612081550.p8.js"];
+    var BUILD='202612081700';
+    var CHUNKS=["/app.202612081700.p0.js", "/app.202612081700.p1.js", "/app.202612081700.p2.js", "/app.202612081700.p3.js", "/app.202612081700.p4.js", "/app.202612081700.p5.js", "/app.202612081700.p6.js", "/app.202612081700.p7.js", "/app.202612081700.p8.js"];
 
     function paintEntered(){
       try{

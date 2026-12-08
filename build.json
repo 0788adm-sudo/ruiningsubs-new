@@ -1,5 +1,5 @@
 {
-  "build": "202612081550",
+  "build": "202612081700",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
   "note": "XP audit: claim_daily 24h, disable silent daily_login double-grant, verified 300"

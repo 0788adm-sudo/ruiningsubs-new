@@ -84,6 +84,37 @@ function cleanPhotos(arr) {
   return out;
 }
 
+var PRINT_PACKAGES = {
+  normal: { id: 'normal', label: 'NORMAL', price: 40 },
+  premium: { id: 'premium', label: 'PREMIUM', price: 50 },
+  vip: { id: 'vip', label: 'VIP', price: 60 }
+};
+
+function parsePrintPackage(body) {
+  var raw = String(
+    (body && (body.package || body.package_id || body.pack || body.packageId)) || ''
+  ).trim().toLowerCase();
+  if (PRINT_PACKAGES[raw]) return PRINT_PACKAGES[raw];
+  var priceHint = Number(body && (body.package_price || body.packagePrice || body.price));
+  if (priceHint === 40) return PRINT_PACKAGES.normal;
+  if (priceHint === 50) return PRINT_PACKAGES.premium;
+  if (priceHint === 60) return PRINT_PACKAGES.vip;
+  return null;
+}
+
+function parsePublishPreference(body) {
+  var raw = String(
+    (body && (body.publish_public != null ? body.publish_public : body.publication_preference)) || ''
+  ).trim().toLowerCase();
+  if (raw === 'yes' || raw === 'true' || raw === '1' || raw === 'public') return 'yes';
+  if (raw === 'no' || raw === 'false' || raw === '0' || raw === 'private') return 'no';
+  return '';
+}
+
+function cleanContact(v, max) {
+  return String(v || '').trim().slice(0, max || 180);
+}
+
 async function cfFetch(path, opts, timeoutMs) {
   var ms = timeoutMs == null ? 20000 : Number(timeoutMs) || 20000;
   var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -251,6 +282,8 @@ async function notifyMastersan(order) {
     '🖨️ NEW PRINT ORDER\n\n' +
     'Order: ' + order.order_code + '\n' +
     'User: @' + order.user + '\n' +
+    'Package: ' + (order.package_label || 'n/a') + (order.package_price != null ? (' · $' + order.package_price) : '') + '\n' +
+    'Publish: ' + (order.publish_label || 'n/a') + '\n' +
     'Payment: ' + order.payment_label + '\n' +
     'Status: ' + order.status_label + '\n' +
     'Photos: ' + order.photo_count + '\n\n' +
@@ -308,6 +341,11 @@ module.exports = async function handler(req, res) {
     var socials = String(body.socials || '').trim().slice(0, 800);
     var age = String(body.age || '').trim().slice(0, 40);
     var city = String(body.city || '').trim().slice(0, 80);
+    var pack = parsePrintPackage(body);
+    var publishPref = parsePublishPreference(body);
+    var contactEmail = cleanContact(body.contact_email || body.email, 180);
+    var contactTelegram = cleanContact(body.contact_telegram || body.telegram, 180);
+    var contactOther = cleanContact(body.contact_other || body.other_contact, 180);
     var rawPhotos = Array.isArray(body.photos) ? body.photos : [];
     if (rawPhotos.length > 5) {
       return json(res, 400, {
@@ -332,6 +370,32 @@ module.exports = async function handler(req, res) {
         error: 'name_required',
         message: 'Name / @ / Telegram is required'
       });
+    }
+    if (!pack) {
+      return json(res, 400, {
+        ok: false,
+        error: 'package_required',
+        message: 'Select a print package (Normal $40, Premium $50, or VIP $60)'
+      });
+    }
+    if (!publishPref) {
+      return json(res, 400, {
+        ok: false,
+        error: 'publication_preference_required',
+        message: 'Choose whether your content may be published publicly'
+      });
+    }
+    if (publishPref === 'no' && !contactEmail && !contactTelegram && !contactOther) {
+      return json(res, 400, {
+        ok: false,
+        error: 'private_contact_required',
+        message: 'Private orders need at least one contact (email, Telegram, or other)'
+      });
+    }
+    if (publishPref === 'yes') {
+      contactEmail = '';
+      contactTelegram = '';
+      contactOther = '';
     }
     if (photos.length < 1 || photos.length > 5) {
       return json(res, 400, {
@@ -401,7 +465,8 @@ module.exports = async function handler(req, res) {
         });
       }
       paidVia = 'throne_proof';
-      amountLabel = '$40';
+      // Package price is metadata for admin review; Throne proof still needs manual verification.
+      amountLabel = '$' + pack.price;
       // Never auto-verify Throne screenshots — admin reviews manually.
       paymentStatus = 'pending_payment_verification';
       statusLabel = 'Pending Payment Verification';
@@ -431,6 +496,17 @@ module.exports = async function handler(req, res) {
       photo_count: photos.length,
       submitted_via: 'api/print-submit',
       coins_charged: false,
+      package: pack.id,
+      package_id: pack.id,
+      package_label: pack.label,
+      package_price: pack.price,
+      publish_public: publishPref,
+      publication_preference: publishPref,
+      publication_authorized: publishPref === 'yes',
+      publication_scope: 'reaction_compilations_and_print_uses_explained_on_page',
+      contact_email: contactEmail,
+      contact_telegram: contactTelegram,
+      contact_other: contactOther,
       created_at: new Date().toISOString()
     };
 
@@ -442,7 +518,7 @@ module.exports = async function handler(req, res) {
       amount: amountLabel,
       coins: wantFc ? PRINT_FC_COST : 0,
       provider: paidVia,
-      label: 'PRINT ' + orderCode + (String(name).indexOf('TEST') === 0 ? ' TEST' : ''),
+      label: 'PRINT ' + pack.label + ' ' + orderCode + (String(name).indexOf('TEST') === 0 ? ' TEST' : ''),
       payload: requestPayload
     }, orderCode);
 
@@ -485,6 +561,10 @@ module.exports = async function handler(req, res) {
       amount: amountLabel,
       photo_count: photos.length,
       user: user,
+      package: pack.id,
+      package_label: pack.label,
+      package_price: pack.price,
+      publish_public: publishPref,
       coins_charged: !!(wantFc && requestPayload.coins_charged),
       fc: fcMeta
     };
@@ -496,7 +576,12 @@ module.exports = async function handler(req, res) {
     await notifyMastersan({
       order_code: orderCode,
       user: user,
-      payment_label: wantFc ? (PRINT_FC_COST + ' Coins') : 'Throne $40 (manual verify)',
+      package_label: pack.label,
+      package_price: pack.price,
+      publish_label: publishPref === 'yes' ? 'YES (authorized)' : 'NO (private)',
+      payment_label: wantFc
+        ? (PRINT_FC_COST + ' Coins')
+        : ('Throne $' + pack.price + ' (manual verify)'),
       status_label: statusLabel,
       photo_count: photos.length,
       request_id: requestId
