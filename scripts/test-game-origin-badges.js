@@ -57,10 +57,12 @@ assert(wallCat.indexOf('RUIN ROULETTE') < 0, 'no divergent RUIN ROULETTE badge l
 assert(wallCat.indexOf('🏆') < 0, 'no emoji-prefixed roulette badge fallback');
 
 assert(app.indexOf('detailGameBadge') >= 0, 'Post Detail renders game badge');
-assert(/detailDisplayName\s*\+\s*detailGameBadge/.test(app) || app.indexOf('detailDisplayName+detailGameBadge') >= 0, 'Detail places badge next to username');
+assert(app.indexOf('post-h-end') >= 0, 'Feed/Detail place badge in post-h-end (top-right)');
+assert(app.indexOf('nf-head-end') >= 0, 'Wall places badge in nf-head-end (top-right)');
+assert(app.indexOf('Game badge must NOT live inside .post-user') >= 0 || app.indexOf('post-h-end') >= 0, 'compact Feed avoids username ellipsis clip');
 
-assert(app.indexOf('kindBadge=wallCategoryBadgeHtml') >= 0 || app.indexOf('kindBadge=wallCategoryBadgeHtml(p)') >= 0, 'Wall cards use wallCategoryBadgeHtml');
-assert(app.indexOf('typeBadge=wallCategoryBadgeHtml') >= 0 || app.indexOf('typeBadge=wallCategoryBadgeHtml(p)') >= 0, 'Feed/Extended cards use wallCategoryBadgeHtml');
+assert(app.indexOf('kindBadge=wallCategoryBadgeHtml') >= 0 || app.indexOf('kindBadge=wallCategoryBadgeHtml(p)') >= 0, 'Wall cards use wallCategoryBadgeHtml for non-game categories');
+assert(app.indexOf('typeBadge=wallCategoryBadgeHtml') >= 0 || app.indexOf('typeBadge=wallCategoryBadgeHtml(p)') >= 0, 'Feed/Extended cards use wallCategoryBadgeHtml for non-game categories');
 
 assert(app.indexOf("data-open-game-badge") >= 0 && app.indexOf('openGameFromBadge') >= 0, 'click handler wired');
 assert(app.indexOf("if(id==='roulette')") >= 0 && app.indexOf('openRoulette') >= 0, 'Roulette badge opens roulette');
@@ -68,6 +70,7 @@ assert(app.indexOf("if(id==='dice')") >= 0 && app.indexOf('openDiceGame') >= 0, 
 assert(app.indexOf("if(id==='tic_tac_toe')") >= 0 && app.indexOf('startTicTacToeMenu') >= 0, 'Tic-Tac-Toe badge opens TTT');
 
 assert(html.indexOf('.game-origin-badge') >= 0, 'shared CSS for game-origin-badge in index.html');
+assert(html.indexOf('.post-h-end') >= 0 && html.indexOf('.nf-head-end') >= 0, 'top-right header stack CSS');
 assert(/background:\s*linear-gradient\(135deg,#f5c518,#ff6a00\)/.test(html), 'Wall-matching gradient on badge CSS');
 assert(html.indexOf('border-radius:999px') >= 0, 'pill shape preserved');
 
