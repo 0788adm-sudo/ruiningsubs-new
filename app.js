@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612081810 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
+/* Ruinexpose app bundle build 202612091830 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612091830';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -3443,7 +3443,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
       text=text.replace(/#?\s*uid\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
       text=text.replace(/#?\s*user[_-]?id\s*:\s*[0-9a-fA-Z_-]{6,}/ig,'');
       text=text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/ig,'');
-      text=text.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+      // Public surfaces never show phones, emails, document numbers, or street addresses.
+      text=text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig,'[private]');
+      text=text.replace(/(?:\+\d{1,3}[\s.-]*)?(?:\(?\d{2,4}\)?[\s.-]*)?\d{3}[\s.-]*\d{4}\b/g,'[private]');
+      text=text.replace(/\b\d{8,}\b/g,'[private]');
+      text=text.replace(/\b\d{1,6}\s+[A-Za-z0-9.'’-]+(?:\s+[A-Za-z0-9.'’-]+){0,3}\s+(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|way|place|pl|apt|suite)\b\.?/ig,'[address withheld]');
+      text=text.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').replace(/[ \t]{2,}/g,' ').trim();
       return text;
     }
     window.sanitizePublicPostText=sanitizePublicPostText;
@@ -9558,7 +9563,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
         btn.onclick=function(){
           var pid=btn.getAttribute('data-cmt-task-post');
           window.__activeCommentPostsTaskId=task.id;
-          try{showPanel('feed')}catch(e){}
+          try{showPanel('feed',{skipRoute:true})}catch(e){}
           try{openDetail(pid, true)}catch(e2){toast('Open post #'+pid)}
         };
       });
@@ -9575,12 +9580,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
       var back=document.getElementById('cmt-task-back');
       if(back) back.onclick=function(){
         try{
-          if(task.gameId==='roulette'){ openRoulette(); return; }
+          if(task.gameId==='roulette'){ returnToRoulette(); return; }
           if(task.gameId==='dice'){ openDiceGame(); return; }
           if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
         }catch(e){}
         try{renderChallengesHub()}catch(e2){}
       };
+      try{stampRoulettePlayHistory(task)}catch(eStamp){}
     }
     function openCommentPostsLossTask(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
@@ -10045,6 +10051,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
         if(play){ play.style.display='block'; play.innerHTML=html; }
       }
       bindConfessSomethingComposerControls(task);
+      try{if(!isRouletteConfessTask(task)) stampRoulettePlayHistory(task)}catch(eStamp){}
     }
     async function submitConfessSomethingLossTask(task){
       if(!task||!isConfessSomethingLossTask(task)) return false;
@@ -10162,12 +10169,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
       var back=document.getElementById('hum-answer-back');
       if(back) back.onclick=function(){
         try{
-          if(task.gameId==='roulette'){ openRoulette(); return; }
+          if(task.gameId==='roulette'){ returnToRoulette(); return; }
           if(task.gameId==='dice'){ openDiceGame(); return; }
           if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
         }catch(e){}
         try{renderChallengesHub()}catch(e2){}
       };
+      try{stampRoulettePlayHistory(task)}catch(eStamp){}
     }
     function openHumiliatingAnswerLossTask(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
@@ -10529,12 +10537,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612081810';
       var back=document.getElementById('self-confirm-back');
       if(back) back.onclick=function(){
         try{
-          if(task.gameId==='roulette'){ openRoulette(); return; }
+          if(task.gameId==='roulette'){ returnToRoulette(); return; }
           if(task.gameId==='dice'){ openDiceGame(); return; }
           if(task.gameId==='tic_tac_toe'){ startTicTacToeMenu(); return; }
         }catch(e){}
         try{renderChallengesHub()}catch(e2){}
       };
+      try{stampRoulettePlayHistory(task)}catch(eStamp){}
     }
     function openSelfConfirmLossTask(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
@@ -12329,7 +12338,7 @@ window.redeemGames2Reward=redeemGames2Reward;
         }catch(e){}
       }
       if(ret==='roulette'){
-        try{openRoulette({restore:true})}catch(e){showPanel('roulette')}
+        returnToRoulette();
         return;
       }
       if(ret==='dice'){
@@ -13972,13 +13981,15 @@ async function claimPayPalPack(p){
       }else{
         try{window.open((typeof PAYPAL_ME!=='undefined'?PAYPAL_ME+'/5':'https://www.paypal.me/MartinJimenez205/5'),'_blank','noopener')}catch(e){}
       }
-      toast('Pay $5 for 10 '+meta.unit+' ('+meta.name+'), then tap YA PAGUÉ');
+      toast('Pay $5 for 10 '+meta.unit+' ('+meta.name+'), then tap I\'ve Paid — Claim');
     }
     async function claimGamePackPaid(){
       if(__gamePackBusy) return;
       __gamePackBusy=true;
       var claimBtn=document.getElementById('gpm-claim');
-      if(claimBtn){claimBtn.disabled=true;claimBtn.textContent='ENVIANDO…'}
+      var rouletteClaim=document.getElementById('btn-roulette-claim-spins');
+      if(claimBtn){claimBtn.disabled=true;claimBtn.textContent='Sending…'}
+      if(rouletteClaim){rouletteClaim.disabled=true;rouletteClaim.textContent='Sending…'}
       try{
         try{await ensureAnonIdentity(false)}catch(e){}
         var game=__gamePackGame||'roulette';
@@ -14025,7 +14036,8 @@ async function claimPayPalPack(p){
         toast('Request sent — admin will unlock 10 '+meta.unit+' for '+meta.name+' after verified payment');
       } finally {
         __gamePackBusy=false;
-        if(claimBtn){claimBtn.disabled=false;claimBtn.textContent='YA PAGUÉ — RECLAMAR'}
+        if(claimBtn){claimBtn.disabled=false;claimBtn.textContent='I\'ve Paid — Claim'}
+        if(rouletteClaim){rouletteClaim.disabled=false;rouletteClaim.textContent='I\'ve Paid — Claim'}
       }
     }
     window.openGamePackModal=openGamePackModal;
@@ -14097,7 +14109,7 @@ async function claimPayPalPack(p){
         try{
           navigator.clipboard.writeText(BTC_WALLET).then(function(){toast('BTC wallet copied')}).catch(function(){toast('BTC wallet: '+BTC_WALLET)});
         }catch(e){toast('BTC wallet: '+BTC_WALLET)}
-        toast('Pay $5 for 10 spins, then tap YA PAGUÉ / I PAID');
+        toast('Pay $5 for 10 spins, then tap I\'ve Paid — Claim');
         try{openRoulettePayment()}catch(e){}
         return;
       }
@@ -17936,6 +17948,11 @@ function pendingRouletteTasks(){
         currentDetailId=null;
         try{sessionStorage.removeItem('rs_open_post')}catch(e){}
         try{if(typeof restoreDefaultSeoMeta==='function')restoreDefaultSeoMeta()}catch(e){}
+        // A pushed detail entry should pop, so browser Back and this control share one history step.
+        if(window.__detailPushed){
+          window.__detailPushed=0;
+          try{history.back();return}catch(e){}
+        }
         try{
           var path=sectionPathFor(dest==='detail'?'extend':dest);
           history.replaceState({panel:dest==='detail'?'feed':dest},'',path);
@@ -19682,6 +19699,51 @@ function pendingRouletteTasks(){
       }catch(e){}
     }
     window.scrollToSpotlight=scrollToSpotlight;
+    function anchorRouletteHistory(){
+      var path=(location.pathname||'/').replace(/\/+$/,'')||'/';
+      var state={panel:'roulette', rsBack:'roulette'};
+      try{state.playId=lastRoulettePlayId?String(lastRoulettePlayId):''}catch(e){state.playId=''}
+      try{state.taskId=window.__activeGameTaskId?String(window.__activeGameTaskId):''}catch(e2){state.taskId=''}
+      try{state.scrollY=window.pageYOffset||document.documentElement.scrollTop||0}catch(e3){state.scrollY=0}
+      try{
+        if(path==='/roulette') history.replaceState(state,'','/roulette');
+        else history.pushState(state,'','/roulette');
+      }catch(e4){}
+    }
+    function stampRoulettePlayHistory(task){
+      if(!task||task.id==null) return;
+      try{
+        var path=(location.pathname||'/').replace(/\/+$/,'')||'/';
+        if(path!=='/games' && path!=='/challenges') return;
+        var st=history.state&&typeof history.state==='object'?history.state:{};
+        var next={};
+        try{Object.keys(st).forEach(function(k){next[k]=st[k]})}catch(e){}
+        next.panel='challenges';
+        next.rsPlayTask=String(task.id);
+        next.rsPlayGame=String(task.gameId||'');
+        history.replaceState(next,'', path);
+      }catch(e2){}
+    }
+    function returnToRoulette(){
+      // Pop the page that was pushed on top of roulette. Pushing /roulette again
+      // would leave the destination underneath and trap Back in a loop.
+      if(window.__leftRouletteViaPush){
+        window.__leftRouletteViaPush=false;
+        try{history.back();return}catch(e){}
+      }
+      try{
+        window.__routing=true;
+        showPanel('roulette');
+        history.replaceState({panel:'roulette', rsBack:'roulette'},'','/roulette');
+      }catch(e2){
+        try{showPanel('roulette')}catch(e3){}
+      }
+      window.__routing=false;
+      try{openRoulette({restore:true})}catch(e4){}
+    }
+    window.anchorRouletteHistory=anchorRouletteHistory;
+    window.stampRoulettePlayHistory=stampRoulettePlayHistory;
+    window.returnToRoulette=returnToRoulette;
     function setPanelRoute(name, opts){
       opts=opts||{};
       if(window.__routing && !opts.force)return;
@@ -19746,9 +19808,33 @@ function pendingRouletteTasks(){
         if(slug==='randomcam'||slug==='random'||slug==='ome'||slug==='chat'){ try{openRandomCam()}catch(e){showPanel('randomcam')} return true; }
         if(slug==='map'||slug==='exposuremap'){ try{openExposureMap()}catch(e){showPanel('map')} return true; }
         if(slug==='dice'){ try{openDiceGame()}catch(e){showPanel('dice')} return true; }
-        if(slug==='roulette'||slug==='ruleta'){ try{openRoulette()}catch(e){showPanel('roulette')} return true; }
+        if(slug==='roulette'||slug==='ruleta'){
+          window.__leftRouletteViaPush=false;
+          try{openRoulette({restore:true})}catch(e){showPanel('roulette')}
+          return true;
+        }
         if(slug==='print'||slug==='print-dirty'||slug==='exposure'){ try{openPrintDirty()}catch(e){showPanel('print-dirty')} return true; }
-        if(slug==='games'||slug==='challenges'){ try{openChallengesHub()}catch(e){showPanel('challenges')} return true; }
+        if(slug==='games'||slug==='challenges'){
+          var playSt=null;
+          try{playSt=history.state||null}catch(eSt){playSt=null}
+          if(playSt && playSt.rsPlayTask){
+            try{showPanel('challenges',{skipHub:true})}catch(eP){}
+            try{
+              var playTask=typeof findGameTask==='function'?findGameTask(playSt.rsPlayTask):null;
+              if(playTask){
+                if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(playTask)) renderCommentPostsLossTaskPanel(playTask);
+                else if(typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(playTask)) renderHumiliatingAnswerLossTaskPanel(playTask);
+                else if(typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(playTask)) renderSelfConfirmLossTaskPanel(playTask);
+                else if(typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(playTask)) renderConfessSomethingLossTaskPanel(playTask);
+              }else{
+                openChallengesHub();
+              }
+            }catch(ePlay){ try{openChallengesHub()}catch(e2){showPanel('challenges')} }
+            return true;
+          }
+          try{openChallengesHub()}catch(e){showPanel('challenges')}
+          return true;
+        }
         if(slug==='caged50'||slug==='lockmonth'||slug==='caged'){ try{openLockMonth()}catch(e){showPanel('lockmonth')} return true; }
         if(slug==='c'||slug==='community'){
           var cid=parts[1]||window.__openCommunityId||'';
@@ -21421,9 +21507,20 @@ function pendingRouletteTasks(){
       try{var ad=document.getElementById('fc-ad');if(ad)ad.style.display=(name==='feed'||name==='explore')?'flex':'none'}catch(e){}
       var keep=!!(opts.keepScroll||opts.fromDetail||opts.fromRecovery||name==='detail'||window.__rs_recovery_ui_ready);
       if(!keep) forceTop();
+      // Leaving roulette must keep /roulette in history so browser Back returns here.
+      try{
+        if(!opts.skipRoute && !opts.fromRoute && !window.__routing && name && name!=='roulette' && name!=='detail'){
+          var actNow=document.querySelector('.panel.active');
+          var curId=actNow&&actNow.id?String(actNow.id).replace(/^panel-/,''):'';
+          if(curId==='roulette'){
+            anchorRouletteHistory();
+            window.__leftRouletteViaPush=true;
+          }
+        }
+      }catch(eAnchor){}
       document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active')});
       var panel=document.getElementById('panel-'+name);if(panel)panel.classList.add('active');
-      try{if(!(opts.fromDetail&&name==='detail'))setPanelRoute(name)}catch(e){}
+      try{if(!opts.skipRoute && !(opts.fromDetail&&name==='detail'))setPanelRoute(name)}catch(e){}
       try{if(name&&name!=='detail')sessionStorage.setItem('rs_panel',name)}catch(e){}
       document.querySelectorAll('.nav-row .nav-item').forEach(function(n){
         var dp=n.getAttribute('data-p');
@@ -28726,7 +28823,7 @@ function pendingRouletteTasks(){
     function normalProfilePostHtml(p){
       var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
       imgs=(imgs||[]).filter(Boolean).slice(0,5);
-      var text=esc(p.desc||'');
+      var text=esc(typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||''));
       var media=imgs.length?'<div class="npp-media"><img src="'+imgs[0]+'" alt="" loading="lazy"/></div>':'';
       if(!text && !media)return '';
       return '<article class="normal-profile-post" id="normal-pg-post-'+String(p.id)+'">'
@@ -32979,7 +33076,7 @@ function profileStatsHtml(userPosts, extra){
       var pid=String(p.id);
       var trackId='pg-track-'+pid, dotsId='pg-dots-'+pid, counterId='pg-counter-'+pid;
       var tags=p.tags||[]; if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
-      var desc=esc(p.desc||'');
+      var desc=esc(typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||''));
       var title=esc(p.title||'');
       var isVid=false;
       try{isVid=!!(typeof isVideoPost==='function'&&isVideoPost(p))}catch(eV){isVid=false}
@@ -33155,13 +33252,15 @@ function postCardHtml(p, compact){
         timerHtml=timerHtml.replace('class="timer','class="timer pin-timer').replace('data-exp="','data-pin-timer="1" data-exp="');
       }
       var perma=(typeof postPath==='function'?postPath(p.id):('/post/'+encodeURIComponent(String(p.id))));
-      var titleLink='<a class="post-permalink" href="'+esc(perma)+'" onclick="event.preventDefault();event.stopPropagation();openDetail('+jsId(p.id)+')">'+esc(p.title)+'</a>';
+      var safeCardTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
+      var safeCardDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||'');
+      var titleLink='<a class="post-permalink" href="'+esc(perma)+'" onclick="event.preventDefault();event.stopPropagation();openDetail('+jsId(p.id)+')">'+esc(safeCardTitle)+'</a>';
       var typeBadge='';
       try{
         if(typeof wallCategoryBadgeHtml==='function') typeBadge=wallCategoryBadgeHtml(p)||'';
         if(!typeBadge && typeof gameOriginBadgeHtml==='function') typeBadge=gameOriginBadgeHtml(p)||'';
       }catch(e){}
-      return '<article class="'+cls+'" data-pid="'+String(p.id).replace(/"/g,'')+'"'+(isPin?' data-pin-until="'+pinUntil+'"':'')+'><div class="post-h" onclick="openDetail('+jsId(p.id)+')"><div class="av">'+avatarHtml(p.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+displayName+typeBadge+'</div><div class="post-time">'+ago(p.created)+'</div></div>'+timerHtml+'</div><div class="post-b" onclick="openDetail('+jsId(p.id)+')"><div class="post-title">'+titleLink+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">'+esc(p.desc||'')+'</div><div class="tags">'+publicTags(p.tags).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+pinRow+'<div class="post-media" onclick="openDetail('+jsId(p.id)+')">'+rankHtml+media+'</div>'+dyingBar+'<div class="post-stats">'+neonChip('views','<span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+displayViews(p.views)+'</span>')+neonChip('likes','<span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+(p.likes||0)+'</span>')+neonChip('extends',p.extensions||0)+neonChip('saves',postSaveCount(p))+neonChip('downloads',postDlCount(p))+'</div>'+reactBarHtml(p)+'<div class="post-actions"><button class="btn btn-like'+(myR?' liked':'')+'" type="button" onclick="event.stopPropagation();quickLike('+jsId(p.id)+',event)">'+(myR||'❤️')+' Like</button>'+postCardActionButtons(p, permanent && !isPin, already, alreadyCd)+'</div></article>';
+      return '<article class="'+cls+'" data-pid="'+String(p.id).replace(/"/g,'')+'"'+(isPin?' data-pin-until="'+pinUntil+'"':'')+'><div class="post-h" onclick="openDetail('+jsId(p.id)+')"><div class="av">'+avatarHtml(p.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+displayName+typeBadge+'</div><div class="post-time">'+ago(p.created)+'</div></div>'+timerHtml+'</div><div class="post-b" onclick="openDetail('+jsId(p.id)+')"><div class="post-title">'+titleLink+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">'+esc(safeCardDesc)+'</div><div class="tags">'+publicTags(p.tags).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+pinRow+'<div class="post-media" onclick="openDetail('+jsId(p.id)+')">'+rankHtml+media+'</div>'+dyingBar+'<div class="post-stats">'+neonChip('views','<span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+displayViews(p.views)+'</span>')+neonChip('likes','<span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+(p.likes||0)+'</span>')+neonChip('extends',p.extensions||0)+neonChip('saves',postSaveCount(p))+neonChip('downloads',postDlCount(p))+'</div>'+reactBarHtml(p)+'<div class="post-actions"><button class="btn btn-like'+(myR?' liked':'')+'" type="button" onclick="event.stopPropagation();quickLike('+jsId(p.id)+',event)">'+(myR||'❤️')+' Like</button>'+postCardActionButtons(p, permanent && !isPin, already, alreadyCd)+'</div></article>';
     }
     
     function featCarouselGo(to, smooth){
@@ -33174,12 +33273,19 @@ function postCardHtml(p, compact){
       var i=Math.max(0,Math.min(n-1, to|0));
       window.__featIndex=i;
       if(track && track.classList && track.classList.contains('feat-track')){
+        var featWide=false;
+        try{featWide=window.matchMedia&&window.matchMedia('(min-width:900px)').matches}catch(eW){featWide=false}
+        if(featWide){
+          track.style.transition='none';
+          track.style.transform='none';
+        }else{
         if(!smooth) track.style.transition='none';
         track.style.transform='translate3d('+(-i*100)+'%,0,0)';
         if(!smooth){
           // Force reflow then restore transition so later arrow taps still animate.
           try{void track.offsetWidth}catch(e){}
           track.style.transition='';
+        }
         }
       }
       document.querySelectorAll('#featured-slot .feat-dot').forEach(function(d,j){d.classList.toggle('on',j===i)});
@@ -34077,7 +34183,14 @@ function postCardHtml(p, compact){
       try{sessionStorage.removeItem('rs_open_post')}catch(e){}
       try{
         var want=typeof postPath==='function'?postPath(post.id):('/post/'+encodeURIComponent(String(post.id)));
-        history.replaceState({panel:'detail',post:String(post.id)},'',want);
+        var curPath=(location.pathname||'/').replace(/\/+$/,'')||'/';
+        var detailState={panel:'detail',post:String(post.id),backPanel:window.__detailFrom||''};
+        if(curPath===want){
+          history.replaceState(detailState,'',want);
+        }else{
+          history.pushState(detailState,'',want);
+          window.__detailPushed=1;
+        }
       }catch(e){
         try{history.replaceState(null,'',location.pathname+(location.search||'')+'#p='+encodeURIComponent(String(post.id)));}catch(e2){}
       }
@@ -34410,7 +34523,10 @@ function postCardHtml(p, compact){
         try{paintProfileStoryRing('user-av-wrap', username, accountNamesMatch(username, currentUser&&currentUser.name))}catch(e){}
         var pxu=parseProfileExtra(p&&p.bio?p.bio:'');
         try{paintProfileBanner('user-banner', pxu.bn||'')}catch(eBn){}
-        if(bioEl) bioEl.innerHTML=(pxu.text?esc(pxu.text):'No bio yet')+profileChipsHtml(pxu);
+        if(bioEl){
+          var publicBio=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(pxu.text||''):(pxu.text||'');
+          bioEl.innerHTML=(publicBio?esc(publicBio):'No bio yet')+profileChipsHtml(pxu);
+        }
         if(links){
           links.innerHTML='';
           if(p&&p.twitter){var _tw=String(p.twitter).trim();if(_tw.indexOf('http')===0){_tw=_tw.replace(/^.*x\.com\//i,'').replace(/^.*twitter\.com\//i,'').split(/[/?#]/)[0];}_tw=_tw.replace(/^@/,'');links.innerHTML+='<a href="'+linkUrl(p.twitter,'x')+'" target="_blank" rel="noopener">𝕏 @'+esc(_tw||'twitter')+'</a>';}
@@ -34799,13 +34915,26 @@ function postCardHtml(p, compact){
       c.width=1080;c.height=680;
       var ctx=c.getContext('2d');
       var W=c.width,H=c.height;
-      var name=(document.getElementById('id-name')||{}).value||'';
-      var weight=(document.getElementById('id-weight')||{}).value||'';
-      var height=(document.getElementById('id-height')||{}).value||'';
-      var dob=(document.getElementById('id-dob')||{}).value||'';
       var loc=(document.getElementById('id-loc')||{}).value||'';
       var social=(document.getElementById('id-social')||{}).value||'';
-      var fileNo='RS-'+String(name||'FILE').replace(/[^A-Za-z0-9]/g,'').slice(0,8).toUpperCase()+'-'+String(Date.now()).slice(-4);
+      var fileNo='RS-'+String(Date.now()).slice(-6);
+      function publicHandle(){
+        var h=String(social||'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig,'').replace(/\d{6,}/g,'').trim();
+        if(!h) return 'Anonymous';
+        h=h.replace(/^@+/,'');
+        return ('@'+h).slice(0, 24);
+      }
+      function publicCity(raw){
+        var s=String(raw||'').trim();
+        if(!s) return '—';
+        if(/\d{3}[-.\s]?\d{3}/.test(s) || /\b(street|st\.|avenue|ave\.|road|rd\.|blvd|lane|ln\.|drive|dr\.|apt|suite|address)\b/i.test(s) || /^\d+\s/.test(s)){
+          var parts=s.split(',').map(function(x){return x.trim()}).filter(Boolean);
+          var city=parts.length>1?parts[parts.length-1]:'';
+          if(city && !/^\d/.test(city) && !/\d{3}/.test(city)) return city.slice(0, 28);
+          return 'City only';
+        }
+        return s.split(',')[0].replace(/\d+/g,'').trim().slice(0, 28) || '—';
+      }
 
       var bg=ctx.createLinearGradient(0,0,W,H);
       bg.addColorStop(0,'#12081c');bg.addColorStop(0.45,'#1a0b28');bg.addColorStop(1,'#0b0612');
@@ -34844,13 +34973,10 @@ function postCardHtml(p, compact){
         while(ctx.measureText(t).width>w-28){var fs=parseInt((ctx.font.match(/(\d+)px/)||[0,'20'])[1],10)-1;if(fs<13)break;ctx.font='800 '+fs+'px system-ui';}
         ctx.fillText(t,x+14,y+48);
       }
-      var left=48,top=158,cw=430;
-      chip(left,top,cw,64,'FULL LEGAL NAME',name);
-      chip(left,top+76,206,64,'WEIGHT',weight);
-      chip(left+224,top+76,206,64,'HEIGHT',height);
-      chip(left,top+152,cw,64,'DATE OF BIRTH',dob);
-      chip(left,top+228,cw,64,'LOCATION / ADDRESS',loc);
-      chip(left,top+304,cw,64,'SOCIAL / HANDLE',social);
+      var left=48,top=168,cw=430;
+      chip(left,top,cw,72,'PUBLIC HANDLE',publicHandle());
+      chip(left,top+88,cw,72,'CITY',publicCity(loc));
+      chip(left,top+176,cw,72,'CONSENT','Shared by choice');
 
       function photo(img,x,y,w,h,tag){
         ctx.save();
@@ -34936,21 +35062,29 @@ function postCardHtml(p, compact){
       ctx.fillStyle='#ff2d2d';ctx.fillText(b,sx+ctx.measureText(a).width,ty);
       ctx.fillStyle='#7c6ab5';ctx.fillText(d,sx+ctx.measureText(a).width+ctx.measureText(b).width,ty);
 
-      var name=(document.getElementById('id-name')||{}).value||'';
-      var weight=(document.getElementById('id-weight')||{}).value||'';
-      var height=(document.getElementById('id-height')||{}).value||'';
-      var dob=(document.getElementById('id-dob')||{}).value||'';
       var loc=(document.getElementById('id-loc')||{}).value||'';
       var social=(document.getElementById('id-social')||{}).value||'';
+      function publicHandle(){
+        var h=String(social||'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig,'').replace(/\d{6,}/g,'').trim();
+        if(!h) return 'Anonymous';
+        return ('@'+h.replace(/^@+/,'')).slice(0, 24);
+      }
+      function publicCity(raw){
+        var s=String(raw||'').trim();
+        if(!s) return '—';
+        if(/\d{3}[-.\s]?\d{3}/.test(s) || /\b(street|st\.|avenue|ave\.|road|rd\.|blvd|lane|ln\.|drive|dr\.|apt|suite|address)\b/i.test(s) || /^\d+\s/.test(s)){
+          var parts=s.split(',').map(function(x){return x.trim()}).filter(Boolean);
+          var city=parts.length>1?parts[parts.length-1]:'';
+          if(city && !/^\d/.test(city) && !/\d{3}/.test(city)) return city.slice(0, 28);
+          return 'City only';
+        }
+        return s.split(',')[0].replace(/\d+/g,'').trim().slice(0, 28) || '—';
+      }
 
       var clauses=[
-        'By completing this form I agree without conditions that any photo, personal info or identification of me can and will be made public on ruiningsubs.com and anywhere else.',
-        'I agree that pictures, videos and personal details about me can be copied, shared and spread on any website or social media without further consent.',
-        'It is my wish to be exposed, shared, humiliated and outed with no limitations online, in public and in person. Strangers may recognize me.',
-        'I understand my reputation may be permanently destroyed. I accept permanent digital permanence.',
-        'I accept my inferiority. I exist to be used, mocked and displayed. My body, face and identity are tools for public entertainment.',
-        'I consent to being labeled, captioned and degraded. I will not demand privacy or removal after publication.',
-        'My decision is final. All my media belongs in the public domain and I withhold all private ownership claims.'
+        'I am publishing this card myself and I confirm I am an adult.',
+        'The public card shows a handle and city only. Street addresses, phone numbers, dates of birth, and identity documents are not printed.',
+        'Content is shown only with this consent. Unauthorized personal information can be reported for removal.'
       ];
 
       var y=108;
@@ -34974,7 +35108,7 @@ function postCardHtml(p, compact){
       ctx.beginPath();ctx.moveTo(38,y);ctx.lineTo(W-38,y);ctx.stroke();
       y+=16;
 
-      var pairs=[['NAME:',name||'\u2014'],['DOB:',dob||'\u2014'],['LOCATION:',loc||'\u2014'],['HEIGHT:',height||'\u2014'],['WEIGHT:',weight||'\u2014'],['SOCIALS:',social||'\u2014']];
+      var pairs=[['HANDLE:',publicHandle()],['CITY:',publicCity(loc)],['CONSENT:','Shared by choice']];
       var colW=(W-90)/2;
       pairs.forEach(function(pair,i){
         var col=i%2,row=Math.floor(i/2);
@@ -35406,7 +35540,7 @@ async function onIdFace(e){
           if(src) html+='<div class="id-arch-media"><img src="'+esc(src)+'" alt="'+esc((idRenderMode==='pea'?'PEA':'ID')+' by @'+uname)+'" loading="lazy" decoding="async"/></div>';
           else html+='<div class="id-arch-media" style="display:flex;align-items:center;justify-content:center;color:#666;font-size:12px">No image</div>';
           html+='<div class="id-arch-meta"><div class="id-arch-user">@'+esc(uname)+'</div>';
-          html+='<div class="id-arch-sub">'+esc(r.description||r.desc||r.title||(idRenderMode==='pea'?'Published PEA':'Published ID'))+' · '+when+' · 👀 '+viewsN+' · ❤️ '+likesN+'</div></div>';
+          html+='<div class="id-arch-sub">'+(idRenderMode==='pea'?'PEA':'ID')+(when?' · '+esc(when):'')+'</div></div>';
           var hotN=0;
           try{
             var hotPost=(typeof findPostAnywhere==='function'?findPostAnywhere(r.id):null)||null;
@@ -40147,7 +40281,7 @@ async function onIdFace(e){
         if(status==='pending') setAdminBadge('ab-gamesreq', rows.length);
         else setAdminBadge('ab-gamesreq', pendingN);
         if(!rows.length){
-          box.innerHTML='<div class="empty">No Games Requests'+(status&&status!=='all'?' ('+esc(status)+')':'')+'<br><span style="font-size:12px">PayPal / Throne “YA PAGUÉ” claims appear here. Coins purchases do not.</span></div>';
+          box.innerHTML='<div class="empty">No Games Requests'+(status&&status!=='all'?' ('+esc(status)+')':'')+'<br><span style="font-size:12px">PayPal / Throne “I\'ve Paid — Claim” requests appear here. Coins purchases do not.</span></div>';
           return;
         }
         box.innerHTML=rows.map(function(row){
