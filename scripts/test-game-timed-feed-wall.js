@@ -62,4 +62,8 @@ assert(/expires_at:useTimedExpiry \?/.test(createChunk) && createChunk.indexOf('
 var timerFn = sliceFn('postHasActiveTimer');
 assert(timerFn.indexOf('isGameTaskWallPost') >= 0, 'postHasActiveTimer exception for game proofs');
 
+// Extend feed must not drop eligible timed game pubs solely for normal_feed / category
+assert(app.indexOf('isGameExtendFeedEligible') >= 0, 'game Extend feed eligibility helper present');
+assert(app.indexOf("GAME_EXTEND_FEED_TAG='feat:game_extend_v1'") >= 0, 'new pubs get feature version tag');
+
 console.log('\nGame timed Feed + WALL GAMES checks passed');

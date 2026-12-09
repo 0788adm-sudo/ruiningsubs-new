@@ -317,9 +317,37 @@ function parseExtenders(raw) {
   return [];
 }
 
+function tagsHaveExtendSafetyHold(tags) {
+  if (!tags) return false;
+  if (typeof tags === 'string') {
+    try {
+      tags = JSON.parse(tags);
+    } catch (e) {
+      tags = String(tags).split(/[,\s]+/);
+    }
+  }
+  if (!Array.isArray(tags)) return false;
+  var holds = {
+    admin_hidden: 1,
+    report_hold: 1,
+    removal_hold: 1,
+    nc_report: 1,
+    nonconsensual: 1,
+    privacy_hold: 1,
+    harassment_hold: 1
+  };
+  for (var i = 0; i < tags.length; i++) {
+    var t = String(tags[i] || '')
+      .toLowerCase()
+      .replace(/^#/, '');
+    if (holds[t]) return true;
+  }
+  return false;
+}
+
 async function callSbExtend(postId, minutes, user) {
   var sel = await sbFetch(
-    '/rest/v1/posts?select=id,expires_at,extensions_count,extenders&id=eq.' + encodeURIComponent(postId) + '&limit=1',
+    '/rest/v1/posts?select=id,expires_at,extensions_count,extenders,tags&id=eq.' + encodeURIComponent(postId) + '&limit=1',
     { method: 'GET', headers: { Prefer: 'return=representation' } },
     6000
   );
@@ -329,6 +357,13 @@ async function callSbExtend(postId, minutes, user) {
     err.status = 404;
     err.body = sel.json;
     throw err;
+  }
+  // Reported / held content must not gain additional exposure time.
+  if (tagsHaveExtendSafetyHold(row.tags)) {
+    var holdErr = new Error('extend_blocked_moderation');
+    holdErr.status = 403;
+    holdErr.body = { error: 'extend_blocked_moderation' };
+    throw holdErr;
   }
   var baseMs = row.expires_at ? new Date(row.expires_at).getTime() : 0;
   if (!baseMs || isNaN(baseMs) || baseMs < Date.now()) baseMs = Date.now();
