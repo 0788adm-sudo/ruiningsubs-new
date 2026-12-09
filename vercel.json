@@ -24,6 +24,9 @@
     "api/game-xp.js": {
       "maxDuration": 30
     },
+    "api/safety-notice-campaign.js": {
+      "maxDuration": 30
+    },
     "api/stories-purge.js": {
       "maxDuration": 60
     }
@@ -102,6 +105,19 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=86400, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/assets/safety-notice-en.jpg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "image/jpeg"
         }
       ]
     },

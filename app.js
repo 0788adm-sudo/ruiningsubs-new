@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612092100 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092100';
+/* Ruinexpose app bundle build 202612092130 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092130';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -52,6 +52,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092100';
             armTgGroupAfterChannelDecision();
           }catch(e){}
         },1200);
+        // Global 72h Safety Notice campaign — first eligible visit after deploy.
+        setTimeout(function(){
+          try{
+            if(window.__rs_recovery || (typeof isRecoveryUrl==='function' && isRecoveryUrl())) return;
+            maybeShowSafetyNotice();
+          }catch(eSn){}
+        },1400);
       }
       // Always yield before heavy boot — click/paint must stay responsive.
       var ready=window.__rsSbReady;
@@ -5164,6 +5171,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092100';
         try{refreshUsernameAliasMap(!!opts.forceAlias)}catch(e){}
         try{updateProfilePanel()}catch(e){}
       }
+      // Sync 72h Safety Notice campaign across devices for registered accounts.
+      try{
+        setTimeout(function(){
+          try{
+            if(typeof safetyNoticeLoadState==='function'){
+              safetyNoticeLoadState().then(function(){
+                try{maybeShowSafetyNotice()}catch(e2){}
+              }).catch(function(){});
+            }
+          }catch(eSn){}
+        }, 900);
+      }catch(eSn2){}
       return true;
     }
     function applySignedOutLocal(opts){
@@ -16710,6 +16729,7 @@ function pendingRouletteTasks(){
           else if(a==='profile'){showPanel('profile')}
           else if(a==='explore'){showPanel('explore')}
           else if(a==='messages'){showPanel('messages')}
+          else if(a==='safety'){try{openSafetyNoticeFromMenu()}catch(e){}}
         };
       });
     }
@@ -17733,6 +17753,302 @@ function pendingRouletteTasks(){
     window.closeTgGroupModal=closeTgGroupModal;
     window.tgGroupTick=tgGroupTick;
 
+    /* —— Temporary 72-hour Safety Notice campaign (global; not a permanent recurring popup) —— */
+    var SAFETY_NOTICE_CAMPAIGN_ID='safety_notice_72h_v1';
+    var SAFETY_NOTICE_INTERVAL_MS=12*60*60*1000;
+    var SAFETY_NOTICE_DURATION_MS=72*60*60*1000;
+    var SAFETY_NOTICE_MAX=6;
+    var SAFETY_NOTICE_LS_KEY='rs_safety_notice_campaign_v1';
+    var SAFETY_NOTICE_COOKIE='rs_snc_v1';
+    var SAFETY_NOTICE_DUP_MS=2000;
+    function safetyNoticeNormalize(raw, now){
+      now=Number(now)||Date.now();
+      if(!raw||typeof raw!=='object'||String(raw.campaign_id||'')!==SAFETY_NOTICE_CAMPAIGN_ID){
+        return {campaign_id:SAFETY_NOTICE_CAMPAIGN_ID,campaign_start:now,last_shown_at:null,display_count:0};
+      }
+      var start=Number(raw.campaign_start);
+      if(!isFinite(start)||start<=0) start=now;
+      var last=raw.last_shown_at==null||raw.last_shown_at===''?null:Number(raw.last_shown_at);
+      if(last!=null&&(!isFinite(last)||last<=0)) last=null;
+      var count=Math.floor(Number(raw.display_count)||0);
+      if(!isFinite(count)||count<0) count=0;
+      if(count>SAFETY_NOTICE_MAX) count=SAFETY_NOTICE_MAX;
+      return {campaign_id:SAFETY_NOTICE_CAMPAIGN_ID,campaign_start:start,last_shown_at:last,display_count:count};
+    }
+    function safetyNoticeEnded(state, now){
+      state=safetyNoticeNormalize(state, now);
+      now=Number(now)||Date.now();
+      return (now-state.campaign_start)>=SAFETY_NOTICE_DURATION_MS;
+    }
+    function safetyNoticeShouldShow(state, now){
+      now=Number(now)||Date.now();
+      state=safetyNoticeNormalize(state, now);
+      if(safetyNoticeEnded(state, now)) return {show:false,reason:'ended',state:state,wait_ms:0};
+      if(state.display_count>=SAFETY_NOTICE_MAX) return {show:false,reason:'max',state:state,wait_ms:0};
+      if(state.display_count===0||state.last_shown_at==null){
+        return {show:true,reason:state.display_count===0?'first':'pending',state:state,wait_ms:0};
+      }
+      var elapsed=now-state.last_shown_at;
+      if(elapsed>=SAFETY_NOTICE_INTERVAL_MS) return {show:true,reason:'interval',state:state,wait_ms:0};
+      return {show:false,reason:'wait',state:state,wait_ms:Math.max(0,SAFETY_NOTICE_INTERVAL_MS-elapsed)};
+    }
+    function safetyNoticeMarkShown(state, now){
+      now=Number(now)||Date.now();
+      state=safetyNoticeNormalize(state, now);
+      if(safetyNoticeEnded(state, now)) return {ok:false,reason:'ended',state:state};
+      if(state.display_count>=SAFETY_NOTICE_MAX) return {ok:false,reason:'max',state:state};
+      if(state.display_count>0&&state.last_shown_at!=null&&(now-state.last_shown_at)<SAFETY_NOTICE_DUP_MS){
+        return {ok:false,reason:'duplicate',state:state};
+      }
+      if(state.display_count>0&&state.last_shown_at!=null&&(now-state.last_shown_at)<SAFETY_NOTICE_INTERVAL_MS){
+        return {ok:false,reason:'wait',state:state};
+      }
+      return {
+        ok:true,
+        reason:'marked',
+        state:{
+          campaign_id:SAFETY_NOTICE_CAMPAIGN_ID,
+          campaign_start:state.campaign_start,
+          last_shown_at:now,
+          display_count:state.display_count+1
+        }
+      };
+    }
+    function safetyNoticeMerge(a, b, now){
+      now=Number(now)||Date.now();
+      var sa=safetyNoticeNormalize(a, now);
+      var sb=safetyNoticeNormalize(b, now);
+      var start=Math.min(sa.campaign_start, sb.campaign_start);
+      var count=Math.max(sa.display_count, sb.display_count);
+      var last=null;
+      if(sa.last_shown_at!=null&&sb.last_shown_at!=null) last=Math.max(sa.last_shown_at, sb.last_shown_at);
+      else last=sa.last_shown_at!=null?sa.last_shown_at:sb.last_shown_at;
+      if(sa.display_count>sb.display_count&&sa.last_shown_at!=null) last=sa.last_shown_at;
+      if(sb.display_count>sa.display_count&&sb.last_shown_at!=null) last=sb.last_shown_at;
+      return safetyNoticeNormalize({
+        campaign_id:SAFETY_NOTICE_CAMPAIGN_ID,
+        campaign_start:start,
+        last_shown_at:last,
+        display_count:count
+      }, now);
+    }
+    function safetyNoticeReadCookie(){
+      try{
+        var m=String(document.cookie||'').match(/(?:^|;\s*)rs_snc_v1=([^;]*)/);
+        if(!m||!m[1]) return null;
+        return JSON.parse(decodeURIComponent(m[1]));
+      }catch(e){return null}
+    }
+    function safetyNoticeWriteCookie(state){
+      try{
+        var maxAge=90*24*60*60;
+        document.cookie=SAFETY_NOTICE_COOKIE+'='+encodeURIComponent(JSON.stringify(state))+'; path=/; max-age='+maxAge+'; SameSite=Lax';
+      }catch(e){}
+    }
+    function safetyNoticeReadLocal(now){
+      now=Number(now)||Date.now();
+      var raw=null;
+      try{raw=JSON.parse(localStorage.getItem(SAFETY_NOTICE_LS_KEY)||'null')}catch(e){raw=null}
+      if(!raw) raw=safetyNoticeReadCookie();
+      return safetyNoticeNormalize(raw, now);
+    }
+    function safetyNoticeWriteLocal(state){
+      state=safetyNoticeNormalize(state, Date.now());
+      try{localStorage.setItem(SAFETY_NOTICE_LS_KEY, JSON.stringify(state))}catch(e){}
+      safetyNoticeWriteCookie(state);
+      window.__safetyNoticeState=state;
+      return state;
+    }
+    function safetyNoticeRegisteredUser(){
+      try{
+        if(typeof isRegistered==='function'&&isRegistered()&&currentUser&&currentUser.name){
+          return String(currentUser.name).replace(/^@/,'').trim().toLowerCase();
+        }
+      }catch(e){}
+      return '';
+    }
+    async function safetyNoticeFetchServer(user){
+      user=String(user||'').replace(/^@/,'').trim().toLowerCase();
+      if(!user) return null;
+      try{
+        var r=await fetch('/api/safety-notice-campaign?user='+encodeURIComponent(user),{cache:'no-store'});
+        var j=await r.json().catch(function(){return null});
+        if(!r.ok||!j) return null;
+        return safetyNoticeNormalize(j, Date.now());
+      }catch(e){return null}
+    }
+    async function safetyNoticePostServer(user, action, state){
+      user=String(user||'').replace(/^@/,'').trim().toLowerCase();
+      if(!user) return null;
+      try{
+        var r=await fetch('/api/safety-notice-campaign',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          cache:'no-store',
+          body:JSON.stringify({user:user,action:action||'mark_shown',state:state||null})
+        });
+        var j=await r.json().catch(function(){return null});
+        if(!r.ok||!j) return null;
+        return safetyNoticeNormalize(j, Date.now());
+      }catch(e){return null}
+    }
+    async function safetyNoticeLoadState(opts){
+      opts=opts||{};
+      var now=Date.now();
+      var local=safetyNoticeReadLocal(now);
+      var user=safetyNoticeRegisteredUser();
+      if(!user){
+        window.__safetyNoticeState=local;
+        return local;
+      }
+      var remote=null;
+      try{remote=await safetyNoticeFetchServer(user)}catch(e){remote=null}
+      var merged=remote?safetyNoticeMerge(local, remote, now):local;
+      // Keep server sticky across devices; also seed if missing.
+      try{
+        var synced=await safetyNoticePostServer(user,'sync',merged);
+        if(synced) merged=synced;
+      }catch(e){}
+      safetyNoticeWriteLocal(merged);
+      return merged;
+    }
+    function safetyNoticePageActive(){
+      try{
+        if(document.hidden) return false;
+        if(typeof document.visibilityState==='string'&&document.visibilityState==='hidden') return false;
+      }catch(e){}
+      return true;
+    }
+    function safetyNoticeVisible(){
+      var m=document.getElementById('modal-safety-notice');
+      return !!(m&&m.classList.contains('show'));
+    }
+    function openSafetyNoticeModal(opts){
+      opts=opts||{};
+      var modal=document.getElementById('modal-safety-notice');
+      if(!modal) return false;
+      if(modal.classList.contains('show')) return true;
+      // Yield the screen to the safety notice without changing Telegram invite prefs.
+      try{
+        var tgCh=document.getElementById('modal-tg');
+        if(tgCh) tgCh.classList.remove('show');
+      }catch(e){}
+      try{
+        var tg=document.getElementById('modal-tg-group');
+        if(tg&&tg.classList.contains('show')){
+          tg.classList.remove('show');
+          tg.classList.remove('hiding');
+          tg.setAttribute('aria-hidden','true');
+        }
+      }catch(e2){}
+      modal.classList.add('show');
+      modal.setAttribute('aria-hidden','false');
+      window.__safetyNoticeManual=!!opts.manual;
+      window.__safetyNoticeOpenAt=Date.now();
+      return true;
+    }
+    function closeSafetyNoticeModal(opts){
+      opts=opts||{};
+      var modal=document.getElementById('modal-safety-notice');
+      if(!modal) return;
+      if(!modal.classList.contains('show')) return;
+      modal.classList.remove('show');
+      modal.setAttribute('aria-hidden','true');
+      var manual=!!window.__safetyNoticeManual || !!opts.manual;
+      window.__safetyNoticeManual=false;
+      // Campaign displays are counted when shown (so refresh cannot re-open the same slot).
+      // Closing finishes that single display — never double-count here.
+      if(manual || opts.skipTrack) return;
+      if(!window.__safetyNoticeCountedOpen){
+        try{safetyNoticeRecordDisplay()}catch(e){}
+      }
+      window.__safetyNoticeCountedOpen=false;
+    }
+    async function safetyNoticeRecordDisplay(){
+      if(window.__safetyNoticeRecording) return;
+      window.__safetyNoticeRecording=true;
+      try{
+        var now=Date.now();
+        var state=window.__safetyNoticeState||safetyNoticeReadLocal(now);
+        var marked=safetyNoticeMarkShown(state, now);
+        if(!marked.ok){
+          safetyNoticeWriteLocal(marked.state);
+          return;
+        }
+        safetyNoticeWriteLocal(marked.state);
+        var user=safetyNoticeRegisteredUser();
+        if(user){
+          try{
+            var remote=await safetyNoticePostServer(user,'mark_shown',marked.state);
+            if(remote) safetyNoticeWriteLocal(safetyNoticeMerge(marked.state, remote, Date.now()));
+          }catch(e){}
+        }
+      }finally{
+        window.__safetyNoticeRecording=false;
+      }
+    }
+    async function maybeShowSafetyNotice(opts){
+      opts=opts||{};
+      if(window.__rs_recovery || window.__rs_recovery_ui_ready) return false;
+      try{if(typeof isRecoveryUrl==='function'&&isRecoveryUrl()) return false}catch(e){}
+      if(!safetyNoticePageActive() && !opts.force) return false;
+      if(window.__safetyNoticeBusy) return false;
+      if(safetyNoticeVisible()) return true;
+      window.__safetyNoticeBusy=true;
+      try{
+        var state=await safetyNoticeLoadState();
+        var decision=safetyNoticeShouldShow(state, Date.now());
+        window.__safetyNoticeState=decision.state;
+        if(!decision.show && !opts.manual) return false;
+        // One automatic campaign display attempt per page life (menu reopen is manual).
+        if(window.__safetyNoticeShownThisLife && !opts.manual) return false;
+        if(!opts.manual) window.__safetyNoticeShownThisLife=true;
+        openSafetyNoticeModal({manual:!!opts.manual});
+        if(!opts.manual){
+          // Count this display immediately so refresh/navigation cannot repeat it.
+          window.__safetyNoticeCountedOpen=true;
+          try{await safetyNoticeRecordDisplay()}catch(eRec){}
+        }
+        return true;
+      }catch(e){
+        return false;
+      }finally{
+        window.__safetyNoticeBusy=false;
+      }
+    }
+    function openSafetyNoticeFromMenu(){
+      try{closeSideMenu()}catch(e){}
+      openSafetyNoticeModal({manual:true});
+    }
+    function setupSafetyNoticePopup(){
+      var modal=document.getElementById('modal-safety-notice');
+      if(!modal||modal._snBound) return;
+      modal._snBound=1;
+      var dx=document.getElementById('safety-notice-close-x');
+      if(dx) dx.onclick=function(ev){
+        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+        closeSafetyNoticeModal({});
+      };
+      modal.addEventListener('click',function(ev){
+        if(ev.target===modal) closeSafetyNoticeModal({});
+      });
+      if(!window.__safetyNoticeVisBound){
+        window.__safetyNoticeVisBound=1;
+        document.addEventListener('visibilitychange',function(){
+          if(!safetyNoticePageActive()) return;
+          // On return visits after the 12h mark, show the next scheduled notice.
+          setTimeout(function(){
+            try{maybeShowSafetyNotice({force:false})}catch(e){}
+          },400);
+        });
+      }
+    }
+    window.maybeShowSafetyNotice=maybeShowSafetyNotice;
+    window.openSafetyNoticeFromMenu=openSafetyNoticeFromMenu;
+    window.openSafetyNoticeModal=openSafetyNoticeModal;
+    window.closeSafetyNoticeModal=closeSafetyNoticeModal;
+    window.setupSafetyNoticePopup=setupSafetyNoticePopup;
+    window.safetyNoticeLoadState=safetyNoticeLoadState;
 
     function getProfileShareUrl(username){
       username=username||((currentUser&&currentUser.name)||'');
@@ -17853,6 +18169,7 @@ function pendingRouletteTasks(){
       try{setupWallTopicsUi()}catch(e){}
       try{setupTelegramPopup()}catch(e){}
       try{setupTgGroupPopup()}catch(e){}
+      try{setupSafetyNoticePopup()}catch(e){}
       try{setupTaskUI()}catch(e){console.warn(e)}
       var bshare=document.getElementById('btn-share-profile');if(bshare)bshare.onclick=shareProfile;
       var bp=document.getElementById('btn-open-premium');if(bp)bp.remove();

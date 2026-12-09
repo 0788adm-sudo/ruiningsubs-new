@@ -65,6 +65,7 @@ var apiMap = {
   '/api/removal-request': '../api/removal-request.js',
   '/api/videos': '../api/videos.js',
   '/api/dm': '../api/dm.js',
+  '/api/safety-notice-campaign': '../api/safety-notice-campaign.js',
   // Hobby plan ≤12 functions: /api/media is rewritten onto videos.js
   '/api/media': '../api/videos.js'
 };
@@ -106,7 +107,11 @@ var server = http.createServer(async function (req, res) {
   var type = ext === '.html' ? 'text/html; charset=utf-8'
     : ext === '.js' ? 'application/javascript; charset=utf-8'
     : ext === '.css' ? 'text/css; charset=utf-8'
-    : ext === '.json' ? 'application/json' : 'application/octet-stream';
+    : ext === '.json' ? 'application/json'
+    : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+    : ext === '.png' ? 'image/png'
+    : ext === '.webp' ? 'image/webp'
+    : 'application/octet-stream';
   send(res, 200, fs.readFileSync(file), { 'Content-Type': type });
 });
 
