@@ -29,7 +29,7 @@ assert(!/function buyRoulettePack\(\)\{[\s\S]{0,200}isRegistered\(\)/.test(html)
 assert(!/function requestRoulettePackPayPal\(\)\{[\s\S]{0,200}isRegistered\(\)/.test(html), 'PayPal pack no login gate');
 assert(!/function checkRouletteUnlock[\s\S]{0,120}isRegistered\(\)/.test(html), 'checkRouletteUnlock no login gate');
 assert(html.includes('claimRoulettePackPaid') || html.includes('claimGamePackPaid'), 'I PAID claim spins helper');
-assert(html.includes('YA PAGUÉ') || html.includes('I PAID'), 'I PAID / YA PAGUÉ button visible');
+assert(html.includes("I've Paid") || html.includes('YA PAGUÉ') || html.includes('I PAID'), 'I PAID / YA PAGUÉ button visible');
 assert(html.includes('BUY 10 EXTRA SPINS'), 'BUY 10 EXTRA SPINS button');
 assert(html.includes('10 Coins · pack of 10') || html.includes('10 Coins'), 'price line under buy button');
 assert(html.includes('PAYMENT UNDER REVIEW'), 'under review banner');
