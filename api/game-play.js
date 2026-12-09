@@ -61,50 +61,50 @@ const ROULETTE_COIN_PRIZE = Math.max(1, Number(process.env.ROULETTE_COIN_PRIZE |
 const MAX_PENDING_CHALLENGES = Math.max(1, Number(process.env.MAX_PENDING_CHALLENGES || 15) || 15);
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
 
-/** Server-side Exposure Dice catalogs — diversified Wear / Pose / Proof (shared with client). */
+/** Server-side Exposure Dice catalogs — humiliating Wear / Pose / Proof (shared with client). */
 var DICE_WEAR = [
-  'Change into a different shirt',
-  'Wear a hoodie or jacket over your current top',
-  'Put on a short-sleeved shirt',
-  'Wear a long-sleeved shirt',
-  'Change your outfit combination',
-  'Wear something you normally would not choose',
-  'Remove an optional accessory (hat / watch)',
-  'Choose a different look for this roll',
-  'Wear neat indoor clothes for inspection pose',
-  'Layer up — add one extra clothing item',
-  'Switch to a cleaner / smarter outfit',
-  'Wear the opposite of your current vibe (casual↔dressy)'
+  'Used dirty panties (preferably his mom’s, sister’s or girlfriend’s)',
+  'Bra + panties only',
+  'Full pantyhose or thigh-high stockings with garter',
+  'Short dress or miniskirt with nothing underneath',
+  'Heavy red lipstick + thick black eyeliner + blush',
+  'Bright pink or red nail polish (hands and toes)',
+  'Dog collar with leash hanging',
+  'High heels only (nothing else)',
+  'Blonde or black wig + makeup',
+  'Used cum-stained or piss-stained panties',
+  'Women’s clothes only + white ankle socks + no underwear',
+  'Full sissy makeup + lipstick + mascara + eyeliner'
 ];
 var DICE_POSE = [
-  'Go to the living room and stand facing the camera.',
-  'Go to your bedroom and hold a calm standing pose.',
-  'Move to another room — somewhere different from where you started.',
-  'Stand in a doorway. Hands at your sides.',
-  'Sit on a chair in a different room. Hands on thighs.',
-  'Step somewhere safe nearby, then hold a still pose.',
-  'Kneel briefly (optional) or stand for inspection. Hands behind your head.',
-  'Wait by a window or mirror. Steady pose.',
-  'Stand for a 20-second hold, then take one clear photo.',
-  'Move to the bathroom (private) and take one clear proof photo.',
-  'Present: hold the pose for inspection.',
-  'Sit on the edge of the bed. Hands on thighs.'
+  'On all fours, ass up, face on the floor',
+  'Kneeling with tongue out, licking the toilet seat',
+  'Sitting on the toilet with legs wide open, showing everything',
+  'Standing against the wall, hands behind head, ass pushed out',
+  'On knees, hands behind back, looking up like a begging dog',
+  'Face pressed against the bathroom mirror with lipstick marks',
+  'Lying on the floor with legs spread, holding a sign',
+  'Squatting over the toilet or floor',
+  'On all fours with a toothbrush or object in the mouth',
+  'Kneeling while kissing and licking the floor',
+  'Bent over the sink or bathtub, ass facing the camera',
+  'Classic “present” position but with tongue out and eyes rolling'
 ];
 var DICE_PROOF = [
-  'Hold the pose 20 seconds, then take one clear photo and publish it.',
-  'Hold the pose 30 seconds on video, then publish the clip.',
-  'Front photo of the pose. Publish it.',
-  'Front and side photos of the same pose. Publish both.',
-  'Write RUINED on paper, hold it in frame with the pose, photo, publish.',
-  'Count out loud to 15 while holding the pose on video. Publish.',
-  '15s standing/kneeling optional apology video in this outfit and pose. Publish.',
-  'Three angles of the same pose. Publish all three.',
-  'Screenshot this roll and include it with your proof photo. Publish both.',
-  'Hold 30s, then freeze for a still photo. Publish photo (video optional).',
-  'Caption the post: exposed on RuiningSubs — include wear + pose. Publish.',
-  'Mirror proof: same pose in a mirror selfie. Publish.'
+  'Front + side + close-up of face photos',
+  '15-second video turning slowly while saying “I’m a pathetic exposed slut”',
+  'Bathroom mirror selfie with the full outfit and makeup',
+  'Photo holding a paper that says the date + “Property of RuiningSubs”',
+  'Post publicly on their X/Twitter account',
+  'Upload to the public gallery of RuiningSubs',
+  'Photo with humiliating text written on chest, stomach or ass (examples: “Toilet”, “Piss pig”, “Exposed faggot”, “Free use”)',
+  'Video of them licking the toilet seat or floor',
+  'Photo/video of them drinking from a glass (water, their own piss, or spit)',
+  'Photo with the dirty panties in their mouth',
+  'Video saying out loud: “I am a disgusting exposed whore who deserves to be ruined”',
+  'Photo of them writing on their body with lipstick or marker and then posting it publicly'
 ];
-/** Compatible pose indices (0-based) for each wear face — all clothing options are broadly compatible. */
+/** Compatible pose indices (0-based) for each wear face — all faces combine freely. */
 var DICE_COMPAT = [
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
@@ -120,18 +120,26 @@ var DICE_COMPAT = [
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 ];
 
+function buildDiceTaskText(wear, pose, proof) {
+  return 'Wear: ' + wear + ' | Pose: ' + pose + ' | Proof: ' + proof;
+}
+
 function pickCoherentDiceRoll() {
   var wearIdx = Math.floor(Math.random() * 12);
   var compat = DICE_COMPAT[wearIdx] || [0, 1, 3, 7];
   var poseIdx = compat[Math.floor(Math.random() * compat.length)];
   var proofIdx = Math.floor(Math.random() * 12);
+  var wear = DICE_WEAR[wearIdx];
+  var pose = DICE_POSE[poseIdx];
+  var proof = DICE_PROOF[proofIdx];
   return {
     wear_idx: wearIdx + 1,
     pose_idx: poseIdx + 1,
     proof_idx: proofIdx + 1,
-    wear: DICE_WEAR[wearIdx],
-    pose: DICE_POSE[poseIdx],
-    proof: DICE_PROOF[proofIdx]
+    wear: wear,
+    pose: pose,
+    proof: proof,
+    task: buildDiceTaskText(wear, pose, proof)
   };
 }
 
