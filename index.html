@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612092310"/>
+  <meta name="rs-app-build" content="202612100045"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612092310';
+  window.__RS_APP_BUILD='202612100045';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -5721,7 +5721,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <div id="panel-dice" class="panel">
         <div class="panel-h"><button class="back" type="button" id="btn-dice-back" onclick="backFromDiceGame()">←</button><h2>Exposure Dice</h2><button class="btn btn-ghost btn-sm" type="button" onclick="copySectionLink('dice','Exposure Dice')">Share</button></div>
         <div class="dice-wrap">
-          <p style="font-size:13px;color:var(--muted);text-align:center;line-height:1.45;margin:0 8px 10px;max-width:340px">3 dice · 12 faces each. Wear · Pose · Proof. 3 free rolls · then 24h recovery. 10 Coins unlocks 10 additional rolls.</p>
+          <p style="font-size:13px;color:var(--muted);text-align:center;line-height:1.45;margin:0 8px 10px;max-width:340px">Three dice. Twelve faces each. Wear. Pose. Proof. One roll = one full humiliation task. Obey what lands. 3 free · 24h recovery. 10 Coins = 10 more rolls.</p>
           <div id="dice-fc-balance" style="font-size:13px;font-weight:800;color:#f5c518;margin:0 0 6px;text-align:center">— Coins</div>
           <div id="dice-spins-left" class="roulette-spins">3 free rolls left</div>
           <div class="dice-labels"><span>Wear</span><span>Pose</span><span>Proof</span></div>
@@ -5730,17 +5730,19 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <div class="die" id="die-pose">?</div>
             <div class="die" id="die-task">?</div>
           </div>
-          <button class="btn btn-primary" type="button" id="btn-roll-dice" style="width:100%;max-width:340px;padding:14px;font-weight:900;background:#f5c518;color:#000" onclick="rollExposureDice()">Roll the dice</button>
+          <button class="btn btn-primary" type="button" id="btn-roll-dice" style="width:100%;max-width:340px;padding:14px;font-weight:900;background:#f5c518;color:#000" onclick="rollExposureDice()">ROLL — TAKE YOUR TASK</button>
           <button class="btn btn-secondary" type="button" id="btn-dice-buy" style="width:100%;max-width:340px;margin-top:8px;display:none" onclick="buyDicePack()">Buy 10 rolls — 10 Coins</button>
           <div class="dice-result" id="dice-result">
+            <div id="dice-roll-numbers" style="font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#f5c518;margin:0 0 8px;text-align:center">—</div>
+            <div class="dice-card" style="border-color:#f5c51866"><b>Your humiliation task</b><div id="dice-combined-task" style="font-weight:700;line-height:1.45;margin-top:4px">—</div></div>
             <div class="dice-card"><b>Wear</b><div id="dice-wear-text">—</div></div>
             <div class="dice-card"><b>Pose</b><div id="dice-pose-text">—</div></div>
             <div class="dice-card"><b>Proof</b><div id="dice-task-text">—</div></div>
-            <button class="btn btn-primary" type="button" style="width:100%;margin-top:6px;font-weight:800" onclick="publishDiceProof()">Post proof</button>
+            <button class="btn btn-primary" type="button" style="width:100%;margin-top:6px;font-weight:800" onclick="publishDiceProof()">Post proof — no hiding</button>
           </div>
           <div class="game-tasks-section show" id="dice-tasks-section">
             <h4>YOUR TASKS — PICK ANY <span id="dice-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>
-            <p class="gt-hint">Each roll unlocks one challenge (max 15 pending). Leave them pending and pick any order — selecting a task does not use a dice roll. Complete or delete a pending task if you hit the 15 limit.</p>
+            <p class="gt-hint">Each roll locks one humiliation challenge (max 15 pending). Leave them pending and pick any order — selecting a task does not use a dice roll. Complete or delete a pending task if you hit the 15 limit.</p>
             <div class="gt-points" id="dice-points-bal" style="display:none">Points: —</div>
             <div id="dice-task-list"></div>
           </div>
@@ -6346,7 +6348,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612092310';
+    window.__RS_APP_BUILD='202612100045';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6401,8 +6403,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612092310';
-    var CHUNKS=["/app.202612092310.p0.js", "/app.202612092310.p1.js", "/app.202612092310.p2.js", "/app.202612092310.p3.js", "/app.202612092310.p4.js", "/app.202612092310.p5.js", "/app.202612092310.p6.js", "/app.202612092310.p7.js", "/app.202612092310.p8.js"];
+    var BUILD='202612100045';
+    var CHUNKS=["/app.202612100045.p0.js", "/app.202612100045.p1.js", "/app.202612100045.p2.js", "/app.202612100045.p3.js", "/app.202612100045.p4.js", "/app.202612100045.p5.js", "/app.202612100045.p6.js", "/app.202612100045.p7.js", "/app.202612100045.p8.js"];
 
     function paintEntered(){
       try{

@@ -77,9 +77,11 @@ assert(app.includes('loadRecentHumiliatingQuestionIds'), 'recent question histor
 assert(app.includes('rs_hum_q_hist_'), 'persists hum question history');
 assert(app.includes('rs_confess_q_hist_'), 'persists confession question history');
 
-// Dice diversification
-assert(app.includes('Change into a different shirt'), 'dice wear diversified');
-assert(app.includes('Go to the living room and stand'), 'dice pose movement');
+// Dice humiliation catalogs
+assert(app.includes('Used dirty panties'), 'dice wear humiliation catalog');
+assert(app.includes('Kneeling with tongue out, licking the toilet seat'), 'dice pose humiliation catalog');
+assert(app.includes('function buildDiceTaskText'), 'client buildDiceTaskText');
+assert(app.includes("Wear: '+String(wear||'')+' | Pose:"), 'combined task format');
 assert(!app.includes("'Hoodie only — nothing underneath'"), 'removed forced undress hoodie face');
 
 // API catalog
@@ -87,7 +89,9 @@ assert(apiTasks.includes("self_confirm: 1"), 'api proof type self_confirm');
 assert(apiTasks.includes("id: 'move_living_room'"), 'api seed movement');
 assert(apiTasks.includes("id: 'wear_change_shirt'"), 'api seed clothing');
 var apiPlay = fs.readFileSync(path.join(root, 'api/game-play.js'), 'utf8');
-assert(apiPlay.includes('Change into a different shirt'), 'server dice wear diversified');
+assert(apiPlay.includes('Used dirty panties'), 'server dice wear humiliation catalog');
+assert(apiPlay.includes('function buildDiceTaskText'), 'server buildDiceTaskText');
+assert(apiPlay.includes("Wear: ' + wear + ' | Pose: ' + pose + ' | Proof: ' + proof"), 'server combined task format');
 assert(!apiPlay.includes('Hoodie only — nothing underneath'), 'server dice removed forced undress hoodie');
 assert(apiPlay.includes('skip_pending_task'), 'server skip_pending_task action');
 assert(apiPlay.includes('delete_pending_task'), 'server delete_pending_task action');
