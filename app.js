@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612091830 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612091830';
+/* Ruinexpose app bundle build 202612091920 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612091920';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -33278,6 +33278,13 @@ function postCardHtml(p, compact){
         if(featWide){
           track.style.transition='none';
           track.style.transform='none';
+          var wideSlide=slides[i];
+          if(wideSlide){
+            var wideLeft=0;
+            try{wideLeft=wideSlide.offsetLeft}catch(eLeft){wideLeft=0}
+            try{box.scrollTo({left:wideLeft, behavior:smooth?'smooth':'auto'})}
+            catch(eScroll){try{box.scrollLeft=wideLeft}catch(eScroll2){}}
+          }
         }else{
         if(!smooth) track.style.transition='none';
         track.style.transform='translate3d('+(-i*100)+'%,0,0)';
@@ -33340,11 +33347,35 @@ function postCardHtml(p, compact){
         next.onclick=function(e){featCarouselStep(1,e)};
         box.appendChild(prev); box.appendChild(next);
       }
-      // Kill leftover native scroll so iOS cannot jump slides while the page scrolls.
-      try{box.scrollLeft=0}catch(e){}
-      box.style.overflowX='hidden';
+      // Phone keeps the transform carousel (overflow hidden). Desktop scrolls sideways.
+      var featWideNow=false;
+      try{featWideNow=window.matchMedia&&window.matchMedia('(min-width:900px)').matches}catch(eWide){featWideNow=false}
+      if(!featWideNow){
+        try{box.scrollLeft=0}catch(e){}
+        box.style.overflowX='hidden';
+      }else{
+        box.style.overflowX='auto';
+        box.style.overflowY='hidden';
+      }
       if(!box._feat){
         box._feat=1;
+        box.addEventListener('scroll',function(){
+          var wide=false;
+          try{wide=window.matchMedia&&window.matchMedia('(min-width:900px)').matches}catch(eW){wide=false}
+          if(!wide)return;
+          var live=box.querySelectorAll('.feat-slide');
+          var best=0,bestD=1e9,sLeft=box.scrollLeft||0;
+          for(var si=0;si<live.length;si++){
+            var dist=Math.abs((live[si].offsetLeft||0)-sLeft);
+            if(dist<bestD){bestD=dist;best=si}
+          }
+          window.__featIndex=best;
+          var prevB=document.getElementById('feat-prev');
+          var nextB=document.getElementById('feat-next');
+          var last=Math.max(0,live.length-1);
+          if(prevB){prevB.disabled=best<=0;prevB.style.opacity=best<=0?.35:1}
+          if(nextB){nextB.disabled=best>=last;nextB.style.opacity=best>=last?.35:1}
+        },{passive:true});
         var sx=0,sy=0,axis='',moved=false;
         // Optional intentional swipe — only when horizontal clearly dominates.
         // Vertical page scroll never advances slides.
