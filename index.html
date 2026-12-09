@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612091830"/>
+  <meta name="rs-app-build" content="202612092100"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612091830';
+  window.__RS_APP_BUILD='202612092100';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -563,8 +563,12 @@
       main{max-width:1280px;padding:16px 20px 140px}
       #posts-container{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
       .user-posts-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-      #explore-normal-posts{display:flex;flex-direction:column;gap:12px}
-      #explore-normal-posts > .nf-photo-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #explore-normal-posts:not(.wall-text-mode){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+      #explore-normal-posts:not(.wall-text-mode) > .nf-photo-pair{display:contents}
+      #explore-normal-posts:not(.wall-text-mode) > .nf-confession-row,
+      #explore-normal-posts:not(.wall-text-mode) > .normal-feed-empty,
+      #explore-normal-posts:not(.wall-text-mode) > .empty,
+      #explore-normal-posts:not(.wall-text-mode) > #wall-more-sentinel{grid-column:1/-1}
       #explore-normal-posts .normal-feed-post,
       #explore-normal-posts .post{
         border:1px solid var(--border);border-radius:14px;background:var(--card);margin:0;
@@ -585,8 +589,8 @@
       main{max-width:1480px}
       #posts-container{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
       .user-posts-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-      #explore-normal-posts{display:flex;flex-direction:column}
-      #explore-normal-posts > .nf-photo-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #explore-normal-posts:not(.wall-text-mode){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+      #explore-normal-posts:not(.wall-text-mode) > .nf-photo-pair{display:contents}
       .vid-list,.vid-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
       .post-media{aspect-ratio:4/5}
     }
@@ -1376,22 +1380,25 @@
     #explore-normal-posts article.nf-photo-card .normal-feed-post-media.nf-compact-media{
       position:relative;
       margin:0 8px 6px!important;
-      aspect-ratio:4/5;
+      aspect-ratio:1/1;
       overflow:hidden;
-      background:#16161c;
+      background:#121218;
       border-radius:10px!important;
       border:1px solid rgba(255,255,255,.06)!important;
     }
     #explore-normal-posts .nf-compact-media .nf-media-frame,
     #explore-normal-posts .nf-compact-media .nf-compact-thumb,
-    #explore-normal-posts .nf-compact-media img{
+    #explore-normal-posts .nf-compact-media img,
+    #explore-normal-posts .nf-compact-media video{
       width:100%!important;
       height:100%!important;
-      object-fit:cover!important;
+      object-fit:contain!important;
+      object-position:center center;
       display:block;
       max-height:none!important;
       border-radius:0!important;
       aspect-ratio:auto!important;
+      background:transparent;
     }
     #explore-normal-posts .nf-compact-thumb-ph{
       display:block;width:100%;height:100%;
@@ -3426,34 +3433,36 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     gap:10px!important;
   }
   .vid-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-  #featured-slot .feat-carousel{overflow:visible;max-height:none}
+  /* Pinned only: one horizontal row. Scroll sideways for the rest. */
+  #featured-slot .feat-carousel{
+    container-type:inline-size;
+    touch-action:pan-x pan-y;
+    overscroll-behavior-x:contain;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,122,24,.55) transparent;
+    max-height:none;
+  }
   #featured-slot .feat-track{
-    display:grid!important;
-    width:100%!important;
+    display:flex!important;
+    flex-wrap:nowrap!important;
+    width:max-content!important;
+    min-width:100%;
     transform:none!important;
     transition:none!important;
     gap:12px;
-    grid-template-columns:repeat(2,minmax(0,1fr));
     align-items:start;
   }
-  #featured-slot .feat-track:has(.feat-slide:nth-child(3)){
-    grid-template-columns:repeat(3,minmax(0,1fr));
-  }
-  #featured-slot .feat-track:not(:has(.feat-slide:nth-child(2))){
-    grid-template-columns:minmax(0,560px);
-    justify-content:center;
-  }
   #featured-slot .feat-slide{
-    min-width:0!important;
-    width:auto!important;
-    flex:none!important;
+    flex:0 0 calc((100cqi - 24px) / 3.15)!important;
+    width:calc((100cqi - 24px) / 3.15)!important;
+    min-width:220px!important;
+    max-width:340px!important;
     padding:0!important;
     height:auto;
   }
-  #featured-slot .feat-nav,
   #featured-slot .feat-dots{display:none!important}
   #featured-slot .post{max-width:none!important;width:100%;height:auto}
-  /* Desktop multi-card row: shorter proportional media so chrome stays visible without huge vertical growth. */
+  /* Desktop scroll row: proportional media (no fixed 112px crop) so chrome stays visible. */
   #featured-slot .post-media{
     aspect-ratio:4/3!important;max-height:none!important;height:auto;overflow:hidden;
   }
@@ -3960,10 +3969,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #explore-normal-posts .normal-feed-post-media{
   position:relative;
   margin:0 8px 6px!important;
-  aspect-ratio:4/5;
+  aspect-ratio:1/1;
   max-height:none!important;
   overflow:hidden;
-  background:#16161c;
+  background:#121218;
   border-radius:10px!important;
   border:1px solid rgba(255,255,255,.06)!important;
   box-shadow:none!important;
@@ -3975,9 +3984,11 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #explore-normal-posts .normal-feed-post-media .lv-player{
   width:100%!important;
   height:100%!important;
-  object-fit:cover!important;
+  object-fit:contain!important;
+  object-position:center center;
   display:block;
   max-height:none!important;
+  background:transparent;
 }
 #explore-normal-posts .normal-feed-view-badge{
   top:6px!important;
@@ -4064,8 +4075,11 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   gap:10px;
 }
 #explore-normal-posts .nf-compact-skel .wall-skel-media{
-  aspect-ratio:4/5;
+  aspect-ratio:1/1;
   max-height:none;
+}
+#explore-normal-posts.wall-ids-mode .nf-compact-skel .wall-skel-media{
+  aspect-ratio:3/4;
 }
 #explore-normal-posts .normal-feed-post-actions .btn-extend,
 #explore-normal-posts .normal-feed-post-actions .btn-hot{
@@ -4100,14 +4114,18 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   margin-left:3px;
 }
 @media(min-width:900px){
-  #explore-normal-posts{
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  /* WALL → ALL / GAMES / POSTS: 3 equal columns on laptop+desktop (mobile keeps 2-col pairs). */
+  #explore-normal-posts:not(.wall-text-mode){
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
     gap:12px!important;
   }
+  #explore-normal-posts:not(.wall-text-mode) > .nf-photo-pair{display:contents!important}
+  #explore-normal-posts .wall-skel-compact{grid-template-columns:repeat(3,minmax(0,1fr))}
   #explore-normal-posts .normal-feed-post-media{aspect-ratio:3/4}
 }
 @media(min-width:1280px){
-  #explore-normal-posts{
+  #explore-normal-posts:not(.wall-text-mode){
     grid-template-columns:repeat(3,minmax(0,1fr))!important;
     gap:12px!important;
   }
@@ -4157,18 +4175,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   #explore-normal-posts:not(.wall-text-mode) > .nf-confession-row > article.normal-feed-post{
     height:100%;
   }
-  #explore-normal-posts:not(.wall-text-mode) .normal-feed-post-media{
+  #explore-normal-posts:not(.wall-text-mode) article.normal-feed-post:not(.nf-id-card):not(.nf-pea-card):not(.nf-confession-card) .normal-feed-post-media{
     aspect-ratio:1/1!important;
-    max-height:200px!important;
+    max-height:none!important;
   }
   #explore-normal-posts:not(.wall-text-mode) article.nf-id-card,
   #explore-normal-posts:not(.wall-text-mode) article.nf-pea-card{
     box-shadow:inset 0 0 0 1px rgba(45,212,191,.5);
-  }
-  #explore-normal-posts:not(.wall-text-mode) article.nf-id-card .normal-feed-post-media,
-  #explore-normal-posts:not(.wall-text-mode) article.nf-pea-card .normal-feed-post-media{
-    aspect-ratio:1/1!important;
-    max-height:200px!important;
   }
   #explore-normal-posts:not(.wall-text-mode) article.nf-confession-card .normal-feed-post-media{
     aspect-ratio:auto!important;
@@ -6250,7 +6263,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612091830';
+    window.__RS_APP_BUILD='202612092100';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6305,8 +6318,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612091830';
-    var CHUNKS=["/app.202612091830.p0.js", "/app.202612091830.p1.js", "/app.202612091830.p2.js", "/app.202612091830.p3.js", "/app.202612091830.p4.js", "/app.202612091830.p5.js", "/app.202612091830.p6.js", "/app.202612091830.p7.js", "/app.202612091830.p8.js"];
+    var BUILD='202612092100';
+    var CHUNKS=["/app.202612092100.p0.js", "/app.202612092100.p1.js", "/app.202612092100.p2.js", "/app.202612092100.p3.js", "/app.202612092100.p4.js", "/app.202612092100.p5.js", "/app.202612092100.p6.js", "/app.202612092100.p7.js", "/app.202612092100.p8.js"];
 
     function paintEntered(){
       try{
