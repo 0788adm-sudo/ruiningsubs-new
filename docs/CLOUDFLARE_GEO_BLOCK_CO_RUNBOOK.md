@@ -1,8 +1,9 @@
 # RuinExpose — Cloudflare Colombia geo-block runbook
 
-**Status:** PREPARED — **not activated**  
+**Status:** OPTIONAL defense-in-depth — **not required** once Vercel middleware is live  
+**Primary enforcement:** `middleware.js` (see `docs/VERCEL_GEO_BLOCK_CO.md`)  
 **Date:** 2026-12-09 (America/Bogota)  
-**Scope:** Cloudflare WAF only. No application, database, payment, or feature code changes.
+**Scope:** Cloudflare WAF only. Optional complement to the Vercel Edge gate; no database/payment changes.
 
 ---
 

@@ -1,4 +1,6 @@
-// Edge gate for /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
+// Edge gate:
+// 1) Block Colombia (CO) except two allowlisted IPs — every route.
+// 2) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
 // Never 410 an active post: lookup failures fall through to the SPA.
 import { rewrite } from '@vercel/edge';
 
@@ -11,9 +13,76 @@ const SUPABASE_URL = 'https://snlpdolzhzcbbdyxqlnb.supabase.co';
 const SUPABASE_ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 
+/** Colombian IPs allowed through the CO country block. Edit this Set to add/remove. */
+const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128']);
+
+const BLOCKED_COUNTRY = 'CO';
+
 export const config = {
-  matcher: ['/', '/index.html', '/post/:id*', '/p/:id*']
+  // Run on every path so CO is blocked for pages, API, and static assets.
+  matcher: '/:path*'
 };
+
+function clientIp(request) {
+  const cf = (request.headers.get('cf-connecting-ip') || '').trim();
+  if (cf) return cf;
+  const real = (request.headers.get('x-real-ip') || '').trim();
+  if (real) return real;
+  const vercelFwd = (request.headers.get('x-vercel-forwarded-for') || '').split(',')[0].trim();
+  if (vercelFwd) return vercelFwd;
+  const xff = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+  if (xff) return xff;
+  return '';
+}
+
+function clientCountry(request) {
+  // Prefer Cloudflare country when CF sits in front of Vercel (real visitor).
+  const cf = (request.headers.get('cf-ipcountry') || '').trim().toUpperCase();
+  if (cf && cf !== 'XX' && cf !== 'T1') return cf;
+  const vercel = (request.headers.get('x-vercel-ip-country') || '').trim().toUpperCase();
+  if (vercel) return vercel;
+  try {
+    const geo = request.geo && request.geo.country;
+    if (geo) return String(geo).trim().toUpperCase();
+  } catch (e) {}
+  return '';
+}
+
+function accessDeniedResponse() {
+  return new Response(
+    '<!DOCTYPE html><html lang="en"><head>' +
+      '<meta charset="UTF-8"/>' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1"/>' +
+      '<meta name="robots" content="noindex,nofollow"/>' +
+      '<title>Access Denied</title>' +
+      '</head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0a0b;color:#ececef;font-family:system-ui,sans-serif">' +
+      '<p style="font-size:1.15rem;letter-spacing:.02em;margin:0">Access Denied</p>' +
+      '</body></html>',
+    {
+      status: 403,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        'CDN-Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow'
+      }
+    }
+  );
+}
+
+/** true → return 403 Access Denied for this request. */
+function shouldBlockColombia(request) {
+  // Vercel Cron (e.g. /api/stories-purge) must always run.
+  if (request.headers.get('x-vercel-cron') === '1') return false;
+
+  const country = clientCountry(request);
+  if (country !== BLOCKED_COUNTRY) return false;
+
+  const ip = clientIp(request);
+  if (ip && CO_ALLOW_IPS.has(ip)) return false;
+
+  return true;
+}
 
 function postIdFrom(request) {
   const url = new URL(request.url);
@@ -250,6 +319,9 @@ async function postExists(id) {
 }
 
 export default async function middleware(request) {
+  // Colombia country block (allowlisted IPs excepted) — before any other gate.
+  if (shouldBlockColombia(request)) return accessDeniedResponse();
+
   const ua = request.headers.get('user-agent') || '';
   const isBot = BOT_UA.test(ua);
   const url = new URL(request.url);
