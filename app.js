@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612092130 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092130';
+/* Ruinexpose app bundle build 202612092150 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092150';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1990,7 +1990,76 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092130';
       if(!put||!put.url)throw new Error(put&&put.error||'upload failed');
       return put.url;
     }
+    var RESTRICTED_WORDS_USER_MESSAGE='Your post contains a restricted term. Please edit your content and try again.';
+    async function getPublishAuthBearer(){
+      try{
+        if(!sb||!sb.auth||typeof sb.auth.getSession!=='function') return '';
+        var sess=await sbAuthTimeout(sb.auth.getSession(), 5000);
+        var token=sess&&sess.data&&sess.data.session&&sess.data.session.access_token;
+        return token?String(token):'';
+      }catch(e){return ''}
+    }
+    async function assertRestrictedWordsAllowed(fields){
+      fields=fields||{};
+      var headers={'Content-Type':'application/json'};
+      try{
+        var tok=await getPublishAuthBearer();
+        if(tok) headers.Authorization='Bearer '+tok;
+      }catch(e){}
+      var body={
+        action:'check',
+        title:fields.title||'',
+        description:fields.description!=null?fields.description:(fields.desc||''),
+        text:fields.text||'',
+        content:fields.content||'',
+        caption:fields.caption||'',
+        question:fields.question||'',
+        tags:fields.tags||fields.hashtags||[],
+        username:(fields.username||(currentUser&&currentUser.name)||'')
+      };
+      var r=await fetch('/api/restricted-words',{
+        method:'POST',
+        headers:headers,
+        body:JSON.stringify(body),
+        cache:'no-store'
+      });
+      var j=await r.json().catch(function(){return null});
+      if(r.status===403 || (j&&(j.error==='restricted_term'||j.blocked))){
+        var msg=(j&&j.message)||RESTRICTED_WORDS_USER_MESSAGE;
+        var err=new Error(msg);
+        err.code='restricted_term';
+        err.userMessage=msg;
+        throw err;
+      }
+      // Soft-fail open only for registered sessions if the API is down — anonymous
+      // must not publish when the filter cannot be reached.
+      if(!r.ok){
+        var registered=false;
+        try{registered=typeof isRegistered==='function'&&isRegistered()}catch(eR){}
+        if(registered) return true;
+        var err2=new Error(RESTRICTED_WORDS_USER_MESSAGE);
+        err2.code='restricted_term';
+        err2.userMessage=RESTRICTED_WORDS_USER_MESSAGE;
+        throw err2;
+      }
+      return true;
+    }
+    window.assertRestrictedWordsAllowed=assertRestrictedWordsAllowed;
+
     async function createCfPost(row){
+      try{
+        await assertRestrictedWordsAllowed({
+          title:row&&row.title,
+          description:row&&row.description,
+          tags:row&&row.tags,
+          username:row&&row.username,
+          text:row&&row.text,
+          caption:row&&row.caption,
+          question:row&&row.question
+        });
+      }catch(eRw){
+        throw eRw;
+      }
       var r=await fetch(CF_API+'/posts',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
@@ -10394,6 +10463,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092130';
         : {ok:!!String(opts.text||'').trim(), text:String(opts.text||'').trim(), reason:'Write something first'};
       if(!validated.ok) throw new Error(validated.reason||'Invalid confession');
       var text=validated.text;
+      try{
+        await assertRestrictedWordsAllowed({title:question?('Confession · '+question):'',description:text,question:question,username:currentUser&&currentUser.name});
+      }catch(eRwC){
+        throw new Error((eRwC&&(eRwC.userMessage||eRwC.message))||RESTRICTED_WORDS_USER_MESSAGE);
+      }
       // Prevent empty / duplicate rapid submits.
       var dupKey=String((currentUser&&currentUser.name)||'')+'|'+text.slice(0,120)+'|'+question.slice(0,60);
       if(window.__lastConfessionDupKey===dupKey && (Date.now()-(window.__lastConfessionDupAt||0))<8000){
@@ -16505,7 +16579,7 @@ function pendingRouletteTasks(){
       window.__adminSec=sec;
       var tabs=document.querySelectorAll('#admin-tabs .tab');
       tabs.forEach(function(t){t.classList.toggle('active', t.getAttribute('data-asec')===sec)});
-      ['pinned','pinreq','removereq','freeremoval','gamesreq','xpreq','stories','print','coins','users','more'].forEach(function(id){
+      ['pinned','pinreq','removereq','freeremoval','gamesreq','xpreq','stories','print','coins','users','restricted','more'].forEach(function(id){
         var el=document.getElementById('asec-'+id);
         if(el) el.style.display = (id===sec) ? 'block' : 'none';
       });
@@ -16525,10 +16599,105 @@ function pendingRouletteTasks(){
           try{await loadAdminInbox()}catch(e){}
         }
         else if(sec==='users') await loadAdminUsers(window.__adminUsersPage||1);
+        else if(sec==='restricted'){ await renderAdminRestrictedWords(); await renderAdminRestrictedBlocks(); }
       }catch(e){console.warn('openAdminSection',e)}
       try{refreshAdminBadges()}catch(e){}
     }
     window.openAdminSection=openAdminSection;
+
+    async function adminRestrictedWordsApi(action, extra){
+      var token='';
+      try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(e){}
+      if(!token) throw new Error('Admin login required');
+      var body=Object.assign({action:action}, extra||{});
+      var r=await fetch('/api/restricted-words',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+        body:JSON.stringify(body),
+        cache:'no-store'
+      });
+      var j=await r.json().catch(function(){return {}});
+      if(r.status===401){try{sessionStorage.removeItem('rs_cf_admin_token')}catch(e){};throw new Error('admin_required')}
+      if(!r.ok||j.ok===false) throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
+      return j;
+    }
+    async function renderAdminRestrictedWords(){
+      var box=document.getElementById('admin-rw-terms');
+      if(!box) return;
+      box.innerHTML='<div class="empty">Loading…</div>';
+      try{
+        var j=await adminRestrictedWordsApi('admin_list');
+        var terms=(j&&j.terms)||[];
+        if(!terms.length){ box.innerHTML='<div class="empty">No terms</div>'; return; }
+        box.innerHTML=terms.map(function(t){
+          var id=esc(String(t.id||t.term||''));
+          var term=esc(String(t.term||''));
+          var on=t.active!==false;
+          return '<div class="admin-card" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">'
+            +'<div><strong style="font-size:13px">'+term+'</strong>'
+            +'<div style="font-size:11px;color:var(--muted)">id · '+id+' · '+(on?'active':'inactive')+'</div></div>'
+            +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+            +'<button class="btn btn-secondary btn-sm" type="button" data-rw-toggle="'+id+'">'+(on?'Deactivate':'Activate')+'</button>'
+            +'<button class="btn btn-danger btn-sm" type="button" data-rw-del="'+id+'">Remove</button>'
+            +'</div></div>';
+        }).join('');
+        Array.prototype.forEach.call(box.querySelectorAll('[data-rw-toggle]'),function(btn){
+          btn.onclick=async function(){
+            try{
+              await adminRestrictedWordsApi('admin_set_active',{id:btn.getAttribute('data-rw-toggle'),toggle:true});
+              toast('Updated');
+              renderAdminRestrictedWords();
+            }catch(e){toast((e&&e.message)||'Update failed')}
+          };
+        });
+        Array.prototype.forEach.call(box.querySelectorAll('[data-rw-del]'),function(btn){
+          btn.onclick=async function(){
+            try{
+              await adminRestrictedWordsApi('admin_delete',{id:btn.getAttribute('data-rw-del')});
+              toast('Removed');
+              renderAdminRestrictedWords();
+            }catch(e){toast((e&&e.message)||'Remove failed')}
+          };
+        });
+      }catch(e){
+        box.innerHTML='<div class="empty">'+(esc((e&&e.message)||'Failed to load'))+'</div>';
+      }
+    }
+    async function adminRestrictedWordsAdd(){
+      var input=document.getElementById('admin-rw-term');
+      var term=input?String(input.value||'').trim():'';
+      if(!term){toast('Enter a term');return}
+      try{
+        await adminRestrictedWordsApi('admin_upsert',{term:term,active:true});
+        if(input) input.value='';
+        toast('Term added');
+        renderAdminRestrictedWords();
+      }catch(e){toast((e&&e.message)||'Could not add term')}
+    }
+    async function renderAdminRestrictedBlocks(){
+      var box=document.getElementById('admin-rw-blocks');
+      if(!box) return;
+      box.innerHTML='<div class="empty">Loading…</div>';
+      try{
+        var j=await adminRestrictedWordsApi('admin_blocks');
+        var blocks=(j&&j.blocks)||[];
+        if(!blocks.length){ box.innerHTML='<div class="empty">No blocked attempts yet</div>'; return; }
+        box.innerHTML=blocks.slice(0,80).map(function(b){
+          var when=b.at?new Date(Number(b.at)).toLocaleString():'—';
+          return '<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12px">'
+            +'<div><b>'+esc(b.username||'anon')+'</b> · matched <code>'+esc(b.matched_term||'')+'</code></div>'
+            +'<div style="color:var(--muted)">'+(esc(when))+(b.title?(' · '+esc(b.title)):'')+'</div>'
+            +(b.snippet?'<div style="margin-top:2px;color:#a8a8b0">'+esc(b.snippet)+'</div>':'')
+            +'</div>';
+        }).join('');
+      }catch(e){
+        box.innerHTML='<div class="empty">'+(esc((e&&e.message)||'Failed to load'))+'</div>';
+      }
+    }
+    window.renderAdminRestrictedWords=renderAdminRestrictedWords;
+    window.renderAdminRestrictedBlocks=renderAdminRestrictedBlocks;
+    window.adminRestrictedWordsAdd=adminRestrictedWordsAdd;
+
     async function renderAdminStories(){
       var box=document.getElementById('admin-stories-list');
       if(!box)return;
@@ -31365,6 +31534,12 @@ function profileStatsHtml(userPosts, extra){
       var validated=validateConfessionText((ta&&ta.value)||'',{minChars:CONFESSION_MIN_CHARS});
       if(!validated.ok){toast(validated.reason);return}
       var text=validated.text;
+      try{
+        await assertRestrictedWordsAllowed({description:text,text:text,username:currentUser&&currentUser.name});
+      }catch(eRwS){
+        toast((eRwS&&(eRwS.userMessage||eRwS.message))||RESTRICTED_WORDS_USER_MESSAGE);
+        return;
+      }
       await ensureConfessionPublisherIdentity();
       if(!currentUser||!currentUser.name){toast('Could not start guest session. Reload and try again.');return}
       var rate=confessionRateGuard();
@@ -36379,6 +36554,16 @@ async function onIdFace(e){
         if(typeof enforceCurrentAccount==='function' && (await enforceCurrentAccount())===false) return;
       }catch(e){}
       try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+      // Server-side restricted-word gate (anonymous only) before any upload/save.
+      try{
+        var earlyTitle=(document.getElementById('new-title')&&document.getElementById('new-title').value||'').trim();
+        var earlyDesc=(document.getElementById('new-desc')&&document.getElementById('new-desc').value||'').trim();
+        var earlyTags=(document.getElementById('new-tags')&&document.getElementById('new-tags').value||'').split(',').map(function(t){return t.trim()}).filter(Boolean);
+        await assertRestrictedWordsAllowed({title:earlyTitle,description:earlyDesc,tags:earlyTags,username:currentUser&&currentUser.name});
+      }catch(eEarlyRw){
+        toast((eEarlyRw&&(eEarlyRw.userMessage||eEarlyRw.message))||RESTRICTED_WORDS_USER_MESSAGE);
+        return;
+      }
       // Game proofs: validate challenge linkage before upload — never auto-publish from "Publicar prueba".
       try{
         if(window.__pendingGamePublish || window.__activeGameTaskId){

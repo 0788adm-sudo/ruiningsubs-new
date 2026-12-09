@@ -27,6 +27,9 @@
     "api/safety-notice-campaign.js": {
       "maxDuration": 30
     },
+    "api/restricted-words.js": {
+      "maxDuration": 30
+    },
     "api/stories-purge.js": {
       "maxDuration": 60
     }
