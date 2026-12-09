@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612091920 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612091920';
+/* Ruinexpose app bundle build 202612092000 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092000';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -24800,11 +24800,16 @@ function pendingRouletteTasks(){
       return false;
     }
     function interleaveWallConfessions(list){
-      // ALL feed target: 2 photo/regular pubs → 1 full-width confession → repeat.
-      // Never duplicate; never leave one photo alone followed by a confession;
+      // ALL feed only: fill a full photo row, then 1 full-width confession → repeat.
+      // Mobile keeps 2-col pairs; desktop (900px+) matches the 3-col WALL grid like GAMES.
+      // Never duplicate; never leave a partial photo row above a confession;
       // if confessions run out, keep regulars; never hide ID/PEA/Games/Wall types.
       list=Array.isArray(list)?list.slice():[];
       if(list.length<2) return list;
+      var groupSize=2;
+      try{
+        if(window.matchMedia && window.matchMedia('(min-width:900px)').matches) groupSize=3;
+      }catch(eGroup){}
       var conf=[], rest=[];
       list.forEach(function(p){
         if(isAllPostsConfessionPost(p)) conf.push(p);
@@ -24821,14 +24826,13 @@ function pendingRouletteTasks(){
       }
       while(ri<rest.length || ci<conf.length){
         var remainingRest=rest.length-ri;
-        if(remainingRest>=2){
-          pushUnique(rest[ri++]);
-          pushUnique(rest[ri++]);
+        if(remainingRest>=groupSize){
+          for(var g=0;g<groupSize;g++) pushUnique(rest[ri++]);
           if(ci<conf.length) pushUnique(conf[ci++]);
-        }else if(remainingRest===1){
-          // Do not place a lone photo above a confession — flush confessions first.
+        }else if(remainingRest>0){
+          // Do not place a partial photo row above a confession — flush confessions first.
           while(ci<conf.length) pushUnique(conf[ci++]);
-          pushUnique(rest[ri++]);
+          while(ri<rest.length) pushUnique(rest[ri++]);
         }else{
           while(ci<conf.length) pushUnique(conf[ci++]);
         }

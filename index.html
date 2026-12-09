@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612091920"/>
+  <meta name="rs-app-build" content="202612092000"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612091920';
+  window.__RS_APP_BUILD='202612092000';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -563,8 +563,12 @@
       main{max-width:1280px;padding:16px 20px 140px}
       #posts-container{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
       .user-posts-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-      #explore-normal-posts{display:flex;flex-direction:column;gap:12px}
-      #explore-normal-posts > .nf-photo-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #explore-normal-posts:not(.wall-text-mode){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+      #explore-normal-posts:not(.wall-text-mode) > .nf-photo-pair{display:contents}
+      #explore-normal-posts:not(.wall-text-mode) > .nf-confession-row,
+      #explore-normal-posts:not(.wall-text-mode) > .normal-feed-empty,
+      #explore-normal-posts:not(.wall-text-mode) > .empty,
+      #explore-normal-posts:not(.wall-text-mode) > #wall-more-sentinel{grid-column:1/-1}
       #explore-normal-posts .normal-feed-post,
       #explore-normal-posts .post{
         border:1px solid var(--border);border-radius:14px;background:var(--card);margin:0;
@@ -585,8 +589,8 @@
       main{max-width:1480px}
       #posts-container{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
       .user-posts-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-      #explore-normal-posts{display:flex;flex-direction:column}
-      #explore-normal-posts > .nf-photo-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #explore-normal-posts:not(.wall-text-mode){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+      #explore-normal-posts:not(.wall-text-mode) > .nf-photo-pair{display:contents}
       .vid-list,.vid-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
       .post-media{aspect-ratio:4/5}
     }
@@ -4067,14 +4071,18 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   margin-left:3px;
 }
 @media(min-width:900px){
-  #explore-normal-posts{
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  /* WALL → ALL / GAMES / POSTS: 3 equal columns on laptop+desktop (mobile keeps 2-col pairs). */
+  #explore-normal-posts:not(.wall-text-mode){
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
     gap:12px!important;
   }
+  #explore-normal-posts:not(.wall-text-mode) > .nf-photo-pair{display:contents!important}
+  #explore-normal-posts .wall-skel-compact{grid-template-columns:repeat(3,minmax(0,1fr))}
   #explore-normal-posts .normal-feed-post-media{aspect-ratio:3/4}
 }
 @media(min-width:1280px){
-  #explore-normal-posts{
+  #explore-normal-posts:not(.wall-text-mode){
     grid-template-columns:repeat(3,minmax(0,1fr))!important;
     gap:12px!important;
   }
@@ -6212,7 +6220,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612091920';
+    window.__RS_APP_BUILD='202612092000';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6267,8 +6275,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612091920';
-    var CHUNKS=["/app.202612091920.p0.js", "/app.202612091920.p1.js", "/app.202612091920.p2.js", "/app.202612091920.p3.js", "/app.202612091920.p4.js", "/app.202612091920.p5.js", "/app.202612091920.p6.js", "/app.202612091920.p7.js", "/app.202612091920.p8.js"];
+    var BUILD='202612092000';
+    var CHUNKS=["/app.202612092000.p0.js", "/app.202612092000.p1.js", "/app.202612092000.p2.js", "/app.202612092000.p3.js", "/app.202612092000.p4.js", "/app.202612092000.p5.js", "/app.202612092000.p6.js", "/app.202612092000.p7.js", "/app.202612092000.p8.js"];
 
     function paintEntered(){
       try{
