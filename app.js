@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100030 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100030';
+/* Ruinexpose app bundle build 202612092300 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612092300';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8813,34 +8813,59 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100030';
       tic_tac_toe:{label:'TIC-TAC-TOE',tag:'game_badge_ttt',panel:'challenges',emoji:'❌'},
       challenges:{label:'CHALLENGE',tag:'game_badge_challenge',panel:'challenges',emoji:'🏆'}
     };
+    // Normalize game_type / game_origin / tag aliases → RS_GAME_BADGES key. Never use titles.
+    function normalizeGameOriginId(raw){
+      var s=String(raw==null?'':raw).toLowerCase().replace(/^#/,'').trim();
+      if(!s) return '';
+      if(s.indexOf('game_origin:')===0) s=s.slice('game_origin:'.length);
+      if(s.indexOf('game_badge_')===0) s=s.slice('game_badge_'.length);
+      s=s.replace(/-/g,'_').replace(/\s+/g,'_');
+      if(s==='ttt'||s==='triki'||s==='tictactoe'||s==='tic_tac_toe') return 'tic_tac_toe';
+      if(s==='ruin_roulette'||s==='roulette') return 'roulette';
+      if(s==='exposure_dice'||s==='dice') return 'dice';
+      if(s==='challenge'||s==='challenges') return 'challenges';
+      if(RS_GAME_BADGES[s]) return s;
+      return '';
+    }
     function detectGameOrigin(p){
       if(!p) return '';
+      // Prefer explicit game identity fields (never title / description text).
       try{
-        if(p.game_origin && RS_GAME_BADGES[p.game_origin]) return String(p.game_origin);
-        if(p.gameOrigin && RS_GAME_BADGES[p.gameOrigin]) return String(p.gameOrigin);
+        var fromField=normalizeGameOriginId(p.game_type||p.gameType||p.game_origin||p.gameOrigin||'');
+        if(fromField) return fromField;
       }catch(e){}
       var tg=p.tags||[];
       if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
       if(!Array.isArray(tg)) tg=[];
       tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
       for(var i=0;i<tg.length;i++){
-        if(tg[i].indexOf('game_origin:')===0){
-          var go=tg[i].slice('game_origin:'.length);
-          if(RS_GAME_BADGES[go]) return go;
+        if(tg[i].indexOf('game_origin:')===0||tg[i].indexOf('game_type:')===0){
+          var go=normalizeGameOriginId(tg[i].indexOf('game_type:')===0?tg[i].slice('game_type:'.length):tg[i]);
+          if(go) return go;
         }
       }
+      // Structured badge / task tags stamped at consented game-proof publish.
       if(tg.indexOf('game_badge_roulette')>=0||tg.indexOf('roulette_task')>=0) return 'roulette';
       if(tg.indexOf('game_badge_dice')>=0||tg.indexOf('exposure_dice')>=0) return 'dice';
       if(tg.indexOf('game_badge_ttt')>=0||tg.indexOf('ttt_challenge')>=0) return 'tic_tac_toe';
       if(tg.indexOf('game_badge_challenge')>=0||tg.indexOf('challenge_proof')>=0) return 'challenges';
-      if(tg.indexOf('roulette')>=0 && typeof isRouletteWallPost==='function' && isRouletteWallPost(p)) return 'roulette';
+      // Exact game-id tags only (no title/desc heuristics).
+      if(tg.indexOf('roulette')>=0) return 'roulette';
+      if(tg.indexOf('dice')>=0) return 'dice';
+      if(tg.indexOf('tic_tac_toe')>=0) return 'tic_tac_toe';
       return '';
     }
     function gameOriginBadgeHtml(p){
       var id=detectGameOrigin(p);
       if(!id||!RS_GAME_BADGES[id]) return '';
+      // Privacy / moderation: never offer game navigation on held, hidden, or removed pubs.
+      try{
+        if(typeof postHasExtendSafetyHold==='function'&&postHasExtendSafetyHold(p)) return '';
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return '';
+        if(typeof isDeletedId==='function'&&p.id!=null&&isDeletedId(p.id)) return '';
+      }catch(e){}
       var b=RS_GAME_BADGES[id];
-      return '<button type="button" class="game-origin-badge" data-open-game-badge="'+esc(id)+'" style="margin-left:6px;font-size:10px;font-weight:900;letter-spacing:.4px;color:#111;background:linear-gradient(135deg,#f5c518,#ff6a00);border:0;border-radius:999px;padding:3px 8px;cursor:pointer;min-height:28px">'+esc(b.label)+'</button>';
+      return '<button type="button" class="game-origin-badge" data-open-game-badge="'+esc(id)+'" aria-label="Open '+esc(b.label)+' game">'+esc(b.label)+'</button>';
     }
     function openGameFromBadge(id){
       id=String(id||'');
@@ -12488,6 +12513,7 @@ window.redeemGames2Reward=redeemGames2Reward;
     window.openGameTaskPublish=openGameTaskPublish;
     window.forceWallProofComposer=forceWallProofComposer;
     window.findGameTask=findGameTask;
+    window.normalizeGameOriginId=normalizeGameOriginId;
     window.detectGameOrigin=detectGameOrigin;
     window.gameOriginBadgeHtml=gameOriginBadgeHtml;
     window.openGameFromBadge=openGameFromBadge;
@@ -23741,10 +23767,9 @@ function pendingRouletteTasks(){
         }
       }catch(e){}
       try{
+        // Game proofs without a resolvable game_type/origin stay generic TASK
+        // (never invent a game from publication titles).
         if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)){
-          if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)){
-            return '<button type="button" class="game-origin-badge" data-open-game-badge="roulette" style="margin-left:6px">🏆 RUIN ROULETTE</button>';
-          }
           return '<span class="nf-cat-badge cat-task">TASK</span>';
         }
       }catch(e){}
@@ -35054,10 +35079,16 @@ function postCardHtml(p, compact){
         +'</div>';
       var detailTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.title||''):(post.title||'');
       var detailDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.desc||''):(post.desc||'');
+      // Same Wall/Feed game identity badge — clickable navigation to the game route.
+      var detailGameBadge='';
+      try{
+        if(typeof gameOriginBadgeHtml==='function') detailGameBadge=gameOriginBadgeHtml(post)||'';
+      }catch(eBadge){detailGameBadge=''}
+      var detailDisplayName=isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user));
       var showTechId=false;
       try{showTechId=typeof isAdmin==='function'&&isAdmin()}catch(eAdm){showTechId=false}
       var techIdHtml=showTechId?('<p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+esc(String(post.id))+'</p>'):'';
-      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+(isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user)))+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
+      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+detailDisplayName+detailGameBadge+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+(permanent?'':hourTimerHtml(post.expires,rem))+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
       showPanel('detail');
       window.__blockFeedTap=Date.now()+500;
       function pinDetailTop(){
