@@ -42,7 +42,13 @@ assert(!/recent\.set\(lockKey/.test(pendingBlock), 'pending block does not write
 // —— Client: completion guards ——
 assert(app.includes('Publish a NEW photo/video to redeem PIN A NEW PUBLICATION'), 'client blocks PIN complete without post');
 assert(app.includes('Publish proof before completing this challenge'), 'client blocks media complete without post');
-assert(app.includes('Never allow PIN / media-proof rewards through the self-confirm shortcut') || app.includes('This reward needs publication proof'), 'I did it cannot redeem PIN/media');
+assert(
+  app.includes('Never allow PIN / media-proof rewards through the self-confirm shortcut') ||
+  app.includes('This reward needs publication proof') ||
+  app.includes('This challenge requires publication proof — review and publish first') ||
+  app.includes('function taskAllowsEmptyCompletion'),
+  'I did it cannot redeem PIN/media'
+);
 
 // —— Comments query ——
 assert(app.includes(".select('id,username')"), 'comments select uses username only');

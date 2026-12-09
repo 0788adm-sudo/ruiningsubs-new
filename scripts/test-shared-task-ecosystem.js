@@ -50,10 +50,10 @@ assert(app.includes('function deleteGameTask') || app.includes('delete_pending_t
 });
 
 assert(app.includes("loss_task:'confess_something'"), 'roulette maps confession');
-assert(app.includes("loss_task:'answer_humiliating_question'"), 'roulette maps humiliating');
-assert(app.includes("loss_task:'comment_on_3_random_posts'"), 'roulette maps comment-3');
-assert(app.includes("loss_task:'move_living_room'"), 'roulette maps movement');
-assert(app.includes("loss_task:'wear_change_shirt'"), 'roulette maps clothing');
+assert(app.includes("HUMILIATING_ANSWER_CHALLENGE_ID='answer_humiliating_question'") || app.includes("id:'answer_humiliating_question'"), 'humiliating answer challenge defined');
+assert(app.includes("COMMENT_POSTS_CHALLENGE_ID='comment_on_3_random_posts'") || app.includes("id:'comment_on_3_random_posts'"), 'comment-3 challenge defined');
+assert(app.includes("id:'move_living_room'"), 'movement challenge defined');
+assert(app.includes("id:'wear_change_shirt'"), 'clothing challenge defined');
 assert(app.includes('forceId:spawnId') || app.includes('session.forceId'), 'forceId for wheel-directed tasks');
 
 // Auto-publish
@@ -77,11 +77,15 @@ assert(app.includes('loadRecentHumiliatingQuestionIds'), 'recent question histor
 assert(app.includes('rs_hum_q_hist_'), 'persists hum question history');
 assert(app.includes('rs_confess_q_hist_'), 'persists confession question history');
 
-// Dice humiliation catalogs
-assert(app.includes('Used dirty panties'), 'dice wear humiliation catalog');
-assert(app.includes('Kneeling with tongue out, licking the toilet seat'), 'dice pose humiliation catalog');
+// Dice voluntary safe catalogs + publication completion gates
+assert(app.includes('Change into a different shirt'), 'dice wear safe catalog');
+assert(app.includes('Go to the living room and stand facing the camera.'), 'dice pose safe catalog');
 assert(app.includes('function buildDiceTaskText'), 'client buildDiceTaskText');
 assert(app.includes("Wear: '+String(wear||'')+' | Pose:"), 'combined task format');
+assert(app.includes('function taskAllowsEmptyCompletion'), 'empty-completion gate');
+assert(app.includes('Never downgrade Exposure Dice evidence'), 'dice never self-confirm downgrade');
+assert(!app.includes('Used dirty panties'), 'no degrading dice wear catalog');
+assert(!app.includes('licking the toilet seat'), 'no degrading dice pose catalog');
 assert(!app.includes("'Hoodie only — nothing underneath'"), 'removed forced undress hoodie face');
 
 // API catalog
@@ -89,18 +93,24 @@ assert(apiTasks.includes("self_confirm: 1"), 'api proof type self_confirm');
 assert(apiTasks.includes("id: 'move_living_room'"), 'api seed movement');
 assert(apiTasks.includes("id: 'wear_change_shirt'"), 'api seed clothing');
 var apiPlay = fs.readFileSync(path.join(root, 'api/game-play.js'), 'utf8');
-assert(apiPlay.includes('Used dirty panties'), 'server dice wear humiliation catalog');
+assert(apiPlay.includes('Change into a different shirt'), 'server dice wear safe catalog');
 assert(apiPlay.includes('function buildDiceTaskText'), 'server buildDiceTaskText');
 assert(apiPlay.includes("Wear: ' + wear + ' | Pose: ' + pose + ' | Proof: ' + proof"), 'server combined task format');
+assert(apiPlay.includes('isDiceEvidence'), 'server blocks dice evidence without post');
+assert(!apiPlay.includes('Used dirty panties'), 'server has no degrading dice wear');
 assert(!apiPlay.includes('Hoodie only — nothing underneath'), 'server dice removed forced undress hoodie');
 assert(apiPlay.includes('skip_pending_task'), 'server skip_pending_task action');
 assert(apiPlay.includes('delete_pending_task'), 'server delete_pending_task action');
 assert(apiPlay.includes("status !== 'skipped'") || apiPlay.includes('st !== \'skipped\'') || apiPlay.includes('isInactivePendingStatus'), 'server pending count excludes skipped/deleted');
 
 // All three games still use enricher
-assert(app.includes('enrichLossTaskOptsFromSpawn(diceTaskOpts'), 'dice enricher');
+assert(app.includes('enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId)') || app.includes('enrichLossTaskOptsFromSpawn(diceTaskOpts'), 'dice enricher');
 assert(app.includes('enrichLossTaskOptsFromSpawn(rouTaskOpts'), 'roulette enricher');
-assert(/enrichLossTaskOptsFromSpawn\(lossOpts,/.test(app), 'triki enricher');
+assert(
+  /enrichLossTaskOptsFromSpawn\(lossOpts,/.test(app) ||
+  /enrichLossTaskOptsFromSpawn\(confessOpts,/.test(app),
+  'triki enricher'
+);
 
 // Pin reward path retained
 assert(app.includes('function unlockPinPublicationReward'), 'shared pin reward');

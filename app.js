@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100045 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
+/* Ruinexpose app bundle build 202612100130 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100130';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9150,6 +9150,29 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
       try{if(found && !isInactiveGameTaskStatus(found.status)) syncPendingTaskToServer(found)}catch(eAcc){}
       return found;
     }
+    function taskAllowsEmptyCompletion(task){
+      if(!task) return false;
+      if(typeof isPinPublicationTask==='function' && isPinPublicationTask(task)) return false;
+      // Media / publication proofs always need a published post id.
+      if(task.requireMedia===true) return false;
+      var pt=String(task.proof_type||'').toLowerCase();
+      if(pt==='photo'||pt==='video'||pt==='wall_post'||pt==='link'||pt==='admin_verify') return false;
+      // Exposure Dice wear/pose/proof evidence cannot complete without publication.
+      if(String(task.gameId||'')==='dice' && (task.wear||task.pose||task.proof)) return false;
+      // Confess / humiliating answers complete only after a published confession post id.
+      if(typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(task)) return false;
+      if(typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(task)) return false;
+      if(typeof isCoinsRewardTask==='function' && isCoinsRewardTask(task)) return true;
+      if(String(task.taskKind||'')==='coins_reward') return true;
+      if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(task)) return true;
+      // Pure optional move/wear self-confirm only (requireMedia must stay false).
+      if(task.requireMedia===false && (
+        String(task.taskKind||'')==='self_confirm' ||
+        String(task.proof_type||'')==='self_confirm' ||
+        (typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(task))
+      )) return true;
+      return false;
+    }
     function completeGameTask(taskId, postId){
       var arr=listGameTasksForUser();
       var found=null;
@@ -9167,17 +9190,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
         try{toast('Publish a NEW photo/video to redeem PIN A NEW PUBLICATION')}catch(ePinToast){}
         return null;
       }
-      var allowNoPost=
-        (typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(found)) ||
-        (typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(found)) ||
-        (typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(found)) ||
-        (typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(found)) ||
-        (typeof isCoinsRewardTask==='function' && isCoinsRewardTask(found)) ||
-        found.requireMedia===false ||
-        String(found.taskKind||'')==='self_confirm' ||
-        String(found.taskKind||'')==='coins_reward' ||
-        String(found.proof_type||'')==='self_confirm';
-      if(!allowNoPost && found.requireMedia!==false && !resolvedPost){
+      var allowNoPost=taskAllowsEmptyCompletion(found);
+      if(!allowNoPost && !resolvedPost){
         try{toast('Publish proof before completing this challenge')}catch(eMediaToast){}
         return null;
       }
@@ -9205,6 +9219,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
           renderProgressiveTasks(found.gameId);
         }
       }catch(e){}
+      try{
+        if(found&&found.gameId==='tic_tac_toe') renderGameTasksSection('tic_tac_toe');
+      }catch(eT){}
       return found;
     }
 
@@ -9213,6 +9230,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
       if(typeof taskOrCh==='string'){
         return String(taskOrCh).indexOf('move_')===0||String(taskOrCh).indexOf('wear_')===0;
       }
+      // Publication / media-proof tasks never use the "I did it" shortcut.
+      if(taskOrCh.requireMedia===true) return false;
+      if(typeof isPinPublicationTask==='function' && isPinPublicationTask(taskOrCh)) return false;
+      // Exposure Dice evidence (wear/pose/proof) must go through publication, not self-confirm.
+      if(String(taskOrCh.gameId||'')==='dice' && (taskOrCh.wear||taskOrCh.pose||taskOrCh.proof)) return false;
       if(String(taskOrCh.taskKind||'')==='self_confirm') return true;
       var cid=String(taskOrCh.challengeId||taskOrCh.id||'');
       if(cid.indexOf('move_')===0||cid.indexOf('wear_')===0) return true;
@@ -10628,15 +10650,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
       }
       var doneBtn=document.getElementById('self-confirm-done');
       if(doneBtn) doneBtn.onclick=function(){
-        // Never allow PIN / media-proof rewards through the self-confirm shortcut.
-        if(isPinPublicationTask(task) || (task.requireMedia!==false && !(typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(task)))){
-          toast('This reward needs publication proof — open Publish instead');
-          try{openGameTaskPublish(task)}catch(eOpen){}
-          return;
-        }
-        if(!(typeof isSelfConfirmLossTask==='function' && isSelfConfirmLossTask(task))){
-          toast('This challenge requires proof — use Post proof');
-          try{openGameTaskPublish(task)}catch(eOpen2){}
+        // "I did it" / «Lo hice» never approves activities that need publication evidence.
+        if(!taskAllowsEmptyCompletion(task) || !isSelfConfirmLossTask(task)){
+          toast('This challenge requires publication proof — review and publish first');
+          try{
+            // Clear a polluted self_confirm tag so openGameTaskPublish opens the composer.
+            if(task.requireMedia!==false || task.wear || task.pose || task.proof || String(task.gameId||'')==='dice'){
+              task.requireMedia=true;
+              if(String(task.taskKind||'')==='self_confirm') task.taskKind='';
+              if(String(task.proof_type||'')==='self_confirm') task.proof_type='wall_post';
+              try{
+                var arrFix=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+                persistGameTasksForUser(arrFix);
+              }catch(eFix){}
+            }
+            openGameTaskPublish(task);
+          }catch(eOpen){}
           return;
         }
         var done=completeGameTask(task.id, null);
@@ -10669,12 +10698,26 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100045';
       if(!task){toast('Task not found');return false}
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}
+      // If this activity needs evidence, open the publication form instead of "I did it".
+      if(!taskAllowsEmptyCompletion(task) || !isSelfConfirmLossTask(task)){
+        if(task.requireMedia!==false || task.wear || task.pose || task.proof || String(task.gameId||'')==='dice'){
+          task.requireMedia=true;
+          if(String(task.taskKind||'')==='self_confirm') task.taskKind='';
+          if(String(task.proof_type||'')==='self_confirm') task.proof_type='wall_post';
+          try{
+            var arrOpen=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+            persistGameTasksForUser(arrOpen);
+          }catch(eOpenFix){}
+        }
+        return openGameTaskPublish(task);
+      }
       acceptGameTask(task.id);
       window.__activeGameTaskId=task.id;
       renderSelfConfirmLossTaskPanel(task);
       return true;
     }
     window.isSelfConfirmLossTask=isSelfConfirmLossTask;
+    window.taskAllowsEmptyCompletion=taskAllowsEmptyCompletion;
     window.buildSelfConfirmLossTaskOpts=buildSelfConfirmLossTaskOpts;
     window.openSelfConfirmLossTask=openSelfConfirmLossTask;
     window.skipGameTask=skipGameTask;
@@ -14575,68 +14618,69 @@ async function claimPayPalPack(p){
     window.approveRoulettePack=approveRoulettePack;
     window.dismissRoulettePack=dismissRoulettePack;
 
+    // Voluntary, safe Exposure Dice faces — never humiliation, intimate exposure, fluids, or degrading content.
     var DICE_WEAR=[
-      'Used dirty panties (preferably his mom’s, sister’s or girlfriend’s)',
-      'Bra + panties only',
-      'Full pantyhose or thigh-high stockings with garter',
-      'Short dress or miniskirt with nothing underneath',
-      'Heavy red lipstick + thick black eyeliner + blush',
-      'Bright pink or red nail polish (hands and toes)',
-      'Dog collar with leash hanging',
-      'High heels only (nothing else)',
-      'Blonde or black wig + makeup',
-      'Used cum-stained or piss-stained panties',
-      'Women’s clothes only + white ankle socks + no underwear',
-      'Full sissy makeup + lipstick + mascara + eyeliner'
+      'Change into a different shirt',
+      'Wear a hoodie or jacket over your current top',
+      'Put on a short-sleeved shirt',
+      'Wear a long-sleeved shirt',
+      'Change your outfit combination',
+      'Wear something you normally would not choose',
+      'Remove an optional accessory (hat / watch)',
+      'Choose a different look for this roll',
+      'Wear neat indoor clothes for inspection pose',
+      'Layer up — add one extra clothing item',
+      'Switch to a cleaner / smarter outfit',
+      'Wear the opposite of your current vibe (casual↔dressy)'
     ];
     var DICE_POSE=[
-      'On all fours, ass up, face on the floor',
-      'Kneeling with tongue out, licking the toilet seat',
-      'Sitting on the toilet with legs wide open, showing everything',
-      'Standing against the wall, hands behind head, ass pushed out',
-      'On knees, hands behind back, looking up like a begging dog',
-      'Face pressed against the bathroom mirror with lipstick marks',
-      'Lying on the floor with legs spread, holding a sign',
-      'Squatting over the toilet or floor',
-      'On all fours with a toothbrush or object in the mouth',
-      'Kneeling while kissing and licking the floor',
-      'Bent over the sink or bathtub, ass facing the camera',
-      'Classic “present” position but with tongue out and eyes rolling'
+      'Go to the living room and stand facing the camera.',
+      'Go to your bedroom and hold a calm standing pose.',
+      'Move to another room — somewhere different from where you started.',
+      'Stand in a doorway. Hands at your sides.',
+      'Sit on a chair in a different room. Hands on thighs.',
+      'Step somewhere safe nearby, then hold a still pose.',
+      'Kneel briefly (optional) or stand for inspection. Hands behind your head.',
+      'Wait by a window or mirror. Steady pose.',
+      'Stand for a 20-second hold, then take one clear photo.',
+      'Move to the bathroom (private) and take one clear proof photo.',
+      'Present: hold the pose for inspection.',
+      'Sit on the edge of the bed. Hands on thighs.'
     ];
     var DICE_TASK=[
-      'Front + side + close-up of face photos',
-      '15-second video turning slowly while saying “I’m a pathetic exposed slut”',
-      'Bathroom mirror selfie with the full outfit and makeup',
-      'Photo holding a paper that says the date + “Property of RuiningSubs”',
-      'Post publicly on their X/Twitter account',
-      'Upload to the public gallery of RuiningSubs',
-      'Photo with humiliating text written on chest, stomach or ass (examples: “Toilet”, “Piss pig”, “Exposed faggot”, “Free use”)',
-      'Video of them licking the toilet seat or floor',
-      'Photo/video of them drinking from a glass (water, their own piss, or spit)',
-      'Photo with the dirty panties in their mouth',
-      'Video saying out loud: “I am a disgusting exposed whore who deserves to be ruined”',
-      'Photo of them writing on their body with lipstick or marker and then posting it publicly'
+      'Hold the pose 20 seconds, then take one clear photo and publish it.',
+      'Hold the pose 30 seconds on video, then publish the clip.',
+      'Front photo of the pose. Publish it.',
+      'Front and side photos of the same pose. Publish both.',
+      'Write RUINED on paper, hold it in frame with the pose, photo, publish.',
+      'Count out loud to 15 while holding the pose on video. Publish.',
+      '15s kneeling/standing pose video in this outfit. Publish.',
+      'Three angles of the same pose. Publish all three.',
+      'Screenshot this roll and include it with your proof photo. Publish both.',
+      'Hold 30s, then freeze for a still photo. Publish photo (video optional).',
+      'Caption the post: exposed on RuiningSubs — include wear + pose. Publish.',
+      'Mirror proof: same pose in a mirror selfie. Publish.'
     ];
     var DICE_PROOF=DICE_TASK;
     var DICE_COMPAT=[
-      [0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],
-      [0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],
-      [0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],
-      [0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11]
+      [0,1,3,7,9,10],[0,1,3,7,9,10],[0,1,2,3,4,5,6,7,8,9,10,11],
+      [0,1,3,7,9,10],[0,1,3,7,9,10],[0,1,3,7,9],
+      [0,1,7,9,10],[0,1,3,7,9,10],[0,1,2,4,5,9],
+      [0,1,7,9,10],[0,1,3,7,9,10],[0,1,2,3,7,9,10]
     ];
     var DICE_WHERE=[
-      'Post the proof. No cropping out the humiliation.',
-      'Publish it where the Proof die ordered. No hiding.',
+      'Post it on the Wall.',
+      'Post it on the Feed (timed exposure).',
       'Post it on the Wall with the Exposure Dice badge.',
-      'Public proof only. Soft edits do not count.',
-      'Publish the video or photo exactly as ordered.',
-      'Wall / gallery / X — obey the Proof die. Caption stays raw.',
-      'Post it. Leave the degrading details visible.',
-      'Public proof. Confirm permanence if the roll requires it.',
-      'Upload and leave it findable. No private album escape.',
+      'Publish a photo proof on Wall.',
+      'Publish a video proof on Wall or Feed.',
+      'Wall only — keep the dice roll caption.',
+      'Feed + Wall if you want both.',
+      'Wall only. Confirm permanence if the roll requires it.',
+      'Publish under your profile gallery, then link from Wall.',
       'Post proof and keep the game badge tags.',
-      'Photo/video proof — include Wear + Pose + Proof in the caption.',
-      'Publish it. The dice already decided. You obey.'
+      'Photo proof on Wall — include wear + pose + proof lines.',
+      'Your choice of Wall or Feed — still must be published on the site.'
     ];
     function buildDiceTaskText(wear, pose, proof){
       return 'Wear: '+String(wear||'')+' | Pose: '+String(pose||'')+' | Proof: '+String(proof||'');
@@ -15545,24 +15589,42 @@ async function claimPayPalPack(p){
             });
             window.__pendingDiceChallengeId=spawnId||null;
             var whereTxt=(window.lastDiceRoll&&window.lastDiceRoll.where)||'';
+            var diceDesc=combinedTxt+(whereTxt?('\nWHERE: '+whereTxt):'');
             var diceTaskOpts={
               gameId:'dice',
               sessionId:playId,
               challengeId:spawnId||null,
-              title:'Dice '+[w,p,t].join('-')+' · exposed slut',
-              desc:combinedTxt+(whereTxt?('\n'+whereTxt):''),
-              instructions:combinedTxt+(whereTxt?('\n'+whereTxt):''),
+              title:'Dice '+[w,p,t].join('-')+' · exposed',
+              desc:diceDesc,
+              instructions:diceDesc,
               wear:wearTxt,
               pose:poseTxt,
               proof:proofTxt,
               where:whereTxt,
               badge:'dice',
-              requireMedia:true
+              requireMedia:true,
+              proof_type:'wall_post',
+              taskKind:''
             };
-            // Shared loss-task pool: comment / confess / humiliating question (and existing defs).
+            // Shared pool may offer comment/confess flows with their own publish verification.
+            // Never downgrade Exposure Dice evidence into self-confirm ("I did it") or humiliation.
             try{
               if(spawnId && typeof enrichLossTaskOptsFromSpawn==='function'){
-                diceTaskOpts=enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId);
+                var enrichedDice=enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId);
+                var adoptShared=false;
+                try{
+                  adoptShared=!!(
+                    (typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(enrichedDice)) ||
+                    (typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(enrichedDice))
+                  );
+                }catch(eAdopt){adoptShared=false}
+                if(adoptShared){
+                  diceTaskOpts=enrichedDice;
+                }else{
+                  // Keep voluntary safe dice publication proof linked to this roll.
+                  diceTaskOpts.challengeId=null;
+                  window.__pendingDiceChallengeId=null;
+                }
               }
             }catch(eCmtDice){}
             // Progressive: one challenge per completed roll, max 15 pending, pick any order.
@@ -15583,8 +15645,8 @@ async function claimPayPalPack(p){
       }
       if(!r){toast('Roll first');return}
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
-      var title='Dice '+((r.n||[]).join('-')||'roll')+' · exposed slut';
-      var body=(r.combined||r.task||buildDiceTaskText(r.wear,r.pose,(r.proof||r.task)))+(r.where?('\n'+r.where):'');
+      var title='Dice '+((r.n||[]).join('-')||'roll')+' · exposed';
+      var body=(r.combined||r.task||buildDiceTaskText(r.wear,r.pose,(r.proof||r.task)))+(r.where?('\nWHERE: '+r.where):'');
       var task=assignGameTask({
         gameId:'dice',
         sessionId:r.playId||('dice_'+Date.now()),
@@ -15597,8 +15659,30 @@ async function claimPayPalPack(p){
         proof:(r.proof||''),
         where:r.where||'',
         badge:'dice',
-        requireMedia:true
+        requireMedia:true,
+        proof_type:'wall_post'
       });
+      // Restore publication proof if a prior shared spawn polluted this roll into self-confirm.
+      if(task){
+        task.requireMedia=true;
+        task.title=title;
+        task.desc=body;
+        task.instructions=body;
+        task.wear=r.wear||'';
+        task.pose=r.pose||'';
+        task.proof=r.proof||'';
+        task.where=r.where||'';
+        if(String(task.taskKind||'')==='self_confirm' || String(task.proof_type||'')==='self_confirm'){
+          task.taskKind='';
+          task.challengeId=null;
+        }
+        if(!task.proof_type || task.proof_type==='self_confirm') task.proof_type='wall_post';
+        try{
+          var arrDice=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+          persistGameTasksForUser(arrDice);
+          syncPendingTaskToServer(task);
+        }catch(eDiceFix){}
+      }
       window.__pendingDicePublish={playId:r.playId||'',at:Date.now()};
       openGameTaskPublish(task);
     }
@@ -32138,6 +32222,10 @@ function profileStatsHtml(userPosts, extra){
         'move_living_room','move_bedroom','move_bathroom','move_another_room','move_elsewhere','move_step_outside','move_short_walk',
         'wear_change_shirt','wear_different_outfit','wear_unusual_look','wear_change_combo','wear_remove_accessory','wear_new_look'
       ];
+      // Exposure Dice: voluntary safe publication only — never self-confirm shortcuts or humiliation requirements.
+      if(session && String(session.gameId||'')==='dice'){
+        pool=['defeat_text','comment_on_3_random_posts','confess_something'];
+      }
       var seed=String((session&&session.id)||Date.now());
       var h=0; for(var i=0;i<seed.length;i++) h=(h*31+seed.charCodeAt(i))>>>0;
       return pool[h%pool.length];

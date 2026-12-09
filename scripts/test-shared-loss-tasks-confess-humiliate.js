@@ -71,7 +71,11 @@ assert(app.includes('answerSaved:true') || app.includes('answerSaved=true'), 'pe
 assert(app.includes('questionText'), 'stores assigned question text');
 
 // —— All three games use shared enricher ——
-assert(app.includes("enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId)"), 'dice uses shared enricher');
+assert(
+  app.includes("enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId)") ||
+  app.includes('enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId)'),
+  'dice uses shared enricher'
+);
 assert(app.includes("enrichLossTaskOptsFromSpawn(rouTaskOpts, spawnId)"), 'roulette uses shared enricher');
 assert(
   app.includes('enrichLossTaskOptsFromSpawn(confessOpts,') || app.includes('enrichLossTaskOptsFromSpawn(lossOpts,'),
