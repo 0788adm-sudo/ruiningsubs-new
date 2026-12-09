@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612091920 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612091920';
+/* Ruinexpose app bundle build 202612091947 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612091947';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -12152,42 +12152,54 @@ window.redeemGames2Reward=redeemGames2Reward;
       return true;
     }
     function forceWallProofComposer(){
-      // Reuse the existing New Post form — never the timed Exposure composer.
-      window.__fromNormalFeed=true;
-      window.__wallComposer=true;
-      window.__profilePostMode=true;
-      try{setProfilePostMode({keepFields:true})}catch(e){}
+      // Game/challenge proofs use the timed Feed composer (duration + extend), not permanent Wall.
+      // One posts row → Feed EXTENDED + WALL → GAMES (tags keep GAME identity).
+      window.__fromNormalFeed=false;
+      window.__wallComposer=false;
+      window.__profilePostMode=false;
+      window.__gameTimedPublish=true;
+      try{setExposurePostMode()}catch(e){}
       showPanel('post');
       try{
-        var hide=['post-gender-group','post-duration-group','post-extend-group'];
-        // Keep title visible so the generated challenge title is obvious and editable.
-        var tg=document.getElementById('post-title-group'); if(tg) tg.style.display='block';
-        hide.forEach(function(id){var el=document.getElementById(id);if(el)el.style.display='none'});
+        var show=['post-title-group','post-gender-group','post-duration-group','post-extend-group','post-deletion-tier-group'];
+        show.forEach(function(id){var el=document.getElementById(id);if(el)el.style.display='block'});
         var title=document.getElementById('post-panel-title');
-        if(title) title.textContent='New Post';
+        if(title) title.textContent='Publish Challenge';
         var note=document.getElementById('profile-post-note');
         if(note){
           note.style.display='block';
           if(!window.__pendingComposerPrefill||!window.__pendingComposerPrefill.note){
-            note.innerHTML='<b style="color:#ff6a00">Challenge proof · Wall</b> — add your media, review the text, then Publish. Nothing posts until you confirm.';
+            note.innerHTML='<b style="color:#ff6a00">Challenge proof · Timed Feed</b> — choose duration, add media, review, then Publish. Appears in Feed + WALL → GAMES with the same timer. Nothing posts until you confirm.';
           }
         }
         var btn=document.getElementById('btn-publish');
         if(btn && !(window.__pendingComposerPrefill&&window.__pendingComposerPrefill.btn)) btn.textContent='Publish';
+        // Voluntary proofs default to free deletion unless the task already forced a tier.
+        try{
+          var gp=window.__pendingGamePublish;
+          if(!(gp&&gp.deletion_tier)) setSelectedDeletionTier(selectedDeletionTier||'deletable');
+        }catch(eTier){}
       }catch(e){}
       try{applyPendingComposerPrefill()}catch(e){}
       try{bindGameComposerSync()}catch(e){}
       try{updatePostPanelBackBtn()}catch(e){}
       setTimeout(function(){
         try{
-          window.__wallComposer=true;
-          window.__profilePostMode=true;
-          window.__fromNormalFeed=true;
-          var hide2=['post-gender-group','post-duration-group','post-extend-group'];
-          var tg2=document.getElementById('post-title-group'); if(tg2) tg2.style.display='block';
-          hide2.forEach(function(id){var el=document.getElementById(id);if(el)el.style.display='none'});
+          window.__wallComposer=false;
+          window.__profilePostMode=false;
+          window.__fromNormalFeed=false;
+          window.__gameTimedPublish=true;
+          var show2=['post-title-group','post-gender-group','post-duration-group','post-extend-group','post-deletion-tier-group'];
+          show2.forEach(function(id){var el=document.getElementById(id);if(el)el.style.display='block'});
           var t=document.getElementById('post-panel-title');
-          if(t) t.textContent='New Post';
+          if(t) t.textContent='Publish Challenge';
+          var note2=document.getElementById('profile-post-note');
+          if(note2){
+            note2.style.display='block';
+            if(window.__pendingComposerPrefill&&window.__pendingComposerPrefill.note){
+              note2.innerHTML=window.__pendingComposerPrefill.note;
+            }
+          }
           applyPendingComposerPrefill();
           bindGameComposerSync();
           updatePostPanelBackBtn();
@@ -12259,8 +12271,8 @@ window.redeemGames2Reward=redeemGames2Reward;
         desc:isPinReward?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()):caption,
         tags:tags.join(', '),
         note:isPinReward
-          ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours. Selecting this does not use another spin, roll, or game.')
-          :('Challenge proof · <strong>'+esc(badge.label)+'</strong> · add media, review, then Publish. Editable — stays pending until you publish.'),
+          ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · choose duration, upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours and appears in Feed + WALL → GAMES. Selecting this does not use another spin, roll, or game.')
+          :('Challenge proof · <strong>'+esc(badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed + WALL → GAMES with the same timer. Editable — stays pending until you publish.'),
         btn:isPinReward?'Publish & pin':'Publish',
         requireMedia:!!task.requireMedia
       };
@@ -23311,17 +23323,23 @@ function pendingRouletteTasks(){
     // Far-future / permanent expiry is Wall territory (Hot), not Extend.
     function postHasActiveTimer(p){
       if(!p)return false;
+      // Timed game/challenge proofs keep Extend even when media is video.
+      var isGameTimed=false;
+      try{isGameTimed=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(eG){isGameTimed=false}
       // GoonTok / catalog videos are permanent — never treat as timed exposures.
-      try{
-        if(p._kind==='video' || p.media_type==='video') return false;
-        if(typeof isVideoPost==='function' && isVideoPost(p)) return false;
-        var tg=p.tags||[];
-        if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
-        if(Array.isArray(tg)){
-          tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
-          if(tg.indexOf('video')>=0||tg.indexOf('goontok')>=0) return false;
-        }
-      }catch(e){}
+      // Exception: game proofs published with a Feed timer.
+      if(!isGameTimed){
+        try{
+          if(p._kind==='video' || p.media_type==='video') return false;
+          if(typeof isVideoPost==='function' && isVideoPost(p)) return false;
+          var tg=p.tags||[];
+          if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+          if(Array.isArray(tg)){
+            tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+            if(tg.indexOf('video')>=0||tg.indexOf('goontok')>=0) return false;
+          }
+        }catch(e){}
+      }
       var exp=Number(p.expires||0);
       if(!exp||!isFinite(exp))return false;
       var now=Date.now();
@@ -23731,7 +23749,8 @@ function pendingRouletteTasks(){
       if(!timeless){
         var rem=Number(p.expires||0)-Date.now();
         if(rem>0 && typeof fmt==='function'){
-          timerChip='<span class="nf-timer-chip">⏱ '+esc(fmt(rem))+'</span>';
+          // class "timer" + data-exp so updateTimers / extend sync tick WALL the same as Feed.
+          timerChip='<span class="nf-timer-chip timer" data-exp="'+Number(p.expires)+'">⏱ <span class="t-val">'+esc(fmt(rem))+'</span></span>';
         }
       }else if(hotN>0){
         timerChip='<span class="nf-hot-chip">🔥 '+hotN+'</span>';
@@ -24324,6 +24343,10 @@ function pendingRouletteTasks(){
         }catch(eMap){mapped=[]}
         // Keep only rows that actually match this chip (tag overlap can be noisy).
         mapped=mapped.filter(function(p){
+          if(!p) return false;
+          // Timed game proofs expire out of WALL GAMES — never keep a permanent leftover.
+          var exp=Number(p.expires||0);
+          if(exp>0 && exp<=Date.now()) return false;
           if(kind==='tasks') return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p);
           if(kind==='normal') return typeof isWallNormalPost==='function'&&isWallNormalPost(p);
           return typeof isWallTextPost==='function'&&isWallTextPost(p);
@@ -27548,22 +27571,58 @@ function pendingRouletteTasks(){
           // and looked "done" while most Wall content was still pages away.
           offset=Math.max(0, Number(offset)||0);
           limit=Math.max(12, Math.min(80, Number(limit)||40));
+          // Permanent Wall-tagged rows. Live timed game proofs merge in on page 0 (same posts.id).
           var WALL_SB_FILTER='expires_at=is.null&or=(tags.cs.%7Bnormal_feed%7D,tags.cs.%7Bconfession%7D,tags.cs.%7Bconfessions%7D,tags.cs.%7Bwall_text%7D,tags.cs.%7Bconfession_post%7D,tags.cs.%7Bgenerated_id%7D,tags.cs.%7Bgenerated_pea%7D,tags.cs.%7Bidcard%7D,tags.cs.%7Bpea%7D,tags.cs.%7Broulette%7D,tags.cs.%7Bdice%7D,tags.cs.%7Btic_tac_toe%7D,tags.cs.%7Bpublic_task%7D,tags.cs.%7Bchallenge_proof%7D,tags.cs.%7Bprofile_gallery%7D)&order=created_at.desc&offset='+offset;
           function pack(rows, ok){
             rows=Array.isArray(rows)?rows:[];
             // ok:false means transport/timeout/error — must NOT flip __wallDone.
             return {rawCount:rows.length, mapped:mapWallRows(rows), ok:ok!==false};
           }
+          function fetchTimedGameWallPage(){
+            // Separate query — do not loosen the permanent Wall page into all Extended posts.
+            var nowIso=new Date().toISOString();
+            var gameOr='tags.cs.{roulette},tags.cs.{roulette_task},tags.cs.{dice},tags.cs.{exposure_dice},tags.cs.{tic_tac_toe},tags.cs.{ttt_challenge},tags.cs.{challenge_proof},tags.cs.{public_task},tags.cs.{game_badge_roulette},tags.cs.{game_badge_dice},tags.cs.{game_badge_ttt},tags.cs.{game_badge_challenge}';
+            var gameLimit=Math.max(12, Math.min(40, limit||40));
+            function viaPublic(){
+              if(typeof fetchPublicSbPosts!=='function') return Promise.resolve([]);
+              var qs='expires_at=gt.'+encodeURIComponent(nowIso)
+                +'&or=(tags.cs.%7Broulette%7D,tags.cs.%7Broulette_task%7D,tags.cs.%7Bdice%7D,tags.cs.%7Bexposure_dice%7D,tags.cs.%7Btic_tac_toe%7D,tags.cs.%7Bttt_challenge%7D,tags.cs.%7Bchallenge_proof%7D,tags.cs.%7Bpublic_task%7D,tags.cs.%7Bgame_badge_roulette%7D,tags.cs.%7Bgame_badge_dice%7D,tags.cs.%7Bgame_badge_ttt%7D,tags.cs.%7Bgame_badge_challenge%7D)'
+                +'&order=created_at.desc&offset=0';
+              return Promise.resolve(fetchPublicSbPosts(qs, gameLimit)).catch(function(){return []});
+            }
+            function viaSb(){
+              if(typeof sb==='undefined' || !sb) return Promise.resolve([]);
+              return sbQueryTimeout(
+                sb.from('posts').select(WALL_SB_COLS).gt('expires_at', nowIso).or(gameOr).order('created_at',{ascending:false}).range(0, gameLimit-1).then(function(res){
+                  if(res&&res.error) return [];
+                  return (res&&res.data)||[];
+                }),
+                5000,
+                []
+              ).catch(function(){return []});
+            }
+            return viaPublic().then(function(rows){
+              if(rows&&rows.length) return rows;
+              return viaSb();
+            }).catch(function(){return viaSb()});
+          }
+          function withTimedGames(rows, ok){
+            rows=Array.isArray(rows)?rows:[];
+            if(offset!==0) return Promise.resolve(pack(rows, ok));
+            return fetchTimedGameWallPage().then(function(extra){
+              return pack(rows.concat(extra||[]), ok);
+            }).catch(function(){return pack(rows, ok)});
+          }
           if(typeof fetchPublicSbPosts==='function'){
             return Promise.resolve(fetchPublicSbPosts(WALL_SB_FILTER, limit))
-              .then(function(rows){return pack(rows, true)})
-              .catch(function(){return pack([], false)});
+              .then(function(rows){return withTimedGames(rows, true)})
+              .catch(function(){return withTimedGames([], false)});
           }
           if(typeof sb==='undefined' || !sb) return Promise.resolve(pack([], false));
           return sbQueryTimeout(
             sb.from('posts').select(WALL_SB_COLS).is('expires_at', null).or('tags.cs.{normal_feed},tags.cs.{confession},tags.cs.{confessions},tags.cs.{wall_text},tags.cs.{confession_post},tags.cs.{generated_id},tags.cs.{generated_pea},tags.cs.{idcard},tags.cs.{pea},tags.cs.{roulette},tags.cs.{dice},tags.cs.{tic_tac_toe},tags.cs.{public_task},tags.cs.{challenge_proof},tags.cs.{profile_gallery}').order('created_at',{ascending:false}).range(offset, offset+limit-1).then(function(res){
-              if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return pack([], false); }
-              return pack((res&&res.data)||[], true);
+              if(res&&res.error){ try{noteSupabaseOutage(res.error)}catch(e){} return withTimedGames([], false); }
+              return withTimedGames((res&&res.data)||[], true);
             }),
             7000,
             pack([], false)
@@ -33727,6 +33786,18 @@ function postCardHtml(p, compact){
           if(media.indexOf('1792566465151')>=0)return false;
           return true;
         });
+        // Same expiry purge for WALL memory — timed game proofs must not linger as permanent copies.
+        try{
+          var wallChanged=false;
+          normalFeedPosts=(normalFeedPosts||[]).filter(function(p){
+            if(p&&p.expires>0 && p.expires<=now){ wallChanged=true; return false; }
+            return true;
+          });
+          if(wallChanged){
+            try{writePostCache('rs_wall_cache', normalFeedPosts)}catch(eC){}
+            try{renderNormalFeed({force:true,keepVisible:true})}catch(eR){}
+          }
+        }catch(eWallExp){}
       }catch(e){}
       try{renderHomeVideos()}catch(e){}
       // dedupe by id (prevents double ID card posts)
@@ -35917,8 +35988,9 @@ async function onIdFace(e){
       window.__fromNormalFeed=false;
       window.__wallComposer=false;
       // Leaving game-proof mode — hide game back arrow unless a pending game publish remains.
-      if(!(window.__pendingGamePublish||window.__activeGameTaskId)){
+      if(!(window.__pendingGamePublish||window.__activeGameTaskId||window.__gameTimedPublish)){
         try{window.__composerReturn=null;localStorage.removeItem('rs_composer_return')}catch(e){}
+        try{window.__gameTimedPublish=false}catch(e2){}
       }
       try{updatePostPanelBackBtn()}catch(e){}
       try{hideAllPostsGuestInvite()}catch(e){}
@@ -35992,15 +36064,24 @@ async function onIdFace(e){
           if(typeof validateGameProofBeforePublish==='function' && !validateGameProofBeforePublish()) return;
         }
       }catch(e){}
-      var profileMode=window.__profilePostMode===true;
+      // Game/challenge media proofs are timed Feed posts (never permanent Wall profileMode).
+      var isGameTimedPub=!!(window.__pendingGamePublish||window.__gameTimedPublish||window.__activeGameTaskId);
+      if(isGameTimedPub){
+        window.__profilePostMode=false;
+        window.__wallComposer=false;
+        window.__fromNormalFeed=false;
+        window.__gameTimedPublish=true;
+      }
+      var profileMode=window.__profilePostMode===true && !isGameTimedPub;
       var rawDesc=(document.getElementById('new-desc')&&document.getElementById('new-desc').value||'').trim();
       var titleInput=(document.getElementById('new-title')&&document.getElementById('new-title').value||'').trim();
       var title;
-      if(profileMode){
-        // Game proofs keep the generated challenge title from New Post; plain Wall uses first line / Photo.
-        if(window.__pendingGamePublish && titleInput){
-          title=titleInput.slice(0,90);
-        }else if(rawDesc){
+      if(isGameTimedPub && titleInput){
+        // Keep generated challenge title on timed game proofs.
+        title=titleInput.slice(0,90);
+      }else if(profileMode){
+        // Plain Wall uses first line / Photo.
+        if(rawDesc){
           title=rawDesc.split(/\n/)[0].trim().slice(0,60) || 'Status';
         } else {
           title='Photo';
@@ -36011,11 +36092,12 @@ async function onIdFace(e){
       var desc=document.getElementById('new-desc').value.trim();
       var tags=document.getElementById('new-tags').value.split(',').map(function(t){return t.trim().replace(/^#/,'')}).filter(Boolean);
       if(!profileMode && (!title||title.length<3)){toast('Title min 3');return}
-      if(!profileMode && !photos.length){toast('Add at least 1 photo');return}
+      // Timed game proofs may require media via validateGameProofBeforePublish; Feed exposures always need a photo.
+      if(!profileMode && !isGameTimedPub && !photos.length){toast('Add at least 1 photo');return}
       // All Posts public photo posts require a photo; game proofs keep their own media rules.
-      var isGameProofPub=!!(window.__pendingGamePublish||window.__activeGameTaskId||(window.__pendingComposerPrefill&&window.__pendingComposerPrefill.requireMedia));
+      var isGameProofPub=!!(window.__pendingGamePublish||window.__activeGameTaskId||window.__gameTimedPublish||(window.__pendingComposerPrefill&&window.__pendingComposerPrefill.requireMedia));
       if(profileMode && !isGameProofPub && !photos.length){toast('Add at least 1 photo for All Posts');return}
-      if(profileMode && isGameProofPub && !photos.length && !desc){toast('Write a status or add at least 1 photo');return}
+      if((profileMode||isGameTimedPub) && isGameProofPub && !photos.length && !desc){toast('Write a status or add at least 1 photo');return}
       if(!currentUser||!currentUser.name){toast('Wait — user not ready');return}
       if(window.__publishing){toast('Already publishing…');return}
       window.__publishing=true;
@@ -36070,8 +36152,11 @@ async function onIdFace(e){
           }
         }catch(e){}
         var hasUploadedVideo=uploaded.some(function(u){return /\.mp4|\.webm|\.mov|\.m4v/i.test(String(u||''))});
-        var pubTags=(function(){var g=selectedGender||'man';var base=profileMode?(tags.concat(['profile_gallery','normal_feed'])):((tags.length?tags.slice():['exposed']));if(!profileMode){base=base.filter(function(x){return String(x).indexOf('gender_')!==0 && String(x).indexOf('ext_')!==0 && String(x).indexOf('album:')!==0 && String(x).indexOf('del:')!==0});base.push('gender_'+g);if(base.indexOf(g)<0)base.push(g);base.push('ext_'+(selectedExtendAmount||1440));}if(albumTag)base.push(albumTag);base=withDeletionTierTag(base,delTier);try{var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';if(base.indexOf(acct)<0)base.push(acct);var aid='';try{aid=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'')}catch(eA){}if(aid&&base.indexOf('anon_id:'+aid.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40))<0)base.push('anon_id:'+aid.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40));try{var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';if(perm&&base.indexOf('uid:'+perm)<0)base.push('uid:'+String(perm).slice(0,64));}catch(eUid){}}catch(eAc){}try{var gpub=window.__pendingGamePublish;if(gpub&&gpub.badge&&RS_GAME_BADGES[gpub.badge]){var bt=RS_GAME_BADGES[gpub.badge].tag;if(base.indexOf(bt)<0)base.push(bt);}if(gpub&&gpub.game==='roulette'&&base.indexOf('roulette_task')<0)base.push('roulette_task');if(gpub&&gpub.game==='dice'&&base.indexOf('exposure_dice')<0)base.push('exposure_dice');if(gpub&&gpub.game==='tic_tac_toe'&&base.indexOf('ttt_challenge')<0)base.push('ttt_challenge');if(gpub&&(gpub.game==='challenges'||gpub.badge==='challenges')&&base.indexOf('challenge_proof')<0)base.push('challenge_proof');if(gpub&&gpub.game_origin&&base.indexOf('game_origin:'+gpub.game_origin)<0)base.push('game_origin:'+gpub.game_origin);if(gpub&&gpub.taskId&&base.indexOf('game_task:'+String(gpub.taskId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40))<0)base.push('game_task:'+String(gpub.taskId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40));}catch(eG){}try{if(hasUploadedVideo){if(base.indexOf('video')<0)base.push('video');if(base.indexOf('goontok')<0)base.push('goontok');if(uploadPoster&&typeof withVthumbTag==='function')base=withVthumbTag(base,uploadPoster);}}catch(eV){}return base.filter(function(x,i,a){return x&&a.indexOf(x)===i});})();
+        // Timed game proofs always get Feed expiry (even with video). Permanent Wall/GoonTok videos stay null.
+        var useTimedExpiry=!!isGameTimedPub || !(profileMode || hasUploadedVideo);
+        var pubTags=(function(){var g=selectedGender||'man';var base=profileMode?(tags.concat(['profile_gallery','normal_feed'])):((tags.length?tags.slice():['exposed']));if(!profileMode){base=base.filter(function(x){return String(x).indexOf('gender_')!==0 && String(x).indexOf('ext_')!==0 && String(x).indexOf('album:')!==0 && String(x).indexOf('del:')!==0});base.push('gender_'+g);if(base.indexOf(g)<0)base.push(g);base.push('ext_'+(selectedExtendAmount||1440));if(isGameTimedPub&&base.indexOf('normal_feed')<0)base.push('normal_feed');}if(albumTag)base.push(albumTag);base=withDeletionTierTag(base,delTier);try{var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';if(base.indexOf(acct)<0)base.push(acct);var aid='';try{aid=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'')}catch(eA){}if(aid&&base.indexOf('anon_id:'+aid.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40))<0)base.push('anon_id:'+aid.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40));try{var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';if(perm&&base.indexOf('uid:'+perm)<0)base.push('uid:'+String(perm).slice(0,64));}catch(eUid){}}catch(eAc){}try{var gpub=window.__pendingGamePublish;if(gpub&&gpub.badge&&RS_GAME_BADGES[gpub.badge]){var bt=RS_GAME_BADGES[gpub.badge].tag;if(base.indexOf(bt)<0)base.push(bt);}if(gpub&&gpub.game==='roulette'&&base.indexOf('roulette_task')<0)base.push('roulette_task');if(gpub&&gpub.game==='dice'&&base.indexOf('exposure_dice')<0)base.push('exposure_dice');if(gpub&&gpub.game==='tic_tac_toe'&&base.indexOf('ttt_challenge')<0)base.push('ttt_challenge');if(gpub&&(gpub.game==='challenges'||gpub.badge==='challenges')&&base.indexOf('challenge_proof')<0)base.push('challenge_proof');if(gpub&&gpub.game_origin&&base.indexOf('game_origin:'+gpub.game_origin)<0)base.push('game_origin:'+gpub.game_origin);if(gpub&&gpub.taskId&&base.indexOf('game_task:'+String(gpub.taskId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40))<0)base.push('game_task:'+String(gpub.taskId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40));}catch(eG){}try{if(hasUploadedVideo){if(base.indexOf('video')<0)base.push('video');if(!isGameTimedPub&&base.indexOf('goontok')<0)base.push('goontok');if(uploadPoster&&typeof withVthumbTag==='function')base=withVthumbTag(base,uploadPoster);}}catch(eV){}return base.filter(function(x,i,a){return x&&a.indexOf(x)===i});})();
         // Video Wall posts are permanent clips (same as GoonTok composer) — no Extend timer.
+        // Timed game proofs keep the Feed timer even when media is video.
         if(hasUploadedVideo){
           try{imageField=uploaded.filter(function(u){return /\.mp4|\.webm|\.mov|\.m4v/i.test(String(u||''))})[0]||uploaded[0]||imageField}catch(e){}
         }
@@ -36081,8 +36166,8 @@ async function onIdFace(e){
           description:desc||'',
           tags:pubTags,
           image_url:imageField,
-          expires_at:(profileMode || hasUploadedVideo) ? null : new Date(Date.now()+Math.max(15,selectedCreateMin||60)*60000).toISOString(),
-          extend_amount:(profileMode || hasUploadedVideo) ? 0 : (selectedExtendAmount||1440),
+          expires_at:useTimedExpiry ? new Date(Date.now()+Math.max(15,selectedCreateMin||60)*60000).toISOString() : null,
+          extend_amount:useTimedExpiry ? (selectedExtendAmount||1440) : 0,
           deletion_tier:delTier,
           free_deletion_enabled: delTier==='deletable',
           views:0,likes_count:0,extensions_count:0,saves_count:0,downloads_count:0
@@ -36158,7 +36243,7 @@ async function onIdFace(e){
         }
         if(!row || !row.id) throw new Error('Post did not save. The server is busy, try again.');
         // Ensure posts.extend_amount matches Extend amount (not the 360 DB default / cooldown).
-        if(!(profileMode || hasUploadedVideo)){
+        if(useTimedExpiry){
           try{
             var wantExt=Number(payload.extend_amount)||0;
             if(!(wantExt>0)){
@@ -36209,12 +36294,16 @@ async function onIdFace(e){
               if(localTags.indexOf('profile_gallery')<0)localTags.push('profile_gallery');
               if(localTags.indexOf('normal_feed')<0)localTags.push('normal_feed');
             }
+            if(isGameTimedPub && Array.isArray(localTags) && localTags.indexOf('normal_feed')<0) localTags.push('normal_feed');
             var imgs=mergePostImages(row.image_url||payload.image_url||'', localTags, uploaded.concat(extractAlbumMarker(row.description||payload.description||'')));
+            var localExpires=useTimedExpiry
+              ? (row.expires_at?new Date(row.expires_at).getTime():(payload.expires_at?new Date(payload.expires_at).getTime():0))
+              : 0;
             var local={
               id:row.id,user:row.username,title:row.title,desc:stripAlbumMarker(row.description||payload.description||''),tags:localTags,
               created:new Date(row.created_at||Date.now()).getTime(),
-              expires:profileMode ? 0 : (row.expires_at?new Date(row.expires_at).getTime():null),
-              views:0,likes:0,extensions:0,extendAmount:profileMode ? 0 : (function(){var n=0;try{n=resolveExtendAmountMinutes(row,localTags)}catch(e){}if(!(n>0))n=Number(row.extend_amount||row.extend_mins||payload.extend_amount||selectedExtendAmount)||0;return n>0?n:1440})(),
+              expires:localExpires,
+              views:0,likes:0,extensions:0,extendAmount:useTimedExpiry ? (function(){var n=0;try{n=resolveExtendAmountMinutes(row,localTags)}catch(e){}if(!(n>0))n=Number(row.extend_amount||row.extend_mins||payload.extend_amount||selectedExtendAmount)||0;return n>0?n:1440})() : 0,
               extenders:[],likedBy:[],image:row.image_url,images:imgs,featuredUntil:0,
               savesCount:0,downloadsCount:0,reactions:{},_needImg:false,_imgFail:false,
               deletionTier:normalizeDeletionTier(row.deletion_tier)||delTier||'deletable',
@@ -36419,6 +36508,7 @@ async function onIdFace(e){
           window.__pendingComposerPrefill=null;
           window.__activeGameTaskId=null;
           window.__composerReturn=null;
+          window.__gameTimedPublish=false;
           try{localStorage.removeItem('rs_pending_composer_prefill')}catch(eL){}
           try{localStorage.removeItem('rs_pending_game_publish')}catch(eL2){}
           try{localStorage.removeItem('rs_active_game_task')}catch(eL3){}
@@ -36431,7 +36521,7 @@ async function onIdFace(e){
             window.__lastPinPublishOk=false;
           }else{
             toast((isGameTaskPub||isRoulettePub)
-              ? ('Published to Wall → Tasks · ID '+(row&&row.id?row.id:''))
+              ? ('Published to Feed + WALL → GAMES · ID '+(row&&row.id?row.id:'')+' · same timer in both')
               : ('Published in Extended · ID '+(row&&row.id?row.id:'')+' · visible to everyone while the timer runs'));
           }
         }
@@ -36453,7 +36543,11 @@ async function onIdFace(e){
         }catch(e){}
         if(isGameTaskPub||isRoulettePub){
           try{setExposurePostMode()}catch(e){}
-          try{showPanel('wall');setWallFilter('tasks');loadNormalFeed()}catch(e){}
+          try{window.__gameTimedPublish=false}catch(eG){}
+          try{renderPosts({force:true})}catch(eR){}
+          try{renderNormalFeed({force:true,keepVisible:true})}catch(eW){}
+          // Timed game proofs live primarily on Feed; WALL → GAMES shows the same post id.
+          try{showPanel('feed')}catch(eF){}
           return;
         }
         if(profileMode){
@@ -36543,7 +36637,12 @@ async function onIdFace(e){
       touch(posts); touch(normalFeedPosts); touch(window.__videoCache);
       try{
         document.querySelectorAll('[data-pid="'+id.replace(/"/g,'')+'"] .nf-timer-chip,[data-normal-post-id="'+id.replace(/"/g,'')+'"] .nf-timer-chip').forEach(function(chip){
-          if(expires && typeof fmt==='function') chip.textContent='⏱ '+fmt(Number(expires)-Date.now());
+          if(!expires || typeof fmt!=='function') return;
+          chip.setAttribute('data-exp', String(expires));
+          var txt=fmt(Number(expires)-Date.now());
+          var v=chip.querySelector('.t-val');
+          if(v) v.textContent=txt;
+          else chip.textContent='⏱ '+txt;
         });
       }catch(e){}
     }
