@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612101845"/>
+  <meta name="rs-app-build" content="202612101920"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612101845';
+  window.__RS_APP_BUILD='202612101920';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1215,12 +1215,53 @@
     .wall-confessions-expanded textarea:focus{outline:none;border-color:rgba(255,106,0,.55);box-shadow:0 0 0 2px rgba(255,106,0,.18)}
     .wall-confessions-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 10px;font-size:11px;color:#9a9aa3;font-weight:700}
     .wall-confessions-hint{color:#c4b5fd}
-    .wall-confessions-tiers{display:grid;gap:8px;margin:0 0 12px}
+    .wall-confessions-tiers{display:grid;gap:8px;margin:0}
     .wall-conf-tier{text-align:left;border:1px solid #2a2a32;background:#121218;color:#cfcfd6;border-radius:12px;padding:10px 12px;cursor:pointer;touch-action:manipulation}
     .wall-conf-tier b{display:block;font-size:12px;letter-spacing:.4px;margin-bottom:3px;color:#fff}
     .wall-conf-tier i{display:block;font-style:normal;font-size:11px;line-height:1.35;color:#9a9aa3;font-weight:600}
     .wall-conf-tier.on{border-color:rgba(255,106,0,.55);background:linear-gradient(135deg,rgba(124,58,237,.22),rgba(255,106,0,.12));box-shadow:0 0 14px rgba(124,58,237,.2)}
     .wall-conf-tier.on b{color:#ffb35c}
+    .wall-confessions-tier-picker{margin:0 0 12px}
+    .wall-conf-tier-trigger{
+      width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+      text-align:left;border:1px solid rgba(167,139,250,.35);border-radius:14px;padding:12px 14px;
+      background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(8,8,12,.88));
+      color:#e8e8ef;cursor:pointer;touch-action:manipulation;min-height:52px;
+    }
+    .wall-conf-tier-trigger:hover,.wall-conf-tier-trigger:focus{
+      border-color:rgba(255,106,0,.5);outline:none;box-shadow:0 0 0 2px rgba(124,58,237,.2);
+    }
+    .wall-conf-tier-trigger-label{flex:1;min-width:0}
+    .wall-conf-tier-trigger-label b{display:block;font-size:13px;font-weight:900;letter-spacing:.2px;color:#ffb35c;margin:0 0 2px}
+    .wall-conf-tier-trigger-label i{display:block;font-style:normal;font-size:11px;line-height:1.35;color:#9a9aa3;font-weight:600}
+    .wall-conf-tier-trigger-chevron{flex-shrink:0;color:#c4b5fd;font-size:14px;font-weight:900;transform:translateY(1px)}
+    #wall-conf-tier-sheet{
+      position:fixed;inset:0;z-index:12250;display:flex;align-items:flex-end;justify-content:center;
+      pointer-events:none;opacity:0;visibility:hidden;
+      transition:opacity .22s ease,visibility .22s ease;
+    }
+    #wall-conf-tier-sheet.on{pointer-events:auto;opacity:1;visibility:visible}
+    .wall-conf-tier-sheet-backdrop{
+      position:absolute;inset:0;background:rgba(0,0,0,.58);border:0;padding:0;margin:0;cursor:pointer;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .wall-conf-tier-sheet-panel{
+      position:relative;z-index:1;width:min(520px,100%);max-height:min(78vh,560px);overflow:auto;
+      background:linear-gradient(180deg,#16121f 0%,#101016 42%,#0c0c10 100%);
+      border:1px solid rgba(167,139,250,.35);border-bottom:0;
+      border-radius:20px 20px 0 0;padding:10px 16px max(18px,env(safe-area-inset-bottom));
+      box-shadow:0 -16px 40px rgba(0,0,0,.5),0 0 28px rgba(124,58,237,.18);
+      transform:translateY(110%);
+      transition:transform .28s cubic-bezier(.22,.9,.28,1);
+    }
+    #wall-conf-tier-sheet.on .wall-conf-tier-sheet-panel{transform:translateY(0)}
+    .wall-conf-tier-sheet-handle{
+      width:42px;height:4px;border-radius:99px;background:rgba(196,181,253,.45);
+      margin:2px auto 12px;
+    }
+    .wall-conf-tier-sheet-title{
+      font-size:14px;font-weight:900;letter-spacing:.3px;color:#f3e8ff;margin:0 0 12px;text-align:center;
+    }
     .wall-confessions-actions{display:flex;gap:8px}
     .wall-confessions-actions .btn{flex:1;min-height:44px;font-weight:900;border-radius:12px}
     #explore-normal-posts.wall-text-mode{
@@ -5128,7 +5169,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
                 <div class="wall-confessions-q-tools" id="wall-confessions-q-tools" role="group" aria-label="Confession prompts">
                   <button type="button" class="wall-conf-q-btn wall-conf-q-text" id="btn-wall-confession-enter-q" title="Next question" aria-label="Next question">➡️ Next question</button>
                   <button type="button" class="wall-conf-q-btn" id="btn-wall-confession-next-q" title="Next question" aria-label="Next question" hidden>➡️</button>
-                  <button type="button" class="wall-conf-q-btn wall-conf-q-skip" id="btn-wall-confession-skip" title="Skip this question" aria-label="Skip this question" hidden>✕</button>
+                  <button type="button" class="wall-conf-q-btn wall-conf-q-skip" id="btn-wall-confession-skip" title="Close question" aria-label="Close question" hidden>✕</button>
                 </div>
               </div>
               <button type="button" class="wall-confessions-back-free" id="btn-wall-confession-free" hidden>← Write freely · What’s on your mind?</button>
@@ -5145,18 +5186,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
                   <span id="wall-confession-count">0 / 4000</span>
                   <span class="wall-confessions-hint">Anonymous · text only · no expiration</span>
                 </div>
-                <div class="wall-confessions-tiers" role="radiogroup" aria-label="Publication management">
-                  <button type="button" class="wall-conf-tier on" data-tier="deletable" aria-pressed="true">
-                    <b>FREE DELETE</b>
-                    <i>You can delete your own publication for free.</i>
-                  </button>
-                  <button type="button" class="wall-conf-tier" data-tier="locked" aria-pressed="false">
-                    <b>LOCKED</b>
-                    <i>You cannot delete it through the normal free delete action. Admin moderation still works.</i>
-                  </button>
-                  <button type="button" class="wall-conf-tier" data-tier="permanent" aria-pressed="false">
-                    <b>PERMANENT</b>
-                    <i>No expiration. Stays published until an authorized removal.</i>
+                <div class="wall-confessions-tier-picker">
+                  <button type="button" class="wall-conf-tier-trigger" id="btn-wall-confession-tier" aria-haspopup="dialog" aria-expanded="false" aria-controls="wall-conf-tier-sheet">
+                    <span class="wall-conf-tier-trigger-label">
+                      <b id="wall-conf-tier-selected-title">FREE DELETE</b>
+                      <i id="wall-conf-tier-selected-desc">You can delete your own publication for free.</i>
+                    </span>
+                    <span class="wall-conf-tier-trigger-chevron" aria-hidden="true">▴</span>
                   </button>
                 </div>
                 <div class="wall-confessions-actions">
@@ -6392,7 +6428,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612101845';
+    window.__RS_APP_BUILD='202612101920';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6447,8 +6483,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612101845';
-    var CHUNKS=["/dice-modes.js", "/app.202612101845.p0.js", "/app.202612101845.p1.js", "/app.202612101845.p2.js", "/app.202612101845.p3.js", "/app.202612101845.p4.js", "/app.202612101845.p5.js", "/app.202612101845.p6.js", "/app.202612101845.p7.js", "/app.202612101845.p8.js"];
+    var BUILD='202612101920';
+    var CHUNKS=["/dice-modes.js", "/app.202612101920.p0.js", "/app.202612101920.p1.js", "/app.202612101920.p2.js", "/app.202612101920.p3.js", "/app.202612101920.p4.js", "/app.202612101920.p5.js", "/app.202612101920.p6.js", "/app.202612101920.p7.js", "/app.202612101920.p8.js"];
 
     function paintEntered(){
       try{
@@ -6661,6 +6697,28 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     loadAppChunks(CHUNKS, '/app.'+BUILD+'.js');
   })();
 </script>
+
+  <div id="wall-conf-tier-sheet" aria-hidden="true">
+    <button type="button" class="wall-conf-tier-sheet-backdrop" data-tier-sheet-close="1" aria-label="Close deletion options"></button>
+    <div class="wall-conf-tier-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="wall-conf-tier-sheet-title">
+      <div class="wall-conf-tier-sheet-handle" aria-hidden="true"></div>
+      <div class="wall-conf-tier-sheet-title" id="wall-conf-tier-sheet-title">Deletion mode</div>
+      <div class="wall-confessions-tiers" id="wall-conf-tier-sheet-options" role="radiogroup" aria-label="Publication management">
+        <button type="button" class="wall-conf-tier on" data-tier="deletable" aria-pressed="true">
+          <b>FREE DELETE</b>
+          <i>You can delete your own publication for free.</i>
+        </button>
+        <button type="button" class="wall-conf-tier" data-tier="locked" aria-pressed="false">
+          <b>LOCKED</b>
+          <i>You cannot delete it through the normal free delete action. Admin moderation still works.</i>
+        </button>
+        <button type="button" class="wall-conf-tier" data-tier="permanent" aria-pressed="false">
+          <b>PERMANENT</b>
+          <i>No expiration. Stays published until an authorized removal.</i>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <div id="edit-profile-modal" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" onclick="if(event.target===this)closeEditProfileModal()">
     <div class="edit-profile-sheet" onclick="event.stopPropagation()">

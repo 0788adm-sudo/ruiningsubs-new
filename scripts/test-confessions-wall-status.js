@@ -31,9 +31,14 @@ assert(html.includes('Write something…') || html.includes('Write something...'
 assert(html.includes('id="btn-wall-confession-publish"') && html.includes('>PUBLISH<'), 'PUBLISH button');
 assert(html.includes('id="btn-wall-confession-cancel"'), 'Cancel option');
 assert(html.includes('id="btn-wall-confession-enter-q"') && /Next question/.test(html), 'enter question-mode control');
-assert(html.includes('id="btn-wall-confession-next-q"') && html.includes('id="btn-wall-confession-skip"'), 'next + skip controls');
+assert(html.includes('id="btn-wall-confession-next-q"') && html.includes('id="btn-wall-confession-skip"'), 'next + close controls');
+assert(/Close question/.test(html), 'X closes question (does not advance)');
 assert(html.includes('id="btn-wall-confession-free"') && /Write freely/.test(html), 'back to free-text control');
 assert(html.includes('FREE DELETE') && html.includes('LOCKED') && html.includes('PERMANENT'), 'three publication management options');
+assert(html.includes('id="btn-wall-confession-tier"') && html.includes('id="wall-conf-tier-sheet"'), 'deletion tier bottom sheet trigger + panel');
+assert(app.includes('openWallConfessionTierSheet') && app.includes('closeWallConfessionTierSheet'), 'tier sheet helpers');
+assert(/setWallConfessionComposerMode\('free'/.test(app) && /btn-wall-confession-skip/.test(app), 'X returns to free mode');
+assert(!/skipQ\.addEventListener\([\s\S]{0,120}advanceWallConfessionQuestion\(\{skip:true/.test(app), 'X no longer advances to next question');
 assert(html.includes('Text only · no expiration') || html.includes('no expiration'), 'no-expiration copy');
 assert(!/No photo required/.test(html), 'composer hint does not say No photo');
 assert(app.includes('function publishConfessionStatus') && app.includes('function setupWallConfessionsComposer'), 'status publish + wire helpers');

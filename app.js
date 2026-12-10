@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101845 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101845';
+/* Ruinexpose app bundle build 202612101920 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101920';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -26022,6 +26022,7 @@ function pendingRouletteTasks(){
       if(expanded) expanded.hidden=true;
       if(collapsed) collapsed.hidden=false;
       clearWallConfessionDraft();
+      try{closeWallConfessionTierSheet()}catch(eCloseTier){}
       try{setWallConfessionComposerMode('free',{clearDraft:false})}catch(eM){
         wallConfessionComposerMode='free';
         wallConfessionActiveQuestion='';
@@ -26046,15 +26047,70 @@ function pendingRouletteTasks(){
         autoGrowWallConfessionTextarea();
       }
     }
+    var WALL_CONFESSION_TIER_META={
+      deletable:{title:'FREE DELETE', desc:'You can delete your own publication for free.'},
+      locked:{title:'LOCKED', desc:'You cannot delete it through the normal free delete action. Admin moderation still works.'},
+      permanent:{title:'PERMANENT', desc:'No expiration. Stays published until an authorized removal.'}
+    };
+    function wallConfessionTierMeta(tier){
+      tier=normalizeDeletionTier(tier)||'deletable';
+      return WALL_CONFESSION_TIER_META[tier]||WALL_CONFESSION_TIER_META.deletable;
+    }
+    function syncWallConfessionTierTrigger(tier){
+      var meta=wallConfessionTierMeta(tier);
+      var title=document.getElementById('wall-conf-tier-selected-title');
+      var desc=document.getElementById('wall-conf-tier-selected-desc');
+      if(title) title.textContent=meta.title;
+      if(desc) desc.textContent=meta.desc;
+    }
     function setWallConfessionTier(tier){
       tier=normalizeDeletionTier(tier)||'deletable';
       try{selectedDeletionTier=tier}catch(e){}
       try{if(typeof setSelectedDeletionTier==='function') setSelectedDeletionTier(tier)}catch(e2){}
-      document.querySelectorAll('#wall-confessions-composer .wall-conf-tier').forEach(function(b){
+      document.querySelectorAll('#wall-conf-tier-sheet .wall-conf-tier, #wall-confessions-composer .wall-conf-tier').forEach(function(b){
         var on=b.getAttribute('data-tier')===tier;
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', on?'true':'false');
       });
+      syncWallConfessionTierTrigger(tier);
+    }
+    function closeWallConfessionTierSheet(){
+      var sheet=document.getElementById('wall-conf-tier-sheet');
+      var trigger=document.getElementById('btn-wall-confession-tier');
+      if(sheet){
+        sheet.classList.remove('on');
+        sheet.setAttribute('aria-hidden','true');
+      }
+      if(trigger) trigger.setAttribute('aria-expanded','false');
+      try{
+        if(window.__wallConfTierEsc){
+          document.removeEventListener('keydown', window.__wallConfTierEsc);
+          window.__wallConfTierEsc=null;
+        }
+      }catch(e){}
+    }
+    function openWallConfessionTierSheet(){
+      var sheet=document.getElementById('wall-conf-tier-sheet');
+      var trigger=document.getElementById('btn-wall-confession-tier');
+      if(!sheet) return;
+      try{setWallConfessionTier(selectedDeletionTier||'deletable')}catch(e){}
+      sheet.classList.add('on');
+      sheet.setAttribute('aria-hidden','false');
+      if(trigger) trigger.setAttribute('aria-expanded','true');
+      try{
+        if(window.__wallConfTierEsc) document.removeEventListener('keydown', window.__wallConfTierEsc);
+        window.__wallConfTierEsc=function(ev){
+          if(ev.key==='Escape'){
+            ev.preventDefault();
+            closeWallConfessionTierSheet();
+          }
+        };
+        document.addEventListener('keydown', window.__wallConfTierEsc);
+      }catch(e2){}
+      try{
+        var on=sheet.querySelector('.wall-conf-tier.on')||sheet.querySelector('.wall-conf-tier');
+        if(on) on.focus();
+      }catch(e3){}
     }
     function autoGrowWallConfessionTextarea(){
       var ta=document.getElementById('wall-confession-status');
@@ -26077,6 +26133,8 @@ function pendingRouletteTasks(){
       var nextQ=document.getElementById('btn-wall-confession-next-q');
       var skipQ=document.getElementById('btn-wall-confession-skip');
       var freeBtn=document.getElementById('btn-wall-confession-free');
+      var tierBtn=document.getElementById('btn-wall-confession-tier');
+      var tierSheet=document.getElementById('wall-conf-tier-sheet');
       if(start) start.addEventListener('click', function(ev){ev.preventDefault();expandWallConfessionComposer()});
       if(cancel) cancel.addEventListener('click', function(ev){ev.preventDefault();collapseWallConfessionComposer()});
       if(pub) pub.addEventListener('click', function(ev){ev.preventDefault();publishConfessionStatus()});
@@ -26090,7 +26148,10 @@ function pendingRouletteTasks(){
       });
       if(skipQ) skipQ.addEventListener('click', function(ev){
         ev.preventDefault();
-        advanceWallConfessionQuestion({skip:true,clearDraft:true});
+        // X closes/discards the current question and returns to free text — does not advance.
+        setWallConfessionComposerMode('free',{clearDraft:true});
+        try{expandWallConfessionComposer({keepMode:true})}catch(e){}
+        syncWallConfessionComposerModeUI();
       });
       if(freeBtn) freeBtn.addEventListener('click', function(ev){
         ev.preventDefault();
@@ -26098,16 +26159,30 @@ function pendingRouletteTasks(){
         try{expandWallConfessionComposer({keepMode:true})}catch(e){}
         syncWallConfessionComposerModeUI();
       });
+      if(tierBtn) tierBtn.addEventListener('click', function(ev){
+        ev.preventDefault();
+        openWallConfessionTierSheet();
+      });
+      if(tierSheet && !tierSheet.__wired){
+        tierSheet.__wired=1;
+        tierSheet.addEventListener('click', function(ev){
+          var closeEl=ev.target&&ev.target.closest?ev.target.closest('[data-tier-sheet-close]'):null;
+          if(closeEl){
+            ev.preventDefault();
+            closeWallConfessionTierSheet();
+            return;
+          }
+          var opt=ev.target&&ev.target.closest?ev.target.closest('.wall-conf-tier'):null;
+          if(!opt||!tierSheet.contains(opt)) return;
+          ev.preventDefault();
+          setWallConfessionTier(opt.getAttribute('data-tier')||'deletable');
+          closeWallConfessionTierSheet();
+        });
+      }
       if(ta){
         ta.addEventListener('input', autoGrowWallConfessionTextarea);
         ta.addEventListener('focus', autoGrowWallConfessionTextarea);
       }
-      root.querySelectorAll('.wall-conf-tier').forEach(function(b){
-        b.addEventListener('click', function(ev){
-          ev.preventDefault();
-          setWallConfessionTier(b.getAttribute('data-tier'));
-        });
-      });
       setWallConfessionTier('deletable');
       syncWallConfessionComposerModeUI();
       syncWallConfessionsComposer(wallFilter==='text');
@@ -26115,6 +26190,8 @@ function pendingRouletteTasks(){
     window.setupWallConfessionsComposer=setupWallConfessionsComposer;
     window.setWallConfessionComposerMode=setWallConfessionComposerMode;
     window.advanceWallConfessionQuestion=advanceWallConfessionQuestion;
+    window.openWallConfessionTierSheet=openWallConfessionTierSheet;
+    window.closeWallConfessionTierSheet=closeWallConfessionTierSheet;
     function setupWallFilters(){
       var bar=document.getElementById('wall-filter-bar');
       if(bar&&!bar.__wired){
@@ -32628,7 +32705,7 @@ function profileStatsHtml(userPosts, extra){
       if(window.__publishingConfessionStatus){toast('Already publishing…');return}
       var delTier=normalizeDeletionTier(selectedDeletionTier)||'deletable';
       try{
-        var onTier=document.querySelector('#wall-confessions-composer .wall-conf-tier.on');
+        var onTier=document.querySelector('#wall-conf-tier-sheet .wall-conf-tier.on')||document.querySelector('#wall-confessions-composer .wall-conf-tier.on');
         if(onTier) delTier=normalizeDeletionTier(onTier.getAttribute('data-tier'))||delTier;
       }catch(eT){}
       window.__publishingConfessionStatus=true;
