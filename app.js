@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612102145 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
+/* Ruinexpose app bundle build 202612101930 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101930';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6869,8 +6869,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
     }
     var PRINT_PACKAGES={
       normal:{id:'normal',label:'NORMAL',price:40,title:'Normal'},
-      premium:{id:'premium',label:'PREMIUM',price:50,title:'Premium'},
-      vip:{id:'vip',label:'VIP',price:60,title:'VIP'}
+      premium:{id:'premium',label:'PREMIUM',price:50,title:'Premium'}
     };
     function getSelectedPrintPackage(){
       var id=((document.getElementById('pe-package')&&document.getElementById('pe-package').value)||'').trim().toLowerCase();
@@ -6976,7 +6975,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
       var missing=[];
       var pack=getSelectedPrintPackage();
       var pref=getPrintPublishPreference();
-      if(!pack) missing.push('select a package (Normal / Premium / VIP)');
+      if(!pack) missing.push('select a package (Normal / Premium)');
       if(!pref) missing.push('choose public or private publication');
       if(pref==='no' && !printPrivateContactReady()) missing.push('add email, Telegram, or another contact for private delivery');
       return missing;
@@ -7060,7 +7059,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
       try{loadPrintJobs()}catch(e){}
       try{fillPrintVideos()}catch(e){}
     }
+    function scrollToPrintOrder(){
+      var el=document.getElementById('pe-order-form');
+      if(!el) return;
+      try{el.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){
+        try{el.scrollIntoView(true)}catch(e2){}
+      }
+    }
     window.openPrintDirty=openPrintDirty;
+    window.scrollToPrintOrder=scrollToPrintOrder;
     window.copyPrintOrderCode=copyPrintOrderCode;
     window.ensurePrintOrderCode=ensurePrintOrderCode;
     function printJobNormSrc(src){
@@ -7073,7 +7080,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
     }
     function printJobPauseOthers(except){
       try{
-        document.querySelectorAll('#print-jobs-list .pe-job-card.is-playing, #print-jobs-list .pe-job-card[data-pe-active="1"]').forEach(function(card){
+        document.querySelectorAll('#print-jobs-list .pe-job-card.is-playing, #print-jobs-list .pe-job-card[data-pe-active="1"], #wall-print-jobs-list .pe-job-card.is-playing, #wall-print-jobs-list .pe-job-card[data-pe-active="1"]').forEach(function(card){
           if(except && card===except)return;
           var v=card.querySelector('video.pe-job-video');
           if(v){
@@ -7399,7 +7406,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
         }catch(e){}
       }
       if(!src)return null;
-      var user=row.username||row.user||'MasterSan';
+      // Allowlisted Print Public jobs are MasterSan publications.
+      var user='mastersan';
+      try{
+        var rawUser=String(row.username||row.user||'').trim();
+        if(rawUser && typeof isMasterSanName==='function' && isMasterSanName(rawUser)) user=rawUser.replace(/^@/,'');
+        else if(rawUser && isPrintPublicMasterSan({user:rawUser})) user=rawUser.replace(/^@/,'');
+      }catch(e){}
       var poster=row.poster||row.thumb_url||'';
       var images=[];
       try{
@@ -7423,10 +7436,47 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
       };
       return {p:p,src:src};
     }
+    function isPrintPublicMasterSan(p){
+      if(!p) return false;
+      var u=String(p.user||p.username||p.author||'').trim();
+      if(typeof isMasterSanName==='function') return isMasterSanName(u);
+      return /^@?mastersan\d*$/i.test(u)||/^master_san$/i.test(u);
+    }
+    function renderPrintJobsInto(box, list, layout){
+      if(!box) return;
+      layout=layout||'grid';
+      var html=list.map(function(it){
+        var p=it.p||{};
+        try{
+          var live=(posts||[]).concat(window.__videoCache||[]).find(function(x){return String(x.id)===String(p.id)});
+          if(live) p=Object.assign({},p,live);
+        }catch(e){}
+        var poster='';
+        try{poster=videoPosterOf(p,it.src)||p.poster||p.thumb_url||''}catch(e){poster=p.poster||p.thumb_url||''}
+        var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
+        return printJobCard(it.src, poster, {
+          id:p.id,
+          title:p.title||p.desc||p.description||'Completed print',
+          desc:p.desc||p.description||'',
+          views:views
+        });
+      }).join('');
+      if(layout==='scroll'){
+        box.innerHTML=html
+          ?('<div class="wall-prints-scroll">'+html+'</div>')
+          :'<div class="wall-prints-empty">Print videos from @mastersan appear here.</div>';
+      }else{
+        box.innerHTML=html
+          ?('<div class="pe-jobs-grid">'+html+'</div>')
+          :'<div class="pe-jobs-empty">Completed print videos appear here when available.</div>';
+      }
+      observePrintJobGallery(box);
+    }
     async function loadPrintJobs(opts){
       opts=opts||{};
       var box=document.getElementById('print-jobs-list');
-      if(!box)return;
+      var wallBox=document.getElementById('wall-print-jobs-list');
+      if(!box && !wallBox)return;
       var moreBtn=document.getElementById('pe-jobs-view-all');
       if(moreBtn) moreBtn.style.display='none';
       var list=[];
@@ -7457,11 +7507,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
           try{(posts||[]).concat(window.__videoCache||[]).concat(window.normalFeedPosts||[]).forEach(remember)}catch(e){}
           list=PRINT_PUBLIC_POST_IDS.map(function(id){return byId[id]}).filter(Boolean);
         }
-        // Hard cap: never show anything outside the allowlist / curated order.
+        // Hard cap: allowlist + mastersan-only (Prints in Public).
         var allow={};
         PRINT_PUBLIC_POST_IDS.forEach(function(id){allow[id]=1});
         list=list.filter(function(it){
-          return it&&it.p&&allow[String(it.p.id)]&&!(typeof isStoryPost==='function'&&isStoryPost(it.p));
+          return it&&it.p&&allow[String(it.p.id)]
+            &&!(typeof isStoryPost==='function'&&isStoryPost(it.p))
+            &&isPrintPublicMasterSan(it.p);
         });
         list.sort(function(a,b){
           return PRINT_PUBLIC_POST_IDS.indexOf(String(a.p.id))-PRINT_PUBLIC_POST_IDS.indexOf(String(b.p.id));
@@ -7469,26 +7521,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
         window.__peJobsAll=list.slice();
         window.__peJobsShowAll=false;
       }catch(e){list=[]}
-      var html=list.map(function(it){
-        var p=it.p||{};
-        try{
-          var live=(posts||[]).concat(window.__videoCache||[]).find(function(x){return String(x.id)===String(p.id)});
-          if(live) p=Object.assign({},p,live);
-        }catch(e){}
-        var poster='';
-        try{poster=videoPosterOf(p,it.src)||p.poster||p.thumb_url||''}catch(e){poster=p.poster||p.thumb_url||''}
-        var views=(typeof displayViews==='function')?displayViews(p.views||0):(p.views||0);
-        return printJobCard(it.src, poster, {
-          id:p.id,
-          title:p.title||p.desc||p.description||'Completed print',
-          desc:p.desc||p.description||'',
-          views:views
-        });
-      }).join('');
-      box.innerHTML=html
-        ?('<div class="pe-jobs-grid">'+html+'</div>')
-        :'<div class="pe-jobs-empty">Completed print videos appear here when available.</div>';
-      observePrintJobGallery(box);
+      if(box) renderPrintJobsInto(box, list, 'grid');
+      if(wallBox) renderPrintJobsInto(wallBox, list, 'scroll');
     }
     window.loadPrintJobs=loadPrintJobs;
     window.togglePrintJobsViewAll=function(){
@@ -25388,9 +25422,10 @@ function pendingRouletteTasks(){
         // CONFESSIONS = former TEXTS subsection (keep key `text` for storage compatibility).
         if(f==='confessions'||f==='confession'||f==='texts') f='text';
         if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
+        if(f==='print'||f==='prints_in_public'||f==='print_public') f='prints';
         // Secondary destinations moved to Explore — collapse to All.
         if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
-        if(['all','tasks','id_pea','normal','text','videos'].indexOf(f)<0) f='all';
+        if(['all','tasks','id_pea','normal','text','videos','prints'].indexOf(f)<0) f='all';
         localStorage.setItem('rs_wall_filter',f);
         return f;
       }catch(e){return'all'}
@@ -25424,11 +25459,11 @@ function pendingRouletteTasks(){
     }
     function setWallFilter(f){
       f=String(f||'all');
-      // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS
+      // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS / PRINTS
       // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
       // POSTS = former REGULAR POSTS (filter key remains `normal`).
       // VIDEOS = sub-view under POSTS (banner button — not a primary chip).
-      var allowed=['all','tasks','id_pea','normal','text','videos'];
+      var allowed=['all','tasks','id_pea','normal','text','videos','prints'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
       if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
       if(f==='roulette'||f==='games') f='tasks';
@@ -25437,6 +25472,7 @@ function pendingRouletteTasks(){
       // CONFESSIONS = former TEXTS (filter key remains `text`).
       if(f==='confessions'||f==='confession'||f==='texts') f='text';
       if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
+      if(f==='print'||f==='prints_in_public'||f==='print_public') f='prints';
       if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
       if(allowed.indexOf(f)<0) f='all';
       wallFilter=f;
@@ -25476,6 +25512,7 @@ function pendingRouletteTasks(){
         }
         syncWallPostsIntro(f==='normal' || f==='videos');
         syncWallConfessionsComposer(f==='text');
+        syncWallPrintsPublic(f==='all' || f==='text' || f==='prints');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
       window.__wallVisible=12;
@@ -25788,6 +25825,7 @@ function pendingRouletteTasks(){
         }
         syncWallPostsIntro(wallFilter==='normal' || wallFilter==='videos');
         syncWallConfessionsComposer(wallFilter==='text');
+        syncWallPrintsPublic(wallFilter==='all' || wallFilter==='text' || wallFilter==='prints');
         syncWallDominantsMode();
       }catch(e){}
     }
@@ -25846,7 +25884,35 @@ function pendingRouletteTasks(){
         el.style.display='none';
         try{collapseWallConfessionComposer()}catch(e){}
       }
+      try{syncWallFeatureDuo()}catch(e){}
     }
+    function syncWallPrintsPublic(on){
+      var el=document.getElementById('wall-prints-public');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+        try{loadPrintJobs()}catch(e){}
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+      }
+      try{syncWallFeatureDuo()}catch(e){}
+    }
+    function syncWallFeatureDuo(){
+      var duo=document.getElementById('wall-feature-duo');
+      if(!duo) return;
+      var conf=document.getElementById('wall-confessions-composer');
+      var prints=document.getElementById('wall-prints-public');
+      var hasConf=!!(conf&&conf.classList.contains('is-on')&&!conf.hidden);
+      var hasPrints=!!(prints&&prints.classList.contains('is-on')&&!prints.hidden);
+      duo.classList.toggle('has-confessions', hasConf);
+      duo.classList.toggle('has-prints', hasPrints);
+      duo.style.display=(hasConf||hasPrints)?'grid':'none';
+    }
+    window.syncWallPrintsPublic=syncWallPrintsPublic;
     // Cycling prompts for WALL → CONFESSIONS composer (question mode).
     var WALL_CONFESSION_CYCLE_QUESTIONS=[
       "How do you feel when they humiliate you in public?",
@@ -26111,6 +26177,7 @@ function pendingRouletteTasks(){
       setWallConfessionTier('deletable');
       syncWallConfessionComposerModeUI();
       syncWallConfessionsComposer(wallFilter==='text');
+      try{syncWallPrintsPublic(wallFilter==='all' || wallFilter==='text' || wallFilter==='prints')}catch(e){}
     }
     window.setupWallConfessionsComposer=setupWallConfessionsComposer;
     window.setWallConfessionComposerMode=setWallConfessionComposerMode;
@@ -26324,6 +26391,8 @@ function pendingRouletteTasks(){
       }
       // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
       if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
+      // PRINTS = MasterSan completed print videos live in #wall-prints-public (not the card feed).
+      if(filter==='prints'||filter==='print'||filter==='print_public') return false;
       // VIDEOS = permanent publications that contain video (opened from POSTS banner).
       if(filter==='videos'||filter==='video'||filter==='wall_videos'){
         return !!(typeof isWallVideoPublication==='function'&&isWallVideoPublication(p));

@@ -29,20 +29,29 @@ var chunks = JSON.parse(read('_app_chunks.json'));
 ok('build id present', !!build.build && html.indexOf(build.build) >= 0, build.build);
 ok('chunks match build', chunks.build === build.build && Array.isArray(chunks.chunks) && chunks.chunks.length >= 2);
 
-// Section order: jobs → how → payment → form
-var iJobs = html.indexOf('id="print-jobs-list"');
-var iHow = html.indexOf('How it works');
-var iPay = html.indexOf('Pricing and payment');
-var iForm = html.indexOf('Your details');
-var iPack = html.indexOf('Choose your package');
-var iPublish = html.indexOf('Publication preference');
-var iConsent = html.indexOf('Consent and authorization');
+// Section order inside Print panel: PRINTS IN PUBLIC → HOW IT WORKS → PACKAGE → YOUR ORDER
+var panelStart = html.indexOf('id="panel-print-dirty"');
+var panelEnd = html.indexOf('id="panel-roulette"');
+var panel = panelStart >= 0 && panelEnd > panelStart ? html.slice(panelStart, panelEnd) : '';
+var iJobs = panel.indexOf('id="print-jobs-list"');
+var iPrintsTitle = panel.indexOf('PRINTS IN PUBLIC');
+var iHow = panel.indexOf('HOW IT WORKS');
+var iPack = panel.indexOf('CHOOSE YOUR PACKAGE');
+var iOrder = panel.indexOf('YOUR ORDER');
+var iForm = panel.indexOf('Your details');
+var iPublish = panel.indexOf('Publication preference');
+var iConsent = panel.indexOf('>Consent<') >= 0 ? panel.indexOf('>Consent<') : panel.indexOf('Consent');
+ok('prints title before jobs', iPrintsTitle > 0 && iPrintsTitle < iJobs);
 ok('jobs before how-it-works', iJobs > 0 && iJobs < iHow);
-ok('how before payment', iHow < iPay);
-ok('payment before form', iPay > 0 && iPay < iForm);
-ok('packages after details', iPack > iForm && iPack < iConsent);
-ok('publication after packages', iPublish > iPack && iPublish < iConsent);
-ok('consent section present', iConsent > iForm);
+ok('how before packages', iHow > 0 && iHow < iPack);
+ok('packages before your order', iPack > 0 && iPack < iOrder);
+ok('details inside your order', iForm > iOrder);
+ok('publication after packages', iPublish > iPack && iPublish < panel.indexOf('id="btn-pe-submit"'));
+ok('consent section present', iConsent > iOrder);
+ok('no VIP package card', panel.indexOf('data-pe-pack="vip"') < 0);
+ok('wall prints section present', html.indexOf('id="wall-prints-public"') >= 0 && html.indexOf('id="wall-print-jobs-list"') >= 0);
+ok('wall prints after confessions in duo', html.indexOf('id="wall-confessions-composer"') < html.indexOf('id="wall-prints-public"'));
+ok('GET PRINTED CTAs present', html.indexOf('btn-wall-get-printed') >= 0 && html.indexOf('btn-pe-get-printed') >= 0);
 
 // Required IDs preserved for existing JS
 [
@@ -54,12 +63,13 @@ ok('consent section present', iConsent > iForm);
   ok('id #'+id, html.indexOf('id="'+id+'"') >= 0);
 });
 
-// Exact how-it-works copy
-ok('step 01 copy', html.indexOf('Upload your photos') >= 0 && html.indexOf('Send 1–5 photos.') >= 0);
+// Short how-it-works copy
+ok('step 01 copy', html.indexOf('Upload your photos') >= 0);
 ok('step 02 copy', html.indexOf('Add your details') >= 0);
-ok('step 03 copy', html.indexOf('350 Coins or $40 via Throne.') >= 0);
-ok('step 04 copy', html.indexOf('Printing and confirmation') >= 0);
-ok('hours block', html.indexOf('Monday to Friday, 1:00 PM') >= 0);
+ok('step 03 copy', html.indexOf('Pay &amp; confirm') >= 0 || html.indexOf('Pay & confirm') >= 0);
+ok('step 04 copy', html.indexOf('We print it and film the reaction') >= 0);
+ok('hours block', html.indexOf('Printed Monday to Friday') >= 0 && html.indexOf('24–48 hours') >= 0);
+ok('package benefit copy', html.indexOf('4 reaction videos') >= 0 && html.indexOf('5 videos') >= 0);
 
 // No redundant bottom pricing promo / autoplay hero on print panel
 var panel = html.slice(html.indexOf('id="panel-print-dirty"'), html.indexOf('id="panel-roulette"'));
@@ -83,6 +93,10 @@ ok('view-all toggle', app.indexOf('window.togglePrintJobsViewAll') >= 0);
 ok('print public allowlist ids', app.indexOf("var PRINT_PUBLIC_POST_IDS=['3235','37602','4685','4416']") >= 0);
 ok('print public uses filtered API', app.indexOf("/api/videos?print_public=1") >= 0);
 ok('no heuristic print dump', app.indexOf('function looksLikePrint') < 0 || app.indexOf('looksLikePrint(it)') < 0);
+ok('VIP removed from client packages', app.indexOf("vip:{id:'vip'") < 0 && app.indexOf("label:'VIP',price:60") < 0);
+ok('mastersan filter for prints', app.indexOf('function isPrintPublicMasterSan') >= 0);
+ok('scrollToPrintOrder exported', app.indexOf('window.scrollToPrintOrder=scrollToPrintOrder') >= 0);
+ok('wall prints sync', app.indexOf('function syncWallPrintsPublic') >= 0);
 
 var videosApi = read('api/videos.js');
 ok('videos API has print public allowlist', videosApi.indexOf('PRINT_PUBLIC_POST_IDS') >= 0 && videosApi.indexOf('3235') >= 0 && videosApi.indexOf('37602') >= 0);
