@@ -60,86 +60,38 @@ const ROULETTE_COIN_PRIZE = Math.max(1, Number(process.env.ROULETTE_COIN_PRIZE |
 /** Max simultaneous pending challenges (Exposure Dice / Roulette / Triki shared). */
 const MAX_PENDING_CHALLENGES = Math.max(1, Number(process.env.MAX_PENDING_CHALLENGES || 15) || 15);
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
+let diceModesApi = null;
+try { diceModesApi = require(path.join(__dirname, '..', 'dice-modes.js')); } catch (eDiceMod) { diceModesApi = null; }
+const DICE_FREE_USES = Number((diceModesApi && diceModesApi.DICE_FREE_USES) || process.env.DICE_FREE_USES || 5) || 5;
+const DICE_DAILY_TASK_GOAL = Number((diceModesApi && diceModesApi.DICE_DAILY_TASK_GOAL) || 5) || 5;
+const DICE_DAILY_WINDOW_MS = Number((diceModesApi && diceModesApi.DICE_DAILY_WINDOW_MS) || (12 * 60 * 60 * 1000)) || (12 * 60 * 60 * 1000);
+const DICE_DAILY_COINS = Number((diceModesApi && diceModesApi.DICE_DAILY_COINS) || 10) || 10;
+const BOARD_DICE_DAILY = '__DICE_DAILY_REWARD__';
 
-/** Server-side Exposure Dice catalogs — voluntary safe Wear / Pose / Proof (shared with client). */
-var DICE_WEAR = [
-  'Change into a different shirt',
-  'Wear a hoodie or jacket over your current top',
-  'Put on a short-sleeved shirt',
-  'Wear a long-sleeved shirt',
-  'Change your outfit combination',
-  'Wear something you normally would not choose',
-  'Remove an optional accessory (hat / watch)',
-  'Choose a different look for this roll',
-  'Wear neat indoor clothes for inspection pose',
-  'Layer up — add one extra clothing item',
-  'Switch to a cleaner / smarter outfit',
-  'Wear the opposite of your current vibe (casual↔dressy)'
-];
-var DICE_POSE = [
-  'Go to the living room and stand facing the camera.',
-  'Go to your bedroom and hold a calm standing pose.',
-  'Move to another room — somewhere different from where you started.',
-  'Stand in a doorway. Hands at your sides.',
-  'Sit on a chair in a different room. Hands on thighs.',
-  'Step somewhere safe nearby, then hold a still pose.',
-  'Kneel briefly (optional) or stand for inspection. Hands behind your head.',
-  'Wait by a window or mirror. Steady pose.',
-  'Stand for a 20-second hold, then take one clear photo.',
-  'Move to the bathroom (private) and take one clear proof photo.',
-  'Present: hold the pose for inspection.',
-  'Sit on the edge of the bed. Hands on thighs.'
-];
-var DICE_PROOF = [
-  'Hold the pose 20 seconds, then take one clear photo and publish it.',
-  'Hold the pose 30 seconds on video, then publish the clip.',
-  'Front photo of the pose. Publish it.',
-  'Front and side photos of the same pose. Publish both.',
-  'Write RUINED on paper, hold it in frame with the pose, photo, publish.',
-  'Count out loud to 15 while holding the pose on video. Publish.',
-  '15s kneeling/standing pose video in this outfit. Publish.',
-  'Three angles of the same pose. Publish all three.',
-  'Screenshot this roll and include it with your proof photo. Publish both.',
-  'Hold 30s, then freeze for a still photo. Publish photo (video optional).',
-  'Caption the post: exposed on RuiningSubs — include wear + pose. Publish.',
-  'Mirror proof: same pose in a mirror selfie. Publish.'
-];
-/** Compatible pose indices (0-based) for each wear face. */
-var DICE_COMPAT = [
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 3, 7, 9],
-  [0, 1, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 2, 4, 5, 9],
-  [0, 1, 7, 9, 10],
-  [0, 1, 3, 7, 9, 10],
-  [0, 1, 2, 3, 7, 9, 10]
-];
-
-function buildDiceTaskText(wear, pose, proof) {
-  return 'Wear: ' + wear + ' | Pose: ' + pose + ' | Proof: ' + proof;
+function freeUsesForGame(game) {
+  game = normalizeGame(game) || 'roulette';
+  if (game === 'dice') return DICE_FREE_USES;
+  return FREE_USES_PER_GAME;
 }
 
-function pickCoherentDiceRoll() {
-  var wearIdx = Math.floor(Math.random() * 12);
-  var compat = DICE_COMPAT[wearIdx] || [0, 1, 3, 7];
-  var poseIdx = compat[Math.floor(Math.random() * compat.length)];
-  var proofIdx = Math.floor(Math.random() * 12);
-  var wear = DICE_WEAR[wearIdx];
-  var pose = DICE_POSE[poseIdx];
-  var proof = DICE_PROOF[proofIdx];
+function pickCoherentDiceRoll(modeId, faceHint) {
+  if (diceModesApi && typeof diceModesApi.pickDiceModeRoll === 'function') {
+    return diceModesApi.pickDiceModeRoll(modeId || 'basic', faceHint);
+  }
+  var face = Math.max(1, Math.min(20, Math.floor(Number(faceHint) || 0) || (1 + Math.floor(Math.random() * 20))));
   return {
-    wear_idx: wearIdx + 1,
-    pose_idx: poseIdx + 1,
-    proof_idx: proofIdx + 1,
-    wear: wear,
-    pose: pose,
-    proof: proof,
-    task: buildDiceTaskText(wear, pose, proof)
+    mode: String(modeId || 'basic'),
+    mode_label: String(modeId || 'basic'),
+    face: face,
+    face_idx: face,
+    text: 'Dice face ' + face,
+    proof: 'photo',
+    publish: 'upload',
+    say: '',
+    task: 'Dice face ' + face,
+    wear: String(modeId || 'basic'),
+    pose: 'Face ' + face,
+    proof_text: 'Dice face ' + face
   };
 }
 
@@ -1709,11 +1661,12 @@ function collectFreeUseTimes(notifs, user, game) {
 }
 
 /**
- * 3 free uses per cycle → 24h recovery → restore 3.
- * Uses after recoveryEnds start a new cycle. Independent per game.
+ * Free uses per cycle → 24h recovery → restore.
+ * Dice: 5 free / day cycle. Other games: FREE_USES_PER_GAME (default 3).
  */
 function freeCycleState(notifs, user, game, now) {
   now = now || Date.now();
+  var cap = freeUsesForGame(game);
   var times = collectFreeUseTimes(notifs, user, game);
   var cycleUsed = 0;
   var recoveryEnds = 0;
@@ -1725,23 +1678,23 @@ function freeCycleState(notifs, user, game, now) {
       cycleUsed = 0;
     }
     cycleUsed++;
-    if (cycleUsed >= FREE_USES_PER_GAME) {
+    if (cycleUsed >= cap) {
       recoveryEnds = t + FREE_RECOVERY_MS;
     }
   }
   if (recoveryEnds && now < recoveryEnds) {
     return {
-      free_used: FREE_USES_PER_GAME,
+      free_used: cap,
       free_left: 0,
       recovery_ends_at: recoveryEnds,
       recovery_ms: Math.max(0, recoveryEnds - now),
-      cycle_used: FREE_USES_PER_GAME
+      cycle_used: cap
     };
   }
   if (recoveryEnds && now >= recoveryEnds) {
     return {
       free_used: 0,
-      free_left: FREE_USES_PER_GAME,
+      free_left: cap,
       recovery_ends_at: 0,
       recovery_ms: 0,
       cycle_used: 0
@@ -1749,7 +1702,7 @@ function freeCycleState(notifs, user, game, now) {
   }
   return {
     free_used: cycleUsed,
-    free_left: Math.max(0, FREE_USES_PER_GAME - cycleUsed),
+    free_left: Math.max(0, cap - cycleUsed),
     recovery_ends_at: 0,
     recovery_ms: 0,
     cycle_used: cycleUsed
@@ -1858,6 +1811,12 @@ function freeSnapshot(freeBoard, user, now) {
       tic_tac_toe: t.recovery_ms || 0
     },
     free_per_game: FREE_USES_PER_GAME,
+    free_dice_uses: DICE_FREE_USES,
+    free_per_game_map: {
+      roulette: FREE_USES_PER_GAME,
+      dice: DICE_FREE_USES,
+      tic_tac_toe: FREE_USES_PER_GAME
+    },
     free_recovery_ms: FREE_RECOVERY_MS
   };
 }
@@ -2169,6 +2128,76 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
   };
 }
 
+
+async function evaluateDiceDailyProgress(user) {
+  var now = Date.now();
+  var tasks = await listPendingTasksForUser(user);
+  var published = [];
+  for (var i = 0; i < tasks.length; i++) {
+    var t = tasks[i];
+    if (!t) continue;
+    if (String(t.gameId || t.game || '') !== 'dice') continue;
+    if (String(t.status || '') !== 'completed') continue;
+    if (!t.postId) continue;
+    var at = Number(t.completedAt || t.updatedAt || t.createdAt || 0) || 0;
+    if (!at) continue;
+    published.push({
+      id: String(t.id),
+      postId: String(t.postId),
+      at: at,
+      mode: t.diceMode || t.mode || '',
+      face: t.diceFace || t.face || ''
+    });
+  }
+  published.sort(function (a, b) { return a.at - b.at; });
+  // Find best window of DICE_DAILY_TASK_GOAL completions within 12h.
+  var best = [];
+  for (var s = 0; s < published.length; s++) {
+    var window = [published[s]];
+    for (var e = s + 1; e < published.length; e++) {
+      if (published[e].at - published[s].at <= DICE_DAILY_WINDOW_MS) window.push(published[e]);
+      else break;
+    }
+    if (window.length > best.length) best = window;
+  }
+  var ready = best.length >= DICE_DAILY_TASK_GOAL;
+  var firstAt = best.length ? best[0].at : 0;
+  var lastAt = best.length ? best[best.length - 1].at : 0;
+  var claimed = null;
+  try {
+    var rows = await fetchBoard(BOARD_DICE_DAILY);
+    for (var r = 0; r < rows.length; r++) {
+      var msg = parseMsg(rows[r] && rows[r].message);
+      if (!msg) continue;
+      if (normUser(msg.user || rows[r].from_username) !== normUser(user)) continue;
+      if (String(msg.kind || '') !== 'dice_daily_claim') continue;
+      var claimAt = Number(msg.at || 0) || Date.parse(String(rows[r].created_at || '')) || 0;
+      // Block only if a claim sits inside / after the current 12h completion window,
+      // or any claim still inside the active cooldown from now.
+      var overlapsWindow = !!(ready && claimAt && lastAt && claimAt >= firstAt - 60000 && claimAt <= lastAt + DICE_DAILY_WINDOW_MS);
+      var recentClaim = !!(claimAt && now - claimAt < DICE_DAILY_WINDOW_MS);
+      if (overlapsWindow || recentClaim) {
+        claimed = msg;
+        break;
+      }
+    }
+  } catch (eClaimLook) {}
+  return {
+    ok: true,
+    goal: DICE_DAILY_TASK_GOAL,
+    count: Math.min(best.length, DICE_DAILY_TASK_GOAL),
+    total_published: published.length,
+    window_ms: DICE_DAILY_WINDOW_MS,
+    coins: DICE_DAILY_COINS,
+    ready: ready && !claimed,
+    claimed: claimed,
+    tasks: best.slice(0, DICE_DAILY_TASK_GOAL),
+    first_at: firstAt,
+    last_at: lastAt
+  };
+}
+
+
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return json(res, 204, {});
 
@@ -2241,6 +2270,7 @@ module.exports = async function handler(req, res) {
         ],
         free_per_game: FREE_USES_PER_GAME,
         free_per_day: FREE_USES_PER_GAME, // legacy alias — 3 per recovery cycle
+        free_dice_uses: DICE_FREE_USES,
         free_recovery_ms: FREE_RECOVERY_MS,
         roulette_pack_spins: ROULETTE_PACK_SPINS,
         game_pack_uses: GAME_PACK_USES,
@@ -2440,7 +2470,9 @@ module.exports = async function handler(req, res) {
     action === 'delete_pending_task' ||
     action === 'remove_pending_task' ||
     action === 'grant_pin_publication_task' ||
-    action === 'claim_pin_new'
+    action === 'claim_pin_new' ||
+    action === 'dice_daily_status' ||
+    action === 'claim_dice_daily_reward'
   );
   // Pending task sync may send game=challenges / empty — do not reject before handling.
   if (game && !LIVE_GAMES[game] && !isPendingTaskAction) {
@@ -2459,6 +2491,128 @@ module.exports = async function handler(req, res) {
   // —— Unified pending challenge / reward tasks (Dice · Roulette · Triki) ——
   if (isPendingTaskAction) {
     if (!user) return json(res, 401, { ok: false, error: 'need_user' });
+
+    if (action === 'dice_daily_status') {
+      if (player.anon || isAnonUser(user)) {
+        return json(res, 200, {
+          ok: true,
+          ready: false,
+          count: 0,
+          goal: DICE_DAILY_TASK_GOAL,
+          coins: DICE_DAILY_COINS,
+          window_ms: DICE_DAILY_WINDOW_MS,
+          anon: true,
+          message: 'Daily dice reward requires a registered account'
+        });
+      }
+      var dailyStatus = await evaluateDiceDailyProgress(user);
+      return json(res, 200, dailyStatus);
+    }
+
+    if (action === 'claim_dice_daily_reward') {
+      if (player.anon || isAnonUser(user)) {
+        return json(res, 403, {
+          ok: false,
+          error: 'login_required',
+          message: 'Register to claim the daily dice reward'
+        });
+      }
+      var rewardKind = String(body.reward || body.reward_kind || body.kind || 'coins').toLowerCase();
+      if (rewardKind === 'verify' || rewardKind === 'verified' || rewardKind === 'badge') rewardKind = 'verification';
+      if (rewardKind !== 'coins' && rewardKind !== 'verification') {
+        return json(res, 400, { ok: false, error: 'bad_reward', message: 'Choose coins or verification' });
+      }
+      var claimLock = 'dice_daily_claim|' + user;
+      if (locks.get(claimLock)) {
+        return json(res, 409, { ok: false, error: 'in_progress', message: 'Claim already in progress' });
+      }
+      locks.set(claimLock, Date.now());
+      try {
+        var progress = await evaluateDiceDailyProgress(user);
+        if (!progress.ready) {
+          return json(res, 409, {
+            ok: false,
+            error: progress.claimed ? 'already_claimed' : 'not_ready',
+            message: progress.claimed
+              ? 'Daily dice reward already claimed for this window'
+              : ('Publish ' + DICE_DAILY_TASK_GOAL + ' dice proofs within 12 hours first'),
+            progress: progress
+          });
+        }
+        var taskIds = (progress.tasks || []).map(function (t) { return String(t.id || ''); }).filter(Boolean);
+        var claimId = ('dice_daily_' + user + '_' + String(progress.first_at || Date.now()) + '_' + rewardKind).slice(0, 120);
+        var claimPayload = {
+          kind: 'dice_daily_claim',
+          user: user,
+          reward: rewardKind,
+          coins: rewardKind === 'coins' ? DICE_DAILY_COINS : 0,
+          task_ids: taskIds,
+          first_at: progress.first_at || 0,
+          last_at: progress.last_at || 0,
+          at: Date.now()
+        };
+        await postBoard(BOARD_DICE_DAILY, user, 'dice_daily_claim', claimId, claimPayload);
+
+        if (rewardKind === 'coins') {
+          var creditedDaily = await creditViaWallet(
+            user,
+            DICE_DAILY_COINS,
+            'dice_daily_reward',
+            claimId,
+            [body.wallet_user, player.user]
+          );
+          if (!creditedDaily || !creditedDaily.ok) {
+            return json(res, 502, {
+              ok: false,
+              error: (creditedDaily && creditedDaily.error) || 'credit_failed',
+              message: 'Could not credit coins — try again',
+              progress: progress
+            });
+          }
+          return json(res, 200, {
+            ok: true,
+            reward: 'coins',
+            coins: DICE_DAILY_COINS,
+            balance: creditedDaily.balance,
+            reused: !!creditedDaily.reused,
+            progress: await evaluateDiceDailyProgress(user),
+            message: '+' + DICE_DAILY_COINS + ' Coins claimed'
+          });
+        }
+
+        // Verification badge — same board as XP redeem path.
+        var verifiedPayload = {
+          kind: 'xp_verified',
+          username: user,
+          user: user,
+          verified: true,
+          source: 'dice_daily_reward',
+          request_id: claimId,
+          activated_at: Date.now(),
+          at: Date.now()
+        };
+        await postBoard('__XP_VERIFIED__', user, 'xp_verified', user, verifiedPayload);
+        try {
+          await sbRestIdentity('/rest/v1/profiles?username=eq.' + encodeURIComponent(user), {
+            method: 'PATCH',
+            body: JSON.stringify({
+              xp_verified: true,
+              verified_badge: true,
+              updated_at: new Date().toISOString()
+            })
+          });
+        } catch (eVerProf) {}
+        return json(res, 200, {
+          ok: true,
+          reward: 'verification',
+          verified: true,
+          progress: await evaluateDiceDailyProgress(user),
+          message: 'Verification badge unlocked'
+        });
+      } finally {
+        locks.delete(claimLock);
+      }
+    }
 
     if (action === 'list_pending_tasks' || action === 'pending_tasks') {
       var listed = await listPendingTasksForUser(user);
@@ -2534,7 +2688,7 @@ module.exports = async function handler(req, res) {
       var proofTypePend = String(foundPend.proof_type || '').toLowerCase();
       var isDiceEvidence =
         String(foundPend.gameId || '') === 'dice' &&
-        !!(foundPend.wear || foundPend.pose || foundPend.proof);
+        !!(foundPend.wear || foundPend.pose || foundPend.proof || foundPend.diceMode || foundPend.mode || foundPend.diceFace);
       var needsPublishedProof =
         isPinReward ||
         foundPend.requireMedia === true ||
@@ -3322,7 +3476,11 @@ module.exports = async function handler(req, res) {
         }
         resultIdx = pickWeightedRouletteIdx(optionCount, body.prize_indices || body.prizeIndices || []);
       } else if (game === 'dice') {
-        diceRoll = pickCoherentDiceRoll();
+        var modeId = String(body.mode || body.dice_mode || (result && result.mode) || 'basic');
+        diceRoll = pickCoherentDiceRoll(modeId);
+        if (diceModesApi && typeof diceModesApi.buildDiceTaskCaption === 'function') {
+          diceRoll.task = diceModesApi.buildDiceTaskCaption(diceRoll);
+        }
       }
 
       // Server-authoritative pin / coin prizes:

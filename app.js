@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100130 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100130';
+/* Ruinexpose app bundle build 202612100024 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9045,6 +9045,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100130';
         if(opts.pose) existing.pose=opts.pose;
         if(opts.proof) existing.proof=opts.proof;
         if(opts.where) existing.where=opts.where;
+        if(opts.diceMode||opts.mode) existing.diceMode=String(opts.diceMode||opts.mode);
+        if(opts.diceFace!=null||opts.face!=null) existing.diceFace=Number(opts.diceFace!=null?opts.diceFace:opts.face)||existing.diceFace||0;
+        if(opts.say) existing.say=String(opts.say);
+        if(opts.publish) existing.publish=String(opts.publish);
         if(opts.rewardKind||opts.reward_kind) existing.rewardKind=opts.rewardKind||opts.reward_kind;
         if(opts.autoPin||opts.auto_pin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
         if(opts.taskKind) existing.taskKind=opts.taskKind;
@@ -9091,6 +9095,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100130';
         pose:opts.pose?String(opts.pose):'',
         proof:opts.proof?String(opts.proof):'',
         where:opts.where?String(opts.where):'',
+        diceMode:opts.diceMode||opts.mode?String(opts.diceMode||opts.mode):'',
+        diceFace:opts.diceFace!=null||opts.face!=null?Number(opts.diceFace!=null?opts.diceFace:opts.face)||0:0,
+        say:opts.say?String(opts.say):'',
+        publish:opts.publish?String(opts.publish):'',
         status:'assigned', // assigned | accepted | completed
         badge:opts.badge||gameId,
         requireMedia:opts.requireMedia!==false,
@@ -9157,8 +9165,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100130';
       if(task.requireMedia===true) return false;
       var pt=String(task.proof_type||'').toLowerCase();
       if(pt==='photo'||pt==='video'||pt==='wall_post'||pt==='link'||pt==='admin_verify') return false;
-      // Exposure Dice wear/pose/proof evidence cannot complete without publication.
-      if(String(task.gameId||'')==='dice' && (task.wear||task.pose||task.proof)) return false;
+      // Exposure Dice evidence cannot complete without publication.
+      if(String(task.gameId||'')==='dice' && (task.wear||task.pose||task.proof||task.diceMode||task.mode||task.diceFace)) return false;
       // Confess / humiliating answers complete only after a published confession post id.
       if(typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(task)) return false;
       if(typeof isHumiliatingAnswerLossTask==='function' && isHumiliatingAnswerLossTask(task)) return false;
@@ -14618,79 +14626,73 @@ async function claimPayPalPack(p){
     window.approveRoulettePack=approveRoulettePack;
     window.dismissRoulettePack=dismissRoulettePack;
 
-    // Voluntary, safe Exposure Dice faces — never humiliation, intimate exposure, fluids, or degrading content.
-    var DICE_WEAR=[
-      'Change into a different shirt',
-      'Wear a hoodie or jacket over your current top',
-      'Put on a short-sleeved shirt',
-      'Wear a long-sleeved shirt',
-      'Change your outfit combination',
-      'Wear something you normally would not choose',
-      'Remove an optional accessory (hat / watch)',
-      'Choose a different look for this roll',
-      'Wear neat indoor clothes for inspection pose',
-      'Layer up — add one extra clothing item',
-      'Switch to a cleaner / smarter outfit',
-      'Wear the opposite of your current vibe (casual↔dressy)'
-    ];
-    var DICE_POSE=[
-      'Go to the living room and stand facing the camera.',
-      'Go to your bedroom and hold a calm standing pose.',
-      'Move to another room — somewhere different from where you started.',
-      'Stand in a doorway. Hands at your sides.',
-      'Sit on a chair in a different room. Hands on thighs.',
-      'Step somewhere safe nearby, then hold a still pose.',
-      'Kneel briefly (optional) or stand for inspection. Hands behind your head.',
-      'Wait by a window or mirror. Steady pose.',
-      'Stand for a 20-second hold, then take one clear photo.',
-      'Move to the bathroom (private) and take one clear proof photo.',
-      'Present: hold the pose for inspection.',
-      'Sit on the edge of the bed. Hands on thighs.'
-    ];
-    var DICE_TASK=[
-      'Hold the pose 20 seconds, then take one clear photo and publish it.',
-      'Hold the pose 30 seconds on video, then publish the clip.',
-      'Front photo of the pose. Publish it.',
-      'Front and side photos of the same pose. Publish both.',
-      'Write RUINED on paper, hold it in frame with the pose, photo, publish.',
-      'Count out loud to 15 while holding the pose on video. Publish.',
-      '15s kneeling/standing pose video in this outfit. Publish.',
-      'Three angles of the same pose. Publish all three.',
-      'Screenshot this roll and include it with your proof photo. Publish both.',
-      'Hold 30s, then freeze for a still photo. Publish photo (video optional).',
-      'Caption the post: exposed on RuiningSubs — include wear + pose. Publish.',
-      'Mirror proof: same pose in a mirror selfie. Publish.'
-    ];
-    var DICE_PROOF=DICE_TASK;
-    var DICE_COMPAT=[
-      [0,1,3,7,9,10],[0,1,3,7,9,10],[0,1,2,3,4,5,6,7,8,9,10,11],
-      [0,1,3,7,9,10],[0,1,3,7,9,10],[0,1,3,7,9],
-      [0,1,7,9,10],[0,1,3,7,9,10],[0,1,2,4,5,9],
-      [0,1,7,9,10],[0,1,3,7,9,10],[0,1,2,3,7,9,10]
-    ];
-    var DICE_WHERE=[
-      'Post it on the Wall.',
-      'Post it on the Feed (timed exposure).',
-      'Post it on the Wall with the Exposure Dice badge.',
-      'Publish a photo proof on Wall.',
-      'Publish a video proof on Wall or Feed.',
-      'Wall only — keep the dice roll caption.',
-      'Feed + Wall if you want both.',
-      'Wall only. Confirm permanence if the roll requires it.',
-      'Publish under your profile gallery, then link from Wall.',
-      'Post proof and keep the game badge tags.',
-      'Photo proof on Wall — include wear + pose + proof lines.',
-      'Your choice of Wall or Feed — still must be published on the site.'
-    ];
-    function buildDiceTaskText(wear, pose, proof){
-      return 'Wear: '+String(wear||'')+' | Pose: '+String(pose||'')+' | Proof: '+String(proof||'');
+    // Exposure Dice d20 — mode catalogs live in /dice-modes.js (window.__RS_DICE).
+    var DICE_FREE_USES = (window.__RS_DICE && window.__RS_DICE.DICE_FREE_USES) || 5;
+    var DICE_DAILY_TASK_GOAL = (window.__RS_DICE && window.__RS_DICE.DICE_DAILY_TASK_GOAL) || 5;
+    var DICE_DAILY_COINS = (window.__RS_DICE && window.__RS_DICE.DICE_DAILY_COINS) || 10;
+    window.__selectedDiceMode = window.__selectedDiceMode || 'basic';
+    function getDiceModesApi(){
+      return window.__RS_DICE || null;
     }
-    function pickCoherentDiceLocal(){
-      var wearIdx=Math.floor(Math.random()*12);
-      var compat=DICE_COMPAT[wearIdx]||[0,1,2,3,4,5,6,7,8,9,10,11];
-      var poseIdx=compat[Math.floor(Math.random()*compat.length)];
-      var proofIdx=Math.floor(Math.random()*12);
-      return {wearIdx:wearIdx,poseIdx:poseIdx,proofIdx:proofIdx};
+    function listDiceModes(){
+      var api=getDiceModesApi();
+      return (api && Array.isArray(api.DICE_MODES)) ? api.DICE_MODES : [];
+    }
+    function getSelectedDiceModeId(){
+      var id=String(window.__selectedDiceMode||'basic').toLowerCase();
+      var modes=listDiceModes();
+      for(var i=0;i<modes.length;i++){ if(modes[i].id===id) return id; }
+      return modes.length ? modes[0].id : 'basic';
+    }
+    function selectDiceMode(modeId){
+      window.__selectedDiceMode=String(modeId||'basic').toLowerCase();
+      try{localStorage.setItem('rs_dice_mode', window.__selectedDiceMode)}catch(e){}
+      renderDiceModeGrid();
+      try{updateDiceUI()}catch(e2){}
+    }
+    function renderDiceModeGrid(){
+      var grid=document.getElementById('dice-mode-grid');
+      if(!grid) return;
+      var modes=listDiceModes();
+      var sel=getSelectedDiceModeId();
+      if(!modes.length){
+        grid.innerHTML='<div style="color:var(--muted);font-size:12px">Modes loading…</div>';
+        return;
+      }
+      grid.innerHTML=modes.map(function(m){
+        var active=m.id===sel?' is-active':'';
+        return '<button type="button" class="dice-mode-btn'+active+'" data-dice-mode="'+esc(m.id)+'" style="border-color:'+esc(m.color||'')+'44">'
+          +esc(m.label||m.id)
+          +'<small>'+esc(m.labelEn||'')+'</small></button>';
+      }).join('');
+      grid.querySelectorAll('[data-dice-mode]').forEach(function(btn){
+        btn.onclick=function(){ selectDiceMode(btn.getAttribute('data-dice-mode')); };
+      });
+    }
+    function dicePublishLabel(publish){
+      publish=String(publish||'upload').toLowerCase();
+      if(publish==='twitter') return 'Twitter/X + Wall (mention ruinexpose when required)';
+      return 'Publish proof on Wall / Feed';
+    }
+    function diceProofLabel(proof, say){
+      var p=String(proof||'photo').toUpperCase();
+      var line=p+' required';
+      if(say) line+=' · Say out loud: “'+String(say)+'”';
+      return line;
+    }
+    function buildDiceTaskTextFromRoll(roll){
+      if(getDiceModesApi() && typeof getDiceModesApi().buildDiceTaskCaption==='function'){
+        return getDiceModesApi().buildDiceTaskCaption(roll);
+      }
+      roll=roll||{};
+      return 'MODE: '+(roll.mode_label||roll.mode||'')+'\nFACE: '+(roll.face||'')+'\nTASK: '+(roll.text||roll.task||'');
+    }
+    function pickCoherentDiceLocal(modeId){
+      if(getDiceModesApi() && typeof getDiceModesApi().pickDiceModeRoll==='function'){
+        return getDiceModesApi().pickDiceModeRoll(modeId||getSelectedDiceModeId());
+      }
+      var face=1+Math.floor(Math.random()*20);
+      return {mode:modeId||'basic',mode_label:modeId||'basic',face:face,face_idx:face,text:'Dice face '+face,proof:'photo',publish:'upload',say:'',task:'Dice face '+face,wear:modeId||'basic',pose:'Face '+face,proof_text:'Dice face '+face};
     }
     function diceDayKey(){
       var u=((currentUser&&currentUser.name)||'guest').replace(/^@/,'');
@@ -14702,7 +14704,7 @@ async function claimPayPalPack(p){
       try{used=Number(localStorage.getItem('rs_dice_lifetime_used')||0)}catch(e){}
       try{paid=Number(localStorage.getItem('rs_dice_lifetime_paid')||0)}catch(e){}
       var serverFree=(window.__gameFreeLeft&&window.__gameFreeLeft.dice!=null)?Number(window.__gameFreeLeft.dice):null;
-      var freeLeft=(serverFree!=null&&isFinite(serverFree))?Math.max(0,serverFree):Math.max(0,GAME_FREE_USES-used);
+      var freeLeft=(serverFree!=null&&isFinite(serverFree))?Math.max(0,serverFree):Math.max(0,DICE_FREE_USES-used);
       var serverPack=(window.__dicePackSpins!=null)?Number(window.__dicePackSpins):null;
       var paidLeft=Math.max(0, paid, (serverPack!=null&&isFinite(serverPack))?serverPack:0);
       return {used:used,paid:paid,freeLeft:freeLeft,paidLeft:paidLeft};
@@ -14719,6 +14721,80 @@ async function claimPayPalPack(p){
       try{localStorage.setItem('rs_dice_lifetime_paid', String(Math.max(0,(s.paid||0)-1)))}catch(e){}
       if(window.__dicePackSpins!=null) window.__dicePackSpins=Math.max(0,(Number(window.__dicePackSpins)||0)-1);
     }
+    function updateDiceDailyRewardUI(status){
+      var box=document.getElementById('dice-daily-reward');
+      var st=document.getElementById('dice-daily-status');
+      var btnCoins=document.getElementById('btn-dice-claim-coins');
+      var btnVer=document.getElementById('btn-dice-claim-verify');
+      if(!box) return;
+      box.classList.add('show');
+      status=status||window.__diceDailyStatus||{};
+      var count=Number(status.count||0)||0;
+      var goal=Number(status.goal||DICE_DAILY_TASK_GOAL)||DICE_DAILY_TASK_GOAL;
+      var ready=!!status.ready;
+      var claimed=!!status.claimed;
+      if(st){
+        if(claimed) st.textContent='Daily reward already claimed for this window.';
+        else if(ready) st.textContent='5 published dice tasks verified within 12 hours. Claim 10 Coins or verification.';
+        else st.textContent='Progress '+count+'/'+goal+' published dice tasks within 12 hours. Mark completed only after publishing proof.';
+      }
+      if(btnCoins) btnCoins.disabled=!ready || !!window.__diceDailyClaiming;
+      if(btnVer) btnVer.disabled=!ready || !!window.__diceDailyClaiming;
+    }
+    async function refreshDiceDailyStatus(){
+      if(!isRegistered()){
+        window.__diceDailyStatus={ready:false,count:0,goal:DICE_DAILY_TASK_GOAL,anon:true};
+        updateDiceDailyRewardUI(window.__diceDailyStatus);
+        return window.__diceDailyStatus;
+      }
+      try{
+        var j=await apiGamePlay({action:'dice_daily_status',game:'dice',user:coinUserId()});
+        if(j&&j.ok) window.__diceDailyStatus=j;
+      }catch(e){}
+      updateDiceDailyRewardUI(window.__diceDailyStatus);
+      return window.__diceDailyStatus;
+    }
+    async function claimDiceDailyReward(kind){
+      kind=String(kind||'coins').toLowerCase();
+      if(kind==='verify'||kind==='verified') kind='verification';
+      if(!isRegistered()){ toast('Register to claim the daily reward'); return; }
+      if(window.__diceDailyClaiming) return;
+      window.__diceDailyClaiming=true;
+      updateDiceDailyRewardUI(window.__diceDailyStatus);
+      try{
+        var j=await apiGamePlay({
+          action:'claim_dice_daily_reward',
+          game:'dice',
+          reward:kind,
+          user:coinUserId(),
+          wallet_user:String(window.__fcWalletUser||coinUserId()||'')
+        });
+        if(!j||!j.ok){
+          toast((j&&j.message)||'Could not claim reward');
+          if(j&&j.progress) window.__diceDailyStatus=j.progress;
+          updateDiceDailyRewardUI(window.__diceDailyStatus);
+          return;
+        }
+        if(j.reward==='coins'){
+          toast(j.message||('+'+DICE_DAILY_COINS+' Coins'));
+          try{await loadFagBalance()}catch(eBal){}
+        }else{
+          toast(j.message||'Verification unlocked');
+          try{
+            var me=(currentUser&&currentUser.name)||coinUserId();
+            if(typeof markXpVerified==='function') markXpVerified(me, true);
+          }catch(eVer){}
+        }
+        window.__diceDailyStatus=j.progress||window.__diceDailyStatus;
+        updateDiceDailyRewardUI(window.__diceDailyStatus);
+        try{updateDiceUI()}catch(eUi){}
+      }finally{
+        window.__diceDailyClaiming=false;
+        updateDiceDailyRewardUI(window.__diceDailyStatus);
+      }
+    }
+    window.claimDiceDailyReward=claimDiceDailyReward;
+    window.selectDiceMode=selectDiceMode;
     function updateDiceUI(){
       var s=getDiceState();
       var bal=Number(window.__fcLast||0);
@@ -14730,15 +14806,16 @@ async function claimPayPalPack(p){
       var packCost=(typeof DICE_PACK_FC!=='undefined'?DICE_PACK_FC:(FC_COSTS&&FC_COSTS.dice_pack)||10);
       if(balEl) balEl.textContent=bal+' Coins';
       if(el){
-        if(s.freeLeft>0) el.textContent='Free: '+s.freeLeft+' · Purchased: '+s.paidLeft+' · 24h recovery after 3 free';
+        if(s.freeLeft>0) el.textContent='Free: '+s.freeLeft+' / '+DICE_FREE_USES+' · Purchased: '+s.paidLeft+(recLbl?(' · '+recLbl):'');
         else if(s.paidLeft>0) el.textContent='Free: 0 · Purchased: '+s.paidLeft+' · '+bal+' Coins';
         else if(recLbl) el.textContent='Free: 0 · Purchased: 0 · '+recLbl+' · '+packCost+' Coins → 10 rolls';
         else el.textContent='Free: 0 · Purchased: 0 · buy 10 rolls for '+packCost+' Coins';
       }
       if(buy) buy.style.display = (!s.freeLeft && !s.paidLeft)?'block':'none';
       if(roll){
-        roll.textContent = s.freeLeft? 'ROLL · free' : (s.paidLeft? 'ROLL · pack' : 'Exhausted — buy more');
-        roll.disabled=!!window.__diceRolling;
+        var modeReady=!!getSelectedDiceModeId();
+        roll.textContent = !modeReady ? 'Pick a mode first' : (s.freeLeft? 'ROLL d20 · free' : (s.paidLeft? 'ROLL d20 · pack' : 'Exhausted — buy more'));
+        roll.disabled=!!window.__diceRolling || !modeReady;
       }
       s.bal=bal;
       return s;
@@ -14746,12 +14823,18 @@ async function claimPayPalPack(p){
     function openDiceGame(opts){
       opts=opts||{};
       showPanel('dice');
+      try{
+        var saved=localStorage.getItem('rs_dice_mode');
+        if(saved) window.__selectedDiceMode=saved;
+      }catch(eM){}
+      renderDiceModeGrid();
       try{syncGameFreeUses('dice').then(function(){updateDiceUI()})}catch(e){}
       try{loadFagBalance().then(function(){updateDiceUI()})}catch(e){updateDiceUI()}
+      try{refreshDiceDailyStatus()}catch(eD){}
       var box=document.getElementById('dice-result');
-      // Returning from New Post keeps the last roll visible; fresh open hides it unless a roll is cached.
       if(opts.restore && window.lastDiceRoll && box){
         box.classList.add('show');
+        try{paintDiceResult(window.lastDiceRoll)}catch(ePaint){}
       }else if(!opts.restore && box){
         box.classList.remove('show');
       }
@@ -14798,7 +14881,7 @@ async function claimPayPalPack(p){
         toast('Could not buy dice pack — try again');
         return;
       }
-      var granted=Number(j.spins_granted||GAME_PACK_USES||10)||10;
+      var granted=Number(j.spins_granted||j.spins||j.uses||GAME_PACK_USES||10)||10;
       if(!j.reused) addPaidDiceRoll(granted);
       if(j.pack_spins!=null) window.__dicePackSpins=Number(j.pack_spins)||0;
       try{closeGamePackModal()}catch(e){}
@@ -14810,6 +14893,7 @@ async function claimPayPalPack(p){
     }
     async function buyDiceRoll(){ return buyDicePack(); }
     window.buyDicePack=buyDicePack;
+    window.buyDiceRoll=buyDiceRoll;
     window.buyDiceRoll=buyDiceRoll;
 
 
@@ -15447,23 +15531,36 @@ async function claimPayPalPack(p){
 
 
 
+    function paintDiceResult(roll){
+      roll=roll||window.lastDiceRoll||{};
+      var face=Number(roll.face||(roll.n&&roll.n[0])||0)||0;
+      var die=document.getElementById('die-d20'); if(die) die.textContent=face?String(face):'?';
+      var modeEl=document.getElementById('dice-mode-text'); if(modeEl) modeEl.textContent=roll.mode_label||roll.mode||'—';
+      var taskEl=document.getElementById('dice-combined-task'); if(taskEl) taskEl.textContent=roll.text||roll.combined||roll.task||'—';
+      var proofEl=document.getElementById('dice-task-text'); if(proofEl) proofEl.textContent=diceProofLabel(roll.proof_kind||roll.proof, roll.say);
+      var pubEl=document.getElementById('dice-publish-text'); if(pubEl) pubEl.textContent=dicePublishLabel(roll.publish);
+      var nums=document.getElementById('dice-roll-numbers');
+      if(nums) nums.textContent=(roll.mode_label||roll.mode||'Mode')+' · d20 → '+face;
+      var box=document.getElementById('dice-result'); if(box) box.classList.add('show');
+    }
     async function rollExposureDice(opts){
       opts=opts||{};
       if(window.__diceRolling) return;
+      var modeId=getSelectedDiceModeId();
+      if(!modeId){ toast('Pick a mode first'); return; }
       window.__diceRolling=true;
       try{updateDiceUI()}catch(e){}
-      var ids=['die-wear','die-pose','die-task'];
+      var dieEl=document.getElementById('die-d20');
       var resEl=document.getElementById('dice-result');
       if(resEl) resEl.classList.remove('show');
-      // Animate immediately on first tap — settle after server returns.
-      ids.forEach(function(id){var el=document.getElementById(id);if(el){el.classList.add('spin');el.textContent=String(1+Math.floor(Math.random()*12))}});
+      if(dieEl){ dieEl.classList.add('spin'); dieEl.textContent=String(1+Math.floor(Math.random()*20)); }
       if(window.__diceTickIv){try{clearInterval(window.__diceTickIv)}catch(e){}}
       window.__diceTickIv=setInterval(function(){
-        ids.forEach(function(id){var el=document.getElementById(id);if(el)el.textContent=String(1+Math.floor(Math.random()*12))});
+        if(dieEl) dieEl.textContent=String(1+Math.floor(Math.random()*20));
       },90);
       function stopDiceTeaser(){
         if(window.__diceTickIv){try{clearInterval(window.__diceTickIv)}catch(e){} window.__diceTickIv=null;}
-        ids.forEach(function(id){var el=document.getElementById(id);if(el)el.classList.remove('spin')});
+        if(dieEl) dieEl.classList.remove('spin');
       }
       var s=updateDiceUI();
       var useFree=!!s.freeLeft && !opts.forcePaid;
@@ -15485,6 +15582,8 @@ async function claimPayPalPack(p){
         charged=await apiGamePlay({
           game:'dice',
           play_id:playId,
+          mode:modeId,
+          dice_mode:modeId,
           force_paid:!useFree,
           paid:!useFree,
           user:coinUserId()
@@ -15508,7 +15607,6 @@ async function claimPayPalPack(p){
           try{updateDiceUI()}catch(e){}
           return;
         }
-        // Do not roll without a recorded server attempt when free was expected.
         toast('Could not record roll on server — try again');
         try{updateDiceUI()}catch(e){}
         return;
@@ -15527,53 +15625,61 @@ async function claimPayPalPack(p){
         if(charged.label) toast(charged.label);
       }
       var serverDice=charged&&charged.dice;
-      var localPick=pickCoherentDiceLocal();
-      var w=serverDice&&serverDice.wear_idx?Number(serverDice.wear_idx):(localPick.wearIdx+1);
-      var p=serverDice&&serverDice.pose_idx?Number(serverDice.pose_idx):(localPick.poseIdx+1);
-      var t=serverDice&&serverDice.proof_idx?Number(serverDice.proof_idx):(localPick.proofIdx+1);
-      w=Math.max(1,Math.min(12,w)); p=Math.max(1,Math.min(12,p)); t=Math.max(1,Math.min(12,t));
-      var wearTxt=(serverDice&&serverDice.wear)||DICE_WEAR[w-1];
-      var poseTxt=(serverDice&&serverDice.pose)||DICE_POSE[p-1];
-      var proofTxt=(serverDice&&serverDice.proof)||DICE_TASK[t-1];
-      var combinedTxt=(serverDice&&serverDice.task)||buildDiceTaskText(wearTxt,poseTxt,proofTxt);
-      // Keep spinning briefly so the settle feels like a real toss even when API is fast.
+      var localPick=pickCoherentDiceLocal(modeId);
+      var roll=serverDice||localPick;
+      if(!roll.face && roll.face_idx) roll.face=roll.face_idx;
+      if(!roll.mode) roll.mode=modeId;
+      if(!roll.mode_label) roll.mode_label=localPick.mode_label||modeId;
+      if(!roll.text) roll.text=roll.task||localPick.text;
+      var proofKind=String(roll.proof||localPick.proof||'photo').toLowerCase();
+      if(proofKind!=='photo' && proofKind!=='video') proofKind=localPick.proof||'photo';
+      var publishKind=String(roll.publish||localPick.publish||'upload').toLowerCase();
+      var face=Math.max(1,Math.min(20, Number(roll.face||localPick.face)||1));
+      var taskCaption=buildDiceTaskTextFromRoll(Object.assign({}, roll, {face:face, proof:proofKind, publish:publishKind}));
       var settleAt=Date.now()+700;
       var waitMore=Math.max(0, settleAt-Date.now());
       setTimeout(function(){
         stopDiceTeaser();
-        var dw=document.getElementById('die-wear'); if(dw) dw.textContent=String(w);
-        var dp=document.getElementById('die-pose'); if(dp) dp.textContent=String(p);
-        var dt=document.getElementById('die-task'); if(dt) dt.textContent=String(t);
-        window.lastDiceRoll={wear:wearTxt,pose:poseTxt,task:combinedTxt,proof:proofTxt,combined:combinedTxt,where:DICE_WHERE[Math.floor(Math.random()*DICE_WHERE.length)],n:[w,p,t],playId:playId,game:'dice'};
+        window.lastDiceRoll={
+          mode:roll.mode||modeId,
+          mode_label:roll.mode_label||modeId,
+          face:face,
+          n:[face],
+          text:roll.text||localPick.text,
+          combined:taskCaption,
+          task:taskCaption,
+          proof:roll.text||localPick.text,
+          proof_kind:proofKind,
+          publish:publishKind,
+          say:roll.say||localPick.say||'',
+          wear:roll.mode_label||roll.wear||modeId,
+          pose:'Face '+face,
+          where:dicePublishLabel(publishKind),
+          playId:playId,
+          game:'dice'
+        };
         try{localStorage.setItem('rs_dice_last',JSON.stringify(window.lastDiceRoll))}catch(e){}
-        var wt=document.getElementById('dice-wear-text'); if(wt) wt.textContent=wearTxt;
-        var pt=document.getElementById('dice-pose-text'); if(pt) pt.textContent=poseTxt;
-        var tt=document.getElementById('dice-task-text'); if(tt) tt.textContent=proofTxt;
-        var ct=document.getElementById('dice-combined-task'); if(ct) ct.textContent=combinedTxt;
-        var nums=document.getElementById('dice-roll-numbers'); if(nums) nums.textContent='Rolled · Wear '+w+' · Pose '+p+' · Proof '+t;
-        if(resEl) resEl.classList.add('show');
+        paintDiceResult(window.lastDiceRoll);
         window.__diceRolling=false;
         updateDiceUI();
         try{loadFagBalance()}catch(e){}
         try{if(isRegistered()) awardGameXp('game_play','dice_'+playId)}catch(e){}
         try{if(isRegistered()) reportDailyActivity('dice_complete', String(playId||('dice_'+Date.now())))}catch(eD2){}
-        // Register active challenge + centralized task so Post proof can complete it (anon + registered).
         try{
           var dicePinPrize=!!(charged&&(charged.pin_prize||(charged.dice&&charged.dice.pin_prize)));
           if(dicePinPrize){
-            // Same PIN A NEW PUBLICATION reward as Roulette / Triki — publish NEW media to auto-pin 48h.
             var dicePinTask=unlockPinPublicationReward('dice', playId, {badge:'dice'});
             if(dicePinTask){
               toast('📌 PIN A NEW PUBLICATION unlocked — open it from Your Tasks anytime');
               try{
-                var titleElD=document.getElementById('dice-wear-text');
-                var poseElD=document.getElementById('dice-pose-text');
+                var modeElD=document.getElementById('dice-mode-text');
+                var taskElD=document.getElementById('dice-combined-task');
                 var proofElD=document.getElementById('dice-task-text');
-                var combinedElD=document.getElementById('dice-combined-task');
-                if(titleElD) titleElD.textContent='📌 PIN A NEW PUBLICATION';
-                if(poseElD) poseElD.textContent='Reward unlocked';
+                var pubElD=document.getElementById('dice-publish-text');
+                if(modeElD) modeElD.textContent='📌 PIN A NEW PUBLICATION';
+                if(taskElD) taskElD.textContent='Reward unlocked — soft rolls do not erase this.';
                 if(proofElD) proofElD.textContent=pinPublicationPublicCopy();
-                if(combinedElD) combinedElD.textContent='Reward: pin a new publication. Soft rolls do not erase this.';
+                if(pubElD) pubElD.textContent='Publish a NEW post to auto-pin.';
               }catch(eUiD){}
             }else{
               try{renderProgressiveTasks('dice')}catch(e3){}
@@ -15585,29 +15691,32 @@ async function claimPayPalPack(p){
               user:(currentUser&&currentUser.name)||coinUserId(),
               result:'loss',
               at:Date.now(),
-              opt:{title:'Exposure Dice',desc:combinedTxt}
+              opt:{title:'Exposure Dice',desc:taskCaption}
             });
             window.__pendingDiceChallengeId=spawnId||null;
-            var whereTxt=(window.lastDiceRoll&&window.lastDiceRoll.where)||'';
-            var diceDesc=combinedTxt+(whereTxt?('\nWHERE: '+whereTxt):'');
+            var diceDesc=taskCaption+'\nWHERE: '+dicePublishLabel(publishKind);
             var diceTaskOpts={
               gameId:'dice',
               sessionId:playId,
               challengeId:spawnId||null,
-              title:'Dice '+[w,p,t].join('-')+' · exposed',
+              title:'Dice '+(roll.mode_label||modeId)+' · '+face,
               desc:diceDesc,
               instructions:diceDesc,
-              wear:wearTxt,
-              pose:poseTxt,
-              proof:proofTxt,
-              where:whereTxt,
+              wear:roll.mode_label||modeId,
+              pose:'Face '+face,
+              proof:roll.text||localPick.text,
+              where:dicePublishLabel(publishKind),
+              diceMode:roll.mode||modeId,
+              diceFace:face,
+              say:roll.say||'',
+              publish:publishKind,
               badge:'dice',
               requireMedia:true,
               proof_type:'wall_post',
               taskKind:''
             };
             // Shared pool may offer comment/confess flows with their own publish verification.
-            // Never downgrade Exposure Dice evidence into self-confirm ("I did it") or humiliation.
+            // Never downgrade Exposure Dice evidence into self-confirm ("I did it").
             try{
               if(spawnId && typeof enrichLossTaskOptsFromSpawn==='function'){
                 var enrichedDice=enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId);
@@ -15621,19 +15730,17 @@ async function claimPayPalPack(p){
                 if(adoptShared){
                   diceTaskOpts=enrichedDice;
                 }else{
-                  // Keep voluntary safe dice publication proof linked to this roll.
                   diceTaskOpts.challengeId=null;
                   window.__pendingDiceChallengeId=null;
                 }
               }
             }catch(eCmtDice){}
-            // Progressive: one challenge per completed roll, max 15 pending, pick any order.
             var prog=registerProgressivePlayTask('dice', playId, diceTaskOpts);
             if(!prog){
-              // Cap hit — do not create a 16th pending challenge.
               try{renderProgressiveTasks('dice')}catch(e3){}
             }
           }
+          try{refreshDiceDailyStatus()}catch(eDaily){}
         }catch(e){}
       }, waitMore);
     }
@@ -15645,8 +15752,8 @@ async function claimPayPalPack(p){
       }
       if(!r){toast('Roll first');return}
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
-      var title='Dice '+((r.n||[]).join('-')||'roll')+' · exposed';
-      var body=(r.combined||r.task||buildDiceTaskText(r.wear,r.pose,(r.proof||r.task)))+(r.where?('\nWHERE: '+r.where):'');
+      var title='Dice '+(r.mode_label||r.mode||'mode')+' · '+(r.face||(r.n&&r.n[0])||'?');
+      var body=(r.combined||r.task||r.text||'')+(r.where?('\nWHERE: '+r.where):'');
       var task=assignGameTask({
         gameId:'dice',
         sessionId:r.playId||('dice_'+Date.now()),
@@ -15654,10 +15761,14 @@ async function claimPayPalPack(p){
         title:title,
         desc:body,
         instructions:body,
-        wear:r.wear||'',
-        pose:r.pose||'',
-        proof:(r.proof||''),
+        wear:r.wear||r.mode_label||'',
+        pose:r.pose||('Face '+(r.face||'')),
+        proof:(r.proof||r.text||''),
         where:r.where||'',
+        diceMode:r.mode||'',
+        diceFace:r.face||0,
+        say:r.say||'',
+        publish:r.publish||'',
         badge:'dice',
         requireMedia:true,
         proof_type:'wall_post'
@@ -15668,10 +15779,12 @@ async function claimPayPalPack(p){
         task.title=title;
         task.desc=body;
         task.instructions=body;
-        task.wear=r.wear||'';
-        task.pose=r.pose||'';
-        task.proof=r.proof||'';
+        task.wear=r.wear||r.mode_label||'';
+        task.pose=r.pose||('Face '+(r.face||''));
+        task.proof=r.proof||r.text||'';
         task.where=r.where||'';
+        task.diceMode=r.mode||task.diceMode||'';
+        task.diceFace=r.face||task.diceFace||0;
         if(String(task.taskKind||'')==='self_confirm' || String(task.proof_type||'')==='self_confirm'){
           task.taskKind='';
           task.challengeId=null;
@@ -32152,7 +32265,7 @@ function profileStatsHtml(userPosts, extra){
     }
       var RS_GAME_REGISTRY=[
       {id:'roulette',name:'RUIN ROULETTE',desc:'Spin the wheel. 3 free spins · 24h recovery · pack 10 Coins for 10 more.',category:'GAMES',difficulty:'EASY',xp:10,duration:'spin',mode:'SOLO',status:'live',open:function(){window.__gamesToolReturn='challenges';try{openRoulette()}catch(e){showPanel('roulette')}}},
-      {id:'dice',name:'EXPOSURE DICE',desc:'Three dice decide your humiliation: Wear · Pose · Proof. 3 free rolls · 24h recovery · 10 Coins for 10 more.',category:'GAMES',difficulty:'HARD',xp:10,duration:'roll',mode:'SOLO',status:'live',open:function(){window.__gamesToolReturn='challenges';try{openDiceGame()}catch(e){showPanel('dice')}}},
+      {id:'dice',name:'EXPOSURE DICE',desc:'Pick a mode, roll one d20. 5 free rolls · then 10 Coins for 10 more. Publish 5 proofs in 12h for 10 Coins or verification.',category:'GAMES',difficulty:'HARD',xp:10,duration:'roll',mode:'SOLO',status:'live',open:function(){window.__gamesToolReturn='challenges';try{openDiceGame()}catch(e){showPanel('dice')}}},
       {id:'tic_tac_toe',name:'TRIKI',desc:'Play Tic Tac Toe and compete for rewards. 3 free sessions · 24h recovery · pack 10 Coins for 10 more.',category:'GAMES',difficulty:'MEDIUM',xp:25,duration:'~2m',mode:'VS_RS',status:'live',open:function(){startTicTacToeMenu()}},
       {id:'word_challenge',name:'WORD SCRAMBLE',desc:'Disabled.',category:'GAMES',difficulty:'EASY',xp:20,duration:'~60s',mode:'SOLO',status:'disabled',open:function(){toast('Game not available')}}
     ];
