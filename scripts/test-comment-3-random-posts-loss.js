@@ -54,6 +54,7 @@ assert(app.includes("taskKind:'comment_posts'") || app.includes('taskKind:"comme
 assert(app.includes('buildCommentPostsLossTaskOpts'), 'dice/roulette/triki can build comment opts');
 assert(
   app.includes('enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId)') ||
+    app.includes('enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId)') ||
     /isCommentPostsLossTask\(\{challengeId:spawnId\}\)[\s\S]{0,400}buildCommentPostsLossTaskOpts/.test(app) ||
     app.includes("buildCommentPostsLossTaskOpts({\n                gameId:'dice'"),
   'dice loss can assign comment task'
