@@ -75,6 +75,11 @@ assert(app.indexOf("currentFilter='new'") >= 0 && app.indexOf('Same post-publish
 assert(app.indexOf('function markGamePlayPublished') >= 0 && app.indexOf('wasGamePlayPublished') >= 0, 'cross-game duplicate publish guard');
 assert(app.indexOf('This result was already published') >= 0, 'duplicate publish blocked before create');
 assert(app.indexOf('isTimedGameWrite') >= 0, 'CF/SB fallback keeps expires_at for timed game videos');
+assert(app.indexOf('function videoPostKeepsExtendTimer') >= 0, 'videoPostKeepsExtendTimer helper for timed game videos');
+assert(app.indexOf('videoPostKeepsExtendTimer(p)') >= 0 || app.indexOf('videoPostKeepsExtendTimer(mapped)') >= 0, 'sanitize/lookup keep game video timers');
+var sanitize = sliceFn('sanitizeVideoPostMedia');
+assert(sanitize.indexOf('videoPostKeepsExtendTimer') >= 0, 'sanitizeVideoPostMedia does not strip timed game video expiry');
+assert(sanitize.indexOf("t==='tic_tac_toe'") >= 0 || app.indexOf("t==='tic_tac_toe'||t==='ttt_challenge'") >= 0, 'TTT tags keep Extend timer on video proofs');
 
 // Badge identity required by product: emoji + game name.
 assert(app.indexOf("emoji:'🎡'") >= 0 && app.indexOf("label:'Roulette'") >= 0, '🎡 Roulette identity');
