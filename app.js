@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612102430 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102430';
+/* Ruinexpose app bundle build 202612102500 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102500';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -25106,7 +25106,7 @@ function pendingRouletteTasks(){
       return '';
     }
     function normalFeedPostHtml(p){
-      // Compact ALL POSTS card — confession Q+A + Like/Hot/Comment; FEED/EXTENDED unchanged.
+      // Compact ALL POSTS card — confession Q+A + Like/Hot; comments open in detail only.
       var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
       imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
       var isTextOnly=false;
@@ -25240,7 +25240,7 @@ function pendingRouletteTasks(){
       var likedMine=false;
       try{likedMine=!!getMyReaction(p)}catch(e){}
       // Text/confession cards keep a views foot; media thumbs already show the view badge.
-      // Like/Hot/Comment counts live only on the compact action row.
+      // Like/Hot counts live on the compact action row; comments open in detail.
       // Eligible timed game pubs → Add Time (same Extend control) instead of Fire/Hot.
       var wallShowExtend=false;
       try{wallShowExtend=typeof postShowsExtendAction==='function'&&postShowsExtendAction(p)}catch(e){wallShowExtend=false}
@@ -25258,12 +25258,11 @@ function pendingRouletteTasks(){
           +'<span class="nf-stat-views">👁 '+esc(String(viewLabel))+'</span>'
           +'</div>')
         : '';
+      // Comment opens only inside post detail — omit the feed Comment control.
       var acts='<div class="nf-compact-acts" role="group" aria-label="Post interactions">'
         +'<button type="button" class="btn btn-like nf-compact-act'+(likedMine?' on liked':'')+'" data-pid="'+pid+'" aria-label="Like" aria-pressed="'+(likedMine?'true':'false')+'">'
         +'❤️ <span data-likes-id="'+pid+'">'+likesN+'</span></button>'
         +wallMidAct
-        +'<button type="button" class="btn nf-compact-act nf-feed-comment" data-nf-act="comment" data-nf-id="'+pid+'" aria-label="Comments">'
-        +'💬 <span data-comments-id="'+pid+'">'+cmtN+'</span></button>'
         +'</div>';
       var idPeaClass=' nf-compact-card';
       try{
@@ -35025,12 +35024,9 @@ function profileStatsHtml(userPosts, extra){
       var hotBtn = '<button class="btn btn-hot' + (hotOn ? ' on' : '') + '" type="button" ' + (hotOn ? 'disabled' : '') +
         ' data-nf-act="hot" data-nf-id="' + String(p.id).replace(/"/g, '') +
         '" onclick="event.stopPropagation();hotBumpWall(' + jsId(p.id) + ',{allowAnon:true,skipTimer:true})">🔥 Hot' + (hotN ? (' · ' + hotN) : '') + '</button>';
-      // Span full row when Comment would sit alone under Like + one action (balanced centering).
-      function cmtBtn(span){
-        return '<button class="btn btn-secondary'+(span?' feed-cmt-span':'')+'" type="button" onclick="event.stopPropagation();openDetail(' + jsId(p.id) + ',true)">Comment</button>';
-      }
+      // Comment lives on the post detail view only — do not render on feed/Wall cards.
       if(!hasTimer){
-        return hotBtn + cmtBtn(true);
+        return hotBtn;
       }
       var extAmt = (typeof postExtendMinutes === 'function' ? postExtendMinutes(p) : (Number(p.extendAmount) || 360));
       var label = already
@@ -35040,9 +35036,9 @@ function profileStatsHtml(userPosts, extra){
         '" type="button" data-nf-act="extend" data-nf-id="' + String(p.id).replace(/"/g, '') + '" data-pid="' + String(p.id).replace(/"/g, '') + '" ' +
         (already ? 'disabled aria-disabled="true"' : '') +
         ' onclick="event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend(' + jsId(p.id) + ')">' + label + '</button>';
-      if(eligibleGame) return extBtn + cmtBtn(true);
-      if(isVid) return extBtn + hotBtn + cmtBtn(false);
-      return extBtn + cmtBtn(true);
+      if(eligibleGame) return extBtn;
+      if(isVid) return extBtn + hotBtn;
+      return extBtn;
     }
 function postCardHtml(p, compact){
       // Same pin/exposure source as Spotlight — never leave stubs at expires:0 while pinned.
