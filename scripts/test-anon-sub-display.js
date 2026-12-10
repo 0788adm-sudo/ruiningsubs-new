@@ -83,4 +83,7 @@ assert.strictEqual(String(pending).indexOf('anon_'), -1, 'never show anon_ publi
 assert.strictEqual(shortDisplayUser('MasterSan'), 'MasterSan', 'registered-looking name unchanged');
 assert.strictEqual(shortDisplayUser('some_normal_user'), 'some_normal_user', 'underscore normal name unchanged');
 
+// Comment cards must use the same public alias (never leak anon_* in the thread).\nassert(/function commentCardHtml[\s\S]{0,900}shortDisplayUser/.test(app), 'commentCardHtml uses shortDisplayUser');
+assert(String(shortDisplayUser('anon_amwjjt1d3v72z1896gxon363f')).indexOf('anon_') === -1, 'comment-length anon id never shown raw');
+
 console.log('\nAnon Sub display checks passed');

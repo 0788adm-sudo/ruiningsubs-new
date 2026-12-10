@@ -41,6 +41,8 @@ assert(app.includes(".from('comments').insert"), 'Supabase insert fallback retai
 assert(app.includes("_optimistic") || app.includes("optimisticList"), 'optimistic UI');
 assert(app.includes('bindDetailCommentForm(post.id)'), 'detail binds send listeners');
 assert(app.includes('enterkeyhint="send"') || app.includes("enterkeyhint='send'"), 'Enter-to-send hint');
+assert(/function commentCardHtml[\s\S]{0,900}shortDisplayUser/.test(app), 'comment cards use shortDisplayUser (anon_* → SubN)');
+assert(/function paintDetailComments[\s\S]{0,2500}ensureAnonSubNumbers/.test(app), 'comment paint resolves anon authors via Sub registry');
 assert(sql.includes('comments_select_public'), 'RLS public SELECT policy SQL');
 assert(sql.includes('comments_insert_public'), 'RLS public INSERT policy SQL');
 assert(sql.includes('USING (true)'), 'SELECT allows all viewers');

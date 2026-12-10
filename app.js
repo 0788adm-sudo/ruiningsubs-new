@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101600 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101600';
+/* Ruinexpose app bundle build 202612101620 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101620';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -38968,6 +38968,31 @@ async function onIdFace(e){
           var cid=String(post.id).replace(/"/g,'');
           document.querySelectorAll('[data-comments-id="'+cid+'"]').forEach(function(el){el.textContent=String(n)});
         }catch(eCount){}
+        // Resolve anon_* comment authors to stable SubN (same registry as posts), then re-paint once.
+        try{
+          var anonIds=[];
+          rows.forEach(function(c){
+            var u=String(c&&(c.username||c.user)||'').replace(/^@+/,'').trim();
+            if(!u) return;
+            var isAnon=(typeof isAnonymousAccountName==='function')?isAnonymousAccountName(u):/^anon[_:]/i.test(u);
+            if(!isAnon) return;
+            var rest=u.replace(/^anon[_:]?/i,'');
+            if(rest && rest.length>=8 && !/^\d{1,6}$/.test(rest)) anonIds.push(rest);
+          });
+          if(anonIds.length && typeof ensureAnonSubNumbers==='function'){
+            var paintKey=String(post.id)+'|'+anonIds.slice().sort().join(',');
+            if(window.__rsCmtSubEnsureKey!==paintKey){
+              window.__rsCmtSubEnsureKey=paintKey;
+              ensureAnonSubNumbers(anonIds).then(function(){
+                if(String(currentDetailId)!==String(post.id)) return;
+                try{
+                  var latest=(window.__detailComments&&window.__detailComments[String(post.id)])||rows;
+                  paintDetailComments(post, latest);
+                }catch(eRepaint){}
+              }).catch(function(){});
+            }
+          }
+        }catch(eEnsure){}
       }catch(ePaint){ try{console.error('[comments] paint failed', ePaint)}catch(e2){} }
     }
     async function fetchPostCommentsRemote(postId){
@@ -39065,14 +39090,18 @@ async function onIdFace(e){
       var mine=row.liked?' on':'';
       var react=row.react||'';
       var admin=typeof isSiteAdmin==='function' && isSiteAdmin();
-      var name=esc(c.username||'anon');
+      var rawUser=String(c.username||c.user||'anon').replace(/^@+/,'').trim()||'anon';
+      // Same public alias as anonymous posts: anon_* / guest → SubN (never leak anon_…).
+      var shown=(typeof shortDisplayUser==='function')?shortDisplayUser(rawUser):rawUser;
+      var name=esc(shown);
+      var replyName=String(shown||rawUser).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
       var del=admin?'<button type="button" class="cmt-del" onclick="adminDeleteComment(\''+pid+'\','+i+')">Delete</button>':'';
       var line=String(c.text||c.body||c.message||c.comment||'').trim();
       if(!line) return '';
-      var isAuto=!!(c._seed||c._auto||(c.username&&/^(rx_|board_|feed_|auto_|pulse_bot)/.test(String(c.username))));
+      var isAuto=!!(c._seed||c._auto||(rawUser&&/^(rx_|board_|feed_|auto_|pulse_bot)/.test(rawUser)));
       var autoBadge=isAuto?'<span class="cmt-auto-badge" title="Automated interaction suggestion">auto</span>':'';
       var cardCls=isAuto?'cmt-card cmt-card-auto':'cmt-card';
-      return '<div class="'+cardCls+'" data-ci="'+i+'"'+(isAuto?' data-auto="1"':'')+'><div style="font-size:13px;font-weight:800;color:#ff6a00;cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap" onclick="openUser(\''+String(c.username||'').replace(/'/g,'')+'\')">@'+name+autoBadge+'</div><div class="cmt-text">'+esc(line)+'</div><div class="cmt-acts"><button type="button" class="'+mine+'" onclick="likeComment(\''+pid+'\','+i+')">👍 '+(likes?likes+' ':'')+'Like</button><button type="button" onclick="replyComment(\''+pid+'\',\''+name+'\')">↩ Reply</button><button type="button" onclick="reactComment(\''+pid+'\','+i+')">'+(react||'😊')+' React</button>'+del+'<button type="button" class="cmt-report" onclick="reportComment(\''+pid+'\','+i+',\''+name+'\')">⚑ Report</button></div></div>';
+      return '<div class="'+cardCls+'" data-ci="'+i+'"'+(isAuto?' data-auto="1"':'')+'><div style="font-size:13px;font-weight:800;color:#ff6a00;cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap" onclick="openUser(\''+String(rawUser).replace(/'/g,'')+'\')">@'+name+autoBadge+'</div><div class="cmt-text">'+esc(line)+'</div><div class="cmt-acts"><button type="button" class="'+mine+'" onclick="likeComment(\''+pid+'\','+i+')">👍 '+(likes?likes+' ':'')+'Like</button><button type="button" onclick="replyComment(\''+pid+'\',\''+replyName+'\')">↩ Reply</button><button type="button" onclick="reactComment(\''+pid+'\','+i+')">'+(react||'😊')+' React</button>'+del+'<button type="button" class="cmt-report" onclick="reportComment(\''+pid+'\','+i+',\''+replyName+'\')">⚑ Report</button></div></div>';
     }
     function likeComment(postId, i){
       var meta=commentMeta(postId);
