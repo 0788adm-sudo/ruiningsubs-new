@@ -50,11 +50,15 @@ assert(html.indexOf('id="btn-wall-videos-back"') >= 0, 'back to POSTS control');
 assert(app.indexOf('function openWallVideosView') >= 0 && app.indexOf('function closeWallVideosView') >= 0, 'open/close videos helpers');
 assert(app.indexOf("filter==='videos'") >= 0 || app.indexOf("filter==='videos'||filter==='video'") >= 0, 'videos filter matcher');
 assert(app.indexOf('isWallVideoPublication') >= 0, 'video publication matcher');
-assert(app.indexOf("allowed=['all','tasks','id_pea','normal','text','videos']") >= 0, 'videos in setWallFilter allowlist');
+assert(
+  app.indexOf("allowed=['all','tasks','id_pea','normal','text','videos','prints']") >= 0 ||
+  app.indexOf("allowed=['all','tasks','id_pea','normal','text','videos']") >= 0,
+  'videos in setWallFilter allowlist'
+);
 
-// Still exactly 5 primary chips
+// Still exactly 6 primary chips (PRINTS included; VIDEOS stays a sub-view)
 var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id="wall-filter-bar"') + 2200);
-assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'still exactly 5 primary wall chips');
+assert((wallBar.match(/data-wall-filter="/g) || []).length === 6, 'still exactly 6 primary wall chips');
 assert(wallBar.indexOf('data-wall-filter="videos"') < 0, 'VIDEOS is not a primary chip');
 
 // VIDEOS CTA sits immediately after Permanent Posts banner

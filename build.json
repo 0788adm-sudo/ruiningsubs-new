@@ -1,6 +1,6 @@
 {
-  "build": "202612101450",
+  "build": "202612102600",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "PRINTS 3:4 contain + mobile carousel + text opens post"
+  "note": "Wall section deep links /wall/games /wall/posts /wall/confessions"
 }

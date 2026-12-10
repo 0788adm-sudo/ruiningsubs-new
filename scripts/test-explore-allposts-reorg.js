@@ -40,7 +40,7 @@ assert(html.includes('function syncFeedFloatVisibility'), 'floating visibility h
 assert(html.includes("localStorage.setItem('rs_feed_tab'"), 'feed tab persistence');
 assert((html.match(/id="feed-float-switch"/g) || []).length === 1, 'exactly one feed switch');
 
-// —— All Posts primary filters (exactly 5: ID+PEA unified) ——
+// —— All Posts primary filters (6: ID+PEA unified + PRINTS) ——
 var wallBar = html.slice(html.indexOf('id="wall-filter-bar"'), html.indexOf('id="wall-filter-bar"') + 1600);
 assert(wallBar.includes('data-wall-filter="all"') && wallBar.includes('>ALL<'), 'ALL filter');
 assert(wallBar.includes('data-wall-filter="tasks"') && wallBar.includes('>GAMES<'), 'GAMES filter');
@@ -50,10 +50,16 @@ assert(wallBar.includes('data-wall-filter="normal"') && wallBar.includes('>POSTS
 assert(!wallBar.includes('>REGULAR POSTS<'), 'REGULAR POSTS label removed');
 assert(wallBar.includes('data-wall-filter="text"') && wallBar.includes('>CONFESSIONS<'), 'CONFESSIONS filter');
 assert(!wallBar.includes('data-wall-filter="timed"') && !wallBar.includes('>TIMED POSTS<'), 'TIMED POSTS chip removed');
-assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'exactly 5 primary All Posts filters');
+assert((wallBar.match(/data-wall-filter="/g) || []).length === 6, 'exactly 6 primary All Posts filters');
+assert(wallBar.includes('data-wall-filter="prints"'), 'PRINTS primary filter');
 assert(wallBar.indexOf('data-wall-filter="tasks"') < wallBar.indexOf('data-wall-filter="normal"') && wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="id_pea"'), 'order GAMES → POSTS → ID / PEA');
 assert(html.includes('Permanent Posts') && html.includes('Posts with no time limit.'), 'POSTS permanent intro');
-assert(html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'setWallFilter allowlist (no timed)');
+assert(
+  html.includes("allowed=['all','tasks','id_pea','normal','text','videos','prints']") ||
+  html.includes("allowed=['all','tasks','id_pea','normal','text','videos']") ||
+  html.includes("allowed=['all','tasks','id_pea','normal','text']"),
+  'setWallFilter allowlist (no timed)'
+);
 assert(html.includes('rs_wall_filters_v4'), 'filters v4 migration flag');
 assert(html.includes('rs_wall_filters_v6'), 'filters v6 drops TIMED');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'sort retained');

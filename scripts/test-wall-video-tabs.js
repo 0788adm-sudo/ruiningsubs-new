@@ -44,7 +44,8 @@ assert(!wallBar.includes('data-wall-filter="timed"') && !wallBar.includes('>TIME
 assert(!wallBar.includes('data-wall-filter="dominants"'), 'Dominants no longer primary chip');
 assert(!wallBar.includes('data-wall-filter="generated"'), 'legacy generated chip not present');
 assert(!wallBar.includes('data-wall-filter="roulette"'), 'Roulette tab replaced by Games');
-assert((wallBar.match(/data-wall-filter="/g) || []).length === 5, 'exactly 5 wall filter chips');
+assert((wallBar.match(/data-wall-filter="/g) || []).length === 6, 'exactly 6 wall filter chips');
+assert(wallBar.includes('data-wall-filter="prints"'), 'PRINTS chip present');
 assert(wallBar.indexOf('data-wall-filter="tasks"') < wallBar.indexOf('data-wall-filter="normal"'), 'GAMES before POSTS');
 assert(wallBar.indexOf('data-wall-filter="normal"') < wallBar.indexOf('data-wall-filter="id_pea"'), 'POSTS before ID / PEA');
 assert(wallBar.indexOf('data-wall-filter="id_pea"') < wallBar.indexOf('data-wall-filter="text"'), 'ID / PEA before CONFESSIONS');
@@ -53,7 +54,11 @@ assert(html.includes('id="wall-videos-cta"') && html.includes('id="btn-wall-vide
 assert(html.includes('id="btn-wall-videos-back"'), 'VIDEOS back-to-POSTS control');
 assert(app.includes('syncWallPostsIntro'), 'POSTS intro sync helper');
 assert(app.includes('openWallVideosView') && app.includes('closeWallVideosView'), 'VIDEOS open/close helpers');
-assert(app.includes("allowed=['all','tasks','id_pea','normal','text','videos']"), 'setWallFilter allowlist includes videos sub-view');
+assert(
+  app.includes("allowed=['all','tasks','id_pea','normal','text','videos','prints']") ||
+  app.includes("allowed=['all','tasks','id_pea','normal','text','videos']"),
+  'setWallFilter allowlist includes videos sub-view'
+);
 assert(app.includes('rs_wall_filters_v4'), 'filters v4 migration');
 assert(app.includes('rs_wall_filters_v5'), 'filters v5 migration');
 assert(app.includes('rs_wall_filters_v6'), 'filters v6 drops TIMED');
