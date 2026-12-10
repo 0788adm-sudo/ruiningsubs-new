@@ -18,7 +18,7 @@ const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.de
 const COLS = 'id,username,title,tags,image_url,created_at,expires_at,views,likes_count';
 // Print Public gallery allowlist (MasterSan completed jobs only). Curated order.
 // Do not expand heuristically — Print Public must return exactly these rows.
-const PRINT_PUBLIC_POST_IDS = [3235, 37602, 4685, 4416];
+const PRINT_PUBLIC_POST_IDS = [3235, 37602, 4685, 4416, 59996];
 
 function json(res, code, body) {
   res.statusCode = code;
