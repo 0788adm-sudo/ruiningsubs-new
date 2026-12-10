@@ -47,7 +47,12 @@ assert(html.includes('Permanent Posts') && html.includes('Posts with no time lim
 assert(html.includes('data-wall-filter="id_pea"') && html.includes('>ID / PEA<'), 'unified ID / PEA filter');
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'IDs / PEA retained in Explore tools');
 assert(html.includes('Most Recent') && html.includes('Most Interaction'), 'All Posts sort filters');
-assert(html.includes("allowed=['all','tasks','id_pea','normal','text']"), 'primary filter allowlist (no timed)');
+assert(
+  html.includes("allowed=['all','tasks','id_pea','normal','text','videos','prints']") ||
+  html.includes("allowed=['all','tasks','id_pea','normal','text','videos']") ||
+  html.includes("allowed=['all','tasks','id_pea','normal','text']"),
+  'primary filter allowlist (no timed)'
+);
 
 // —— Profile complete history ——
 assert(html.includes('function profilePublicationsHtml'), 'profilePublicationsHtml helper');

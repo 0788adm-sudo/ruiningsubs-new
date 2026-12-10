@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101450 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101450';
+/* Ruinexpose app bundle build 202612102600 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102600';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -21039,6 +21039,70 @@ function pendingRouletteTasks(){
       }
       return '';
     }
+    // Wall subsection URLs: /wall/games, /wall/posts, /wall/confessions, …
+    // Internal filter keys stay tasks/normal/text/…; public path slugs are stable share links.
+    function wallFilterPathSlug(f){
+      f=String(f||'all').toLowerCase();
+      if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
+      if(f==='roulette'||f==='games') f='tasks';
+      if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
+      if(f==='confessions'||f==='confession'||f==='texts') f='text';
+      if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
+      if(f==='print'||f==='prints_in_public'||f==='print_public') f='prints';
+      if(f==='tasks') return 'games';
+      if(f==='normal') return 'posts';
+      if(f==='id_pea') return 'id-pea';
+      if(f==='text') return 'confessions';
+      if(f==='prints') return 'prints';
+      if(f==='videos') return 'videos';
+      return 'all';
+    }
+    function wallFilterFromPathSlug(slug){
+      slug=String(slug||'').toLowerCase().replace(/^\/+/,'');
+      try{slug=decodeURIComponent(slug)}catch(e){}
+      if(!slug||slug==='all') return 'all';
+      if(slug==='games'||slug==='tasks'||slug==='roulette') return 'tasks';
+      if(slug==='posts'||slug==='post'||slug==='normal'||slug==='regular'||slug==='regular-posts') return 'normal';
+      if(slug==='id-pea'||slug==='id_pea'||slug==='idpea'||slug==='ids'||slug==='id'||slug==='pea') return 'id_pea';
+      if(slug==='confessions'||slug==='confession'||slug==='text'||slug==='texts') return 'text';
+      if(slug==='prints'||slug==='print') return 'prints';
+      if(slug==='videos'||slug==='video') return 'videos';
+      return '';
+    }
+    function wallSectionPath(filter){
+      var slug=wallFilterPathSlug(filter);
+      return (!slug||slug==='all')?'/wall':('/wall/'+encodeURIComponent(slug));
+    }
+    function syncWallFilterRoute(filter, opts){
+      opts=opts||{};
+      if(opts.skipRoute) return;
+      try{
+        var next=wallSectionPath(filter);
+        var curPath=(location.pathname||'/').replace(/\/+$/,'')||'/';
+        var wantPath=String(next).replace(/\/+$/,'')||'/';
+        var onWallPath=/^\/wall$/i.test(curPath)||/^\/wall\//i.test(curPath);
+        var panel=document.getElementById('panel-wall');
+        var onWall=!!(panel&&panel.classList.contains('active'));
+        if(!onWall && !onWallPath && !window.__routing && !opts.force) return;
+        if(curPath===wantPath && !location.hash && !location.search){
+          try{sessionStorage.setItem('rs_panel','wall')}catch(e){}
+          return;
+        }
+        var state={panel:'wall', wallFilter:String(filter||'all')};
+        var slug=wallFilterPathSlug(filter);
+        if(slug && slug!=='all') state.extra=slug;
+        // Chip switches stay on /wall/* — replace so Back leaves Wall instead of
+        // stacking every filter tap. Entering Wall from another section still pushes
+        // via setPanelRoute/showPanel.
+        if(opts.replace || window.__routing || onWallPath) history.replaceState(state,'', next);
+        else history.pushState(state,'', next);
+        try{sessionStorage.setItem('rs_panel','wall')}catch(e2){}
+      }catch(e3){}
+    }
+    window.wallFilterPathSlug=wallFilterPathSlug;
+    window.wallFilterFromPathSlug=wallFilterFromPathSlug;
+    window.wallSectionPath=wallSectionPath;
+    window.syncWallFilterRoute=syncWallFilterRoute;
     function sectionPathFor(nameOrSlug, extra){
       var key=String(nameOrSlug||'extend').toLowerCase();
       if(key==='feed'||key==='home'||key==='extended') key='extend';
@@ -21052,6 +21116,19 @@ function pendingRouletteTasks(){
       }
       if(!slug||slug==='feed') slug='extend';
       var path='/'+String(slug).replace(/^\/+/,'');
+      if(slug==='wall' || key==='wall' || key==='thewall' || key==='normal'){
+        // Prefer explicit extra (public slug or internal filter), else current wallFilter.
+        var wallExtra=extra!=null && String(extra)!==''?String(extra).replace(/^\/+/,''):'';
+        var wallFilt='';
+        if(wallExtra){
+          wallFilt=wallFilterFromPathSlug(wallExtra);
+          if(!wallFilt && ['all','tasks','id_pea','normal','text','videos','prints'].indexOf(wallExtra)>=0) wallFilt=wallExtra;
+        }
+        if(!wallFilt){
+          try{wallFilt=typeof wallFilter!=='undefined'?String(wallFilter||'all'):'all'}catch(eWf){wallFilt='all'}
+        }
+        return wallSectionPath(wallFilt||'all');
+      }
       if(extra!=null && String(extra)!==''){
         path+='/'+encodeURIComponent(String(extra).replace(/^\/+/,''));
       }else if(key==='community'||slug==='c'){
@@ -21210,7 +21287,26 @@ function pendingRouletteTasks(){
       try{
         if(slug==='spotlight'){ try{scrollToSpotlight()}catch(e){showPanel('feed')} return true; }
         if(slug==='extend'||slug==='feed'||slug==='home'){ showPanel('feed'); return true; }
-        if(slug==='normal'||slug==='wall'||slug==='thewall'){ showPanel('wall'); return true; }
+        if(slug==='normal'||slug==='wall'||slug==='thewall'){
+          // /wall/games · /wall/posts · /wall/confessions · /wall/prints · /wall/id-pea · /wall/videos
+          var wallSub='';
+          try{wallSub=parts[1]?decodeURIComponent(String(parts[1])):''}catch(eSub){wallSub=parts[1]||''}
+          var wallFiltRoute=wallFilterFromPathSlug(wallSub);
+          if(wallFiltRoute){
+            try{
+              if(typeof setWallFilter==='function') setWallFilter(wallFiltRoute,{skipRoute:true});
+              else wallFilter=wallFiltRoute;
+            }catch(eFilt){try{wallFilter=wallFiltRoute}catch(eFilt2){}}
+          }
+          showPanel('wall');
+          // Plain /wall keeps the remembered chip; rewrite URL so refresh stays put.
+          try{
+            if(!wallSub && typeof syncWallFilterRoute==='function'){
+              syncWallFilterRoute(typeof wallFilter!=='undefined'?wallFilter:'all',{replace:true,force:true});
+            }
+          }catch(eSyncWall){}
+          return true;
+        }
         if(slug==='coins'||slug==='buy'||slug==='fagcoins'||slug==='packages'){ try{openCoinShop()}catch(e){showPanel('coins')} return true; }
         if(slug==='goontok'||slug==='goon'||slug==='tiktok'){ try{openGoonTok()}catch(e){showPanel('goontok')} return true; }
         if(slug==='randomcam'||slug==='random'||slug==='ome'||slug==='chat'){ try{openRandomCam()}catch(e){showPanel('randomcam')} return true; }
@@ -25482,6 +25578,30 @@ function pendingRouletteTasks(){
     }
     var wallFilter=(function(){
       try{
+        // Deep link wins over localStorage so refresh on /wall/games stays on Games.
+        try{
+          var pathParts=String((location.pathname||'/').replace(/\/+$/,'')||'/').split('/').filter(Boolean);
+          if(pathParts[0]==='index.html') pathParts=pathParts.slice(1);
+          var root=String(pathParts[0]||'').toLowerCase();
+          if(root==='wall'||root==='normal'||root==='thewall'){
+            var sub=pathParts[1]?String(pathParts[1]):'';
+            var fromUrl=typeof wallFilterFromPathSlug==='function'?wallFilterFromPathSlug(sub):(function(s){
+              s=String(s||'').toLowerCase();
+              if(!s||s==='all') return 'all';
+              if(s==='games'||s==='tasks'||s==='roulette') return 'tasks';
+              if(s==='posts'||s==='post'||s==='normal') return 'normal';
+              if(s==='id-pea'||s==='id_pea'||s==='id'||s==='pea') return 'id_pea';
+              if(s==='confessions'||s==='confession'||s==='text'||s==='texts') return 'text';
+              if(s==='prints'||s==='print') return 'prints';
+              if(s==='videos'||s==='video') return 'videos';
+              return '';
+            })(sub);
+            if(fromUrl){
+              localStorage.setItem('rs_wall_filter',fromUrl);
+              return fromUrl;
+            }
+          }
+        }catch(eUrlFilt){}
         // One-time: land everyone on the unified community feed.
         if(!localStorage.getItem('rs_wall_unified_v1')){
           localStorage.setItem('rs_wall_filter','all');
@@ -25565,12 +25685,14 @@ function pendingRouletteTasks(){
         b.setAttribute('aria-pressed',on?'true':'false');
       });
     }
-    function setWallFilter(f){
+    function setWallFilter(f, opts){
+      opts=opts||{};
       f=String(f||'all');
       // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS / PRINTS
       // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
       // POSTS = former REGULAR POSTS (filter key remains `normal`).
       // VIDEOS = sub-view under POSTS (banner button — not a primary chip).
+      // Share links: /wall · /wall/games · /wall/posts · /wall/id-pea · /wall/confessions · /wall/prints · /wall/videos
       var allowed=['all','tasks','id_pea','normal','text','videos','prints'];
       if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
       if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
@@ -25594,6 +25716,12 @@ function pendingRouletteTasks(){
       wallSortMode='recent';
       try{localStorage.setItem('rs_wall_sort_'+f,'recent')}catch(e){}
       try{localStorage.setItem('rs_wall_filter',f)}catch(e){}
+      // Keep the address bar on the active Wall section so refresh does not jump away.
+      try{
+        if(!opts.skipRoute && typeof syncWallFilterRoute==='function'){
+          syncWallFilterRoute(f,{replace:!!opts.replace});
+        }
+      }catch(eRoute){}
       syncWallFilterChips();
       syncWallSortChips();
       try{
@@ -46861,13 +46989,3 @@ async function onIdFace(e){
       window.openRecoveryUI=openRecoveryUI;
       window.showAuth=showAuth;
     }catch(e){}
-
-/* —— chunk complete: mark app ready and start if light entry already happened —— */
-try{
-  window.__rsAppChunksReady=1;
-  window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202611291930';
-  if(window.__rsLightEntered || window.__rsEarlyEntered || (function(){try{return localStorage.getItem('rs_age_ok')==='1'}catch(e){return false}})()){
-    setTimeout(function(){ try{ if(typeof window.__rsStartApp==='function') window.__rsStartApp(); }catch(e){} }, 0);
-  }
-  try{window.__rsTrace && window.__rsTrace('app-chunks-ready', 7)}catch(e){}
-}catch(e){}
