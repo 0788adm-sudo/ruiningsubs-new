@@ -70,12 +70,13 @@ assert(
 assert(app.includes('answerSaved:true') || app.includes('answerSaved=true'), 'persists answerSaved');
 assert(app.includes('questionText'), 'stores assigned question text');
 
-// —— All three games use shared enricher ——
+// —— Roulette / Triki use shared enricher; Dice catalog owns its mission (no confess spawn adopt) ——
 assert(
-  app.includes("enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId)") ||
-  app.includes('enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId)'),
-  'dice uses shared enricher'
+  !app.includes("enrichLossTaskOptsFromSpawn(diceTaskOpts, spawnId)") &&
+  !app.includes('enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId)'),
+  'dice roll does not adopt shared confess/comment enricher'
 );
+assert(app.includes('isDiceCatalogEvidenceTask'), 'dice evidence guard keeps wear/pose/proof off confession UI');
 assert(app.includes("enrichLossTaskOptsFromSpawn(rouTaskOpts, spawnId)"), 'roulette uses shared enricher');
 assert(
   app.includes('enrichLossTaskOptsFromSpawn(confessOpts,') || app.includes('enrichLossTaskOptsFromSpawn(lossOpts,'),

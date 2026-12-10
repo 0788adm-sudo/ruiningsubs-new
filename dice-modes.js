@@ -385,7 +385,42 @@ function buildDiceTaskSchema(roll, opts) {
   };
 }
 
-/** Detect polluted dice rows that opened confession / wrong modality forms. */
+/** Legacy 3-dice WEAR/POSE/PROOF rows (or Spanish browser-translated labels). */
+function looksLikeLegacyDiceEvidence(task) {
+  if (!task || typeof task !== 'object') return false;
+  if (task.wear || task.pose || task.proof) return true;
+  var blob = [task.desc, task.instructions, task.title, task.task_description].map(function (x) {
+    return String(x || '');
+  }).join('\n');
+  if (/\b(WEAR|POSE|PROOF|WHERE)\s*:/i.test(blob)) return true;
+  if (/\b(VESTIMENTA|PRUEBA|D[OÓ]NDE)\s*:/i.test(blob)) return true;
+  if (/^(Dice|Dados)\s+\d{1,2}\s*[-–]\s*\d{1,2}\s*[-–]\s*\d{1,2}\b/i.test(String(task.title || ''))) return true;
+  return false;
+}
+
+function inferLegacyDiceProofType(task) {
+  var prior = String((task && task.proof_type) || '').toLowerCase();
+  if (prior === 'photo' || prior === 'video' || prior === 'wall_post' || prior === 'private_proof') return prior;
+  var blob = [task && task.desc, task && task.instructions, task && task.proof, task && task.proof_text]
+    .map(function (x) { return String(x || '').toLowerCase(); })
+    .join('\n');
+  if (/\bvideo\b|\bclip\b|\b30 seconds on video\b|\bsegundos en v[ií]deo\b/.test(blob)) return 'video';
+  return 'photo';
+}
+
+function rebuildLegacyDiceCaption(task) {
+  var lines = [];
+  if (task && task.wear) lines.push('WEAR: ' + String(task.wear));
+  if (task && task.pose) lines.push('POSE: ' + String(task.pose));
+  if (task && task.proof) lines.push('PROOF: ' + String(task.proof));
+  if (task && task.where) lines.push('WHERE: ' + String(task.where));
+  return lines.join('\n');
+}
+
+/**
+ * Detect catalog / legacy dice evidence rows — including ones polluted with
+ * confession/comment challenge ids while still showing WEAR/POSE/PROOF text.
+ */
 function isDiceCatalogEvidenceTask(task) {
   if (!task || typeof task !== 'object') return false;
   if (String(task.gameId || task.game || '') !== 'dice') return false;
@@ -395,6 +430,9 @@ function isDiceCatalogEvidenceTask(task) {
   var catalog = String(task.catalog_task_id || task.task_id || '');
   if (mode && face >= 1 && face <= 20) return true;
   if (/^dice_[a-z]+_\d{1,2}$/i.test(catalog)) return true;
+  if (/^dice_legacy_/i.test(catalog)) return true;
+  // Legacy 3-dice evidence must win even when proof_type was overwritten to confession.
+  if (looksLikeLegacyDiceEvidence(task)) return true;
   var pt = String(task.proof_type || '').toLowerCase();
   if (pt === 'photo' || pt === 'video' || pt === 'wall_post' || pt === 'private_proof') {
     if (task.wear || task.pose || task.proof) return true;
@@ -405,8 +443,65 @@ function isDiceCatalogEvidenceTask(task) {
 function sanitizeDiceTaskRecord(task) {
   if (!isDiceCatalogEvidenceTask(task)) return { task: task, changed: false, issues: [] };
   var issues = [];
-  var modeId = String(task.mode_id || task.diceMode || task.mode || 'basic');
-  var face = Math.max(1, Math.min(20, Number(task.diceFace || task.face || 0) || 1));
+  var modeId = String(task.mode_id || task.diceMode || task.mode || '');
+  var faceRaw = Number(task.diceFace || task.face || 0) || 0;
+  var hasCatalogIdentity = !!(modeId && faceRaw >= 1 && faceRaw <= 20);
+  var next = Object.assign({}, task);
+  var cid = String(next.challengeId || '');
+  if (
+    cid === 'confess_something' ||
+    cid === 'defeat_text' ||
+    String(next.taskKind || '') === 'confess' ||
+    next.confession === true ||
+    String(next.proof_type || '') === 'confession'
+  ) {
+    issues.push('confession_pollution');
+  }
+  if (cid === 'comment_on_3_random_posts' || String(next.taskKind || '') === 'comment_posts') {
+    issues.push('comment_pollution');
+  }
+  if (cid.indexOf('wear_') === 0 || cid.indexOf('move_') === 0 || String(next.taskKind || '') === 'self_confirm' || String(next.proof_type || '') === 'self_confirm') {
+    issues.push('self_confirm_pollution');
+  }
+
+  // Legacy WEAR/POSE/PROOF rows: keep the rolled text; only strip wrong open-target markers.
+  if (!hasCatalogIdentity) {
+    var priorProofLegacy = String(next.proof_type || '').toLowerCase();
+    var proofTypeLegacy = inferLegacyDiceProofType(next);
+    if (priorProofLegacy && priorProofLegacy !== proofTypeLegacy && (priorProofLegacy === 'confession' || priorProofLegacy === 'self_confirm' || priorProofLegacy === 'comment_posts' || priorProofLegacy === 'humiliating_answer')) {
+      issues.push('incompatible_proof_type');
+    }
+    if (!next.catalog_task_id && !next.task_id) {
+      issues.push('missing_task_id');
+      var legacyKey = String(next.sessionId || next.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || String(Date.now());
+      next.catalog_task_id = 'dice_legacy_' + legacyKey;
+      next.task_id = next.catalog_task_id;
+    }
+    var caption = rebuildLegacyDiceCaption(next);
+    if (caption) {
+      if (!next.desc || !/\b(WEAR|POSE|PROOF|VESTIMENTA|PRUEBA)\s*:/i.test(String(next.desc))) next.desc = next.desc || caption;
+      if (!next.instructions || !/\b(WEAR|POSE|PROOF|VESTIMENTA|PRUEBA)\s*:/i.test(String(next.instructions))) {
+        next.instructions = next.instructions || next.desc || caption;
+      }
+    }
+    next.proof_type = proofTypeLegacy;
+    next.proof_kind = proofTypeLegacy === 'video' ? 'video' : 'photo';
+    next.submission_type = next.submission_type || (proofTypeLegacy === 'video' ? 'video' : 'photo');
+    next.destination = next.destination || 'private';
+    next.requireMedia = true;
+    next.taskKind = '';
+    next.challengeId = null;
+    next.confession = false;
+    next.created_at = next.created_at || next.createdAt || Date.now();
+    next.completed_at = next.completed_at || next.completedAt || null;
+    return {
+      task: next,
+      changed: issues.length > 0 || priorProofLegacy !== proofTypeLegacy || cid !== '',
+      issues: issues
+    };
+  }
+
+  var face = Math.max(1, Math.min(20, faceRaw));
   // Always rebuild proof/destination from the catalog face — never trust polluted opts.
   var schema = buildDiceTaskSchema({ mode: modeId, face: face, text: task.proof || task.text }, {
     title: task.title,
@@ -415,13 +510,6 @@ function sanitizeDiceTaskRecord(task) {
     created_at: task.created_at || task.createdAt,
     completed_at: task.completed_at || task.completedAt
   });
-  var next = Object.assign({}, task);
-  if (String(next.challengeId || '') === 'confess_something' || String(next.taskKind || '') === 'confess' || next.confession === true || String(next.proof_type || '') === 'confession') {
-    issues.push('confession_pollution');
-  }
-  if (String(next.challengeId || '') === 'comment_on_3_random_posts' || String(next.taskKind || '') === 'comment_posts') {
-    issues.push('comment_pollution');
-  }
   if (!next.catalog_task_id && !next.task_id) issues.push('missing_task_id');
   if (String(next.mode_id || next.diceMode || '') && String(next.mode_id || next.diceMode || '') !== modeId) {
     issues.push('wrong_mode');
