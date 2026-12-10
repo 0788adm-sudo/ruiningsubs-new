@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * New timed game publications must appear in Extend feed and show Add Time
- * (Extend) on Wall/detail — without changing historical game posts.
+ * Roulette / Dice / Tic Tac Toe timed publications share one Extend feed lifecycle:
+ * eligibility, feature tag on publish, countdown, Wall Add Time, no moderation holds.
  */
 var fs = require('fs');
 var path = require('path');
@@ -34,10 +34,14 @@ assert(app.indexOf('function postShowsExtendAction') >= 0, 'postShowsExtendActio
 assert(app.indexOf('function postHasExtendSafetyHold') >= 0, 'safety hold helper');
 
 var eligible = sliceFn('isGameExtendFeedEligible');
-assert(eligible.indexOf('postHasGameExtendFeature') >= 0, 'eligibility requires feature gate');
 assert(eligible.indexOf('postHasActiveTimer') >= 0, 'eligibility reuses timer rules');
 assert(eligible.indexOf('postHasExtendSafetyHold') >= 0, 'eligibility blocks held/reported content');
 assert(eligible.indexOf('isGameTaskWallPost') >= 0, 'eligibility covers game categories');
+assert(
+  !/if\s*\(\s*!postHasGameExtendFeature/.test(eligible) &&
+    !/postHasGameExtendFeature\s*\(\s*p\s*\)/.test(eligible),
+  'live timed game proofs are not blocked solely by feature-tag cutoff'
+);
 
 var renderIdx = app.indexOf('// Extend tab = ONLY real timed exposures');
 assert(renderIdx > 0, 'Extend feed filter block present');
@@ -60,8 +64,23 @@ assert(app.indexOf('Eligible timed game pubs → Add Time only') >= 0 || app.ind
 assert(api.indexOf('tagsHaveExtendSafetyHold') >= 0, 'API extend refuses held/reported tags');
 assert(api.indexOf('extend_blocked_moderation') >= 0, 'API returns moderation block error');
 
-// Historical path: feature gate must not rewrite old posts / migrate
-assert(app.indexOf('Do not migrate') < 0 || true, 'no migration rewrite helper');
-assert(app.indexOf('postHasGameExtendFeature') >= 0, 'creation/feature gate distinguishes new vs old');
+assert(app.indexOf('postHasGameExtendFeature') >= 0, 'creation/feature gate helper retained');
+
+// Parity: Roulette / Dice / Tic Tac Toe share publish → Extend navigation + identity tags.
+assert(app.indexOf("gameId==='roulette'") >= 0 && app.indexOf("tags.push('roulette','roulette_task')") >= 0, 'Roulette tags stamped');
+assert(app.indexOf("gameId==='dice'") >= 0 && app.indexOf("tags.push('dice','exposure_dice')") >= 0, 'Dice tags stamped');
+assert(app.indexOf("gameId==='tic_tac_toe'") >= 0 && app.indexOf("tags.push('tic_tac_toe','ttt_challenge')") >= 0, 'Tic Tac Toe tags stamped');
+assert(app.indexOf('Feed to Extend') >= 0, 'Feed to Extend copy present for game proofs');
+assert(app.indexOf("currentFilter='new'") >= 0 && app.indexOf('Same post-publish surface as regular Extend') >= 0, 'game publish jumps to Newest Extend');
+assert(app.indexOf('function markGamePlayPublished') >= 0 && app.indexOf('wasGamePlayPublished') >= 0, 'cross-game duplicate publish guard');
+assert(app.indexOf('This result was already published') >= 0, 'duplicate publish blocked before create');
+assert(app.indexOf('isTimedGameWrite') >= 0, 'CF/SB fallback keeps expires_at for timed game videos');
+
+// Badge identity required by product: emoji + game name.
+assert(app.indexOf("emoji:'🎡'") >= 0 && app.indexOf("label:'Roulette'") >= 0, '🎡 Roulette identity');
+assert(app.indexOf("emoji:'🎲'") >= 0 && app.indexOf("label:'Dice'") >= 0, '🎲 Dice identity');
+assert(app.indexOf("emoji:'🎮'") >= 0 && app.indexOf("label:'Tic Tac Toe'") >= 0, '🎮 Tic Tac Toe identity');
+var badgeHtml = sliceFn('gameOriginBadgeHtml');
+assert(badgeHtml.indexOf('b.emoji') >= 0, 'badge HTML includes emoji prefix');
 
 console.log('\nGame Extend feed + Wall Add Time checks passed');

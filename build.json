@@ -1,6 +1,6 @@
 {
-  "build": "202612100245",
+  "build": "202612100715",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix sticky PIN publish state + per-game task routing (15 slots each)"
+  "note": "Dice and Tic Tac Toe timed proofs join Feed to Extend like Roulette"
 }

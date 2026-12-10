@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100245 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
+/* Ruinexpose app bundle build 202612100715 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100715';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2105,14 +2105,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
           }catch(e){}
         }
         var isVideo=String(row.media_type||'')==='video';
-        var intendedExt=isVideo?0:(intendedExtendAmountForWrite(row, tags)||0);
+        // Timed Roulette / Dice / Tic Tac Toe proofs keep expires_at even when media is video.
+        var isTimedGameWrite=false;
+        try{
+          if(row.expires_at){
+            isTimedGameWrite=tags.some(function(t){
+              var x=String(t||'').toLowerCase().replace(/^#/,'');
+              return x==='roulette'||x==='roulette_task'||x==='dice'||x==='exposure_dice'
+                ||x==='tic_tac_toe'||x==='ttt_challenge'||x==='challenge_proof'||x==='public_task'
+                ||x.indexOf('game_badge_')===0||x.indexOf('game_origin:')===0||x.indexOf('game_task:')===0
+                ||x==='feat:game_extend_v1'||x==='feat_game_extend_v1'||x==='game_extend_v1';
+            });
+          }
+        }catch(eGameWrite){isTimedGameWrite=false}
+        var intendedExt=(isVideo&&!isTimedGameWrite)?0:(intendedExtendAmountForWrite(row, tags)||0);
         // Timed posts must persist the publisher's choice. Only use legacy 360 when
         // neither column nor ext_N tag carried an amount (old clients).
         // Permanent ID/PEA + confession/text statuses stay at 0 — no auto-expiration.
         var isIdPeaWrite=tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0;
         var isConfessionWrite=tags.indexOf('confession')>=0||tags.indexOf('confessions')>=0||tags.indexOf('wall_text')>=0||tags.indexOf('confession_post')>=0;
-        if(!isVideo && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:360;
-        var expiresWrite=isVideo||isConfessionWrite?null:normalizeExpiresAtForDb(row.expires_at);
+        if(!(isVideo&&!isTimedGameWrite) && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:360;
+        var expiresWrite=((isVideo&&!isTimedGameWrite)||isConfessionWrite)?null:normalizeExpiresAtForDb(row.expires_at);
         if(isConfessionWrite) intendedExt=0;
         var ins={
           username:row.username||'anon',
@@ -2150,7 +2163,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
         }
         // Retry once if a stale caller still passed epoch-ms expires_at.
         if(up&&up.error && /date\/time|timestamptz|expires_at/i.test(String(up.error.message||''))){
-          ins.expires_at=isVideo?null:normalizeExpiresAtForDb(row.expires_at);
+          ins.expires_at=((isVideo&&!isTimedGameWrite)||isConfessionWrite)?null:normalizeExpiresAtForDb(row.expires_at);
           up=await sb.from('posts').insert(ins).select('*').limit(1);
         }
         if(up&&up.error) throw new Error(up.error.message||errMsg);
@@ -8808,10 +8821,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
     var ROULETTE_PACK_FC=10;
     var RS_LIVE_GAMES={roulette:1,dice:1,tic_tac_toe:1};
     var RS_GAME_BADGES={
-      roulette:{label:'ROULETTE',tag:'game_badge_roulette',panel:'roulette',emoji:'🎡'},
-      dice:{label:'DICE',tag:'game_badge_dice',panel:'dice',emoji:'🎲'},
-      tic_tac_toe:{label:'TIC-TAC-TOE',tag:'game_badge_ttt',panel:'challenges',emoji:'❌'},
-      challenges:{label:'CHALLENGE',tag:'game_badge_challenge',panel:'challenges',emoji:'🏆'}
+      roulette:{label:'Roulette',tag:'game_badge_roulette',panel:'roulette',emoji:'🎡'},
+      dice:{label:'Dice',tag:'game_badge_dice',panel:'dice',emoji:'🎲'},
+      tic_tac_toe:{label:'Tic Tac Toe',tag:'game_badge_ttt',panel:'challenges',emoji:'🎮'},
+      challenges:{label:'Challenge',tag:'game_badge_challenge',panel:'challenges',emoji:'🏆'}
     };
     // Normalize game_type / game_origin / tag aliases → RS_GAME_BADGES key. Never use titles.
     function normalizeGameOriginId(raw){
@@ -8865,7 +8878,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
         if(typeof isDeletedId==='function'&&p.id!=null&&isDeletedId(p.id)) return '';
       }catch(e){}
       var b=RS_GAME_BADGES[id];
-      return '<button type="button" class="game-origin-badge" data-open-game-badge="'+esc(id)+'" aria-label="Open '+esc(b.label)+' game">'+esc(b.label)+'</button>';
+      var label=((b.emoji?b.emoji+' ':'')+b.label).trim();
+      return '<button type="button" class="game-origin-badge" data-open-game-badge="'+esc(id)+'" aria-label="Open '+esc(b.label)+' game">'+esc(label)+'</button>';
     }
     function openGameFromBadge(id){
       id=String(id||'');
@@ -12421,10 +12435,58 @@ window.redeemGames2Reward=redeemGames2Reward;
         el.addEventListener('change', syncLiveGameComposerPrefill);
       });
     }
+    function loadGamePublishedMap(){
+      try{
+        var m=JSON.parse(localStorage.getItem('rs_game_published')||'{}')||{};
+        // Merge legacy roulette-only map so re-publish of the same spin stays blocked.
+        try{
+          var legacy=JSON.parse(localStorage.getItem('rs_roulette_published')||'{}')||{};
+          Object.keys(legacy).forEach(function(k){ if(m[k]==null) m[k]=legacy[k]; });
+        }catch(eL){}
+        return m;
+      }catch(e){return{}}
+    }
+    function markGamePlayPublished(playId, postId){
+      playId=String(playId||'').trim();
+      if(!playId) return;
+      try{
+        var m=loadGamePublishedMap();
+        m[playId]={at:Date.now(),postId:postId?String(postId):''};
+        var keys=Object.keys(m);
+        if(keys.length>240){
+          keys.sort(function(a,b){return Number((m[a]&&m[a].at)||m[a]||0)-Number((m[b]&&m[b].at)||m[b]||0)});
+          keys.slice(0,keys.length-200).forEach(function(k){delete m[k]});
+        }
+        localStorage.setItem('rs_game_published', JSON.stringify(m));
+        // Keep legacy roulette key in sync for older UI paths.
+        try{
+          var claimed=JSON.parse(localStorage.getItem('rs_roulette_published')||'{}')||{};
+          claimed[playId]=Date.now();
+          localStorage.setItem('rs_roulette_published', JSON.stringify(claimed));
+        }catch(eR){}
+      }catch(e){}
+    }
+    function wasGamePlayPublished(playId){
+      playId=String(playId||'').trim();
+      if(!playId) return false;
+      try{
+        var m=loadGamePublishedMap();
+        return !!(m[playId]);
+      }catch(e){return false}
+    }
+    window.loadGamePublishedMap=loadGamePublishedMap;
+    window.markGamePlayPublished=markGamePlayPublished;
+    window.wasGamePlayPublished=wasGamePlayPublished;
     function validateGameProofBeforePublish(){
       restorePendingGameComposer();
       var gpub=window.__pendingGamePublish;
       if(!gpub || !(gpub.taskId||gpub.challengeId||gpub.playId)) return true;
+      try{
+        if(gpub.playId && wasGamePlayPublished(gpub.playId)){
+          toast('This result was already published');
+          return false;
+        }
+      }catch(eDup){}
       var task=gpub.taskId?findGameTask(gpub.taskId):null;
       if(!task && gpub.playId) task=findGameTaskBySession(gpub.game, gpub.playId);
       if(task && task.status==='completed'){
@@ -12479,7 +12541,7 @@ window.redeemGames2Reward=redeemGames2Reward;
         if(note){
           note.style.display='block';
           if(!window.__pendingComposerPrefill||!window.__pendingComposerPrefill.note){
-            note.innerHTML='<b style="color:#ff6a00">Challenge proof · Timed Feed</b> — choose duration, add media, review, then Publish. Appears in Feed + WALL → GAMES with the same timer. Nothing posts until you confirm.';
+            note.innerHTML='<b style="color:#ff6a00">Challenge proof · Timed Feed</b> — choose duration, add media, review, then Publish. Appears in Feed to Extend + WALL → GAMES with the same timer. Nothing posts until you confirm.';
           }
         }
         var btn=document.getElementById('btn-publish');
@@ -12593,8 +12655,8 @@ window.redeemGames2Reward=redeemGames2Reward;
         desc:isPinReward?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()):caption,
         tags:tags.join(', '),
         note:isPinReward
-          ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · choose duration, upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours and appears in Feed + WALL → GAMES. Selecting this does not use another spin, roll, or game.')
-          :('Challenge proof · <strong>'+esc(badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed + WALL → GAMES with the same timer. Editable — stays pending until you publish.'),
+          ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · choose duration, upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours and appears in Feed to Extend + WALL → GAMES. Selecting this does not use another spin, roll, or game.')
+          :('Challenge proof · <strong>'+esc((badge.emoji?badge.emoji+' ':'')+badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed to Extend + WALL → GAMES with the same timer. Editable — stays pending until you publish.'),
         btn:isPinReward?'Publish & pin':'Publish',
         requireMedia:!!task.requireMedia
       };
@@ -14959,7 +15021,6 @@ async function claimPayPalPack(p){
         }catch(eIp){}
       }
       var proofType=String(task.proof_type||'').toLowerCase();
-      var destination=String(task.destination||'').toLowerCase();
       var badgeKey=task.badge&&RS_GAME_BADGES[task.badge]?task.badge:(RS_GAME_BADGES[task.gameId]?task.gameId:'challenges');
       var badge=RS_GAME_BADGES[badgeKey]||RS_GAME_BADGES.challenges;
       var caption=buildGameProofCaption(task);
@@ -14971,19 +15032,17 @@ async function claimPayPalPack(p){
         ? 'Upload a VIDEO proof for this dice task.'
         : (proofType==='photo' || proofType==='private_proof' || proofType==='wall_post'
           ? 'Upload a PHOTO proof for this dice task.'
-          : 'Submit proof for this dice task.');
-      var destHint=destination==='wall'
-        ? 'Voluntary Wall publication — nothing posts automatically.'
-        : 'Private proof by default — nothing posts automatically or to external platforms.';
+          : 'Publish proof for this dice task.');
+      // Consented dice proofs use the same timed Feed composer as Roulette (Extend lifecycle).
       window.__pendingComposerPrefill={
         title:task.task_title||task.title,
         desc:caption,
         tags:tags.join(', '),
-        note:'Exposure Dice · <strong>'+esc(badge.label)+'</strong> · '+esc(mediaHint)+' '+esc(destHint),
-        btn:'Submit proof',
+        note:'Exposure Dice · <strong>'+esc((badge.emoji?badge.emoji+' ':'')+badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed to Extend + WALL → GAMES with the same timer. '+esc(mediaHint)+' Nothing posts until you confirm.',
+        btn:'Publish',
         requireMedia:true,
         proof_type:proofType,
-        destination:destination||'private'
+        destination:'wall'
       };
       window.__pendingGamePublish={
         game:task.gameId,
@@ -14993,7 +15052,7 @@ async function claimPayPalPack(p){
         taskId:task.id,
         catalog_task_id:task.catalog_task_id||task.task_id||'',
         proof_type:proofType,
-        destination:destination||'private',
+        destination:'wall',
         game_origin:badgeKey,
         expectedTitle:task.title||'',
         requireMedia:true,
@@ -15014,7 +15073,7 @@ async function claimPayPalPack(p){
       try{localStorage.setItem('rs_pending_game_publish', JSON.stringify(window.__pendingGamePublish))}catch(e){}
       forceWallProofComposer();
       try{updatePostPanelBackBtn()}catch(e){}
-      toast(mediaHint+' '+destHint);
+      toast(mediaHint+' Appears in Feed to Extend after you publish.');
       return true;
     }
     function auditLocalDiceTasks(){
@@ -24480,10 +24539,11 @@ function pendingRouletteTasks(){
       return true;
     }
     window.postHasActiveTimer=postHasActiveTimer;
-    // New timed game pubs (Roulette / Dice / Tic-Tac-Toe / Challenges) join Extend feed
-    // and show Add Time on Wall. Historical game posts stay unchanged.
+    // Timed game pubs (Roulette / Dice / Tic-Tac-Toe / Challenges) join Extend feed
+    // and show Add Time on Wall — same lifecycle as Roulette timed exposures.
+    // Permanent / timeless historical game Wall posts stay out (no live timer).
     var GAME_EXTEND_FEED_TAG='feat:game_extend_v1';
-    // Go-live cutoff (UTC). Posts created before this keep legacy Wall Hot / no Extend feed.
+    // Legacy cutoff kept for analytics / older clients; eligibility uses the live timer.
     var GAME_EXTEND_FEED_LIVE_AT=Date.UTC(2026,11,9,22,45,0);
     function postHasGameExtendFeature(p){
       if(!p)return false;
@@ -24495,7 +24555,11 @@ function pendingRouletteTasks(){
         if(t===GAME_EXTEND_FEED_TAG || t==='feat_game_extend_v1' || t==='game_extend_v1') return true;
       }
       var created=Number(p.created||0)||0;
-      return created>0 && created>=GAME_EXTEND_FEED_LIVE_AT;
+      if(created>0 && created>=GAME_EXTEND_FEED_LIVE_AT) return true;
+      // Any consented game proof that already has a live Feed timer belongs in Extend
+      // (Roulette / Dice / Tic Tac Toe share one query + countdown).
+      try{if(typeof postHasActiveTimer==='function'&&postHasActiveTimer(p)) return true}catch(e){}
+      return false;
     }
     function postHasExtendSafetyHold(p){
       if(!p)return true;
@@ -24519,8 +24583,8 @@ function pendingRouletteTasks(){
         try{isGame=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGame=false}
       }
       if(!isGame) return false;
-      if(!postHasGameExtendFeature(p)) return false;
-      // Same timer eligibility as regular timed exposures.
+      // Roulette / Dice / Tic Tac Toe: one Extend rule — live Feed timer only.
+      // Permanent historical game Wall rows (no timer) remain excluded.
       try{
         if(typeof postHasActiveTimer==='function') return !!postHasActiveTimer(p);
       }catch(e){}
@@ -37641,10 +37705,11 @@ async function onIdFace(e){
         }catch(e){}
         if(isGameTaskPub||isRoulettePub){
           try{
-            var claimed=JSON.parse(localStorage.getItem('rs_roulette_published')||'{}')||{};
-            var spinKey=(window.__pendingRoulettePublish&&window.__pendingRoulettePublish.playId)||('pub_'+(row&&row.id));
-            if(spinKey) claimed[String(spinKey)]=Date.now();
-            localStorage.setItem('rs_roulette_published',JSON.stringify(claimed));
+            var spinKey=(window.__pendingGamePublish&&window.__pendingGamePublish.playId)
+              ||(window.__pendingRoulettePublish&&window.__pendingRoulettePublish.playId)
+              ||(window.__pendingDicePublish&&window.__pendingDicePublish.playId)
+              ||('pub_'+(row&&row.id));
+            if(spinKey) markGamePlayPublished(spinKey, row&&row.id);
             window.__pendingRoulettePublish=null;
           }catch(e){}
         }
@@ -37808,7 +37873,7 @@ async function onIdFace(e){
             window.__lastPinPublishOk=false;
           }else{
             toast((isGameTaskPub||isRoulettePub)
-              ? ('Published to Feed + WALL → GAMES · ID '+(row&&row.id?row.id:'')+' · same timer in both')
+              ? ('Published to Feed to Extend + WALL → GAMES · ID '+(row&&row.id?row.id:'')+' · same timer in both')
               : ('Published in Extended · ID '+(row&&row.id?row.id:'')+' · visible to everyone while the timer runs'));
           }
         }
@@ -37831,10 +37896,29 @@ async function onIdFace(e){
         if(isGameTaskPub||isRoulettePub){
           try{setExposurePostMode()}catch(e){}
           try{window.__gameTimedPublish=false}catch(eG){}
+          // Same post-publish surface as regular Extend: Newest first so Roulette / Dice / TTT
+          // proofs are visible immediately in Feed to Extend.
+          currentFilter='new';
+          try{
+            document.querySelectorAll('.feed-tabs .tab,[data-filter]').forEach(function(b){
+              b.classList.toggle('active', (b.getAttribute('data-filter')||'')==='new');
+            });
+            document.querySelectorAll('button.tab').forEach(function(b){
+              var tx=(b.textContent||'').trim();
+              if(tx==='Newest')b.classList.add('active');
+              if(tx==='Most Time'||tx==='Ending Soon'||tx==='Top Extend')b.classList.remove('active');
+            });
+          }catch(eTabs){}
           try{renderPosts({force:true})}catch(eR){}
           try{renderNormalFeed({force:true,keepVisible:true})}catch(eW){}
-          // Timed game proofs live primarily on Feed; WALL → GAMES shows the same post id.
           try{showPanel('feed')}catch(eF){}
+          try{
+            window.scrollTo(0,0);
+            var feedPanelG=document.getElementById('panel-feed');
+            if(feedPanelG) feedPanelG.scrollTop=0;
+            var postsBoxG=document.getElementById('posts-container');
+            if(postsBoxG) postsBoxG.scrollTop=0;
+          }catch(eScrollG){}
           return;
         }
         if(profileMode){
