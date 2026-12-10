@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100245 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
+/* Ruinexpose app bundle build 202612100708 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100708';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11099,7 +11099,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
       html+='<div class="rs-g2-sec-sub">Independent lists · Roulette '+esc(capRou)+' · Dice '+esc(capDice)+' · Triki '+esc(capTriki)+' · expand a group to act</div>';
       [
         {key:'roulette',label:'RUIN ROULETTE',tone:'#fb7185'},
-        {key:'dice',label:'DADOS DE EXPOSICIÓN',tone:'#60a5fa'},
+        {key:'dice',label:'EXPOSURE DICE',tone:'#60a5fa'},
         {key:'tic_tac_toe',label:'TRIKI',tone:'#34d399'},
         {key:'other',label:'OTHER',tone:'#fbbf24'}
       ].forEach(function(g){
@@ -11256,7 +11256,7 @@ function games2HistoryHtml(st){
       featuredGames.forEach(function(g){
         var ico=g.id==='tic_tac_toe'?'⭕':g.id==='roulette'?'🎰':g.id==='dice'?'🎲':'🎮';
         var skin=g.id==='tic_tac_toe'?' rs-game-triki':(g.id==='roulette'?' rs-game-roulette':(g.id==='dice'?' rs-game-dice':''));
-        var title=g.id==='tic_tac_toe'?'TRIKI':(g.id==='dice'?'DADOS DE EXPOSICIÓN':(g.id==='roulette'?'RUIN ROULETTE':g.name));
+        var title=g.id==='tic_tac_toe'?'TRIKI':(g.id==='dice'?'EXPOSURE DICE':(g.id==='roulette'?'RUIN ROULETTE':g.name));
         var left=gameFreeLeft(g.id);
         var rec=gameRecoveryLabel(g.id);
         var freeTxt=left>0?(left+' free left'):(rec||'Free uses exhausted · 24h recovery');
@@ -13026,14 +13026,14 @@ async function claimPayPalPack(p){
       p=p||{};
       var user=(currentUser&&currentUser.name)||'';
       var email=(currentUser&&currentUser.email)||'';
-      if(!user||user==='guest'){toast('Inicia sesión para reclamar las monedas');return}
+      if(!user||user==='guest'){toast('Sign in to claim the coins');return}
       if(!email){toast('Tu cuenta necesita un correo para verificar el pago de PayPal');return}
       toast('Verificando tu pago de $'+Number(p.usd||0)+'…');
       try{
         var r=await fetch(CF_API+'/paypal/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:user,email:email,usd:Number(p.usd||0),coins:Number(p.coins||0),paypal_id:p.paypal_id||''})});
         var j=await r.json().catch(function(){return{}});
         if(j&&j.ok){toast('+'+(j.coins||p.coins)+' Coins acreditadas 🎉');try{await loadFagBalance()}catch(e){}return}
-        toast((j&&j.error)||'Todavía no encontramos el pago. Intenta de nuevo en unos minutos.');
+        toast((j&&j.error)||'We still have not found the payment. Try again in a few minutes.');
       }catch(e){console.warn('PayPal claim',e);toast('No se pudo verificar PayPal.')}
     }
     window.claimPayPalPack=claimPayPalPack;
@@ -15535,7 +15535,7 @@ async function claimPayPalPack(p){
       {id:'faggot', name:'Faggot', sub:'Out and posted', color:'#ff4d6d'},
       {id:'cucks', name:'Cucks', sub:'Watch and pay', color:'#a78bfa'},
       {id:'littledicks', name:'Little Dicks', sub:'Show it', color:'#f5c518'},
-      {id:'diapers', name:'Diapers', sub:'Pañales', color:'#64d2ff'},
+      {id:'diapers', name:'Diapers', sub:'Diapers', color:'#64d2ff'},
       {id:'exposure', name:'Public Exposure', sub:'Street and print', color:'#ff8a00'},
       {id:'shit', name:'Shit', sub:'Mess posts', color:'#84cc16'}
     ];
@@ -30973,34 +30973,34 @@ function profileStatsHtml(userPosts, extra){
       // Hidden from active UI (kept for historical completions — do not delete id)
       {id:'ob_evening',cat:'OBEDIENCE',icon:'👑',title:'DAILY REPORT',desc:'Legacy daily report.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Today I kept discipline by…',hidden:true},
       // OBEDIENCE — short actionable
-      {id:'ob_yes',cat:'OBEDIENCE',icon:'👑',title:'RETO RÁPIDO',desc:'Haz una acción pequeña ahora (ordenar, hidratarte o postura) y confírmala.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Acción completada:',hidden:true},
-      {id:'ob_timer',cat:'OBEDIENCE',icon:'👑',title:'15 MINUTOS',desc:'Pon un timer de 15 min, termina una tarea útil y reporta qué hiciste.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Tarea terminada:'},
-      {id:'ob_focus',cat:'OBEDIENCE',icon:'👑',title:'FOCO',desc:'10 minutos en perfil o Wall sin cambiar de app. Di el resultado.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Resultado:'},
+      {id:'ob_yes',cat:'OBEDIENCE',icon:'👑',title:'QUICK CHALLENGE',desc:'Do a small action now (tidy up, hydrate, or hold a posture) and confirm it.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Action completed:',hidden:true},
+      {id:'ob_timer',cat:'OBEDIENCE',icon:'👑',title:'15 MINUTES',desc:'Set a 15 min timer, finish a useful task, and report what you did.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Task finished:'},
+      {id:'ob_focus',cat:'OBEDIENCE',icon:'👑',title:'FOCUS',desc:'10 minutes on profile or Wall without switching apps. Say the result.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Result:'},
       // EXPOSURE
       // Removed from Daily Challenges UI (kept id for historical completions)
-      {id:'exp_presence',cat:'EXPOSURE',icon:'📸',title:'PRESENCIA',desc:'Publica en Wall y di en una frase qué decidiste mostrar.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'¿Qué mostraste?',hidden:true},
-      {id:'exp_wall',cat:'EXPOSURE',hidden:true,icon:'📸',title:'CHECK-IN WALL',desc:'Publica algo nuevo en Wall y sube captura del post.',difficulty:'HARD',evidence:'SCREENSHOT',validate:'photo',hours:24},
-      {id:'exp_caption',cat:'EXPOSURE',icon:'📸',title:'CAPTION',desc:'Escribe un caption corto que asuma lo que compartes.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Tu caption:'},
-      {id:'exp_photo',cat:'EXPOSURE',hidden:true,icon:'📸',title:'FOTO PRESENCIA',desc:'Sube una foto de presencia que estés dispuesto a sostener.',difficulty:'MEDIUM',evidence:'IMAGE',validate:'photo',hours:24},
+      {id:'exp_presence',cat:'EXPOSURE',icon:'📸',title:'PRESENCE',desc:'Post on Wall and say in one sentence what you decided to show.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'What did you show?',hidden:true},
+      {id:'exp_wall',cat:'EXPOSURE',hidden:true,icon:'📸',title:'CHECK-IN WALL',desc:'Post something new on Wall and upload a screenshot of the post.',difficulty:'HARD',evidence:'SCREENSHOT',validate:'photo',hours:24},
+      {id:'exp_caption',cat:'EXPOSURE',icon:'📸',title:'CAPTION',desc:'Write a short caption that owns what you are sharing.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Your caption:'},
+      {id:'exp_photo',cat:'EXPOSURE',hidden:true,icon:'📸',title:'PRESENCE PHOTO',desc:'Upload a presence photo you are willing to stand by.',difficulty:'MEDIUM',evidence:'IMAGE',validate:'photo',hours:24},
       // PROFILE
-      {id:'pro_check',cat:'PROFILE',icon:'🎯',title:'PRUEBA DE PERFIL',desc:'Actualiza bio y avatar para que reflejen tu estilo. Luego presenta evidencia.',difficulty:'MEDIUM',evidence:'PROFILE_ACTION',validate:'bio',hours:24,hidden:true},
-      {id:'pro_bio',cat:'PROFILE',icon:'🎯',title:'BIO RÁPIDA',desc:'Reescribe tu bio en una línea clara.',difficulty:'EASY',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
-      {id:'pro_avatar',cat:'PROFILE',icon:'🎯',title:'AVATAR',desc:'Cambia tu avatar a uno que defenderías en público.',difficulty:'MEDIUM',evidence:'PROFILE_ACTION',validate:'avatar',hours:24,hidden:true},
-      {id:'pro_shot',cat:'PROFILE',hidden:true,icon:'🎯',title:'CAPTURA PERFIL',desc:'Sube una captura de tu perfil actualizado.',difficulty:'EASY',evidence:'SCREENSHOT',validate:'photo',hours:24},
+      {id:'pro_check',cat:'PROFILE',icon:'🎯',title:'PROFILE CHECK',desc:'Update your bio and avatar so they match your style. Then present evidence.',difficulty:'MEDIUM',evidence:'PROFILE_ACTION',validate:'bio',hours:24,hidden:true},
+      {id:'pro_bio',cat:'PROFILE',icon:'🎯',title:'QUICK BIO',desc:'Rewrite your bio in one clear line.',difficulty:'EASY',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
+      {id:'pro_avatar',cat:'PROFILE',icon:'🎯',title:'AVATAR',desc:'Change your avatar to one you would defend in public.',difficulty:'MEDIUM',evidence:'PROFILE_ACTION',validate:'avatar',hours:24,hidden:true},
+      {id:'pro_shot',cat:'PROFILE',hidden:true,icon:'🎯',title:'PROFILE SCREENSHOT',desc:'Upload a screenshot of your updated profile.',difficulty:'EASY',evidence:'SCREENSHOT',validate:'photo',hours:24},
       // COMMUNITY
-      {id:'com_engage',cat:'COMMUNITY',icon:'🤝',title:'ENGAGE',desc:'Like o comenta un post. Di cuál y por qué.',difficulty:'EASY',evidence:'COMMUNITY_ACTION',validate:'engage',hours:24,prompt:'¿Con qué interactuaste?'},
-      {id:'com_encourage',cat:'COMMUNITY',icon:'🤝',title:'ÁNIMO',desc:'Deja un comentario alentador (sin contenido gráfico). Pégalo aquí.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Comentario:',hidden:true},
-      {id:'com_follow',cat:'COMMUNITY',icon:'🤝',title:'FOLLOW',desc:'Sigue a alguien cuya presencia respetes. Di quién y por qué.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Quién y por qué:'},
-      {id:'com_map',cat:'COMMUNITY',icon:'🤝',title:'PIN MAPA',desc:'Pon o actualiza tu ciudad en Exposure Map.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Ciudad / país:'},
+      {id:'com_engage',cat:'COMMUNITY',icon:'🤝',title:'ENGAGE',desc:'Like or comment on a post. Say which one and why.',difficulty:'EASY',evidence:'COMMUNITY_ACTION',validate:'engage',hours:24,prompt:'What did you interact with?'},
+      {id:'com_encourage',cat:'COMMUNITY',icon:'🤝',title:'ENCOURAGE',desc:'Leave an encouraging comment (no graphic content). Paste it here.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Comment:',hidden:true},
+      {id:'com_follow',cat:'COMMUNITY',icon:'🤝',title:'FOLLOW',desc:'Follow someone whose presence you respect. Say who and why.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Who and why:'},
+      {id:'com_map',cat:'COMMUNITY',icon:'🤝',title:'MAP PIN',desc:'Set or update your city on Exposure Map.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'City / country:'},
       // CREATIVITY
-      {id:'cre_tagline',cat:'CREATIVITY',icon:'✨',title:'TAGLINE',desc:'Inventa un tagline corto para tu perfil.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Tagline:'},
-      {id:'cre_wall_line',cat:'CREATIVITY',icon:'✨',title:'LÍNEA WALL',desc:'Escribe un caption fuerte (máx. 120 caracteres).',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Caption:'},
-      {id:'cre_photo',cat:'CREATIVITY',hidden:true,icon:'✨',title:'FRAME',desc:'Sube una foto creativa del mood del board.',difficulty:'HARD',evidence:'IMAGE',validate:'photo',hours:24},
+      {id:'cre_tagline',cat:'CREATIVITY',icon:'✨',title:'TAGLINE',desc:'Invent a short tagline for your profile.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Tagline:'},
+      {id:'cre_wall_line',cat:'CREATIVITY',icon:'✨',title:'WALL LINE',desc:'Write a strong caption (max. 120 characters).',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Caption:'},
+      {id:'cre_photo',cat:'CREATIVITY',hidden:true,icon:'✨',title:'FRAME',desc:'Upload a creative photo of the board mood.',difficulty:'HARD',evidence:'IMAGE',validate:'photo',hours:24},
       // DISCIPLINE
-      {id:'dis_streak',cat:'DISCIPLINE',icon:'🔥',title:'STREAK',desc:'Reclama Daily Devotion si puedes y reporta tu día de racha.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Día de racha:'},
-      {id:'dis_morning',cat:'DISCIPLINE',icon:'🔥',title:'MAÑANA',desc:'Despertar → hidratar → plan. Loguea los 3 pasos.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Checklist:',hidden:true},
-      {id:'dis_noskip',cat:'DISCIPLINE',icon:'🔥',title:'SIN SKIP',desc:'Termina los retos de hoy sin saltarte. Confirma qué completaste.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Completado:'},
-      {id:'dis_proof',cat:'DISCIPLINE',hidden:true,icon:'🔥',title:'PRUEBA',desc:'Captura que demuestre mejora de perfil o Wall hoy.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24},
+      {id:'dis_streak',cat:'DISCIPLINE',icon:'🔥',title:'STREAK',desc:'Claim Daily Devotion if you can and report your streak day.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Streak day:'},
+      {id:'dis_morning',cat:'DISCIPLINE',icon:'🔥',title:'MORNING',desc:'Wake up → hydrate → plan. Log the 3 steps.',difficulty:'EASY',evidence:'TEXT',validate:'text',hours:24,prompt:'Checklist:',hidden:true},
+      {id:'dis_noskip',cat:'DISCIPLINE',icon:'🔥',title:'NO SKIP',desc:'Finish today\'s challenges without skipping. Confirm what you completed.',difficulty:'MEDIUM',evidence:'TEXT',validate:'text',hours:24,prompt:'Completed:'},
+      {id:'dis_proof',cat:'DISCIPLINE',hidden:true,icon:'🔥',title:'PROOF',desc:'Screenshot that shows profile or Wall improvement today.',difficulty:'MEDIUM',evidence:'SCREENSHOT',validate:'photo',hours:24},
       // GAMES defs (hub shows live games above daily list)
       {id:'game_word',cat:'GAMES',icon:'🔤',title:'WORD SCRAMBLE',desc:'Disabled.',difficulty:'EASY',evidence:'GAME_RESULT',validate:'game',hours:24,gameId:'word_challenge',hidden:true},
       {id:'game_ttt',cat:'GAMES',icon:'🎯',title:'TIC-TAC-TOE',desc:'Play Tic-Tac-Toe. Auto-verified result.',difficulty:'MEDIUM',evidence:'GAME_RESULT',validate:'game',hours:24,gameId:'tic_tac_toe'},
@@ -31030,9 +31030,9 @@ function profileStatsHtml(userPosts, extra){
       {id:'confession_write',cat:'CONFESSION',icon:'✍️',title:'CONFESSION',desc:'Answer the assigned question and publish your confession on Wall → Confessions.',difficulty:'EASY',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:15,proof_type:'confession',confession:true,min_chars:40},
       {id:'confession_deep',cat:'CONFESSION',icon:'🖤',title:'DEEP CONFESSION',desc:'Answer a harder confession question and publish it publicly on Wall → Confessions.',difficulty:'MEDIUM',evidence:'WALL_POST',validate:'text',hours:48,prompt:'Write your confession here…',xp:25,proof_type:'confession',confession:true,min_chars:80},
       // ELITE
-      {id:'eli_profile_overhaul',cat:'PROFILE',icon:'🎯',title:'PERFIL COMPLETO',desc:'Rehaz bio y avatar para que ambos encajen. Luego presenta evidencia.',difficulty:'ELITE',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
-      {id:'eli_wall_series',cat:'EXPOSURE',hidden:true,icon:'📸',title:'SERIE PRESENCIA',desc:'Publica en Wall, sube captura y una nota corta de qué mostraste.',difficulty:'ELITE',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'¿Qué mostraste y por qué?'},
-      {id:'eli_discipline_day',cat:'DISCIPLINE',icon:'🔥',title:'DÍA COMPLETO',desc:'Completa el resto de retos de hoy y resume cómo te mantuviste.',difficulty:'ELITE',evidence:'TEXT',validate:'text',hours:24,prompt:'Cómo lo lograste:'}
+      {id:'eli_profile_overhaul',cat:'PROFILE',icon:'🎯',title:'FULL PROFILE',desc:'Redo bio and avatar so both fit together. Then present evidence.',difficulty:'ELITE',evidence:'PROFILE_ACTION',validate:'bio',hours:24},
+      {id:'eli_wall_series',cat:'EXPOSURE',hidden:true,icon:'📸',title:'PRESENCE SERIES',desc:'Post on Wall, upload a screenshot, and a short note of what you showed.',difficulty:'ELITE',evidence:'SCREENSHOT',validate:'photo',hours:24,prompt:'What did you show and why?'},
+      {id:'eli_discipline_day',cat:'DISCIPLINE',icon:'🔥',title:'FULL DAY',desc:'Complete the rest of today\'s challenges and summarize how you stayed on track.',difficulty:'ELITE',evidence:'TEXT',validate:'text',hours:24,prompt:'How you did it:'}
     ];
 
     // Configurable confession questions — easy to expand. Assigned per confession task.
@@ -31335,8 +31335,8 @@ function profileStatsHtml(userPosts, extra){
         if(c.spawn==='defeat') return false;
         if(c.cat==='GAMES'||c.evidence==='GAME_RESULT') return false;
         var title=String(c.title||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-        if(title==='PRESENCIA'||title==='PRUEBA DE PERFIL'||title==='ANIMO'||title==='AVATAR') return false;
-        if(title==='RETO RAPIDO'||title.indexOf('RETO RAPIDO')>=0||title==='MANANA') return false;
+        if(title==='PRESENCIA'||title==='PRESENCE'||title==='PRUEBA DE PERFIL'||title==='PROFILE CHECK'||title==='ANIMO'||title==='ENCOURAGE'||title==='AVATAR') return false;
+        if(title==='RETO RAPIDO'||title.indexOf('RETO RAPIDO')>=0||title==='QUICK CHALLENGE'||title==='MANANA'||title==='MORNING') return false;
         if(c.difficulty==='ELITE'&&level<8) return false;
         if(c.difficulty==='HARD'&&level<3) return false;
         return true;
@@ -31385,8 +31385,8 @@ function profileStatsHtml(userPosts, extra){
           var def=getChallengeDef(id);
           if(!def||def.hidden) return false;
           var t=String(def.title||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-          if(t==='PRESENCIA'||t==='PRUEBA DE PERFIL'||t==='ANIMO'||t==='AVATAR') return false;
-          if(t==='RETO RAPIDO'||t.indexOf('RETO RAPIDO')>=0||t==='MANANA') return false;
+          if(t==='PRESENCIA'||t==='PRESENCE'||t==='PRUEBA DE PERFIL'||t==='PROFILE CHECK'||t==='ANIMO'||t==='ENCOURAGE'||t==='AVATAR') return false;
+          if(t==='RETO RAPIDO'||t.indexOf('RETO RAPIDO')>=0||t==='QUICK CHALLENGE'||t==='MANANA'||t==='MORNING') return false;
           return true;
         });
         if(cleaned.length<ids.length){
@@ -40712,10 +40712,10 @@ async function onIdFace(e){
       }catch(e){}
       var st=String((hist&&hist.status)||(hit&&hit.status)||'').toLowerCase();
       if(!st){box.style.display='none';box.textContent='';return}
-      var label='Solicitud $5 enviada.';
-      if(st==='pending'||st==='submitted') label='Solicitud $5 enviada. Pendiente de revisión del administrador.';
-      else if(st==='approved'||st==='completed') label='Eliminada — el administrador completó la solicitud $5.';
-      else if(st==='rejected') label='Rechazada — el administrador rechazó la solicitud $5.';
+      var label='$5 request sent.';
+      if(st==='pending'||st==='submitted') label='$5 request sent. Pending admin review.';
+      else if(st==='approved'||st==='completed') label='Removed — the admin completed the $5 request.';
+      else if(st==='rejected') label='Rejected — the admin rejected the $5 request.';
       box.textContent=label;
       box.style.display='block';
     }
@@ -43441,8 +43441,8 @@ async function onIdFace(e){
           // Per-request created_at from D1 — independent of when admin opens/refreshes the panel.
           var when=formatAdminBogotaDateTime(r.created_at||r.created||r.at);
           var whenHtml=when
-            ?'<div style="font-size:12px;color:#f5c518;margin:2px 0 6px">Solicitud: '+esc(when)+'</div>'
-            :'<div style="font-size:12px;color:var(--muted);margin:2px 0 6px">Solicitud: hora no registrada</div>';
+            ?'<div style="font-size:12px;color:#f5c518;margin:2px 0 6px">Request: '+esc(when)+'</div>'
+            :'<div style="font-size:12px;color:var(--muted);margin:2px 0 6px">Request: time not recorded</div>';
           return '<div style="border-top:1px solid rgba(255,255,255,.09);padding:12px 0"><strong>@'+esc(r.user_id||'')+'</strong> · '+esc(r.amount||'')+'<div style="font-size:12px;color:var(--muted);margin:4px 0 2px">Requested '+Number(r.coins||0)+' Coins · '+esc(r.id)+'</div>'+whenHtml+'<input id="'+iid+'" type="number" min="1" value="'+Number(r.coins||0)+'" style="width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px;border-radius:10px;background:#09090b;color:#fff;border:1px solid var(--border)"><div style="display:flex;gap:7px"><button class="btn btn-primary btn-sm" style="flex:1" type="button" data-admin="coin-approve" data-id="'+esc(String(r.id))+'" data-input="'+esc(iid)+'">✓ Accept & add Coins</button><button class="btn btn-ghost btn-sm" type="button" data-admin="coin-reject" data-id="'+esc(String(r.id))+'">Reject</button></div></div>';
         }).join('')+'</div>';
       }catch(e){box.innerHTML='<div class="empty">Could not load coin requests: '+esc((e&&e.message)||'error')+'</div>'}
@@ -44551,7 +44551,7 @@ async function onIdFace(e){
         return '<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(124,58,237,.18)">'
           +'<div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c4b5fd;font-weight:900;margin-bottom:4px">'+esc(gMeta.name)+'</div>'
           +'<strong>@'+esc(u)+'</strong> <span style="font-size:11px;color:var(--muted)">· '+esc(acct)+(whenRel?' · '+whenRel:'')+'</span>'
-          +'<div style="font-size:12px;color:#f5c518;font-weight:800;margin:4px 0">Solicitud: '+esc(whenBogota||'hora no registrada')+'</div>'
+          +'<div style="font-size:12px;color:#f5c518;font-weight:800;margin:4px 0">Request: '+esc(whenBogota||'time not recorded')+'</div>'
           +'<div style="font-size:11px;color:var(--muted);margin:4px 0">Juego: '+esc(gMeta.name)+' · Method: '+esc(provider)+' · Amount: '+esc(amount)+' · Package: '+esc(pack)+' · PENDING</div>'
           +'<div style="font-size:11px;color:var(--muted);margin:0 0 8px;word-break:break-word">'+esc(meta.message||(typeof r.message==='string'?r.message:JSON.stringify(meta)))+'</div>'
           +'<div style="display:flex;gap:5px;flex-wrap:wrap">'
