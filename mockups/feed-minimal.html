@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Feed — Minimal Dark Mockup</title>
+  <meta name="robots" content="noindex" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --card: #141414;
+      --card-edge: #1a1a1a;
+      --text: #f5f5f5;
+      --muted: #8a8a8a;
+      --faint: #5c5c5c;
+      --line: #222;
+      --extend: #bdbdbd;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%;
+      background: #050505;
+      color: var(--text);
+      font-family: "Manrope", system-ui, sans-serif;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% 0%, #121212 0%, transparent 55%),
+        #050505;
+    }
+
+    .stage {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .stage-label {
+      font-family: "Outfit", sans-serif;
+      font-weight: 300;
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+
+    /* Phone chrome */
+    .phone {
+      width: min(100%, 390px);
+      aspect-ratio: 390 / 844;
+      max-height: min(92vh, 844px);
+      background: #000;
+      border-radius: 44px;
+      padding: 11px;
+      box-shadow:
+        0 0 0 1px #2a2a2a,
+        0 0 0 2px #111,
+        0 40px 80px rgba(0, 0, 0, 0.65);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      border-radius: 34px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .island {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 32px;
+      background: #000;
+      border-radius: 20px;
+      z-index: 20;
+    }
+
+    .status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 22px 0;
+      height: 52px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      position: relative;
+      z-index: 10;
+    }
+
+    .status-right {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      opacity: 0.9;
+    }
+
+    .status-right svg { display: block; }
+
+    /* App chrome */
+    .app-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 8px 20px 14px;
+      border-bottom: 1px solid transparent;
+    }
+
+    .brand {
+      font-family: "Outfit", sans-serif;
+      font-weight: 400;
+      font-size: 22px;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+
+    .brand span {
+      font-weight: 300;
+      color: var(--muted);
+    }
+
+    .header-meta {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--faint);
+      letter-spacing: 0.04em;
+    }
+
+    .feed {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 8px 14px calc(28px + var(--safe-bottom));
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .feed::-webkit-scrollbar { width: 0; height: 0; }
+
+    /* Post card */
+    .post {
+      background: var(--card);
+      border: 1px solid var(--card-edge);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 16px;
+      opacity: 0;
+      transform: translateY(12px);
+      animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .post:nth-child(1) { animation-delay: 0.05s; }
+    .post:nth-child(2) { animation-delay: 0.16s; }
+    .post:nth-child(3) { animation-delay: 0.27s; }
+    .post:nth-child(4) { animation-delay: 0.38s; }
+
+    @keyframes rise {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      background: #0e0e0e;
+      overflow: hidden;
+    }
+
+    .media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      filter: saturate(0.72) contrast(1.06) brightness(0.9);
+      transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .post:hover .media img,
+    .post:focus-within .media img {
+      transform: scale(1.03);
+    }
+
+    .media.is-video::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.35) 0%, transparent 40%);
+      pointer-events: none;
+    }
+
+    .play {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: rgba(10,10,10,0.45);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      z-index: 2;
+    }
+
+    .play svg { margin-left: 2px; }
+
+    .body {
+      padding: 16px 16px 14px;
+    }
+
+    .title {
+      font-family: "Outfit", sans-serif;
+      font-weight: 400;
+      font-size: 16px;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 400;
+      margin-bottom: 12px;
+    }
+
+    .meta .user { color: #cfcfcf; }
+    .meta .dot {
+      width: 2px;
+      height: 2px;
+      border-radius: 50%;
+      background: var(--faint);
+      flex-shrink: 0;
+    }
+
+    .stats {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .stat {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--faint);
+      letter-spacing: 0.01em;
+    }
+
+    .stat svg {
+      opacity: 0.7;
+      flex-shrink: 0;
+    }
+
+    .foot {
+      border-top: 1px solid #1c1c1c;
+      padding-top: 12px;
+      display: flex;
+      justify-content: flex-start;
+    }
+
+    .extend {
+      font-family: "Outfit", sans-serif;
+      font-size: 12.5px;
+      font-weight: 400;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--extend);
+      text-decoration: none;
+      position: relative;
+      padding-bottom: 2px;
+      transition: color 0.25s ease;
+    }
+
+    .extend::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 1px;
+      background: currentColor;
+      transform: scaleX(0.28);
+      transform-origin: left center;
+      opacity: 0.55;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .extend:hover,
+    .extend:focus-visible {
+      color: #fff;
+      outline: none;
+    }
+
+    .extend:hover::after,
+    .extend:focus-visible::after {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+
+    .home-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.28);
+      z-index: 20;
+    }
+
+    /* Standalone mobile: drop phone chrome, fill viewport */
+    @media (max-width: 480px) {
+      body {
+        padding: 0;
+        background: var(--bg);
+        align-items: stretch;
+      }
+      .stage { max-width: none; gap: 0; height: 100dvh; }
+      .stage-label { display: none; }
+      .phone {
+        width: 100%;
+        max-height: none;
+        aspect-ratio: auto;
+        height: 100dvh;
+        border-radius: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+      .phone-screen { border-radius: 0; }
+      .island, .home-bar { display: none; }
+      .status { padding-top: calc(10px + env(safe-area-inset-top, 0px)); height: auto; min-height: 44px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .post { animation: none; opacity: 1; transform: none; }
+      .media img { transition: none; }
+      .extend::after { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <p class="stage-label">Feed mockup · mobile</p>
+
+    <div class="phone" aria-label="Phone mockup">
+      <div class="phone-screen">
+        <div class="island" aria-hidden="true"></div>
+
+        <div class="status">
+          <span>9:41</span>
+          <div class="status-right" aria-hidden="true">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="7" width="3" height="4" rx="0.5" fill="currentColor"/><rect x="4.5" y="5" width="3" height="6" rx="0.5" fill="currentColor"/><rect x="9" y="2.5" width="3" height="8.5" rx="0.5" fill="currentColor"/><rect x="13.5" y="0" width="3" height="11" rx="0.5" fill="currentColor"/></svg>
+            <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M7.5 3.2c1.7 0 3.2.7 4.3 1.8l1.1-1.2A7.4 7.4 0 0 0 7.5 1.5 7.4 7.4 0 0 0 2.1 3.8l1.1 1.2A5.8 5.8 0 0 1 7.5 3.2Z" fill="currentColor"/><path d="M7.5 6.2c.9 0 1.7.3 2.3.9l1.1-1.2A5 5 0 0 0 7.5 4.5 5 5 0 0 0 4.1 5.9l1.1 1.2a3.3 3.3 0 0 1 2.3-.9Z" fill="currentColor"/><circle cx="7.5" cy="9.2" r="1.2" fill="currentColor"/></svg>
+            <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="2.5" stroke="currentColor" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="1.2" fill="currentColor"/><path d="M23 4v4a2 2 0 0 0 0-4Z" fill="currentColor" fill-opacity="0.4"/></svg>
+          </div>
+        </div>
+
+        <header class="app-header">
+          <h1 class="brand">Ruining<span>Subs</span></h1>
+          <span class="header-meta">Feed</span>
+        </header>
+
+        <main class="feed" id="feed">
+          <article class="post">
+            <div class="media">
+              <img
+                src="https://images.unsplash.com/photo-1469334031218-e382a71b716b?auto=format&fit=crop&w=900&q=80"
+                alt=""
+                width="900"
+                height="1125"
+              />
+            </div>
+            <div class="body">
+              <h2 class="title">Quiet light, open room</h2>
+              <div class="meta">
+                <span class="user">@mira</span>
+                <span class="dot" aria-hidden="true"></span>
+                <span>2h ago</span>
+              </div>
+              <div class="stats">
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  12.4k
+                </span>
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 20s-7-4.4-9.2-8.2C1.2 9.2 3.1 6 6.4 6c1.9 0 3.3 1 3.9 2 .6-1 2-2 3.9-2 3.3 0 5.2 3.2 3.6 5.8C19 15.6 12 20 12 20Z"/></svg>
+                  847
+                </span>
+              </div>
+              <div class="foot">
+                <a class="extend" href="#">Extend</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="post">
+            <div class="media is-video">
+              <img
+                src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80"
+                alt=""
+                width="900"
+                height="1125"
+              />
+              <div class="play" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5L8 5.5Z"/></svg>
+              </div>
+            </div>
+            <div class="body">
+              <h2 class="title">Hotel corridor, late</h2>
+              <div class="meta">
+                <span class="user">@knox</span>
+                <span class="dot" aria-hidden="true"></span>
+                <span>5h ago</span>
+              </div>
+              <div class="stats">
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  8.1k
+                </span>
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 20s-7-4.4-9.2-8.2C1.2 9.2 3.1 6 6.4 6c1.9 0 3.3 1 3.9 2 .6-1 2-2 3.9-2 3.3 0 5.2 3.2 3.6 5.8C19 15.6 12 20 12 20Z"/></svg>
+                  502
+                </span>
+              </div>
+              <div class="foot">
+                <a class="extend" href="#">Extend</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="post">
+            <div class="media">
+              <img
+                src="https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=900&q=80"
+                alt=""
+                width="900"
+                height="1125"
+              />
+            </div>
+            <div class="body">
+              <h2 class="title">Window seat</h2>
+              <div class="meta">
+                <span class="user">@ell</span>
+                <span class="dot" aria-hidden="true"></span>
+                <span>Yesterday</span>
+              </div>
+              <div class="stats">
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  21.0k
+                </span>
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 20s-7-4.4-9.2-8.2C1.2 9.2 3.1 6 6.4 6c1.9 0 3.3 1 3.9 2 .6-1 2-2 3.9-2 3.3 0 5.2 3.2 3.6 5.8C19 15.6 12 20 12 20Z"/></svg>
+                  1.9k
+                </span>
+              </div>
+              <div class="foot">
+                <a class="extend" href="#">Extend</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="post">
+            <div class="media">
+              <img
+                src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=900&q=80"
+                alt=""
+                width="900"
+                height="1125"
+              />
+            </div>
+            <div class="body">
+              <h2 class="title">After hours</h2>
+              <div class="meta">
+                <span class="user">@rene</span>
+                <span class="dot" aria-hidden="true"></span>
+                <span>2d ago</span>
+              </div>
+              <div class="stats">
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  4.6k
+                </span>
+                <span class="stat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 20s-7-4.4-9.2-8.2C1.2 9.2 3.1 6 6.4 6c1.9 0 3.3 1 3.9 2 .6-1 2-2 3.9-2 3.3 0 5.2 3.2 3.6 5.8C19 15.6 12 20 12 20Z"/></svg>
+                  318
+                </span>
+              </div>
+              <div class="foot">
+                <a class="extend" href="#">Extend</a>
+              </div>
+            </div>
+          </article>
+        </main>
+
+        <div class="home-bar" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
