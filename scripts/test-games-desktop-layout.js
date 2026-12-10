@@ -38,14 +38,19 @@ assert(/min-width:1920px[\s\S]*roulette-wheel-box[\s\S]*700px/.test(html), '1920
 assert(/#panel-dice \.die\.d20\{[\s\S]*width:168px/.test(html), 'desktop die enlarged');
 assert(/#games-play\.rs-ttt-desktop \.ttt-cell[\s\S]*font-size:44px/.test(html), 'desktop ttt cells enlarged');
 
+// PC regression: % height against indefinite parents flattens the wheel into a spindle.
+assert(!/#panel-roulette \.roulette-wheel-box\{[^}]*height:min\(100%/.test(html), 'desktop wheel must not use height:min(100%,…)');
+assert(/#panel-roulette \.roulette-wheel-box\{[^}]*aspect-ratio:1\s*\/\s*1/.test(html), 'desktop wheel uses aspect-ratio 1/1');
+assert((html.match(/#panel-roulette \.roulette-wheel-box\{[^}]*aspect-ratio:1\s*\/\s*1/g) || []).length >= 5, 'all desktop wheel breakpoints keep aspect-ratio');
+
 // JS presentation hooks only — game logic untouched.
 assert(app.indexOf("span.className = 'roulette-seg-label'") >= 0, 'roulette labels use CSS class');
 assert(app.indexOf('rs-ttt-layout') >= 0, 'ttt desktop layout wrapper');
 assert(app.indexOf("classList.add('rs-ttt-desktop')") >= 0, 'ttt desktop class toggle');
 assert(app.indexOf('class="ttt-board"') >= 0 || app.indexOf("class=\"ttt-board\"") >= 0, 'ttt board class');
 
-assert(String(build.build) === '202612102145', 'build.json matches release');
-assert(html.indexOf("var BUILD='202612102145'") >= 0, 'index build id');
-assert(html.indexOf('/app.202612102145.p0.js') >= 0, 'chunk list updated');
+assert(String(build.build) === '202612102230', 'build.json matches release');
+assert(html.indexOf("var BUILD='202612102230'") >= 0, 'index build id');
+assert(html.indexOf('/app.202612102145.p0.js') >= 0, 'chunk list still loads current app chunks');
 
 console.log('OK games desktop layout');
