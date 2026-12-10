@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101800 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101800';
+/* Ruinexpose app bundle build 202612101845 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101845';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -25847,25 +25847,199 @@ function pendingRouletteTasks(){
         try{collapseWallConfessionComposer()}catch(e){}
       }
     }
-    function collapseWallConfessionComposer(){
-      var expanded=document.getElementById('wall-confessions-expanded');
-      var collapsed=document.getElementById('wall-confessions-collapsed');
+    // Cycling prompts for WALL → CONFESSIONS composer (question mode).
+    var WALL_CONFESSION_CYCLE_QUESTIONS=[
+      "How do you feel when they humiliate you in public?",
+      "Have you ever wanted to taste your own piss?",
+      "How many cocks have you sucked in your life?",
+      "Confirm something dirty you’ve never told anyone.",
+      "Do you get hard when they treat you like trash?",
+      "Have you ever jerked off thinking about everyone seeing how pathetic you are?",
+      "How much money have you spent just to be humiliated?",
+      "Does it turn you on when strangers comment on your face and call you a faggot?",
+      "Have you ever smelled your own socks while you came?",
+      "How many times have you imagined being used in public?",
+      "Confirm if you’ve ever come just from reading humiliating comments about you.",
+      "Do you like being called faggot or fag?",
+      "Have you ever wanted to swallow cum from someone you don’t even know?",
+      "How do you feel after paying to be treated like a loser?",
+      "Have you ever exposed yourself in the street or in a public place?",
+      "Do you get hard thinking about more people seeing your confession?",
+      "How many times have you fantasized about being someone’s pet?",
+      "Confirm something that embarrasses you to admit but turns you on.",
+      "Have you ever licked the floor or something dirty while jerking off?",
+      "Does it turn you on when people laugh at how submissive and weak you are?",
+      "How many cocks would you like to suck in a single day?",
+      "Have you ever wanted someone to piss on you?",
+      "How do you feel when you see your own exposed photo?",
+      "Confirm if you’ve ever come thinking about your own humiliating comments.",
+      "Do you like being used just for your money and your face of shame?",
+      "Have you ever recorded a dirty video just so others can see it and comment?",
+      "How much does it turn you on when they tell you you’re a failure?",
+      "Have you ever tasted your own cum?",
+      "Confirm something dirty you did that embarrasses you but you want everyone to know.",
+      "Does it turn you on imagining strangers are reading this and laughing at you?",
+      "How many times have you jerked off after being humiliated?",
+      "Have you ever wanted to be the sex toy of several guys at once?",
+      "How do you feel when someone calls you pathetic and asks for more money?",
+      "Confirm if you get hard just knowing your confession will be public.",
+      "Do you like being treated worse than you deserve?",
+      "Have you ever paid to be humiliated even harder?",
+      "How many times have you fantasized about being used and left exposed?",
+      "Confirm something that disgusts you to admit but makes you horny.",
+      "Does it turn you on when people comment on how much of a faggot and submissive you are?",
+      "How do you feel right now knowing everyone will read your answer and comment on you?"
+    ];
+    var wallConfessionComposerMode='free';
+    var wallConfessionQuestionQueue=[];
+    var wallConfessionQuestionPos=0;
+    var wallConfessionActiveQuestion='';
+    window.WALL_CONFESSION_CYCLE_QUESTIONS=WALL_CONFESSION_CYCLE_QUESTIONS;
+
+    function resetWallConfessionQuestionQueue(opts){
+      opts=opts||{};
+      var list=WALL_CONFESSION_CYCLE_QUESTIONS.filter(function(q){return !!String(q||'').trim()});
+      wallConfessionQuestionQueue=list.slice();
+      if(!wallConfessionQuestionQueue.length){
+        wallConfessionQuestionPos=0;
+        wallConfessionActiveQuestion='';
+        return;
+      }
+      var start=0;
+      if(opts.random!==false){
+        start=Math.floor(Math.random()*wallConfessionQuestionQueue.length);
+      }
+      if(start>0){
+        wallConfessionQuestionQueue=wallConfessionQuestionQueue.slice(start).concat(wallConfessionQuestionQueue.slice(0,start));
+      }
+      wallConfessionQuestionPos=0;
+      wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[0]||'');
+    }
+    function currentWallConfessionQuestion(){
+      if(wallConfessionComposerMode!=='question') return '';
+      if(wallConfessionActiveQuestion) return wallConfessionActiveQuestion;
+      if(wallConfessionQuestionQueue.length){
+        wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[wallConfessionQuestionPos]||wallConfessionQuestionQueue[0]||'');
+        return wallConfessionActiveQuestion;
+      }
+      return '';
+    }
+    function clearWallConfessionDraft(){
       var ta=document.getElementById('wall-confession-status');
-      if(expanded) expanded.hidden=true;
-      if(collapsed) collapsed.hidden=false;
       if(ta){
         ta.value='';
         ta.style.height='';
       }
       var count=document.getElementById('wall-confession-count');
       if(count) count.textContent='0 / 4000';
+    }
+    function syncWallConfessionComposerModeUI(){
+      var root=document.getElementById('wall-confessions-composer');
+      var prompt=document.getElementById('wall-confessions-prompt');
+      var enterBtn=document.getElementById('btn-wall-confession-enter-q');
+      var nextBtn=document.getElementById('btn-wall-confession-next-q');
+      var skipBtn=document.getElementById('btn-wall-confession-skip');
+      var freeBtn=document.getElementById('btn-wall-confession-free');
+      var ta=document.getElementById('wall-confession-status');
+      var onQuestion=wallConfessionComposerMode==='question';
+      if(root){
+        root.classList.toggle('is-question', onQuestion);
+        root.setAttribute('data-mode', onQuestion?'question':'free');
+      }
+      if(prompt){
+        if(onQuestion){
+          var q=currentWallConfessionQuestion()||'Answer this confession prompt.';
+          prompt.textContent=q;
+        }else{
+          prompt.textContent='What’s on your mind?';
+        }
+      }
+      if(enterBtn) enterBtn.hidden=!!onQuestion;
+      if(nextBtn) nextBtn.hidden=!onQuestion;
+      if(skipBtn) skipBtn.hidden=!onQuestion;
+      if(freeBtn) freeBtn.hidden=!onQuestion;
+      if(ta){
+        ta.placeholder=onQuestion?'Write your answer…':'Write something…';
+      }
+    }
+    function setWallConfessionComposerMode(mode, opts){
+      opts=opts||{};
+      mode=mode==='question'?'question':'free';
+      wallConfessionComposerMode=mode;
+      if(mode==='question'){
+        if(!wallConfessionQuestionQueue.length || opts.resetQueue){
+          resetWallConfessionQuestionQueue({random:opts.random!==false});
+        }else if(opts.advance){
+          advanceWallConfessionQuestion({skip:false,silent:true});
+        }
+        if(!wallConfessionActiveQuestion && wallConfessionQuestionQueue.length){
+          wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[wallConfessionQuestionPos]||'');
+        }
+        if(opts.clearDraft!==false) clearWallConfessionDraft();
+        try{expandWallConfessionComposer({keepMode:true})}catch(e){}
+      }else{
+        wallConfessionActiveQuestion='';
+        wallConfessionQuestionQueue=[];
+        wallConfessionQuestionPos=0;
+        if(opts.clearDraft) clearWallConfessionDraft();
+      }
+      syncWallConfessionComposerModeUI();
+      if(mode==='question'){
+        var ta=document.getElementById('wall-confession-status');
+        if(ta){try{ta.focus()}catch(eF){}}
+      }
+    }
+    function advanceWallConfessionQuestion(opts){
+      opts=opts||{};
+      if(!wallConfessionQuestionQueue.length){
+        resetWallConfessionQuestionQueue({random:true});
+      }
+      if(!wallConfessionQuestionQueue.length){
+        setWallConfessionComposerMode('free',{clearDraft:true});
+        return;
+      }
+      if(opts.skip){
+        // Remove the current prompt from this session's cycle.
+        wallConfessionQuestionQueue.splice(wallConfessionQuestionPos,1);
+        if(!wallConfessionQuestionQueue.length){
+          if(!opts.silent){try{toast('No more questions — back to free text')}catch(eT){}}
+          setWallConfessionComposerMode('free',{clearDraft:true});
+          return;
+        }
+        if(wallConfessionQuestionPos>=wallConfessionQuestionQueue.length) wallConfessionQuestionPos=0;
+      }else{
+        wallConfessionQuestionPos=(wallConfessionQuestionPos+1)%wallConfessionQuestionQueue.length;
+      }
+      wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[wallConfessionQuestionPos]||'');
+      if(opts.clearDraft!==false) clearWallConfessionDraft();
+      syncWallConfessionComposerModeUI();
+      var ta=document.getElementById('wall-confession-status');
+      if(ta){try{ta.focus()}catch(e){}}
+    }
+    function collapseWallConfessionComposer(){
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      if(expanded) expanded.hidden=true;
+      if(collapsed) collapsed.hidden=false;
+      clearWallConfessionDraft();
+      try{setWallConfessionComposerMode('free',{clearDraft:false})}catch(eM){
+        wallConfessionComposerMode='free';
+        wallConfessionActiveQuestion='';
+        wallConfessionQuestionQueue=[];
+        wallConfessionQuestionPos=0;
+        syncWallConfessionComposerModeUI();
+      }
       try{setWallConfessionTier('deletable')}catch(e){}
     }
-    function expandWallConfessionComposer(){
+    function expandWallConfessionComposer(opts){
+      opts=opts||{};
       var expanded=document.getElementById('wall-confessions-expanded');
       var collapsed=document.getElementById('wall-confessions-collapsed');
       if(collapsed) collapsed.hidden=true;
       if(expanded) expanded.hidden=false;
+      if(!opts.keepMode && wallConfessionComposerMode!=='question'){
+        syncWallConfessionComposerModeUI();
+      }
       var ta=document.getElementById('wall-confession-status');
       if(ta){
         try{ta.focus()}catch(e){}
@@ -25899,9 +26073,31 @@ function pendingRouletteTasks(){
       var cancel=document.getElementById('btn-wall-confession-cancel');
       var pub=document.getElementById('btn-wall-confession-publish');
       var ta=document.getElementById('wall-confession-status');
+      var enterQ=document.getElementById('btn-wall-confession-enter-q');
+      var nextQ=document.getElementById('btn-wall-confession-next-q');
+      var skipQ=document.getElementById('btn-wall-confession-skip');
+      var freeBtn=document.getElementById('btn-wall-confession-free');
       if(start) start.addEventListener('click', function(ev){ev.preventDefault();expandWallConfessionComposer()});
       if(cancel) cancel.addEventListener('click', function(ev){ev.preventDefault();collapseWallConfessionComposer()});
       if(pub) pub.addEventListener('click', function(ev){ev.preventDefault();publishConfessionStatus()});
+      if(enterQ) enterQ.addEventListener('click', function(ev){
+        ev.preventDefault();
+        setWallConfessionComposerMode('question',{resetQueue:true,random:true,clearDraft:true});
+      });
+      if(nextQ) nextQ.addEventListener('click', function(ev){
+        ev.preventDefault();
+        advanceWallConfessionQuestion({skip:false,clearDraft:true});
+      });
+      if(skipQ) skipQ.addEventListener('click', function(ev){
+        ev.preventDefault();
+        advanceWallConfessionQuestion({skip:true,clearDraft:true});
+      });
+      if(freeBtn) freeBtn.addEventListener('click', function(ev){
+        ev.preventDefault();
+        setWallConfessionComposerMode('free',{clearDraft:true});
+        try{expandWallConfessionComposer({keepMode:true})}catch(e){}
+        syncWallConfessionComposerModeUI();
+      });
       if(ta){
         ta.addEventListener('input', autoGrowWallConfessionTextarea);
         ta.addEventListener('focus', autoGrowWallConfessionTextarea);
@@ -25913,9 +26109,12 @@ function pendingRouletteTasks(){
         });
       });
       setWallConfessionTier('deletable');
+      syncWallConfessionComposerModeUI();
       syncWallConfessionsComposer(wallFilter==='text');
     }
     window.setupWallConfessionsComposer=setupWallConfessionsComposer;
+    window.setWallConfessionComposerMode=setWallConfessionComposerMode;
+    window.advanceWallConfessionQuestion=advanceWallConfessionQuestion;
     function setupWallFilters(){
       var bar=document.getElementById('wall-filter-bar');
       if(bar&&!bar.__wired){
@@ -32405,6 +32604,17 @@ function profileStatsHtml(userPosts, extra){
       var validated=validateConfessionText((ta&&ta.value)||'',{minChars:CONFESSION_MIN_CHARS});
       if(!validated.ok){toast(validated.reason);return}
       var text=validated.text;
+      var promptQ='';
+      try{
+        if(wallConfessionComposerMode==='question'){
+          promptQ=String(currentWallConfessionQuestion()||wallConfessionActiveQuestion||'').trim();
+        }
+      }catch(eQ){promptQ=''}
+      if(promptQ){
+        // Keep one body (empty title): question + answer so the feed still makes sense.
+        text=promptQ+'\n\n'+text;
+        if(text.length>4000) text=text.slice(0,4000);
+      }
       try{
         await assertRestrictedWordsAllowed({description:text,text:text,username:currentUser&&currentUser.name});
       }catch(eRwS){
