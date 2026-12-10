@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101515 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101515';
+/* Ruinexpose app bundle build 202612101600 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101600';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -35688,19 +35688,34 @@ function postCardHtml(p, compact){
       var comments=[];
       try{
         var loc=JSON.parse(localStorage.getItem('rs_cmt_'+String(id))||'[]')||[];
-        loc.forEach(function(x){comments.push(x)});
+        comments=(typeof mergeCommentLists==='function')?mergeCommentLists(loc):(loc||[]);
       }catch(e){}
       try{comments=mergeSeedComments(post,comments)}catch(e){}
-      fetch(CF_API+'/posts/'+encodeURIComponent(id)+'/comments',{cache:'no-store'}).then(function(r){return r.json()}).then(function(cfJ){
-        if(String(currentDetailId)!==String(id))return;
-        (cfJ.comments||[]).forEach(function(x){
-          if(!comments.some(function(z){return z.text===x.text && z.username===x.username})) comments.push({username:x.username,text:x.text,created_at:x.created_at?new Date(Number(x.created_at)).toISOString():new Date().toISOString()});
-        });
-        var hold=document.getElementById('detail-content');
-        if(hold){
-          var list=hold.querySelector('.cmt-box > div:last-of-type')||hold.querySelector('.cmt-box');
+      // Load remote comments (CF + Supabase) and PAINT them — previous code fetched but never updated the DOM.
+      (function(detailId, detailPost, seedComments){
+        var loader=(typeof window.fetchPostCommentsRemote==='function'&&window.fetchPostCommentsRemote)
+          ||(typeof fetchPostCommentsRemote==='function'&&fetchPostCommentsRemote);
+        if(typeof loader!=='function'){
+          try{console.error('[comments] fetchPostCommentsRemote missing')}catch(eMiss){}
+          return;
         }
-      }).catch(function(){});
+        loader(detailId).then(function(pack){
+          if(String(currentDetailId)!==String(detailId)) return;
+          var merged=(typeof mergeCommentLists==='function')
+            ? mergeCommentLists(seedComments, pack&&pack.comments)
+            : (seedComments||[]).concat((pack&&pack.comments)||[]);
+          try{window.__detailComments=window.__detailComments||{};window.__detailComments[String(detailId)]=merged}catch(eStore){}
+          try{
+            if(typeof paintDetailComments==='function') paintDetailComments(detailPost, merged);
+            else if(typeof window.paintDetailComments==='function') window.paintDetailComments(detailPost, merged);
+          }catch(ePaint){try{console.error('[comments] paint', ePaint)}catch(eP2){}}
+          if(pack&&pack.errors&&pack.errors.length){
+            try{console.warn('[comments] load warnings', pack.errors)}catch(eW){}
+          }
+        }).catch(function(err){
+          try{console.error('[comments] load failed', err)}catch(eE){}
+        });
+      })(id, post, comments.slice());
       var timeless=false;
       try{timeless=typeof isTimelessWallPost==='function'?isTimelessWallPost(post):false}catch(e){}
       var timedLive=false;
@@ -35816,7 +35831,7 @@ function postCardHtml(p, compact){
       var showTechId=false;
       try{showTechId=typeof isAdmin==='function'&&isAdmin()}catch(eAdm){showTechId=false}
       var techIdHtml=showTechId?('<p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+esc(String(post.id))+'</p>'):'';
-      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+detailDisplayName+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+detailHeadEnd+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" onclick="addComment('+jsId(post.id)+')">Send</button></div><div>'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
+      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+detailDisplayName+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+detailHeadEnd+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" autocomplete="off" enterkeyhint="send" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" id="cmt-send" data-post-id="'+esc(String(post.id))+'" onclick="try{addComment('+jsId(post.id)+')}catch(e){console.error(e)}">Send</button></div><div class="cmt-list">'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
       showPanel('detail');
       window.__blockFeedTap=Date.now()+500;
       function pinDetailTop(){
@@ -35858,6 +35873,7 @@ function postCardHtml(p, compact){
         }
       }catch(e){}
       if(focusComment){setTimeout(function(){var el=document.getElementById('cmt-in');if(el){el.focus();try{el.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}}},300)};
+      try{bindDetailCommentForm(post.id)}catch(eBindCmt){}
     }
     async function openUser(username){
       try{if(username&&typeof reportDailyActivity==='function') reportDailyActivity('profile_visit', String(username).replace(/^@/,''))}catch(ePV){}
@@ -38874,6 +38890,165 @@ async function onIdFace(e){
       else setReaction(id,'❤️');
     }
 
+
+    function normalizeCommentRow(x){
+      x=x||{};
+      var text=String(x.text||x.body||x.message||x.comment||'').trim();
+      var username=String(x.username||x.user||x.author||'anon').replace(/^@/,'').trim()||'anon';
+      var created='';
+      try{
+        if(x.created_at!=null && x.created_at!==''){
+          var ms=typeof adminRequestTimestamp==='function'?adminRequestTimestamp(x.created_at):Number(x.created_at);
+          if(ms>0) created=new Date(ms).toISOString();
+          else {
+            var parsed=Date.parse(String(x.created_at));
+            if(isFinite(parsed)&&parsed>0) created=new Date(parsed).toISOString();
+          }
+        }
+      }catch(e){}
+      if(!created){
+        try{created=new Date(Number(x.created||x.at||Date.now())||Date.now()).toISOString()}catch(e2){created=new Date().toISOString()}
+      }
+      var row={username:username,text:text,created_at:created};
+      if(x.id!=null) row.id=String(x.id);
+      if(x.user_id!=null) row.user_id=String(x.user_id);
+      if(x._seed||x._auto||x._optimistic) {
+        if(x._seed) row._seed=1;
+        if(x._auto) row._auto=1;
+        if(x._optimistic) row._optimistic=1;
+      }
+      return row;
+    }
+    function commentRowsEqual(a,b){
+      if(!a||!b) return false;
+      if(a.id&&b.id&&String(a.id)===String(b.id)) return true;
+      return String(a.username||'').toLowerCase()===String(b.username||'').toLowerCase()
+        && String(a.text||'')===String(b.text||'');
+    }
+    function mergeCommentLists(){
+      var out=[];
+      for(var ai=0;ai<arguments.length;ai++){
+        var list=arguments[ai];
+        if(!list||!list.length) continue;
+        for(var i=0;i<list.length;i++){
+          var row=normalizeCommentRow(list[i]);
+          if(!row.text) continue;
+          if(out.some(function(z){return commentRowsEqual(z,row)})) continue;
+          out.push(row);
+        }
+      }
+      try{
+        out.sort(function(a,b){
+          var ta=Date.parse(a.created_at||'')||0;
+          var tb=Date.parse(b.created_at||'')||0;
+          return ta-tb;
+        });
+      }catch(e){}
+      return out;
+    }
+    function paintDetailComments(post, comments){
+      try{
+        var hold=document.getElementById('detail-content');
+        if(!hold||!post) return;
+        var list=hold.querySelector('.cmt-list');
+        if(!list){
+          var box=hold.querySelector('.cmt-box');
+          if(!box) return;
+          list=document.createElement('div');
+          list.className='cmt-list';
+          var form=box.querySelector('.cmt-in');
+          if(form&&form.nextSibling) box.insertBefore(list, form.nextSibling);
+          else box.appendChild(list);
+        }
+        var rows=Array.isArray(comments)?comments:[];
+        var html=rows.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('');
+        list.innerHTML=html||'<div class="cmt">Nobody has spoken to him yet.</div>';
+        try{
+          var n=rows.filter(function(c){return c&&String(c.text||'').trim()}).length;
+          var cid=String(post.id).replace(/"/g,'');
+          document.querySelectorAll('[data-comments-id="'+cid+'"]').forEach(function(el){el.textContent=String(n)});
+        }catch(eCount){}
+      }catch(ePaint){ try{console.error('[comments] paint failed', ePaint)}catch(e2){} }
+    }
+    async function fetchPostCommentsRemote(postId){
+      postId=String(postId||'');
+      var remote=[];
+      var errors=[];
+      // Prefer Cloudflare Worker (service role / D1) — works for guests too.
+      if(postId && !(typeof cfLikelyDown==='function' && cfLikelyDown())){
+        try{
+          var r=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(postId)+'/comments',{cache:'no-store'},8000);
+          var j=await r.json().catch(function(){return{}});
+          var list=j.comments||j.data||[];
+          if(Array.isArray(list)) remote=mergeCommentLists(remote, list);
+          else if(!r.ok) errors.push('cf_http_'+r.status);
+        }catch(eCf){
+          errors.push(eCf&&eCf.message||'cf_comments_fail');
+          try{if(typeof noteCfOutage==='function') noteCfOutage('comments_get')}catch(eN){}
+          try{console.warn('[comments] CF load failed', eCf)}catch(eW){}
+        }
+      }
+      // Supabase fallback / merge so comments stay public across browsers.
+      if(sb && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
+        try{
+          var res=await sb.from('comments').select('id,username,text,created_at,user_id').eq('post_id', postId).order('created_at',{ascending:true}).limit(300);
+          if(res&&res.error){
+            // Older schemas may lack user_id.
+            if(/column|user_id/i.test(String(res.error.message||''))){
+              res=await sb.from('comments').select('id,username,text,created_at').eq('post_id', postId).limit(300);
+            }
+          }
+          if(res&&res.error){
+            errors.push(res.error.message||'sb_comments_fail');
+            try{noteSupabaseOutage(res.error)}catch(eO){}
+            try{console.warn('[comments] SB load failed', res.error)}catch(eW2){}
+          }else if(res&&!res.error){
+            remote=mergeCommentLists(remote, res.data||[]);
+          }
+        }catch(eSb){
+          errors.push(eSb&&eSb.message||'sb_comments_exc');
+          try{noteSupabaseOutage(eSb)}catch(eO2){}
+          try{console.warn('[comments] SB load exception', eSb)}catch(eW3){}
+        }
+      }
+      return {comments:remote, errors:errors};
+    }
+    function bindDetailCommentForm(postId){
+      try{
+        var input=document.getElementById('cmt-in');
+        var btn=document.getElementById('cmt-send')||(document.querySelector('.cmt-in button'));
+        // Ensure Send always hits window.addComment (Safari inline-handler safety).
+        // Do NOT add a second click listener — onclick already calls addComment.
+        if(btn){
+          try{btn.setAttribute('data-post-id', String(postId))}catch(eD){}
+          if(typeof window.addComment!=='function' && typeof addComment==='function'){
+            window.addComment=addComment;
+          }
+          if(typeof window.addComment!=='function'){
+            try{console.error('[comments] addComment missing on window — Send will no-op')}catch(eMiss){}
+          }
+        }
+        if(input && !input.__rsCmtBound){
+          input.__rsCmtBound=1;
+          input.addEventListener('keydown', function(ev){
+            if(!ev) return;
+            var key=ev.key||ev.keyCode;
+            if(key==='Enter'||key===13){
+              try{ev.preventDefault()}catch(e){}
+              var fn2=window.addComment||addComment;
+              if(typeof fn2==='function') Promise.resolve(fn2(postId)).catch(function(err){try{console.error('[comments] send',err)}catch(e3){}});
+              else try{toast('Comment UI not ready — refresh and try again')}catch(e4){}
+            }
+          });
+        }
+      }catch(eBind){ try{console.warn('[comments] bind failed', eBind)}catch(e){} }
+    }
+    window.normalizeCommentRow=normalizeCommentRow;
+    window.mergeCommentLists=mergeCommentLists;
+    window.paintDetailComments=paintDetailComments;
+    window.fetchPostCommentsRemote=fetchPostCommentsRemote;
+    window.bindDetailCommentForm=bindDetailCommentForm;
+
     function commentKey(postId, i){return String(postId)+':'+i}
     function commentMeta(postId){
       try{return JSON.parse(localStorage.getItem('rs_cmeta_'+postId)||'{}')||{}}catch(e){return {}}
@@ -38972,51 +39147,148 @@ async function onIdFace(e){
     window.extendAllProfile=extendAllProfile;
 
     async function addComment(postId){
-      var input=document.getElementById('cmt-in'),text=(input&&input.value||'').trim();if(!text)return;
+      postId=String(postId==null?'':postId);
+      var input=document.getElementById('cmt-in');
+      var btn=document.getElementById('cmt-send')||(document.querySelector('.cmt-in button'));
+      var text=(input&&input.value||'').trim();
+      if(!postId){
+        toast('Missing post — reopen and try again');
+        try{console.error('[comments] missing postId')}catch(e){}
+        return;
+      }
+      if(!text){
+        toast('Write a comment first');
+        try{if(input)input.focus()}catch(e){}
+        return;
+      }
       window.__commentLock=window.__commentLock||{};
       var lockKey=String(postId)+'|'+text.slice(0,80);
       var now=Date.now();
-      if(window.__commentLock[lockKey] && now-window.__commentLock[lockKey]<1800) return;
+      if(window.__commentLock[lockKey] && now-window.__commentLock[lockKey]<1800){
+        toast('Sending…');
+        return;
+      }
       window.__commentLock[lockKey]=now;
-      var who=(currentUser&&currentUser.name)||localStorage.getItem('rs_guest_name');
-      if(!who){who='Guest_'+Math.floor(1000+Math.random()*9000);try{localStorage.setItem('rs_guest_name',who)}catch(e){}}
-      var saved=false;
-      var lastErr=null;
+      var who=(currentUser&&currentUser.name)||null;
+      try{if(!who) who=localStorage.getItem('rs_guest_name')}catch(eG){}
+      if(!who){
+        who='Guest_'+Math.floor(1000+Math.random()*9000);
+        try{localStorage.setItem('rs_guest_name',who)}catch(e){}
+      }
+      var uid='';
+      try{uid=String((currentUser&&currentUser.auth_user_id)||(typeof getAuthUserId==='function'&&getAuthUserId())||'')}catch(eUid){}
+      var optimistic=normalizeCommentRow({username:who,text:text,created_at:new Date().toISOString(),_optimistic:1,id:'opt_'+now});
+      var prior=[];
       try{
-        var cr=await fetch(CF_API+'/posts/'+encodeURIComponent(postId)+'/comments',{
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({username:who,text:text})
-        });
-        var cj=await cr.json().catch(function(){return{}});
-        if(cj&&cj.ok)saved=true;
-        else lastErr=cj&&(cj.error||cj.message)||('comment_http_'+cr.status);
-      }catch(e){lastErr=e;console.warn(e)}
+        prior=(window.__detailComments&&window.__detailComments[String(postId)])||[];
+      }catch(eP){}
+      if(!prior.length){
+        try{
+          var loc0=JSON.parse(localStorage.getItem('rs_cmt_'+String(postId))||'[]')||[];
+          prior=mergeCommentLists(loc0);
+        }catch(eL){}
+      }
+      var optimisticList=mergeCommentLists(prior, [optimistic]);
+      try{window.__detailComments=window.__detailComments||{};window.__detailComments[String(postId)]=optimisticList}catch(eS){}
+      var post=(posts||[]).find(function(p){return String(p.id)===String(postId)});
+      try{if(!post&&typeof findPostAnywhere==='function')post=findPostAnywhere(postId)}catch(e){}
+      try{paintDetailComments(post||{id:postId}, optimisticList)}catch(ePaint){}
+      if(input) input.value='';
+      if(btn){try{btn.disabled=true;btn.setAttribute('data-label',btn.textContent||'Send');btn.textContent='Sending…'}catch(eB){}}
+      var saved=false;
+      var savedRow=null;
+      var lastErr=null;
+      // 1) Cloudflare Worker (authoritative public comments store)
+      if(!(typeof cfLikelyDown==='function' && cfLikelyDown())){
+        try{
+          var cr=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(postId)+'/comments',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({username:who,text:text,user_id:uid||undefined}),
+            cache:'no-store'
+          },10000);
+          var cj=await cr.json().catch(function(){return{}});
+          if(cj&&cj.ok){
+            saved=true;
+            savedRow=normalizeCommentRow(cj.comment||{username:who,text:text});
+          }else{
+            lastErr=cj&&(cj.error||cj.message)||('comment_http_'+cr.status);
+            try{console.error('[comments] CF insert failed', lastErr, cj)}catch(eC){}
+          }
+        }catch(e){
+          lastErr=e;
+          try{if(typeof noteCfOutage==='function') noteCfOutage('comments_post')}catch(eN){}
+          try{console.warn('[comments] CF insert exception', e)}catch(eW){}
+        }
+      }
+      // 2) Supabase fallback — keep public visibility even when CF is degraded
       if(!saved && sb && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
         try{
-          var ins=await sb.from('comments').insert({post_id:postId,username:who,text:text});
-          if(ins&&ins.error){ lastErr=ins.error; noteSupabaseOutage(ins.error); }
-          else if(!ins.error) saved=true;
-        }catch(e){lastErr=e;noteSupabaseOutage(e);console.warn(e)}
+          var payload={post_id:postId,username:who,text:text};
+          if(uid) payload.user_id=uid;
+          var ins=await sb.from('comments').insert(payload).select('id,username,text,created_at,user_id').maybeSingle();
+          if(ins&&ins.error){
+            // Retry without user_id / select for older schemas
+            var ins2=await sb.from('comments').insert({post_id:postId,username:who,text:text});
+            if(ins2&&ins2.error){
+              lastErr=ins2.error;
+              try{noteSupabaseOutage(ins2.error)}catch(eO){}
+              try{console.error('[comments] SB insert failed', ins2.error)}catch(eC2){}
+            }else if(!(ins2&&ins2.error)){
+              saved=true;
+              savedRow=optimistic;
+            }
+          }else if(!(ins&&ins.error)){
+            saved=true;
+            savedRow=normalizeCommentRow(ins.data||optimistic);
+          }
+        }catch(e){
+          lastErr=e;
+          try{noteSupabaseOutage(e)}catch(eO2){}
+          try{console.warn('[comments] SB insert exception', e)}catch(eW2){}
+        }
+      }
+      if(btn){
+        try{btn.disabled=false;btn.textContent=btn.getAttribute('data-label')||'Send'}catch(eB2){}
       }
       if(!saved){
-        noteSupabaseOutage(lastErr||'comment_failed');
-        toast('Comment not posted — backend unavailable');
+        try{
+          // Roll back optimistic row
+          var rolled=mergeCommentLists(prior);
+          window.__detailComments[String(postId)]=rolled;
+          paintDetailComments(post||{id:postId}, rolled);
+          if(input) input.value=text;
+        }catch(eRoll){}
+        var msg='Comment not posted — backend unavailable';
+        try{
+          var detail=String((lastErr&&(lastErr.message||lastErr.error_description||lastErr))||'');
+          if(/JWT|session|auth|login|not authenticated|row-level security|RLS|permission|401/i.test(detail)){
+            msg='Could not post comment — sign in again and retry';
+          }else if(/Failed to fetch|NetworkError|abort|timeout|cf_degraded/i.test(detail)){
+            msg='Comment not posted — network error (try again)';
+          }
+        }catch(eM){}
+        try{noteSupabaseOutage(lastErr||'comment_failed')}catch(eN3){}
+        toast(msg);
+        try{console.error('[comments] save failed', lastErr)}catch(eLog){}
         return;
       }
       try{
         var key='rs_cmt_'+String(postId);
         var arr=JSON.parse(localStorage.getItem(key)||'[]')||[];
-        arr.push({username:who,text:text,created_at:new Date().toISOString()});
+        arr.push(savedRow||optimistic);
         localStorage.setItem(key,JSON.stringify(arr.slice(-80)));
       }catch(e){}
+      try{
+        var confirmed=mergeCommentLists(prior, [savedRow||optimistic]);
+        window.__detailComments=window.__detailComments||{};
+        window.__detailComments[String(postId)]=confirmed;
+        paintDetailComments(post||{id:postId}, confirmed);
+      }catch(eConf){}
       try{if(isRegistered()){grantXp('comment', String(postId), true);bumpCommentsGiven()}}catch(e){try{awardXp(10,'comment')}catch(e2){}}
       try{if(isRegistered()) reportDailyActivity('comment', String(postId))}catch(eDAC){}
-      var post=(posts||[]).find(function(p){return String(p.id)===String(postId)});
-      try{if(!post&&typeof findPostAnywhere==='function')post=findPostAnywhere(postId)}catch(e){}
       try{if(post){noteEngagementAuthor(post.user);noteEngagementTags(post.tags);maybeViralReward(post)}}catch(e){}
       if(post&&sb)try{await pushNotif(post.user,who,'comment',postId,'💬 @'+who+' commented on your post')}catch(e){}
-      if(input)input.value='';
       toast('Comment posted');
       try{
         var cmtNext=1;
@@ -39041,8 +39313,20 @@ async function onIdFace(e){
         document.querySelectorAll('[data-comments-id="'+cid+'"]').forEach(function(el){el.textContent=String(cmtNext)});
       }catch(eCmtPaint){}
       try{await onCommentSavedForLossTasks(postId, who)}catch(eLossCmt){}
-      try{openDetail(postId,true)}catch(e){}
+      // Soft refresh from network so other users' comments stay in sync (do not remount whole detail — Safari openDetail lock can no-op).
+      try{
+        fetchPostCommentsRemote(postId).then(function(pack){
+          if(String(currentDetailId)!==String(postId)) return;
+          var merged=mergeCommentLists(
+            (window.__detailComments&&window.__detailComments[String(postId)])||[],
+            pack&&pack.comments
+          );
+          window.__detailComments[String(postId)]=merged;
+          paintDetailComments(post||{id:postId}, merged);
+        }).catch(function(){});
+      }catch(eRef){}
     }
+    window.addComment=addComment;
     function notifRecipientTargets(toUser){
       var out=[];
       function push(n){
