@@ -1,6 +1,6 @@
 {
-  "build": "202612102145",
+  "build": "202612102230",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Anonymous comments display as SubN like posts"
+  "note": "Fix PC roulette wheel flattening (aspect-ratio)"
 }
