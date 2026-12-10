@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Consistent TIC-TAC-TOE / ROULETTE / DICE badges across Feed, Extended Feed,
- * Wall, and Post Detail — field/tag based, clickable, no title heuristics.
+ * Consistent Roulette / Dice / Tic Tac Toe badges across Feed, Extended Feed,
+ * Wall, and Post Detail — field/tag based, clickable, emoji game identity.
  */
 var fs = require('fs');
 var path = require('path');
@@ -32,10 +32,12 @@ assert(app.indexOf('function detectGameOrigin') >= 0, 'detectGameOrigin helper')
 assert(app.indexOf('function gameOriginBadgeHtml') >= 0, 'gameOriginBadgeHtml helper');
 assert(app.indexOf('function openGameFromBadge') >= 0, 'openGameFromBadge helper');
 
-var badges = sliceFn('RS_GAME_BADGES') || '';
-assert(app.indexOf("label:'ROULETTE'") >= 0, 'ROULETTE label');
-assert(app.indexOf("label:'DICE'") >= 0, 'DICE label');
-assert(app.indexOf("label:'TIC-TAC-TOE'") >= 0, 'TIC-TAC-TOE label');
+assert(app.indexOf("label:'Roulette'") >= 0, 'Roulette label');
+assert(app.indexOf("label:'Dice'") >= 0, 'Dice label');
+assert(app.indexOf("label:'Tic Tac Toe'") >= 0, 'Tic Tac Toe label');
+assert(app.indexOf("emoji:'🎡'") >= 0, 'Roulette emoji');
+assert(app.indexOf("emoji:'🎲'") >= 0, 'Dice emoji');
+assert(app.indexOf("emoji:'🎮'") >= 0, 'Tic Tac Toe emoji');
 
 var detect = sliceFn('detectGameOrigin');
 assert(!!detect, 'detectGameOrigin body');
@@ -50,11 +52,11 @@ assert(badgeHtml.indexOf('data-open-game-badge') >= 0, 'badge is clickable with 
 assert(badgeHtml.indexOf('game-origin-badge') >= 0, 'uses shared game-origin-badge class');
 assert(badgeHtml.indexOf('postHasExtendSafetyHold') >= 0, 'hides navigation on privacy/moderation holds');
 assert(badgeHtml.indexOf('background:linear-gradient') < 0, 'styles come from CSS class, not inline Wall-divergent styles');
+assert(badgeHtml.indexOf('b.emoji') >= 0, 'renders emoji + label');
 
 var wallCat = sliceFn('wallCategoryBadgeHtml');
 assert(wallCat.indexOf('gameOriginBadgeHtml') >= 0, 'Wall category uses shared game badge');
 assert(wallCat.indexOf('RUIN ROULETTE') < 0, 'no divergent RUIN ROULETTE badge label');
-assert(wallCat.indexOf('🏆') < 0, 'no emoji-prefixed roulette badge fallback');
 
 assert(app.indexOf('detailGameBadge') >= 0, 'Post Detail renders game badge');
 assert(app.indexOf('post-h-end') >= 0, 'Feed/Detail place badge in post-h-end (top-right)');
@@ -74,7 +76,6 @@ assert(html.indexOf('.post-h-end') >= 0 && html.indexOf('.nf-head-end') >= 0, 't
 assert(/background:\s*linear-gradient\(135deg,#f5c518,#ff6a00\)/.test(html), 'Wall-matching gradient on badge CSS');
 assert(html.indexOf('border-radius:999px') >= 0, 'pill shape preserved');
 
-// Runtime identity checks (no DOM)
 var normalizeSrc = sliceFn('normalizeGameOriginId');
 assert(normalizeSrc.indexOf("s==='ttt'") >= 0 || normalizeSrc.indexOf("ttt") >= 0, 'normalizes ttt aliases');
 assert(normalizeSrc.indexOf('exposure_dice') >= 0, 'normalizes exposure_dice');
