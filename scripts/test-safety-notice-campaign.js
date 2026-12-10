@@ -17,11 +17,11 @@ function assert(cond, msg) {
 var HOUR = 60 * 60 * 1000;
 var t0 = 1_700_000_000_000;
 
-/* —— Pure scheduling —— */
+/* —— Pure scheduling (lib kept for API / history) —— */
 var fresh = campaign.normalizeState(null, t0);
 assert(fresh.campaign_id === campaign.CAMPAIGN_ID, 'fresh state uses campaign id');
 assert(fresh.display_count === 0 && fresh.last_shown_at == null, 'fresh starts at 0 displays');
-assert(campaign.shouldShow(fresh, t0).show === true, 'first visit shows immediately');
+assert(campaign.shouldShow(fresh, t0).show === true, 'lib still schedules first visit (server-side helper)');
 
 var m1 = campaign.markShown(fresh, t0);
 assert(m1.ok && m1.state.display_count === 1, 'close/show marks display 1');
@@ -63,23 +63,20 @@ var merged = campaign.mergeStates(
 assert(merged.campaign_start === t0, 'merge keeps earlier campaign_start');
 assert(merged.display_count === 2, 'merge keeps higher display_count');
 
-/* —— Wiring —— */
+/* —— Product wiring: popup retired —— */
 var app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 var api = fs.readFileSync(path.join(root, 'api/safety-notice-campaign.js'), 'utf8');
 var build = JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8'));
 
-assert(fs.existsSync(path.join(root, 'assets/safety-notice-en.jpg')), 'original English safety notice image present');
-assert(html.indexOf('assets/safety-notice-en.jpg') >= 0, 'popup uses uploaded English image path');
-assert(html.indexOf('id="modal-safety-notice"') >= 0, 'safety notice modal markup present');
-assert(html.indexOf('id="safety-notice-close-x"') >= 0, 'visible X close button present');
-assert(/SAFETY NOTICE/i.test(html) && html.indexOf('data-sm="safety"') >= 0, 'permanent SAFETY NOTICE menu link present');
-assert(app.indexOf(campaign.CAMPAIGN_ID) >= 0, 'app.js uses campaign id ' + campaign.CAMPAIGN_ID);
-assert(app.indexOf('maybeShowSafetyNotice') >= 0, 'global maybeShowSafetyNotice hook');
-assert(app.indexOf('/api/safety-notice-campaign') >= 0, 'registered users hit campaign API');
-assert(app.indexOf('rs_safety_notice_campaign_v1') >= 0, 'anonymous localStorage key');
-assert(api.indexOf('__SAFETY_NOTICE_CAMPAIGN__') >= 0, 'server board for registered sync');
-assert(api.indexOf('mark_shown') >= 0 && api.indexOf('sync') >= 0, 'API supports sync + mark_shown');
+assert(html.indexOf('id="modal-safety-notice"') < 0, 'safety notice modal markup removed');
+assert(html.indexOf('id="btn-menu-safety-notice"') < 0, 'SAFETY NOTICE menu link removed');
+assert(html.indexOf('data-sm="safety"') < 0, 'side-menu safety action removed');
+assert(html.indexOf('assets/safety-notice-en.jpg') < 0, 'popup image no longer referenced in HTML');
+assert(app.indexOf('Campaign retired') >= 0 || app.indexOf('Safety Notice campaign retired') >= 0, 'app marks campaign retired');
+assert(/async function maybeShowSafetyNotice[\s\S]{0,400}return false/.test(app), 'maybeShowSafetyNotice no longer auto-opens');
+assert(app.indexOf('maybeShowSafetyNotice();') < 0, 'boot no longer calls maybeShowSafetyNotice');
+assert(api.indexOf('__SAFETY_NOTICE_CAMPAIGN__') >= 0, 'server board kept for historical sync');
 assert(html.indexOf('app.' + build.build + '.p0.js') >= 0, 'index.html chunk build synced');
 assert(app.indexOf("window.__RS_APP_BUILD=window.__RS_APP_BUILD||'" + build.build + "'") >= 0 ||
   app.indexOf("__RS_APP_BUILD=window.__RS_APP_BUILD||'" + build.build + "'") >= 0,

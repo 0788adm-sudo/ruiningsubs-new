@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612102600 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102600';
+/* Ruinexpose app bundle build 202612102700 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -52,13 +52,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102600';
             armTgGroupAfterChannelDecision();
           }catch(e){}
         },1200);
-        // Global 72h Safety Notice campaign — first eligible visit after deploy.
-        setTimeout(function(){
-          try{
-            if(window.__rs_recovery || (typeof isRecoveryUrl==='function' && isRecoveryUrl())) return;
-            maybeShowSafetyNotice();
-          }catch(eSn){}
-        },1400);
+        // Safety Notice campaign retired — no first-visit / interval popup.
       }
       // Always yield before heavy boot — click/paint must stay responsive.
       var ready=window.__rsSbReady;
@@ -5275,18 +5269,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102600';
         try{refreshUsernameAliasMap(!!opts.forceAlias)}catch(e){}
         try{updateProfilePanel()}catch(e){}
       }
-      // Sync 72h Safety Notice campaign across devices for registered accounts.
-      try{
-        setTimeout(function(){
-          try{
-            if(typeof safetyNoticeLoadState==='function'){
-              safetyNoticeLoadState().then(function(){
-                try{maybeShowSafetyNotice()}catch(e2){}
-              }).catch(function(){});
-            }
-          }catch(eSn){}
-        }, 900);
-      }catch(eSn2){}
       return true;
     }
     function applySignedOutLocal(opts){
@@ -19066,60 +19048,21 @@ function pendingRouletteTasks(){
       }
     }
     async function maybeShowSafetyNotice(opts){
+      // Campaign retired — IMPORTANT NOTICE no longer auto-opens on first visit.
       opts=opts||{};
-      if(window.__rs_recovery || window.__rs_recovery_ui_ready) return false;
-      try{if(typeof isRecoveryUrl==='function'&&isRecoveryUrl()) return false}catch(e){}
-      if(!safetyNoticePageActive() && !opts.force) return false;
-      if(window.__safetyNoticeBusy) return false;
-      if(safetyNoticeVisible()) return true;
-      window.__safetyNoticeBusy=true;
-      try{
-        var state=await safetyNoticeLoadState();
-        var decision=safetyNoticeShouldShow(state, Date.now());
-        window.__safetyNoticeState=decision.state;
-        if(!decision.show && !opts.manual) return false;
-        // One automatic campaign display attempt per page life (menu reopen is manual).
-        if(window.__safetyNoticeShownThisLife && !opts.manual) return false;
-        if(!opts.manual) window.__safetyNoticeShownThisLife=true;
-        openSafetyNoticeModal({manual:!!opts.manual});
-        if(!opts.manual){
-          // Count this display immediately so refresh/navigation cannot repeat it.
-          window.__safetyNoticeCountedOpen=true;
-          try{await safetyNoticeRecordDisplay()}catch(eRec){}
-        }
-        return true;
-      }catch(e){
-        return false;
-      }finally{
-        window.__safetyNoticeBusy=false;
+      if(opts.manual){
+        try{return openSafetyNoticeModal({manual:true})}catch(e){return false}
       }
+      return false;
     }
     function openSafetyNoticeFromMenu(){
       try{closeSideMenu()}catch(e){}
-      openSafetyNoticeModal({manual:true});
+      // Menu entry removed with the campaign; keep a no-op for old handlers.
+      return false;
     }
     function setupSafetyNoticePopup(){
-      var modal=document.getElementById('modal-safety-notice');
-      if(!modal||modal._snBound) return;
-      modal._snBound=1;
-      var dx=document.getElementById('safety-notice-close-x');
-      if(dx) dx.onclick=function(ev){
-        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
-        closeSafetyNoticeModal({});
-      };
-      modal.addEventListener('click',function(ev){
-        if(ev.target===modal) closeSafetyNoticeModal({});
-      });
-      if(!window.__safetyNoticeVisBound){
-        window.__safetyNoticeVisBound=1;
-        document.addEventListener('visibilitychange',function(){
-          if(!safetyNoticePageActive()) return;
-          // On return visits after the 12h mark, show the next scheduled notice.
-          setTimeout(function(){
-            try{maybeShowSafetyNotice({force:false})}catch(e){}
-          },400);
-        });
-      }
+      // No popup wiring — modal markup removed.
+      return;
     }
     window.maybeShowSafetyNotice=maybeShowSafetyNotice;
     window.openSafetyNoticeFromMenu=openSafetyNoticeFromMenu;
