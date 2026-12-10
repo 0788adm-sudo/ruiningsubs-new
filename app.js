@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101845 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101845';
+/* Ruinexpose app bundle build 202612102145 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102145';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -14747,7 +14747,7 @@ async function claimPayPalPack(p){
         var label = document.createElement('div');
         label.style.cssText = 'position:absolute;left:50%;top:50%;width:50%;height:50%;transform-origin:0 0;transform:rotate('+(j*seg - 90 + seg/2)+'deg);pointer-events:none';
         var span = document.createElement('div');
-        span.style.cssText = 'position:absolute;left:18%;top:4%;width:78%;font-size:9px;font-weight:800;color:#111;text-align:center;line-height:1.1;text-shadow:0 1px 0 rgba(255,255,255,.35)';
+        span.className = 'roulette-seg-label';
         var t = ROULETTE_OPTIONS[j].title || '';
         // Compact wheel labels: keep enough characters to tell prizes/confessions apart.
         var compact=t.replace(/^[^\w]+/,'');
@@ -31965,7 +31965,11 @@ function profileStatsHtml(userPosts, extra){
       if(!box)return;
       __rsChallengeView='hub';
       __rsActiveChallenge=null;
-      if(play){play.style.display='none';play.innerHTML=''}
+      if(play){
+        play.style.display='none';
+        play.innerHTML='';
+        try{play.classList.remove('rs-ttt-desktop')}catch(eClr){}
+      }
       box.style.display='block';
       try{syncGameFreeUses()}catch(e){}
       var registered=false;
@@ -33205,6 +33209,10 @@ function profileStatsHtml(userPosts, extra){
       if(!play)return;
       play.style.display='block';
       play.innerHTML=html;
+      try{
+        if(play.querySelector('.rs-ttt-layout')) play.classList.add('rs-ttt-desktop');
+        else play.classList.remove('rs-ttt-desktop');
+      }catch(eTttClass){}
     }
     window.ensureGamesPlaySurface=ensureGamesPlaySurface;
 
@@ -33453,24 +33461,27 @@ function profileStatsHtml(userPosts, extra){
         }
       }catch(eLastB){}
       showGamePlay(
-        '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
+        '<div class="rs-ttt-layout">'
+        +'<div class="rs-games-hero rs-g-info"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">vs Ruiningsubs</div>'
         +'<div class="rs-games-meta">3 free sessions · then 24h recovery · 10 Coins → 10 games · '+(isAnonPlayer()?'guest play · no XP':'XP when you win')+'</div>'
         +'<div style="margin-top:8px;font-size:13px;color:#f5c518;font-weight:800">Games '+ch.games+'/'+ch.max+' · Wins '+ch.wins+'/3 · Free: '+left+' · Purchased: '+packLeft+'</div>'
         +(exhausted?'<div style="margin-top:8px;font-size:12px;color:#ff8a8a;font-weight:800">Free uses exhausted'+(recLbl?(' · '+recLbl):'')+'</div>':'')
         +'</div>'
-        +lastBanner
-        +'<div class="rs-game-card">'
+        +(lastBanner?lastBanner.replace('class="rs-game-card"','class="rs-game-card rs-g-info"'):'')
+        +'<div class="rs-g-stage-cluster ttt-stage">'
+        +'<div class="rs-game-card ttt-play-shell">'
         +'<button type="button" class="btn btn-primary" id="ttt-vs-rs" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900"'+(ch.games>=3||exhausted?' disabled':'')+'>PLAY VS RUININGSUBS</button>'
         +(exhausted?'<button type="button" class="btn btn-secondary" id="ttt-buy-pack" style="width:100%;margin-bottom:8px;background:#f5c518;color:#000;font-weight:900">Buy 10 games — '+packCost+' Coins</button>':'')
         +(ch.games>=3?'<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Session complete.</div><button type="button" class="btn btn-primary" id="ttt-reset-ch" style="width:100%;margin-bottom:8px"'+(left<=0&&packLeft<=0?' disabled':'')+'>New challenge ×3</button>':'')
         +'<button type="button" class="btn btn-ghost" id="ttt-back" style="width:100%">← Games list</button>'
-        +'</div>'
-        +'<div class="game-tasks-section show" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
+        +'</div></div>'
+        +'<div class="game-tasks-section show rs-g-info" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
         +'<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>'
         +'<p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active for Triki — delete a pending Triki task to free a slot.</p>'
         +'<div class="gt-points" id="ttt-points-bal">Points: —</div>'
         +'<div id="ttt-task-list"></div></div>'
+        +'</div>'
       );
       var playBtn=document.getElementById('ttt-vs-rs');
       if(playBtn) playBtn.onclick=async function(){
@@ -33677,17 +33688,20 @@ function profileStatsHtml(userPosts, extra){
       var showRetry=isDraw;
       var cells=__ttt.board.map(function(v,i){
         var disabled=__ttt.over||(__ttt.turn!==__ttt.you)||!!v;
-        return '<button type="button" data-cell="'+i+'" class="ttt-cell" '+(disabled?'disabled ':'')+'style="width:100%;aspect-ratio:1;border-radius:14px;border:1px solid #2a2a32;background:#101014;color:#fff;font-size:28px;font-weight:900;opacity:'+(__ttt.over&&!v?'0.55':'1')+'">'+(v||'')+'</button>';
+        return '<button type="button" data-cell="'+i+'" class="ttt-cell" '+(disabled?'disabled ':'')+'style="opacity:'+(__ttt.over&&!v?'0.55':'1')+'">'+(v||'')+'</button>';
       }).join('');
       showGamePlay(
-        '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
+        '<div class="rs-ttt-layout">'
+        +'<div class="rs-games-hero rs-g-info"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">vs Ruiningsubs</div>'
         +'<div class="rs-games-meta">You '+__ttt.you+' · vs '+esc(__ttt.opponent)
         +(__ttt.over?'':(' · turn '+__ttt.turn))+'</div></div>'
-        +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:320px;margin:0 auto 12px">'+cells+'</div>'
-        +'<div id="ttt-msg" style="text-align:center;min-height:28px;font-weight:800">'+(endMsg||'')+'</div>'
-        +(showRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
-        +'<button type="button" class="btn btn-ghost" id="ttt-menu" style="width:100%">← Menu</button>'
+        +'<div class="rs-g-stage-cluster ttt-stage">'
+        +'<div class="ttt-board">'+cells+'</div>'
+        +'<div id="ttt-msg" style="text-align:center;min-height:28px;font-weight:800;width:100%">'+(endMsg||'')+'</div>'
+        +(showRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;max-width:360px;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
+        +'<button type="button" class="btn btn-ghost" id="ttt-menu" style="width:100%;max-width:360px">← Menu</button>'
+        +'</div></div>'
       );
       Array.prototype.forEach.call(document.querySelectorAll('[data-cell]'),function(btn){
         btn.onclick=function(){
@@ -33926,8 +33940,8 @@ function profileStatsHtml(userPosts, extra){
       try{if(spawnDef&&(spawnDef.xp||spawnDef.points)) lossXp=Number(spawnDef.xp||spawnDef.points)||20}catch(e){}
       var boardHtml='';
       try{
-        boardHtml='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:220px;margin:0 auto 12px">'+ended.board.map(function(v){
-          return '<div style="aspect-ratio:1;border-radius:12px;border:1px solid #2a2a32;background:#101014;color:#fff;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center">'+(v||'')+'</div>';
+        boardHtml='<div class="ttt-board is-mini">'+ended.board.map(function(v){
+          return '<div class="ttt-cell" style="font-size:22px;display:flex;align-items:center;justify-content:center;cursor:default">'+(v||'')+'</div>';
         }).join('')+'</div>';
       }catch(e){}
       var guestBlockedPrize=false;
@@ -33984,19 +33998,29 @@ function profileStatsHtml(userPosts, extra){
         localStorage.setItem('rs_ttt_last_result', JSON.stringify(window.__tttLastResult));
       }catch(eLast){}
       showGamePlay(
-        '<div class="rs-games-hero"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
+        '<div class="rs-ttt-layout">'
+        +'<div class="rs-games-hero rs-g-info"><div class="rs-games-kicker">⭕ TIC-TAC-TOE</div>'
         +'<div class="rs-games-title">'+title+'</div>'
         +'<div class="rs-games-meta">vs '+esc(session.opponent)+' · +'+xp+' XP · Game '+ch.games+'/3 · Wins '+ch.wins+'/3'
         +(result==='draw'?' · draw — not a defeat':'')+'</div></div>'
-        +(result==='loss'?boardHtml:'')
-        +(result==='win'?winRewardHtml:'')
-        +outcomeCard
-        +tasksStrip
-        +'<div class="rs-game-card">'
-        +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
-        +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
-          :'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">SUMMARY / NEW</button>')
-        +'<button type="button" class="btn btn-ghost" id="ttt-hub" style="width:100%;margin-top:8px">← Triki hub</button></div>'
+        +(result==='loss'
+          ? ('<div class="rs-g-stage-cluster ttt-stage">'+boardHtml+'</div>')
+          : '<div class="rs-g-stage-cluster ttt-stage"><div class="rs-game-card ttt-play-shell">'
+            +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
+            +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
+              :'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">SUMMARY / NEW</button>')
+            +'<button type="button" class="btn btn-ghost" id="ttt-hub" style="width:100%;margin-top:8px">← Triki hub</button></div></div>')
+        +(result==='win'?String(winRewardHtml||'').replace('class="rs-game-card"','class="rs-game-card rs-g-info"'):'')
+        +String(outcomeCard||'').replace('class="rs-game-card"','class="rs-game-card rs-g-info"')
+        +String(tasksStrip||'').replace('class="rs-game-card"','class="rs-game-card rs-g-info"')
+        +(result==='loss'
+          ? ('<div class="rs-game-card rs-g-info">'
+            +(canRetry?'<button type="button" class="btn btn-primary" id="ttt-retry" style="width:100%;margin-bottom:8px;min-height:48px;font-weight:900">RETRY</button>':'')
+            +(ch.games<3?'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">NEXT GAME ('+ch.games+'/3)</button>'
+              :'<button type="button" class="btn btn-secondary" id="ttt-again" style="width:100%;min-height:48px;font-weight:900">SUMMARY / NEW</button>')
+            +'<button type="button" class="btn btn-ghost" id="ttt-hub" style="width:100%;margin-top:8px">← Triki hub</button></div>')
+          : '')
+        +'</div>'
       );
       var os=document.getElementById('ttt-open-spawn');
       if(os) os.onclick=function(){
