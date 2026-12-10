@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612101930"/>
+  <meta name="rs-app-build" content="202612102300"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612101930';
+  window.__RS_APP_BUILD='202612102300';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1064,12 +1064,12 @@
     .wall-filter-chip[data-wall-filter="tasks"].on{background:linear-gradient(90deg,#ff8a00,#7c3aed);box-shadow:0 0 14px rgba(255,106,0,.35)}
     .wall-filter-chip[data-wall-filter="text"].on{background:linear-gradient(90deg,#a78bfa,#7c3aed);box-shadow:0 0 14px rgba(167,139,250,.4)}
     .wall-filter-chip[data-wall-filter="prints"].on{background:linear-gradient(90deg,#ff6a00,#ff2d55);box-shadow:0 0 14px rgba(255,106,0,.4)}
-    /* Confessions + PRINTS IN PUBLIC side-by-side rail */
+    /* Wall feature slot: confessions composer OR PRINTS section (never both / never on ALL) */
     #wall-feature-duo{
       display:none;gap:12px;margin:0 8px 12px;align-items:start;
     }
     #wall-feature-duo.has-confessions,
-    #wall-feature-duo.has-prints{display:grid}
+    #wall-feature-duo.has-prints{display:grid;grid-template-columns:minmax(0,1fr)}
     #wall-feature-duo > #wall-confessions-composer{margin:0}
     #wall-prints-public{
       display:none;padding:14px;border-radius:16px;
@@ -1084,28 +1084,22 @@
     #wall-prints-public .wall-prints-sub{
       font-size:13px;color:#cfcfd6;line-height:1.4;margin:0 0 12px
     }
-    #wall-prints-public .wall-prints-scroll{
-      display:flex;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch;
-      padding-bottom:4px;scrollbar-width:thin;margin:0 0 12px
+    /* PRINTS section: one video under another (not horizontal carousel) */
+    #wall-prints-public .wall-prints-stack{
+      display:flex;flex-direction:column;gap:12px;margin:0 0 12px
     }
-    #wall-prints-public .wall-prints-scroll::-webkit-scrollbar{height:4px}
-    #wall-prints-public .wall-prints-grid{
-      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px
+    #wall-prints-public .pe-job-card{
+      width:100%;min-width:0;flex:none;background:#121214;border:1px solid #2a2a32;border-radius:14px;overflow:hidden
     }
-    @media(min-width:560px){
-      #wall-prints-public .wall-prints-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-    }
-    #wall-prints-public .pe-job-card{min-width:140px;flex:0 0 148px;background:#121214;border:1px solid #2a2a32;border-radius:14px;overflow:hidden}
-    #wall-prints-public .wall-prints-scroll .pe-job-card{width:148px}
-    #wall-prints-public .pe-job-media{position:relative;display:block;width:100%;aspect-ratio:1/1;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden}
+    #wall-prints-public .pe-job-media{position:relative;display:block;width:100%;aspect-ratio:16/10;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden}
     #wall-prints-public .pe-job-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0c10;z-index:1}
     #wall-prints-public .pe-job-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:2}
     #wall-prints-public .pe-job-card:not(.is-playing) .pe-job-video{opacity:0;pointer-events:none}
     #wall-prints-public .pe-job-card.is-playing .pe-job-video{opacity:1;pointer-events:auto;z-index:4}
-    #wall-prints-public .pe-job-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.28);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:3;pointer-events:none}
-    #wall-prints-public .pe-job-meta{padding:8px 10px 10px}
-    #wall-prints-public .pe-job-title{font-size:11px;font-weight:700;line-height:1.3;color:#ececef;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-    #wall-prints-public .pe-job-views{font-size:10px;color:#7a7a86;margin-top:3px}
+    #wall-prints-public .pe-job-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.28);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:3;pointer-events:none}
+    #wall-prints-public .pe-job-meta{padding:10px 12px 12px}
+    #wall-prints-public .pe-job-title{font-size:13px;font-weight:700;line-height:1.35;color:#ececef;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    #wall-prints-public .pe-job-views{font-size:11px;color:#7a7a86;margin-top:4px}
     #wall-prints-public .wall-prints-empty{color:#7a7a86;font-size:12px;padding:8px 0;margin:0 0 12px}
     #wall-prints-public .wall-prints-cta{
       width:100%;padding:14px;border-radius:12px;font-weight:900;font-size:14px;letter-spacing:.06em;
@@ -1113,11 +1107,9 @@
       text-transform:uppercase;min-height:48px
     }
     #wall-prints-public .wall-prints-cta:active{transform:scale(.985)}
-    @media(min-width:720px){
-      #wall-feature-duo.has-confessions.has-prints{
-        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-      }
-    }
+    /* PRINTS owns the section — hide card-feed chrome while that chip is active */
+    #panel-wall.wall-prints-mode #wall-sort-bar,
+    #panel-wall.wall-prints-mode #explore-normal-posts{display:none!important}
     .wall-filter-chip[data-wall-filter="roulette"].on{background:linear-gradient(90deg,#ff8a00,#ff3b1f);box-shadow:0 0 14px rgba(255,106,0,.4)}
     .wall-filter-chip[data-wall-filter="dominants"].on{background:linear-gradient(90deg,#7c3aed,#ec4899);box-shadow:0 0 14px rgba(236,72,153,.35)}
     /* PRINT · PUBLIC EXPOSURE — permanent vivid red outline + glow */
@@ -6746,7 +6738,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612101930';
+    window.__RS_APP_BUILD='202612102300';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6801,8 +6793,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612101930';
-    var CHUNKS=["/dice-modes.js", "/app.202612101930.p0.js", "/app.202612101930.p1.js", "/app.202612101930.p2.js", "/app.202612101930.p3.js", "/app.202612101930.p4.js", "/app.202612101930.p5.js", "/app.202612101930.p6.js", "/app.202612101930.p7.js", "/app.202612101930.p8.js"];
+    var BUILD='202612102300';
+    var CHUNKS=["/dice-modes.js", "/app.202612102300.p0.js", "/app.202612102300.p1.js", "/app.202612102300.p2.js", "/app.202612102300.p3.js", "/app.202612102300.p4.js", "/app.202612102300.p5.js", "/app.202612102300.p6.js", "/app.202612102300.p7.js", "/app.202612102300.p8.js"];
 
     function paintEntered(){
       try{

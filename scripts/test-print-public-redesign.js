@@ -52,6 +52,9 @@ ok('no VIP package card', panel.indexOf('data-pe-pack="vip"') < 0);
 ok('wall prints section present', html.indexOf('id="wall-prints-public"') >= 0 && html.indexOf('id="wall-print-jobs-list"') >= 0);
 ok('wall prints after confessions in duo', html.indexOf('id="wall-confessions-composer"') < html.indexOf('id="wall-prints-public"'));
 ok('GET PRINTED CTAs present', html.indexOf('btn-wall-get-printed') >= 0 && html.indexOf('btn-pe-get-printed') >= 0);
+ok('PRINTS chip present', html.indexOf('data-wall-filter="prints"') >= 0);
+ok('prints stacked vertically CSS', html.indexOf('wall-prints-stack') >= 0 && html.indexOf('flex-direction:column') >= 0);
+ok('prints mode hides card feed', html.indexOf('wall-prints-mode') >= 0 && html.indexOf('#explore-normal-posts{display:none') >= 0);
 
 // Required IDs preserved for existing JS
 [
@@ -97,6 +100,10 @@ ok('VIP removed from client packages', app.indexOf("vip:{id:'vip'") < 0 && app.i
 ok('mastersan filter for prints', app.indexOf('function isPrintPublicMasterSan') >= 0);
 ok('scrollToPrintOrder exported', app.indexOf('window.scrollToPrintOrder=scrollToPrintOrder') >= 0);
 ok('wall prints sync', app.indexOf('function syncWallPrintsPublic') >= 0);
+ok('prints only on prints chip (not ALL/confessions)', app.indexOf("syncWallPrintsPublic(f==='prints')") >= 0 && app.indexOf("syncWallPrintsPublic(wallFilter==='prints')") >= 0);
+ok('no prints on ALL or confessions sync', app.indexOf("syncWallPrintsPublic(f==='all' || f==='text' || f==='prints')") < 0 && app.indexOf("syncWallPrintsPublic(wallFilter==='all' || wallFilter==='text' || wallFilter==='prints')") < 0);
+ok('wall print jobs use vertical stack', app.indexOf("renderPrintJobsInto(wallBox, list, 'stack')") >= 0);
+ok('no horizontal wall prints scroll layout', app.indexOf("renderPrintJobsInto(wallBox, list, 'scroll')") < 0 && app.indexOf("wall-prints-scroll") < 0);
 
 var videosApi = read('api/videos.js');
 ok('videos API has print public allowlist', videosApi.indexOf('PRINT_PUBLIC_POST_IDS') >= 0 && videosApi.indexOf('3235') >= 0 && videosApi.indexOf('37602') >= 0);

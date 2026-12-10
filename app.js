@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101930 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101930';
+/* Ruinexpose app bundle build 202612102300 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102300';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7461,9 +7461,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101930';
           views:views
         });
       }).join('');
-      if(layout==='scroll'){
+      if(layout==='stack'){
         box.innerHTML=html
-          ?('<div class="wall-prints-scroll">'+html+'</div>')
+          ?('<div class="wall-prints-stack">'+html+'</div>')
           :'<div class="wall-prints-empty">Print videos from @mastersan appear here.</div>';
       }else{
         box.innerHTML=html
@@ -7522,7 +7522,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101930';
         window.__peJobsShowAll=false;
       }catch(e){list=[]}
       if(box) renderPrintJobsInto(box, list, 'grid');
-      if(wallBox) renderPrintJobsInto(wallBox, list, 'scroll');
+      if(wallBox) renderPrintJobsInto(wallBox, list, 'stack');
     }
     window.loadPrintJobs=loadPrintJobs;
     window.togglePrintJobsViewAll=function(){
@@ -25512,7 +25512,8 @@ function pendingRouletteTasks(){
         }
         syncWallPostsIntro(f==='normal' || f==='videos');
         syncWallConfessionsComposer(f==='text');
-        syncWallPrintsPublic(f==='all' || f==='text' || f==='prints');
+        // PRINTS is its own section only — never on ALL or CONFESSIONS.
+        syncWallPrintsPublic(f==='prints');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
       window.__wallVisible=12;
@@ -25825,7 +25826,7 @@ function pendingRouletteTasks(){
         }
         syncWallPostsIntro(wallFilter==='normal' || wallFilter==='videos');
         syncWallConfessionsComposer(wallFilter==='text');
-        syncWallPrintsPublic(wallFilter==='all' || wallFilter==='text' || wallFilter==='prints');
+        syncWallPrintsPublic(wallFilter==='prints');
         syncWallDominantsMode();
       }catch(e){}
     }
@@ -25899,6 +25900,10 @@ function pendingRouletteTasks(){
         el.classList.remove('is-on');
         el.style.display='none';
       }
+      try{
+        var panel=document.getElementById('panel-wall');
+        if(panel) panel.classList.toggle('wall-prints-mode', !!on);
+      }catch(e){}
       try{syncWallFeatureDuo()}catch(e){}
     }
     function syncWallFeatureDuo(){
@@ -26177,7 +26182,7 @@ function pendingRouletteTasks(){
       setWallConfessionTier('deletable');
       syncWallConfessionComposerModeUI();
       syncWallConfessionsComposer(wallFilter==='text');
-      try{syncWallPrintsPublic(wallFilter==='all' || wallFilter==='text' || wallFilter==='prints')}catch(e){}
+      try{syncWallPrintsPublic(wallFilter==='prints')}catch(e){}
     }
     window.setupWallConfessionsComposer=setupWallConfessionsComposer;
     window.setWallConfessionComposerMode=setWallConfessionComposerMode;
@@ -26391,7 +26396,7 @@ function pendingRouletteTasks(){
       }
       // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
       if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
-      // PRINTS = MasterSan completed print videos live in #wall-prints-public (not the card feed).
+      // PRINTS = MasterSan completed print videos live only in #wall-prints-public (stacked), never the card feed / ALL / CONFESSIONS.
       if(filter==='prints'||filter==='print'||filter==='print_public') return false;
       // VIDEOS = permanent publications that contain video (opened from POSTS banner).
       if(filter==='videos'||filter==='video'||filter==='wall_videos'){
@@ -26765,9 +26770,15 @@ function pendingRouletteTasks(){
         generated:'No generated IDs / PEAs yet.',
         tasks:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
         roulette:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
-        text:'No confessions yet. Complete a Confessions task to publish here.'
+        text:'No confessions yet. Complete a Confessions task to publish here.',
+        prints:''
       };
-      var empty='<div class="normal-feed-empty">'+(emptyLabels[wallFilter]||'Nothing in All Posts yet.')+'</div>';
+      var emptyLabel=Object.prototype.hasOwnProperty.call(emptyLabels, wallFilter)
+        ? emptyLabels[wallFilter]
+        : 'Nothing in All Posts yet.';
+      var empty=emptyLabel
+        ? ('<div class="normal-feed-empty">'+emptyLabel+'</div>')
+        : '';
       var box=wallActiveBox();
       var hasCards=!!(box&&box.querySelector('article.normal-feed-post'));
       // Soft paint: same filter/sort + same painted ids → patch in place, never remount.
