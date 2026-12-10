@@ -12,7 +12,7 @@
 var DICE_MODES = [
   {
     id: 'basic',
-    label: 'Modo Básico',
+    label: 'Basic',
     labelEn: 'Basic',
     color: '#f5c518',
     tasks: [
@@ -40,7 +40,7 @@ var DICE_MODES = [
   },
   {
     id: 'sissy',
-    label: 'Modo Sissy',
+    label: 'Sissy',
     labelEn: 'Sissy',
     color: '#e879f9',
     tasks: [
@@ -68,8 +68,8 @@ var DICE_MODES = [
   },
   {
     id: 'exposure',
-    label: 'Adicto a la Exposición',
-    labelEn: 'Exposure addict',
+    label: 'Exposure Addict',
+    labelEn: 'Exposure Addict',
     color: '#fb7185',
     tasks: [
       { n: 1, text: 'Selfie en el espejo con la lengua fuera. Di “soy una puta de ruinexpose”.', proof: 'photo', publish: 'twitter', say: 'soy una puta de ruinexpose' },
@@ -96,7 +96,7 @@ var DICE_MODES = [
   },
   {
     id: 'toilet',
-    label: 'Modo Toilet',
+    label: 'Toilet',
     labelEn: 'Toilet',
     color: '#38bdf8',
     tasks: [
@@ -124,7 +124,7 @@ var DICE_MODES = [
   },
   {
     id: 'diaper',
-    label: 'Modo Pañales',
+    label: 'Diaper',
     labelEn: 'Diaper',
     color: '#a3e635',
     tasks: [
@@ -152,7 +152,7 @@ var DICE_MODES = [
   },
   {
     id: 'cuckold',
-    label: 'Modo Cornudo',
+    label: 'Cuckold',
     labelEn: 'Cuckold',
     color: '#f97316',
     tasks: [
