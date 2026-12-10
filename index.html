@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612102600"/>
+  <meta name="rs-app-build" content="202612102700"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612102600';
+  window.__RS_APP_BUILD='202612102700';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1837,44 +1837,6 @@
       #modal-tg-group .tg-group-title{font-size:14px}
     }
 
-    /* Temporary 72h Safety Notice campaign — image popup (global) */
-    #modal-safety-notice{
-      display:none;position:fixed;inset:0;z-index:8200;
-      background:rgba(0,0,0,.88);
-      align-items:center;justify-content:center;
-      padding:max(12px, env(safe-area-inset-top,0px)) 14px max(12px, env(safe-area-inset-bottom,0px));
-      box-sizing:border-box;
-      opacity:0;pointer-events:none;
-    }
-    #modal-safety-notice.show{display:flex;opacity:1;pointer-events:auto}
-    #modal-safety-notice .sn-card{
-      position:relative;max-width:min(420px,100%);width:100%;
-      max-height:min(92vh, 920px);
-      background:#000;border:1px solid rgba(255,40,40,.45);
-      border-radius:14px;overflow:auto;-webkit-overflow-scrolling:touch;
-      box-shadow:0 0 0 1px rgba(255,0,0,.18),0 18px 48px rgba(0,0,0,.7),0 0 28px rgba(255,0,0,.18);
-    }
-    #modal-safety-notice .sn-img{
-      display:block;width:100%;height:auto;max-width:100%;
-      object-fit:contain;object-position:center top;background:#000;
-    }
-    #modal-safety-notice .sn-close{
-      position:absolute;top:8px;right:8px;z-index:2;
-      width:40px;height:40px;border-radius:999px;
-      border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.72);
-      color:#fff;font-size:24px;line-height:1;cursor:pointer;
-      display:flex;align-items:center;justify-content:center;
-      box-shadow:0 0 12px rgba(0,0,0,.55);
-    }
-    #modal-safety-notice .sn-close:hover{background:rgba(20,20,20,.9);border-color:rgba(255,255,255,.55)}
-    @media(max-width:480px){
-      #modal-safety-notice{padding:10px}
-      #modal-safety-notice .sn-card{max-width:100%;border-radius:12px;max-height:94vh}
-      #modal-safety-notice .sn-close{top:6px;right:6px;width:38px;height:38px}
-    }
-    
-    
-
     .top-ad-banner{width:100%;margin:8px auto 10px;border-radius:0;overflow:hidden;background:transparent;border:0;box-shadow:none}
     .top-ad-banner img{display:block;width:100%!important;height:auto;max-width:100%!important;max-height:none!important;object-fit:contain;margin:0 auto}
     @media(max-width:480px){.top-ad-banner{margin:7px auto 9px;border-radius:0}.top-ad-banner img{min-height:0;max-height:none!important;width:100%!important;max-width:100%!important}}
@@ -2598,7 +2560,6 @@
     #auth-newpass input{-webkit-user-select:text!important;user-select:text!important;pointer-events:auto!important}
     body.rs-recovery-mode #modal-tg,
     body.rs-recovery-mode #modal-tg-group,
-    body.rs-recovery-mode #modal-safety-notice{display:none!important}
     body.rs-recovery-mode #btn-scroll-top{display:none!important}
     body.rs-recovery-mode #rs-boot-rescue{display:none!important}
     /* Keep profile auth/actions clear of the fixed bottom nav + iOS home indicator. */
@@ -6843,7 +6804,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612102600';
+    window.__RS_APP_BUILD='202612102700';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6898,8 +6859,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612102600';
-    var CHUNKS=["/dice-modes.js", "/app.202612102600.p0.js", "/app.202612102600.p1.js", "/app.202612102600.p2.js", "/app.202612102600.p3.js", "/app.202612102600.p4.js", "/app.202612102600.p5.js", "/app.202612102600.p6.js", "/app.202612102600.p7.js", "/app.202612102600.p8.js"];
+    var BUILD='202612102700';
+    var CHUNKS=["/dice-modes.js", "/app.202612102700.p0.js", "/app.202612102700.p1.js", "/app.202612102700.p2.js", "/app.202612102700.p3.js", "/app.202612102700.p4.js", "/app.202612102700.p5.js", "/app.202612102700.p6.js", "/app.202612102700.p7.js", "/app.202612102700.p8.js"];
 
     function paintEntered(){
       try{
@@ -7227,13 +7188,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     </div>
   </div>
 
-  <div id="modal-safety-notice" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Safety Notice">
-    <div class="sn-card">
-      <button type="button" class="sn-close" id="safety-notice-close-x" aria-label="Close">×</button>
-      <img class="sn-img" id="safety-notice-img" src="/assets/safety-notice-en.jpg" alt="Safety Notice: Beware of fake WANTED scam posts. Do not pay. Report them or contact ruiningsubs@gmail.com." width="1199" height="1312" decoding="async"/>
-    </div>
-  </div>
-
   <div id="msg-toast" role="button"></div>
   <div style="text-align:center;padding:18px 12px 90px;font-size:11px;color:#6a6a74">
     <button type="button" onclick="openPrivacyPage()" style="background:none;border:0;color:#00FF41;font-size:11px;cursor:pointer">Privacy &amp; Security</button>
@@ -7326,10 +7280,6 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     <button type="button" class="sm-item" onclick="closeSideMenu();openPrivacyPage()">
       <span class="entry-ico" style="color:#39ff14;border-color:rgba(57,255,20,.45)">✓</span>
       <div><strong>Privacy &amp; Security</strong><span class="sub">Responsibility · report content</span></div>
-    </button>
-    <button type="button" class="sm-item" data-sm="safety" id="btn-menu-safety-notice">
-      <span class="entry-ico" style="color:#ff3b30;border-color:rgba(255,59,48,.55);box-shadow:0 0 16px rgba(255,59,48,.28)">⚠</span>
-      <div><strong>SAFETY NOTICE</strong><span class="sub">Fake WANTED scams · report</span></div>
     </button>
     <a class="sm-item" href="https://x.com/ruinexpose_com" target="_blank" rel="noopener" style="text-decoration:none">
       <span class="entry-ico" style="color:#fff;border-color:rgba(255,255,255,.35);box-shadow:0 0 16px rgba(255,255,255,.12)">𝕏</span>
