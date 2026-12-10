@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100720 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100720';
+/* Ruinexpose app bundle build 202612101515 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101515';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -3413,6 +3413,24 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100720';
     }
     window.parseVthumbTag=parseVthumbTag;
     window.withVthumbTag=withVthumbTag;
+    /** Timed Roulette / Dice / Tic Tac Toe video proofs keep Feed expiry (Extend pipeline). */
+    function videoPostKeepsExtendTimer(p){
+      if(!p)return false;
+      try{if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return true}catch(e){}
+      try{if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)) return true}catch(e){}
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      for(var i=0;i<tg.length;i++){
+        var t=String(tg[i]||'').toLowerCase().replace(/^#/,'');
+        if(t==='roulette'||t==='roulette_task'||t==='dice'||t==='exposure_dice') return true;
+        if(t==='tic_tac_toe'||t==='ttt_challenge'||t==='challenge_proof'||t==='public_task') return true;
+        if(t.indexOf('game_badge_')===0||t.indexOf('game_origin:')===0||t.indexOf('game_task:')===0) return true;
+        if(t==='feat:game_extend_v1'||t==='feat_game_extend_v1'||t==='game_extend_v1') return true;
+      }
+      return false;
+    }
+    window.videoPostKeepsExtendTimer=videoPostKeepsExtendTimer;
     function sanitizeVideoPostMedia(p){
       if(!p)return p;
       var isVid=false;
@@ -3457,11 +3475,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100720';
         }catch(e){}
         try{if(vsrc) cacheVideoPosterUrl(vsrc, poster)}catch(e){}
       }
-      // Videos are permanent — strip accidental timers from the live object.
+      // Catalog / GoonTok videos are permanent — strip accidental timers.
+      // Timed game proofs (Roulette / Dice / Tic Tac Toe) keep Feed expiry for Extend.
       try{
-        var exp=Number(p.expires||0);
-        if(exp && exp<Date.now()+60*24*3600*1000){
-          p.expires=0;
+        if(!(typeof videoPostKeepsExtendTimer==='function'&&videoPostKeepsExtendTimer(p))){
+          var exp=Number(p.expires||0);
+          if(exp && exp<Date.now()+60*24*3600*1000){
+            p.expires=0;
+          }
         }
       }catch(e){}
       return p;
@@ -28294,10 +28315,10 @@ function pendingRouletteTasks(){
           if(r&&r.id){
             var mapped=cfRowToFeed(r);
             if(mapped){
-              // Never invent a timer for videos / permanent posts — pinning must not create expiry.
+              // Never invent a timer for catalog videos — timed game proofs keep Feed expiry.
               try{
                 var isVid=!!(mapped._kind==='video'||mapped.media_type==='video'||(typeof isVideoPost==='function'&&isVideoPost(mapped)));
-                if(isVid){ mapped.expires=0; }
+                if(isVid && !(typeof videoPostKeepsExtendTimer==='function'&&videoPostKeepsExtendTimer(mapped))){ mapped.expires=0; }
               }catch(e){}
               remote=rememberFeedPost(mapped);
               break;
@@ -28313,7 +28334,7 @@ function pendingRouletteTasks(){
             if(mapped2){
               try{
                 var isVid2=!!(mapped2._kind==='video'||mapped2.media_type==='video'||(typeof isVideoPost==='function'&&isVideoPost(mapped2)));
-                if(isVid2){ mapped2.expires=0; }
+                if(isVid2 && !(typeof videoPostKeepsExtendTimer==='function'&&videoPostKeepsExtendTimer(mapped2))){ mapped2.expires=0; }
               }catch(e){}
               return rememberFeedPost(mapped2);
             }
