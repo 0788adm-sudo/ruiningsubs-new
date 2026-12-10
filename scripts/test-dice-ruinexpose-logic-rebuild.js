@@ -80,12 +80,51 @@ assert(san.changed, 'sanitize detects confession pollution');
 assert(san.task.proof_type !== 'confession', 'sanitize restores catalog proof_type');
 assert(san.task.taskKind === '' && san.task.challengeId == null && san.task.confession === false, 'sanitize clears confess markers');
 
+// Legacy 3-dice WEAR/POSE/PROOF polluted with defeat_text / confession must open proof, not confession.
+var legacyPolluted = {
+  gameId: 'dice',
+  title: 'Dice 11-9-3 · exposed',
+  desc: 'WEAR: Switch to a cleaner / smarter outfit\nPOSE: Hold the pose 20 seconds, then take one clear photo and publish it.\nPROOF: Front photo of the pose. Publish it.\nWHERE: Private room',
+  instructions: 'WEAR: Switch to a cleaner / smarter outfit\nPOSE: Hold the pose 20 seconds, then take one clear photo and publish it.\nPROOF: Front photo of the pose. Publish it.\nWHERE: Private room',
+  wear: 'Switch to a cleaner / smarter outfit',
+  pose: 'Hold the pose 20 seconds, then take one clear photo and publish it.',
+  proof: 'Front photo of the pose. Publish it.',
+  where: 'Private room',
+  challengeId: 'defeat_text',
+  proof_type: 'confession',
+  confession: false,
+  taskKind: '',
+  requireMedia: false,
+  sessionId: 'dice_legacy_demo'
+};
+assert(modes.isDiceCatalogEvidenceTask(legacyPolluted), 'legacy wear/pose/proof detected as dice evidence');
+var legacySan = modes.sanitizeDiceTaskRecord(legacyPolluted);
+assert(legacySan.changed, 'legacy sanitize detects confession pollution');
+assert(legacySan.task.challengeId == null, 'legacy sanitize clears defeat_text challengeId');
+assert(legacySan.task.proof_type === 'photo', 'legacy sanitize restores photo proof');
+assert(/cleaner \/ smarter outfit/i.test(String(legacySan.task.desc || '')), 'legacy sanitize keeps clothing text');
+assert(!/confesi[oó]n|confession of defeat/i.test(String(legacySan.task.desc || '')), 'legacy sanitize does not replace with confession copy');
+
+var spanishLegacy = {
+  gameId: 'dice',
+  title: 'Dados 11-9-3 - expuesto',
+  desc: 'VESTIMENTA: Cámbiate a un atuendo más limpio/elegante.\nPOSE: Mantén la pose durante 20 segundos',
+  challengeId: 'confess_something',
+  proof_type: 'confession',
+  confession: true,
+  taskKind: 'confess'
+};
+assert(modes.isDiceCatalogEvidenceTask(spanishLegacy), 'spanish-translated wear labels still count as dice evidence');
+var spanishSan = modes.sanitizeDiceTaskRecord(spanishLegacy);
+assert(spanishSan.task.challengeId == null && spanishSan.task.confession === false, 'spanish legacy clears confess markers');
+
 // Client wiring: no shared confess adopt on dice rolls
 assert(app.includes('buildDiceAssignmentOpts'), 'client builds dice assignment opts');
 assert(app.includes('pickClientDiceFromBag') || app.includes('pickDiceModeRollFromBag'), 'client shuffle bag path');
 assert(app.includes('Never adopt shared confess') || app.includes('never adopt shared confess') || app.includes('Catalog face owns the mission'), 'no shared confess adopt');
 assert(app.includes('openDiceProofForm'), 'dice proof form router');
 assert(app.includes('isDiceCatalogEvidenceTask'), 'dice catalog evidence guard');
+assert(app.includes('progressive_confession_pollution') || app.includes('looksLikeLegacyDiceEvidence') || app.includes('VESTIMENTA'), 'client repairs legacy progressive pollution');
 assert(app.includes('capacityPendingGameTasks'), 'capacity excludes reward slots');
 assert(app.includes('auditLocalDiceTasks'), 'local audit/cleanup');
 assert(!/spawnDefeatChallenge\(\{[\s\S]{0,120}gameId:'dice'/.test(app), 'dice roll no longer spawns shared defeat challenge');

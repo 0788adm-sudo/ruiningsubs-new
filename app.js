@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612101620 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101620';
+/* Ruinexpose app bundle build 202612101800 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101800';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9917,7 +9917,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101620';
       var face=Number(taskOrCh.diceFace||taskOrCh.face||0)||0;
       if(mode && face>=1 && face<=20) return true;
       var catalog=String(taskOrCh.catalog_task_id||taskOrCh.task_id||'');
-      return /^dice_[a-z]+_\d{1,2}$/i.test(catalog);
+      if(/^dice_[a-z]+_\d{1,2}$/i.test(catalog) || /^dice_legacy_/i.test(catalog)) return true;
+      // Legacy 3-dice WEAR/POSE/PROOF (and Spanish-translated labels) even if proof_type was polluted to confession.
+      if(taskOrCh.wear||taskOrCh.pose||taskOrCh.proof) return true;
+      var blob=[taskOrCh.desc,taskOrCh.instructions,taskOrCh.title,taskOrCh.task_description].map(function(x){return String(x||'')}).join('\n');
+      if(/\b(WEAR|POSE|PROOF|WHERE|VESTIMENTA|PRUEBA|D[OÓ]NDE)\s*:/i.test(blob)) return true;
+      if(/^(Dice|Dados)\s+\d{1,2}\s*[-–]\s*\d{1,2}\s*[-–]\s*\d{1,2}\b/i.test(String(taskOrCh.title||''))) return true;
+      return false;
     }
     function isConfessSomethingLossTask(taskOrCh){
       if(!taskOrCh) return false;
@@ -12023,12 +12029,15 @@ window.redeemGames2Reward=redeemGames2Reward;
               task_title:e.task_title||e.title||'',
               task_description:e.task_description||e.desc||''
             };
-            // Dice catalog assignments keep their original proof_type — never re-enrich into confess/comment.
-            if(game==='dice' && (rebuildOpts.diceMode || rebuildOpts.diceFace || rebuildOpts.catalog_task_id)){
+            // Dice catalog + legacy WEAR/POSE/PROOF keep their rolled mission — never re-enrich into confess/comment.
+            if(game==='dice' && (rebuildOpts.diceMode || rebuildOpts.diceFace || rebuildOpts.catalog_task_id || rebuildOpts.wear || rebuildOpts.pose || rebuildOpts.proof || /\b(WEAR|POSE|PROOF|VESTIMENTA|PRUEBA)\s*:/i.test(String(rebuildOpts.desc||rebuildOpts.instructions||'')))){
               rebuildOpts.challengeId=null;
               rebuildOpts.taskKind='';
               rebuildOpts.confession=false;
               rebuildOpts.requireMedia=true;
+              if(String(rebuildOpts.proof_type||'')==='confession'||String(rebuildOpts.proof_type||'')==='self_confirm'||String(rebuildOpts.proof_type||'')==='comment_posts'){
+                rebuildOpts.proof_type=/\bvideo\b/i.test(String(rebuildOpts.desc||rebuildOpts.instructions||rebuildOpts.proof||''))?'video':'photo';
+              }
             }else if(e.challengeId && typeof enrichLossTaskOptsFromSpawn==='function'){
               rebuildOpts=enrichLossTaskOptsFromSpawn(rebuildOpts, e.challengeId);
             }else if(e.taskKind==='comment_posts'||(typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask({challengeId:e.challengeId,taskKind:e.taskKind}))){
@@ -12605,7 +12614,7 @@ window.redeemGames2Reward=redeemGames2Reward;
       if(!task){toast('Task not found');return false}
       // Opening one task must replace any sticky composer binding from another task (esp. PIN).
       try{detachStaleGameComposerForPlay(task)}catch(eDetach){}
-      // Restore Exposure Dice catalog identity before any form routing.
+      // Restore Exposure Dice catalog / legacy identity before any form routing.
       try{
         if(isDiceCatalogEvidenceTask(task)){
           task=sanitizeDiceAssignmentInPlace(task) || task;
@@ -12621,7 +12630,7 @@ window.redeemGames2Reward=redeemGames2Reward;
           return true;
         }
       }catch(eCoins){}
-      // Dice catalog evidence always uses its proof_type form — never confession / comment / self-confirm.
+      // Dice catalog + legacy WEAR/POSE/PROOF always open proof composer — never confession / comment / self-confirm.
       if(isDiceCatalogEvidenceTask(task)){
         return openDiceProofForm(task);
       }
@@ -12650,12 +12659,19 @@ window.redeemGames2Reward=redeemGames2Reward;
         }
       }catch(eSelf){}
       // Confession tasks → paper writing UI (never the media proof composer).
+      // Never steal dice evidence that still shows WEAR/POSE/PROOF after a polluted challengeId.
       try{
         var confDef=task.challengeId?getChallengeDef(task.challengeId):null;
-        if((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession'){
+        var diceEvidenceBlob=[task.desc,task.instructions,task.title].map(function(x){return String(x||'')}).join('\n');
+        var looksDiceWearPose=String(task.gameId||'')==='dice' && (task.wear||task.pose||task.proof||/\b(WEAR|POSE|PROOF|VESTIMENTA|PRUEBA)\s*:/i.test(diceEvidenceBlob));
+        if(!looksDiceWearPose && ((confDef&&typeof isConfessionChallenge==='function'&&isConfessionChallenge(confDef)) || task.proof_type==='confession')){
           if(task.challengeId){
             try{openChallenge(task.challengeId);return true}catch(eOpen){}
           }
+        }
+        if(looksDiceWearPose){
+          try{task=sanitizeDiceAssignmentInPlace(task)||task}catch(eSan2){}
+          return openDiceProofForm(task);
         }
       }catch(eConf){}
       // Anonymous visitors may publish proofs — ensure a stable identity first.
@@ -15115,6 +15131,19 @@ async function claimPayPalPack(p){
             cur=out.task;
             changed=true;
           }
+        }else if(isDiceCatalogEvidenceTask(t) && (t.challengeId || t.confession || String(t.taskKind||'')==='confess' || String(t.proof_type||'')==='confession')){
+          cur=Object.assign({}, t, {
+            challengeId:null,
+            confession:false,
+            taskKind:'',
+            requireMedia:true,
+            proof_type:(String(t.proof_type||'')==='video'||String(t.proof_type||'')==='photo'||String(t.proof_type||'')==='wall_post'||String(t.proof_type||'')==='private_proof')
+              ? t.proof_type
+              : (/\bvideo\b/i.test(String(t.desc||t.instructions||t.proof||''))?'video':'photo')
+          });
+          report.repaired+=1;
+          report.issues.push('confession_pollution');
+          changed=true;
         }
         var sk=String(cur.sessionId||'');
         if(sk && !isInactiveGameTaskStatus(cur.status)){
@@ -15136,6 +15165,27 @@ async function claimPayPalPack(p){
         }
         return cur;
       });
+      // Progressive store can keep a stale confess challengeId even after the game-task row is repaired.
+      try{
+        var prog=getProgressiveEntries('dice').map(function(e){
+          if(!e) return e;
+          var looksEvidence=!!(e.wear||e.pose||e.proof||e.diceMode||e.mode_id||e.diceFace||e.catalog_task_id||/\b(WEAR|POSE|PROOF|VESTIMENTA|PRUEBA)\s*:/i.test(String(e.desc||e.instructions||''))||/^(Dice|Dados)\s+\d{1,2}\s*[-–]\s*\d{1,2}\s*[-–]\s*\d{1,2}\b/i.test(String(e.title||'')));
+          if(!looksEvidence) return e;
+          if(!e.challengeId && !e.confession && String(e.taskKind||'')!=='confess' && String(e.proof_type||'')!=='confession') return e;
+          report.repaired+=1;
+          report.issues.push('progressive_confession_pollution');
+          changed=true;
+          return Object.assign({}, e, {
+            challengeId:null,
+            confession:false,
+            taskKind:'',
+            proof_type:(String(e.proof_type||'')==='video'||String(e.proof_type||'')==='photo'||String(e.proof_type||'')==='wall_post'||String(e.proof_type||'')==='private_proof')
+              ? e.proof_type
+              : (/\bvideo\b/i.test(String(e.desc||e.instructions||e.proof||''))?'video':'photo')
+          });
+        });
+        if(changed) persistProgressiveEntries('dice', prog);
+      }catch(eProgAud){}
       if(changed){
         persistGameTasksForUser(next);
         try{renderProgressiveTasks('dice')}catch(e){}
