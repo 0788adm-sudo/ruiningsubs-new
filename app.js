@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612102545 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102545';
+/* Ruinexpose app bundle build 202612101450 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612101450';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -35041,10 +35041,11 @@ function profileStatsHtml(userPosts, extra){
       if(!hasTimer && !isGameCard){
         return hotBtn;
       }
+      // Hours only — publisher-configured extend amount (ext_N / extend_amount). No extension count.
       var extAmt = (typeof postExtendMinutes === 'function' ? postExtendMinutes(p) : (Number(p.extendAmount) || 360));
       var label = already
         ? ('Extended <span class="ext-cd">' + fmtExtendCountdown(alreadyCd) + '</span>')
-        : ('⏱ +' + fmtMin(extAmt) + ' · ' + ((p.extensions || 0) + 1));
+        : ('⏱ +' + fmtMin(extAmt));
       var extBtn = '<button class="btn btn-extend' + (already ? ' is-cooling' : '') +
         '" type="button" data-nf-act="extend" data-nf-id="' + String(p.id).replace(/"/g, '') + '" data-pid="' + String(p.id).replace(/"/g, '') + '" ' +
         (already ? 'disabled aria-disabled="true"' : '') +
@@ -38532,18 +38533,27 @@ async function onIdFace(e){
         });
       }catch(e){}
     }
+    /** Idle Extend label: publisher hours only — never append extension count. */
+    function paintExtendIdleButton(b, amtLabel){
+      if(!b) return;
+      amtLabel=String(amtLabel||fmtMin(EXTEND_ADD_MINUTES));
+      if(b.classList.contains('dx-ext')){
+        b.innerHTML='<b>Extend +'+amtLabel+'</b><i>keep him on the board</i>';
+        return;
+      }
+      // Feed / Wall compact cards: timer + publisher amount (e.g. ⏱ +24h).
+      b.innerHTML='⏱ +'+amtLabel;
+    }
     function restoreExtendButtons(id, post, amtLabel){
       id=String(id||'');
       amtLabel=amtLabel||fmtMin(postExtendMinutes(post));
-      var n=((post&&post.extensions)||0)+1;
       try{
         document.querySelectorAll('.btn-extend[data-pid="'+id.replace(/"/g,'')+'"],[data-pid="'+id.replace(/"/g,'')+'"] .btn-extend,.dx-ext.btn-extend[data-pid="'+id.replace(/"/g,'')+'"]').forEach(function(b){
           if(b.classList.contains('is-cooling'))return;
           b.disabled=false;
           b.removeAttribute('aria-disabled');
           b.style.opacity='';
-          if(b.classList.contains('dx-ext')) b.innerHTML='<b>Extend +'+amtLabel+'</b><i>keep him on the board</i>';
-          else b.innerHTML='⚡ Extend +'+amtLabel+' · '+n;
+          paintExtendIdleButton(b, amtLabel);
         });
       }catch(e){}
     }
@@ -38580,11 +38590,7 @@ async function onIdFace(e){
               b.disabled=false;
               b.classList.remove('is-cooling');
               b.style.opacity='';
-              if(b.classList.contains('dx-ext')){
-                b.innerHTML='<b>Extend +'+amtLabel+'</b><i>keep him on the board</i>';
-              }else{
-                b.innerHTML='⚡ Extend +'+amtLabel+' · '+((Number(extensions)||0)+1);
-              }
+              paintExtendIdleButton(b, amtLabel);
             }
           });
         }catch(e){}
@@ -38732,8 +38738,7 @@ async function onIdFace(e){
             btn.classList.remove('is-cooling');
             var post=null;
             try{post=typeof findPostAnywhere==='function'?findPostAnywhere(id):null}catch(e){}
-            var n=((post&&post.extensions)||0)+1;
-            btn.innerHTML='⚡ Extend +'+fmtMin(postExtendMinutes(post))+' · '+n;
+            paintExtendIdleButton(btn, fmtMin(postExtendMinutes(post)));
           }
         });
         var cdEl=document.getElementById('extend-cooldown');
