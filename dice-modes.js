@@ -188,6 +188,98 @@ function getDiceMode(modeId) {
   return DICE_MODES[0];
 }
 
+/** Stable catalog id for a mode face — never crosses modalities. */
+function diceCatalogTaskId(modeId, face) {
+  var mode = getDiceMode(modeId);
+  var n = Math.max(1, Math.min(20, Math.floor(Number(face) || 0) || 1));
+  return 'dice_' + mode.id + '_' + n;
+}
+
+function shuffleInPlace(arr) {
+  var a = Array.isArray(arr) ? arr.slice() : [];
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+  }
+  return a;
+}
+
+/** Fresh shuffle bag of faces 1–20 for one modality. */
+function createDiceShuffleBag(modeId) {
+  var mode = getDiceMode(modeId);
+  var faces = mode.tasks.map(function (t) { return Number(t.n); }).filter(function (n) {
+    return n >= 1 && n <= 20;
+  });
+  while (faces.length < 20) faces.push(faces.length + 1);
+  faces = faces.slice(0, 20);
+  return {
+    mode_id: mode.id,
+    remaining: shuffleInPlace(faces),
+    drawn: [],
+    cycle: 1
+  };
+}
+
+/**
+ * Draw next face without replacement. When exhausted, reshuffle a new cycle.
+ * Mutates bag. Returns { face, bag, reshuffled }.
+ */
+function drawDiceShuffleBag(bag, modeId) {
+  var mode = getDiceMode(modeId || (bag && bag.mode_id) || 'basic');
+  var state = bag && typeof bag === 'object' ? bag : null;
+  if (!state || String(state.mode_id || '') !== mode.id || !Array.isArray(state.remaining)) {
+    state = createDiceShuffleBag(mode.id);
+  }
+  var reshuffled = false;
+  if (!state.remaining.length) {
+    var prevDrawn = Array.isArray(state.drawn) ? state.drawn.slice() : [];
+    state = createDiceShuffleBag(mode.id);
+    state.cycle = (Number(bag && bag.cycle) || 0) + 1;
+    // Avoid immediately repeating the last drawn face of the prior cycle when possible.
+    if (prevDrawn.length && state.remaining.length > 1) {
+      var last = prevDrawn[prevDrawn.length - 1];
+      if (Number(state.remaining[0]) === Number(last)) {
+        var swap = state.remaining.splice(1, 1)[0];
+        state.remaining.push(state.remaining.shift());
+        state.remaining[state.remaining.length - 1] = swap;
+      }
+    }
+    reshuffled = true;
+  }
+  var face = Number(state.remaining.shift());
+  if (!Array.isArray(state.drawn)) state.drawn = [];
+  state.drawn.push(face);
+  state.mode_id = mode.id;
+  return { face: face, bag: state, reshuffled: reshuffled };
+}
+
+function mapDiceProofMeta(proof, publish) {
+  var p = String(proof || 'photo').toLowerCase();
+  var pub = String(publish || 'upload').toLowerCase();
+  if (p !== 'photo' && p !== 'video' && p !== 'text') p = 'photo';
+  // Delivery is private by default. Twitter/X catalog hints become voluntary wall posts —
+  // never auto-post to external platforms.
+  var destination = (pub === 'twitter' || pub === 'wall' || pub === 'wall_post') ? 'wall' : 'private';
+  var proofType = p;
+  if (destination === 'wall' && p === 'photo') proofType = 'wall_post';
+  else if (destination === 'private' && p !== 'text') proofType = p; // photo | video
+  var submissionType = p === 'video' ? 'video_upload' : (p === 'text' ? 'text_form' : 'photo_upload');
+  if (destination === 'wall') submissionType = 'wall_post_form';
+  if (destination === 'private' && p !== 'text') {
+    // Explicit private evidence form (media), distinct from wall composer messaging.
+    if (proofType !== 'video' && proofType !== 'photo') proofType = 'private_proof';
+  }
+  return {
+    proof_type: proofType,
+    submission_type: submissionType,
+    destination: destination,
+    proof_kind: p,
+    publish: destination === 'wall' ? 'wall' : 'upload'
+  };
+}
+
 function pickDiceModeRoll(modeId, face) {
   var mode = getDiceMode(modeId);
   var n = Math.max(1, Math.min(20, Math.floor(Number(face) || 0)));
@@ -197,44 +289,192 @@ function pickDiceModeRoll(modeId, face) {
     if (Number(mode.tasks[i].n) === n) { task = mode.tasks[i]; break; }
   }
   if (!task) task = mode.tasks[n - 1] || mode.tasks[0];
+  var meta = mapDiceProofMeta(task.proof || 'photo', task.publish || 'upload');
+  var catalogId = diceCatalogTaskId(mode.id, n);
   return {
     mode: mode.id,
+    mode_id: mode.id,
     mode_label: mode.label,
     face: n,
     face_idx: n,
     text: task.text,
-    proof: task.proof || 'photo',
-    publish: task.publish || 'upload',
+    proof: meta.proof_kind,
+    proof_type: meta.proof_type,
+    submission_type: meta.submission_type,
+    destination: meta.destination,
+    publish: meta.publish,
+    catalog_publish: task.publish || 'upload',
     say: task.say || '',
     task: task.text,
+    task_id: catalogId,
+    catalog_task_id: catalogId,
     wear: mode.label,
     pose: 'Face ' + n,
     proof_text: task.text
   };
 }
 
+/** Draw from a shuffle bag, then resolve the catalog roll for that face. */
+function pickDiceModeRollFromBag(modeId, bag) {
+  var drawn = drawDiceShuffleBag(bag, modeId);
+  var roll = pickDiceModeRoll(modeId, drawn.face);
+  roll.bag = drawn.bag;
+  roll.bag_reshuffled = !!drawn.reshuffled;
+  roll.bag_remaining = (drawn.bag && drawn.bag.remaining && drawn.bag.remaining.length) || 0;
+  return roll;
+}
+
 function buildDiceTaskCaption(roll) {
   roll = roll || {};
+  var meta = mapDiceProofMeta(roll.proof || roll.proof_kind || roll.proof_type, roll.publish || roll.destination);
   var lines = [
-    'MODE: ' + String(roll.mode_label || roll.mode || ''),
+    'MODE: ' + String(roll.mode_label || roll.mode || roll.mode_id || ''),
     'FACE: ' + String(roll.face || ''),
     'TASK: ' + String(roll.text || roll.task || '')
   ];
   if (roll.say) lines.push('SAY: ' + String(roll.say));
-  lines.push('PROOF: ' + String(roll.proof || 'photo').toUpperCase());
-  if (roll.publish === 'twitter') lines.push('PUBLISH: Twitter/X + Wall');
-  else lines.push('PUBLISH: Wall / Feed');
+  lines.push('PROOF: ' + String(meta.proof_kind || roll.proof || 'photo').toUpperCase());
+  if (meta.destination === 'wall') lines.push('DESTINATION: Voluntary Wall post (private by default until you publish)');
+  else lines.push('DESTINATION: Private proof upload');
   return lines.join('\n');
+}
+
+/**
+ * Uniform assignment schema for Exposure Dice tasks.
+ * Preserves catalog identity from roll → completion.
+ */
+function buildDiceTaskSchema(roll, opts) {
+  roll = roll || {};
+  opts = opts || {};
+  var modeId = String(roll.mode_id || roll.mode || opts.mode_id || opts.diceMode || 'basic');
+  var face = Math.max(1, Math.min(20, Number(roll.face || opts.diceFace || 0) || 1));
+  var resolved = pickDiceModeRoll(modeId, face);
+  var text = String(roll.text || roll.task || resolved.text || '');
+  var caption = buildDiceTaskCaption(Object.assign({}, resolved, roll, { text: text }));
+  var now = Number(opts.created_at || opts.createdAt || Date.now()) || Date.now();
+  var status = String(opts.status || 'assigned').toLowerCase();
+  var catalogId = String(roll.catalog_task_id || roll.task_id || resolved.catalog_task_id);
+  return {
+    task_id: catalogId,
+    catalog_task_id: catalogId,
+    mode_id: resolved.mode_id,
+    diceMode: resolved.mode_id,
+    diceFace: face,
+    task_title: String(opts.task_title || opts.title || ('Dice ' + resolved.mode_label + ' · ' + face)),
+    task_description: String(opts.task_description || opts.desc || caption),
+    proof_type: String(opts.proof_type || resolved.proof_type),
+    submission_type: String(opts.submission_type || resolved.submission_type),
+    destination: String(opts.destination || resolved.destination),
+    status: status,
+    created_at: now,
+    completed_at: opts.completed_at || opts.completedAt || null,
+    // Compatibility mirrors used by the shared game-task store:
+    title: String(opts.title || opts.task_title || ('Dice ' + resolved.mode_label + ' · ' + face)),
+    desc: String(opts.desc || opts.task_description || caption),
+    instructions: String(opts.instructions || opts.desc || opts.task_description || caption),
+    proof: text,
+    proof_kind: resolved.proof,
+    say: resolved.say || '',
+    publish: resolved.publish,
+    wear: resolved.mode_label,
+    pose: 'Face ' + face,
+    requireMedia: opts.requireMedia !== false,
+    taskKind: '',
+    challengeId: null,
+    confession: false
+  };
+}
+
+/** Detect polluted dice rows that opened confession / wrong modality forms. */
+function isDiceCatalogEvidenceTask(task) {
+  if (!task || typeof task !== 'object') return false;
+  if (String(task.gameId || task.game || '') !== 'dice') return false;
+  if (task.rewardKind === 'pin_new_publication' || task.autoPin) return false;
+  var mode = String(task.mode_id || task.diceMode || task.mode || '');
+  var face = Number(task.diceFace || task.face || 0) || 0;
+  var catalog = String(task.catalog_task_id || task.task_id || '');
+  if (mode && face >= 1 && face <= 20) return true;
+  if (/^dice_[a-z]+_\d{1,2}$/i.test(catalog)) return true;
+  var pt = String(task.proof_type || '').toLowerCase();
+  if (pt === 'photo' || pt === 'video' || pt === 'wall_post' || pt === 'private_proof') {
+    if (task.wear || task.pose || task.proof) return true;
+  }
+  return false;
+}
+
+function sanitizeDiceTaskRecord(task) {
+  if (!isDiceCatalogEvidenceTask(task)) return { task: task, changed: false, issues: [] };
+  var issues = [];
+  var modeId = String(task.mode_id || task.diceMode || task.mode || 'basic');
+  var face = Math.max(1, Math.min(20, Number(task.diceFace || task.face || 0) || 1));
+  // Always rebuild proof/destination from the catalog face — never trust polluted opts.
+  var schema = buildDiceTaskSchema({ mode: modeId, face: face, text: task.proof || task.text }, {
+    title: task.title,
+    desc: task.desc,
+    status: task.status,
+    created_at: task.created_at || task.createdAt,
+    completed_at: task.completed_at || task.completedAt
+  });
+  var next = Object.assign({}, task);
+  if (String(next.challengeId || '') === 'confess_something' || String(next.taskKind || '') === 'confess' || next.confession === true || String(next.proof_type || '') === 'confession') {
+    issues.push('confession_pollution');
+  }
+  if (String(next.challengeId || '') === 'comment_on_3_random_posts' || String(next.taskKind || '') === 'comment_posts') {
+    issues.push('comment_pollution');
+  }
+  if (!next.catalog_task_id && !next.task_id) issues.push('missing_task_id');
+  if (String(next.mode_id || next.diceMode || '') && String(next.mode_id || next.diceMode || '') !== modeId) {
+    issues.push('wrong_mode');
+  }
+  var priorProof = String(next.proof_type || '').toLowerCase();
+  if (priorProof && priorProof !== String(schema.proof_type || '').toLowerCase() && (priorProof === 'confession' || priorProof === 'self_confirm' || priorProof === 'comment_posts')) {
+    issues.push('incompatible_proof_type');
+  }
+  next.task_id = schema.task_id;
+  next.catalog_task_id = schema.catalog_task_id;
+  next.mode_id = schema.mode_id;
+  next.diceMode = schema.diceMode;
+  next.diceFace = schema.diceFace;
+  next.task_title = schema.task_title;
+  next.task_description = schema.task_description;
+  next.proof_type = schema.proof_type;
+  next.submission_type = schema.submission_type;
+  next.destination = schema.destination;
+  next.created_at = next.created_at || next.createdAt || schema.created_at;
+  next.completed_at = next.completed_at || next.completedAt || null;
+  next.title = next.title || schema.title;
+  next.desc = next.desc || schema.desc;
+  next.instructions = next.instructions || schema.instructions;
+  next.proof = next.proof || schema.proof;
+  next.proof_kind = schema.proof_kind;
+  next.say = next.say || schema.say;
+  next.publish = schema.publish;
+  next.wear = next.wear || schema.wear;
+  next.pose = next.pose || schema.pose;
+  next.requireMedia = true;
+  next.taskKind = '';
+  next.challengeId = null;
+  next.confession = false;
+  return { task: next, changed: issues.length > 0 || priorProof !== String(schema.proof_type || '').toLowerCase(), issues: issues };
 }
 
   return {
     DICE_MODES: DICE_MODES,
     getDiceMode: getDiceMode,
+    diceCatalogTaskId: diceCatalogTaskId,
+    createDiceShuffleBag: createDiceShuffleBag,
+    drawDiceShuffleBag: drawDiceShuffleBag,
     pickDiceModeRoll: pickDiceModeRoll,
+    pickDiceModeRollFromBag: pickDiceModeRollFromBag,
+    mapDiceProofMeta: mapDiceProofMeta,
     buildDiceTaskCaption: buildDiceTaskCaption,
+    buildDiceTaskSchema: buildDiceTaskSchema,
+    isDiceCatalogEvidenceTask: isDiceCatalogEvidenceTask,
+    sanitizeDiceTaskRecord: sanitizeDiceTaskRecord,
     DICE_FREE_USES: 5,
     DICE_DAILY_TASK_GOAL: 5,
     DICE_DAILY_WINDOW_MS: 12 * 60 * 60 * 1000,
-    DICE_DAILY_COINS: 10
+    DICE_DAILY_COINS: 10,
+    DICE_PROGRESSIVE_TASK_MAX: 15
   };
 });

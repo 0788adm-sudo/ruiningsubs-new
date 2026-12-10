@@ -67,6 +67,7 @@ const DICE_DAILY_TASK_GOAL = Number((diceModesApi && diceModesApi.DICE_DAILY_TAS
 const DICE_DAILY_WINDOW_MS = Number((diceModesApi && diceModesApi.DICE_DAILY_WINDOW_MS) || (12 * 60 * 60 * 1000)) || (12 * 60 * 60 * 1000);
 const DICE_DAILY_COINS = Number((diceModesApi && diceModesApi.DICE_DAILY_COINS) || 10) || 10;
 const BOARD_DICE_DAILY = '__DICE_DAILY_REWARD__';
+const BOARD_DICE_BAGS = '__DICE_MODE_BAGS__';
 
 function freeUsesForGame(game) {
   game = normalizeGame(game) || 'roulette';
@@ -81,18 +82,148 @@ function pickCoherentDiceRoll(modeId, faceHint) {
   var face = Math.max(1, Math.min(20, Math.floor(Number(faceHint) || 0) || (1 + Math.floor(Math.random() * 20))));
   return {
     mode: String(modeId || 'basic'),
+    mode_id: String(modeId || 'basic'),
     mode_label: String(modeId || 'basic'),
     face: face,
     face_idx: face,
     text: 'Dice face ' + face,
     proof: 'photo',
+    proof_type: 'photo',
+    submission_type: 'photo_upload',
+    destination: 'private',
     publish: 'upload',
     say: '',
     task: 'Dice face ' + face,
+    task_id: 'dice_' + String(modeId || 'basic') + '_' + face,
+    catalog_task_id: 'dice_' + String(modeId || 'basic') + '_' + face,
     wear: String(modeId || 'basic'),
     pose: 'Face ' + face,
     proof_text: 'Dice face ' + face
   };
+}
+
+async function loadDiceModeBag(user, modeId) {
+  var mode = String(modeId || 'basic').toLowerCase();
+  var rows = await fetchBoard(BOARD_DICE_BAGS);
+  var best = null;
+  (rows || []).forEach(function (n) {
+    var msg = parseMsg(n && n.message);
+    if (!msg || msg.kind !== 'dice_shuffle_bag') return;
+    if (normUser(msg.user || n.from_username) !== normUser(user)) return;
+    if (String(msg.mode_id || msg.mode || '').toLowerCase() !== mode) return;
+    if (!best || Number(msg.updatedAt || 0) >= Number(best.updatedAt || 0)) best = msg;
+  });
+  if (!best) return null;
+  return {
+    mode_id: mode,
+    remaining: Array.isArray(best.remaining) ? best.remaining.map(Number) : [],
+    drawn: Array.isArray(best.drawn) ? best.drawn.map(Number) : [],
+    cycle: Number(best.cycle) || 1,
+    updatedAt: Number(best.updatedAt || 0) || 0
+  };
+}
+
+async function saveDiceModeBag(user, bag) {
+  if (!bag || !bag.mode_id) return;
+  var payload = {
+    kind: 'dice_shuffle_bag',
+    user: user,
+    mode_id: String(bag.mode_id),
+    remaining: Array.isArray(bag.remaining) ? bag.remaining.map(Number) : [],
+    drawn: Array.isArray(bag.drawn) ? bag.drawn.map(Number) : [],
+    cycle: Number(bag.cycle) || 1,
+    updatedAt: Date.now()
+  };
+  await postBoard(BOARD_DICE_BAGS, user, 'dice_shuffle_bag', String(bag.mode_id), payload);
+  return payload;
+}
+
+/** Server-authoritative without-replacement draw for one user + modality. */
+async function pickCoherentDiceRollFromBag(user, modeId) {
+  var mode = String(modeId || 'basic');
+  var bag = await loadDiceModeBag(user, mode);
+  var roll;
+  if (diceModesApi && typeof diceModesApi.pickDiceModeRollFromBag === 'function') {
+    roll = diceModesApi.pickDiceModeRollFromBag(mode, bag);
+  } else {
+    roll = pickCoherentDiceRoll(mode);
+  }
+  if (roll && roll.bag) {
+    try { await saveDiceModeBag(user, roll.bag); } catch (eBagSave) {}
+    // Do not leak mutable bag internals to the client response payload.
+    var bagMeta = {
+      bag_remaining: Number(roll.bag_remaining) || (roll.bag.remaining && roll.bag.remaining.length) || 0,
+      bag_cycle: Number(roll.bag.cycle) || 1,
+      bag_reshuffled: !!roll.bag_reshuffled
+    };
+    delete roll.bag;
+    Object.assign(roll, bagMeta);
+  }
+  return roll;
+}
+
+function isCapacityExemptPendingTask(task) {
+  if (!task) return false;
+  var kind = String(task.rewardKind || task.reward_kind || '').toLowerCase();
+  if (kind === 'pin_new_publication' || kind === 'pin_new' || kind === 'pin_publication') return true;
+  if (kind === 'coins_10' || kind === 'coins' || kind === 'coin_prize') return true;
+  if (task.autoPin || task.auto_pin) return true;
+  if (task.coins_prize || task.coinsPrize) return true;
+  var title = String(task.title || '').toUpperCase();
+  if (title.indexOf('PIN A NEW PUBLICATION') >= 0) return true;
+  if (title.indexOf('WIN 10 COINS') >= 0) return true;
+  return false;
+}
+
+function countCapacityPendingTasks(tasks) {
+  return (tasks || []).filter(function (t) {
+    if (!t) return false;
+    if (isInactivePendingStatus(t.status)) return false;
+    if (isCapacityExemptPendingTask(t)) return false;
+    return true;
+  }).length;
+}
+
+function auditSanitizeDicePendingTasks(tasks) {
+  var out = [];
+  var report = { scanned: 0, repaired: 0, duplicates: 0, issues: [] };
+  var seenSession = {};
+  (tasks || []).forEach(function (t) {
+    if (!t) return;
+    report.scanned += 1;
+    var cur = t;
+    if (diceModesApi && typeof diceModesApi.sanitizeDiceTaskRecord === 'function' && String(t.gameId || t.game || '') === 'dice') {
+      var sanitized = diceModesApi.sanitizeDiceTaskRecord(t);
+      if (sanitized && sanitized.changed) {
+        report.repaired += 1;
+        report.issues = report.issues.concat(sanitized.issues || []);
+        cur = sanitized.task;
+      }
+    }
+    var sessKey = String(cur.gameId || cur.game || '') + '::' + String(cur.sessionId || '');
+    if (sessKey !== '::' && !isInactivePendingStatus(cur.status)) {
+      if (seenSession[sessKey]) {
+        report.duplicates += 1;
+        report.issues.push('duplicate_session:' + sessKey);
+        // Keep newest active row; mark older duplicate deleted in the audit view only.
+        var prev = seenSession[sessKey];
+        if (Number(cur.updatedAt || 0) >= Number(prev.updatedAt || 0)) {
+          prev.status = 'deleted';
+          prev.deleteReason = prev.deleteReason || 'audit_duplicate';
+          seenSession[sessKey] = cur;
+        } else {
+          cur = Object.assign({}, cur, { status: 'deleted', deleteReason: 'audit_duplicate' });
+        }
+      } else {
+        seenSession[sessKey] = cur;
+      }
+    }
+    out.push(cur);
+  });
+  report.capacity_count = countCapacityPendingTasks(out);
+  report.capacity_max = MAX_PENDING_CHALLENGES;
+  report.capacity_label = report.capacity_count + '/' + MAX_PENDING_CHALLENGES;
+  return { tasks: out, report: report };
 }
 
 /** Server-authoritative weighted roulette index. Prize indices get elevated weight. */
@@ -1962,21 +2093,91 @@ function normalizePendingTask(raw, user) {
     taskKind = 'humiliating_answer';
   }
   var noMediaKinds = { comment_posts: 1, confess: 1, humiliating_answer: 1 };
+  var gameIdNorm = normalizeGame(raw.gameId || raw.game || 'challenges') || 'challenges';
+  // Exposure Dice catalog evidence must never collapse into confession / comment kinds.
+  if (
+    gameIdNorm === 'dice' &&
+    (raw.diceMode || raw.mode_id || raw.mode || raw.diceFace || raw.catalog_task_id || raw.task_id) &&
+    (taskKind === 'confess' || taskKind === 'comment_posts' || String(challengeId || '') === 'confess_something' || String(challengeId || '') === 'comment_on_3_random_posts')
+  ) {
+    taskKind = '';
+    challengeId = null;
+  }
+  if (status === 'in_progress') status = 'accepted';
+  if (status === 'submitted') status = 'pending_review';
+  var diceMode = (raw.diceMode || raw.mode_id || raw.mode) ? String(raw.diceMode || raw.mode_id || raw.mode).slice(0, 40) : '';
+  var diceFace = raw.diceFace != null || raw.face != null ? Math.max(0, Math.min(20, Number(raw.diceFace != null ? raw.diceFace : raw.face) || 0)) : 0;
+  var catalogTaskId = (raw.catalog_task_id || raw.task_id || raw.catalogTaskId)
+    ? String(raw.catalog_task_id || raw.task_id || raw.catalogTaskId).slice(0, 80)
+    : '';
+  if (!catalogTaskId && gameIdNorm === 'dice' && diceMode && diceFace) {
+    catalogTaskId = 'dice_' + diceMode + '_' + diceFace;
+  }
+  var proofType = (raw.proof_type || raw.proofType) ? String(raw.proof_type || raw.proofType).slice(0, 40) : '';
+  var submissionType = (raw.submission_type || raw.submissionType) ? String(raw.submission_type || raw.submissionType).slice(0, 40) : '';
+  var destination = (raw.destination || '') ? String(raw.destination).slice(0, 40) : '';
+  if (gameIdNorm === 'dice' && diceModesApi && typeof diceModesApi.sanitizeDiceTaskRecord === 'function') {
+    var sanitizedNorm = diceModesApi.sanitizeDiceTaskRecord({
+      gameId: gameIdNorm,
+      diceMode: diceMode,
+      diceFace: diceFace,
+      catalog_task_id: catalogTaskId,
+      task_id: catalogTaskId,
+      proof_type: proofType,
+      submission_type: submissionType,
+      destination: destination,
+      proof: raw.proof,
+      title: raw.title,
+      desc: raw.desc,
+      challengeId: challengeId,
+      taskKind: taskKind,
+      confession: raw.confession,
+      requireMedia: raw.requireMedia,
+      wear: raw.wear,
+      pose: raw.pose,
+      say: raw.say,
+      publish: raw.publish,
+      status: status,
+      createdAt: raw.createdAt || raw.created_at,
+      completedAt: raw.completedAt || raw.completed_at
+    });
+    if (sanitizedNorm && sanitizedNorm.task) {
+      diceMode = sanitizedNorm.task.diceMode || diceMode;
+      diceFace = sanitizedNorm.task.diceFace || diceFace;
+      catalogTaskId = sanitizedNorm.task.catalog_task_id || catalogTaskId;
+      proofType = sanitizedNorm.task.proof_type || proofType;
+      submissionType = sanitizedNorm.task.submission_type || submissionType;
+      destination = sanitizedNorm.task.destination || destination;
+      taskKind = sanitizedNorm.task.taskKind || '';
+      challengeId = sanitizedNorm.task.challengeId || null;
+    }
+  }
   return {
     kind: 'pending_task',
     id: id,
     user: user,
     username: user,
-    gameId: normalizeGame(raw.gameId || raw.game || 'challenges') || 'challenges',
+    gameId: gameIdNorm,
     sessionId: String(raw.sessionId || raw.session_id || raw.play_id || id).slice(0, 80),
     challengeId: challengeId,
-    title: String(raw.title || 'Game task').slice(0, 200),
-    desc: String(raw.desc || '').slice(0, 4000),
-    instructions: String(raw.instructions || raw.desc || '').slice(0, 4000),
+    title: String(raw.title || raw.task_title || 'Game task').slice(0, 200),
+    desc: String(raw.desc || raw.task_description || '').slice(0, 4000),
+    instructions: String(raw.instructions || raw.desc || raw.task_description || '').slice(0, 4000),
     wear: raw.wear ? String(raw.wear).slice(0, 500) : '',
     pose: raw.pose ? String(raw.pose).slice(0, 500) : '',
     proof: raw.proof ? String(raw.proof).slice(0, 500) : '',
     where: raw.where ? String(raw.where).slice(0, 500) : '',
+    diceMode: diceMode,
+    mode_id: diceMode,
+    diceFace: diceFace,
+    say: raw.say ? String(raw.say).slice(0, 500) : '',
+    publish: raw.publish ? String(raw.publish).slice(0, 40) : '',
+    task_id: catalogTaskId,
+    catalog_task_id: catalogTaskId,
+    task_title: String(raw.task_title || raw.title || 'Game task').slice(0, 200),
+    task_description: String(raw.task_description || raw.desc || '').slice(0, 4000),
+    submission_type: submissionType,
+    destination: destination,
     status: status,
     badge: String(raw.badge || raw.gameId || raw.game || 'challenges').slice(0, 40),
     requireMedia: noMediaKinds[taskKind] ? false : raw.requireMedia !== false,
@@ -1994,16 +2195,21 @@ function normalizePendingTask(raw, user) {
     questionText: (raw.questionText || raw.question_text) ? String(raw.questionText || raw.question_text).slice(0, 1000) : '',
     answerText: (raw.answerText || raw.answer_text) ? String(raw.answerText || raw.answer_text).slice(0, 4000) : '',
     answerSaved: !!(raw.answerSaved || raw.answer_saved),
-    proof_type: (raw.proof_type || raw.proofType) ? String(raw.proof_type || raw.proofType).slice(0, 40) : '',
+    proof_type: proofType,
     postId: raw.postId || raw.post_id || null,
     createdAt: Number(raw.createdAt || raw.created_at || Date.now()) || Date.now(),
+    created_at: Number(raw.created_at || raw.createdAt || Date.now()) || Date.now(),
     updatedAt: Number(raw.updatedAt || raw.updated_at || Date.now()) || Date.now(),
     acceptedAt: raw.acceptedAt || raw.accepted_at || null,
     completedAt: raw.completedAt || raw.completed_at || null,
+    completed_at: raw.completed_at || raw.completedAt || null,
     deletedAt: raw.deletedAt || raw.deleted_at || null,
     deleteReason: raw.deleteReason || raw.delete_reason || null,
     skippedAt: raw.skippedAt || raw.skipped_at || null,
-    skipReason: raw.skipReason || raw.skip_reason || null
+    skipReason: raw.skipReason || raw.skip_reason || null,
+    confession: gameIdNorm === 'dice' && !!catalogTaskId
+      ? false
+      : !!(raw.confession || taskKind === 'confess')
   };
 }
 
@@ -2029,10 +2235,8 @@ function isInactivePendingStatus(status) {
 }
 
 function countActivePendingTasks(tasks) {
-  return (tasks || []).filter(function (t) {
-    if (!t) return false;
-    return !isInactivePendingStatus(t.status);
-  }).length;
+  // Capacity numerator excludes PIN / coin rewards so the label never reads 16/15.
+  return countCapacityPendingTasks(tasks);
 }
 
 async function upsertPendingTaskRecord(user, taskPayload, opts) {
@@ -2133,20 +2337,34 @@ async function evaluateDiceDailyProgress(user) {
   var now = Date.now();
   var tasks = await listPendingTasksForUser(user);
   var published = [];
+  var seenIds = {};
   for (var i = 0; i < tasks.length; i++) {
     var t = tasks[i];
     if (!t) continue;
     if (String(t.gameId || t.game || '') !== 'dice') continue;
     if (String(t.status || '') !== 'completed') continue;
     if (!t.postId) continue;
-    var at = Number(t.completedAt || t.updatedAt || t.createdAt || 0) || 0;
+    // Count only valid completed dice catalog proofs — never generated/pending/deleted/duplicates/confess pollution.
+    if (isCapacityExemptPendingTask(t)) continue;
+    if (String(t.taskKind || '') === 'confess' || t.confession === true || String(t.proof_type || '') === 'confession') continue;
+    if (String(t.challengeId || '') === 'confess_something' || String(t.challengeId || '') === 'comment_on_3_random_posts') continue;
+    var pt = String(t.proof_type || '').toLowerCase();
+    var validProof = !pt || pt === 'photo' || pt === 'video' || pt === 'wall_post' || pt === 'private_proof';
+    if (!validProof) continue;
+    if (!(t.diceMode || t.mode_id || t.catalog_task_id || t.task_id || t.diceFace)) continue;
+    var dedupeKey = String(t.id || '') + '::' + String(t.postId || '');
+    if (seenIds[dedupeKey]) continue;
+    seenIds[dedupeKey] = 1;
+    var at = Number(t.completedAt || t.completed_at || t.updatedAt || t.createdAt || 0) || 0;
     if (!at) continue;
     published.push({
       id: String(t.id),
       postId: String(t.postId),
       at: at,
-      mode: t.diceMode || t.mode || '',
-      face: t.diceFace || t.face || ''
+      mode: t.diceMode || t.mode_id || t.mode || '',
+      face: t.diceFace || t.face || '',
+      task_id: t.catalog_task_id || t.task_id || '',
+      proof_type: pt
     });
   }
   published.sort(function (a, b) { return a.at - b.at; });
@@ -2472,7 +2690,8 @@ module.exports = async function handler(req, res) {
     action === 'grant_pin_publication_task' ||
     action === 'claim_pin_new' ||
     action === 'dice_daily_status' ||
-    action === 'claim_dice_daily_reward'
+    action === 'claim_dice_daily_reward' ||
+    action === 'audit_dice_tasks'
   );
   // Pending task sync may send game=challenges / empty — do not reject before handling.
   if (game && !LIVE_GAMES[game] && !isPendingTaskAction) {
@@ -2614,14 +2833,27 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    if (action === 'list_pending_tasks' || action === 'pending_tasks') {
+    if (action === 'list_pending_tasks' || action === 'pending_tasks' || action === 'audit_dice_tasks') {
       var listed = await listPendingTasksForUser(user);
+      var audited = auditSanitizeDicePendingTasks(listed);
+      // Persist repaired dice rows (confession pollution / missing task_id) without touching other modules.
+      if (action === 'audit_dice_tasks' || (audited.report && audited.report.repaired)) {
+        for (var ai = 0; ai < audited.tasks.length; ai++) {
+          var atask = audited.tasks[ai];
+          if (!atask || String(atask.gameId || '') !== 'dice') continue;
+          if (diceModesApi && typeof diceModesApi.isDiceCatalogEvidenceTask === 'function' && !diceModesApi.isDiceCatalogEvidenceTask(atask)) continue;
+          try {
+            await upsertPendingTaskRecord(user, atask, {});
+          } catch (eAuditPersist) {}
+        }
+      }
       return json(res, 200, {
         ok: true,
-        tasks: listed,
-        pending_count: countActivePendingTasks(listed),
+        tasks: audited.tasks,
+        pending_count: countActivePendingTasks(audited.tasks),
         max_pending: MAX_PENDING_CHALLENGES,
-        capacity_label: countActivePendingTasks(listed) + '/' + MAX_PENDING_CHALLENGES
+        capacity_label: countActivePendingTasks(audited.tasks) + '/' + MAX_PENDING_CHALLENGES,
+        audit: audited.report || null
       });
     }
 
@@ -3477,7 +3709,8 @@ module.exports = async function handler(req, res) {
         resultIdx = pickWeightedRouletteIdx(optionCount, body.prize_indices || body.prizeIndices || []);
       } else if (game === 'dice') {
         var modeId = String(body.mode || body.dice_mode || (result && result.mode) || 'basic');
-        diceRoll = pickCoherentDiceRoll(modeId);
+        // Without-replacement shuffle bag per user + modality (server authoritative).
+        diceRoll = await pickCoherentDiceRollFromBag(user, modeId);
         if (diceModesApi && typeof diceModesApi.buildDiceTaskCaption === 'function') {
           diceRoll.task = diceModesApi.buildDiceTaskCaption(diceRoll);
         }

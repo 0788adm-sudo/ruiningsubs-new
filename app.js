@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100024 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
+/* Ruinexpose app bundle build 202612100050 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -8943,6 +8943,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
           play_id:task.sessionId||task.id,
           task:task,
           user:coinUserId()
+        }).then(function(j){
+          if(j && j.ok===false && j.error==='pending_cap'){
+            try{
+              // Do not keep a local 16th mission when the server rejects capacity.
+              if(!isCapacityExemptGameTask(task) && !isInactiveGameTaskStatus(task.status)){
+                var arr=listGameTasksForUser().filter(function(t){return !(t&&t.id===task.id)});
+                persistGameTasksForUser(arr);
+                try{markProgressiveTaskInactive(task,'deleted')}catch(eMark){}
+                try{toast(j.message||('Capacity full ('+pendingTaskCapacityLabel()+')'))}catch(eT){}
+                try{renderProgressiveTasks(task.gameId||'dice')}catch(eR){}
+              }
+            }catch(eCap){}
+          }
         }).catch(function(){});
       }catch(e){}
     }
@@ -9073,6 +9086,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
         if(opts.answerText!=null && String(opts.answerText)) existing.answerText=String(opts.answerText);
         if(opts.answerSaved) existing.answerSaved=true;
         if(opts.proof_type) existing.proof_type=String(opts.proof_type);
+        if(opts.submission_type) existing.submission_type=String(opts.submission_type);
+        if(opts.destination) existing.destination=String(opts.destination);
+        if(opts.task_id||opts.catalog_task_id){
+          existing.task_id=String(opts.task_id||opts.catalog_task_id);
+          existing.catalog_task_id=String(opts.catalog_task_id||opts.task_id);
+        }
+        if(opts.task_title) existing.task_title=String(opts.task_title);
+        if(opts.task_description) existing.task_description=String(opts.task_description);
+        if(opts.mode_id) existing.mode_id=String(opts.mode_id);
+        if(opts.created_at && !existing.created_at) existing.created_at=Number(opts.created_at)||existing.createdAt;
         existing.updatedAt=Date.now();
         var arr0=listGameTasksForUser().map(function(t){return (t&&t.id===existing.id)?existing:t});
         persistGameTasksForUser(arr0);
@@ -9083,23 +9106,25 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
       var id='gt_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
       var rewardKind=String(opts.rewardKind||opts.reward_kind||'').trim();
       if(rewardKind==='pin'||rewardKind==='pin_new'||rewardKind==='pin_publication') rewardKind='pin_new_publication';
+      var nowTs=Date.now();
       var task={
         id:id,
         gameId:gameId,
         sessionId:sessionId,
         challengeId:opts.challengeId||null,
-        title:String(opts.title||'Game task'),
-        desc:String(opts.desc||''),
-        instructions:String(opts.instructions||opts.desc||''),
+        title:String(opts.title||opts.task_title||'Game task'),
+        desc:String(opts.desc||opts.task_description||''),
+        instructions:String(opts.instructions||opts.desc||opts.task_description||''),
         wear:opts.wear?String(opts.wear):'',
         pose:opts.pose?String(opts.pose):'',
         proof:opts.proof?String(opts.proof):'',
         where:opts.where?String(opts.where):'',
-        diceMode:opts.diceMode||opts.mode?String(opts.diceMode||opts.mode):'',
+        diceMode:opts.diceMode||opts.mode||opts.mode_id?String(opts.diceMode||opts.mode||opts.mode_id):'',
+        mode_id:opts.mode_id||opts.diceMode||opts.mode?String(opts.mode_id||opts.diceMode||opts.mode):'',
         diceFace:opts.diceFace!=null||opts.face!=null?Number(opts.diceFace!=null?opts.diceFace:opts.face)||0:0,
         say:opts.say?String(opts.say):'',
         publish:opts.publish?String(opts.publish):'',
-        status:'assigned', // assigned | accepted | completed
+        status:'assigned', // assigned | in_progress/accepted | submitted | completed | skipped | deleted
         badge:opts.badge||gameId,
         requireMedia:opts.requireMedia!==false,
         permanent:!!opts.permanent,
@@ -9117,15 +9142,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
         answerText:opts.answerText?String(opts.answerText):'',
         answerSaved:!!opts.answerSaved,
         proof_type:opts.proof_type?String(opts.proof_type):'',
+        submission_type:opts.submission_type?String(opts.submission_type):'',
+        destination:opts.destination?String(opts.destination):'',
+        task_id:opts.task_id||opts.catalog_task_id?String(opts.task_id||opts.catalog_task_id):'',
+        catalog_task_id:opts.catalog_task_id||opts.task_id?String(opts.catalog_task_id||opts.task_id):'',
+        task_title:opts.task_title?String(opts.task_title):String(opts.title||'Game task'),
+        task_description:opts.task_description?String(opts.task_description):String(opts.desc||''),
         coins:opts.coins!=null?Number(opts.coins)||0:0,
         coins_prize:!!(opts.coins_prize||opts.coinsPrize||String(rewardKind)==='coins_10'),
         coinsClaimed:!!opts.coinsClaimed,
         confession:!!(opts.confession||opts.taskKind==='confess'),
         postId:null,
-        createdAt:Date.now(),
-        updatedAt:Date.now(),
+        createdAt:nowTs,
+        created_at:Number(opts.created_at)||nowTs,
+        updatedAt:nowTs,
         acceptedAt:null,
-        completedAt:null
+        completedAt:null,
+        completed_at:null
       };
       var arr=listGameTasksForUser();
       arr.unshift(task);
@@ -9206,12 +9239,14 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
       found.status='completed';
       found.postId=resolvedPost||found.postId||null;
       found.completedAt=Date.now();
+      found.completed_at=found.completedAt;
       found.updatedAt=Date.now();
       for(var j=0;j<arr.length;j++){
         if(arr[j]&&String(arr[j].id)===String(found.id)) arr[j]=found;
       }
       persistGameTasksForUser(arr);
       markProgressiveTaskInactive(found, 'completed');
+      try{if(found.gameId==='dice') refreshDiceDailyStatus()}catch(eDiceDailyDone){}
       try{
         syncPendingTaskToServer(found);
         apiGamePlay({
@@ -9275,9 +9310,20 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
       var st=String(status||'');
       return st==='completed' || st==='skipped' || st==='deleted';
     }
+    function isCapacityExemptGameTask(task){
+      if(!task) return false;
+      try{
+        if(typeof isPinPublicationTask==='function' && isPinPublicationTask(task)) return true;
+        if(typeof isCoinsRewardTask==='function' && isCoinsRewardTask(task)) return true;
+      }catch(e){}
+      return false;
+    }
+    function capacityPendingGameTasks(){
+      return pendingGameTasks().filter(function(t){ return !isCapacityExemptGameTask(t); });
+    }
     function pendingTaskCapacityLabel(){
       var n=0;
-      try{n=pendingGameTasks().length}catch(e){n=0}
+      try{n=capacityPendingGameTasks().length}catch(e){n=0}
       return n+'/'+(window.PROGRESSIVE_TASK_MAX||15);
     }
     function markProgressiveTaskInactive(found, status){
@@ -9470,6 +9516,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
     var COMMENT_POSTS_NEED=3;
     function isCommentPostsLossTask(taskOrCh){
       if(!taskOrCh) return false;
+      if(typeof taskOrCh==='object' && isDiceCatalogEvidenceTask(taskOrCh)) return false;
       if(typeof taskOrCh==='string'){
         return taskOrCh===COMMENT_POSTS_CHALLENGE_ID;
       }
@@ -9798,8 +9845,24 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100024';
       {id:'hum_screen_lock', text:'What is on your phone lock screen / home screen that you hope nobody notices?'},
       {id:'hum_last_message', text:'What is the most embarrassing message you ever sent and immediately regretted?'}
     ];
+    function isDiceCatalogEvidenceTask(taskOrCh){
+      if(!taskOrCh || typeof taskOrCh==='string') return false;
+      try{
+        var api=getDiceModesApi && getDiceModesApi();
+        if(api && typeof api.isDiceCatalogEvidenceTask==='function') return !!api.isDiceCatalogEvidenceTask(taskOrCh);
+      }catch(e){}
+      if(String(taskOrCh.gameId||taskOrCh.game||'')!=='dice') return false;
+      if(taskOrCh.rewardKind==='pin_new_publication'||taskOrCh.autoPin) return false;
+      var mode=String(taskOrCh.mode_id||taskOrCh.diceMode||taskOrCh.mode||'');
+      var face=Number(taskOrCh.diceFace||taskOrCh.face||0)||0;
+      if(mode && face>=1 && face<=20) return true;
+      var catalog=String(taskOrCh.catalog_task_id||taskOrCh.task_id||'');
+      return /^dice_[a-z]+_\d{1,2}$/i.test(catalog);
+    }
     function isConfessSomethingLossTask(taskOrCh){
       if(!taskOrCh) return false;
+      // Exposure Dice catalog proofs never open the confession form.
+      if(typeof taskOrCh==='object' && isDiceCatalogEvidenceTask(taskOrCh)) return false;
       if(typeof taskOrCh==='string'){
         return taskOrCh===CONFESS_SOMETHING_CHALLENGE_ID||taskOrCh==='defeat_text';
       }
@@ -11612,10 +11675,14 @@ window.redeemGames2Reward=redeemGames2Reward;
       var isPinProgressive=!!(opts.autoPin||opts.auto_pin||rewardKindProg==='pin_new_publication');
       var isCoinsProgressive=!!(opts.coins_prize||opts.coinsPrize||rewardKindProg==='coins_10'||rewardKindProg==='coins'||rewardKindProg==='coin_prize');
       var pendingCount=entries.filter(function(e){
-        return !isInactiveGameTaskStatus(e.status);
+        if(isInactiveGameTaskStatus(e.status)) return false;
+        // PIN / coin rewards do not consume the shared 15 mission slots.
+        if(e.autoPin || String(e.rewardKind||'')==='pin_new_publication') return false;
+        if(String(e.rewardKind||'')==='coins_10' || e.coins_prize) return false;
+        return true;
       }).length;
       var globalPending=0;
-      try{globalPending=pendingGameTasks().length}catch(eG){globalPending=pendingCount}
+      try{globalPending=capacityPendingGameTasks().length}catch(eG){globalPending=pendingCount}
       if(!isPinProgressive && !isCoinsProgressive && (pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX)){
         try{renderProgressiveTasks(game)}catch(e){}
         try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before receiving another mission.')}catch(e2){}
@@ -11657,6 +11724,16 @@ window.redeemGames2Reward=redeemGames2Reward;
         questionText:opts.questionText||(gt&&gt.questionText)||'',
         answerText:opts.answerText||(gt&&gt.answerText)||'',
         answerSaved:!!(opts.answerSaved||(gt&&gt.answerSaved)),
+        diceMode:opts.diceMode||opts.mode_id||(gt&&gt.diceMode)||'',
+        mode_id:opts.mode_id||opts.diceMode||(gt&&gt.mode_id)||'',
+        diceFace:opts.diceFace!=null?opts.diceFace:((gt&&gt.diceFace)||0),
+        proof_type:opts.proof_type||(gt&&gt.proof_type)||'',
+        submission_type:opts.submission_type||(gt&&gt.submission_type)||'',
+        destination:opts.destination||(gt&&gt.destination)||'',
+        task_id:opts.task_id||opts.catalog_task_id||(gt&&(gt.task_id||gt.catalog_task_id))||'',
+        catalog_task_id:opts.catalog_task_id||opts.task_id||(gt&&(gt.catalog_task_id||gt.task_id))||'',
+        task_title:opts.task_title||(gt&&gt.task_title)||opts.title||'',
+        task_description:opts.task_description||(gt&&gt.task_description)||opts.desc||'',
         status:(gt&&gt.status)||'assigned',
         slot:pendingCount+1,
         at:Date.now()
@@ -11856,9 +11933,25 @@ window.redeemGames2Reward=redeemGames2Reward;
               wear:e.wear,pose:e.pose,proof:e.proof,where:e.where,
               permanent:!!e.permanent,free_delete:!!e.free_delete,deletion_tier:e.deletion_tier||'',
               rewardKind:e.rewardKind||'',autoPin:!!e.autoPin,
-              badge:game,requireMedia:true
+              badge:game,requireMedia:true,
+              diceMode:e.diceMode||e.mode_id||'',
+              mode_id:e.mode_id||e.diceMode||'',
+              diceFace:e.diceFace||0,
+              proof_type:e.proof_type||'',
+              submission_type:e.submission_type||'',
+              destination:e.destination||'',
+              task_id:e.task_id||e.catalog_task_id||'',
+              catalog_task_id:e.catalog_task_id||e.task_id||'',
+              task_title:e.task_title||e.title||'',
+              task_description:e.task_description||e.desc||''
             };
-            if(e.challengeId && typeof enrichLossTaskOptsFromSpawn==='function'){
+            // Dice catalog assignments keep their original proof_type — never re-enrich into confess/comment.
+            if(game==='dice' && (rebuildOpts.diceMode || rebuildOpts.diceFace || rebuildOpts.catalog_task_id)){
+              rebuildOpts.challengeId=null;
+              rebuildOpts.taskKind='';
+              rebuildOpts.confession=false;
+              rebuildOpts.requireMedia=true;
+            }else if(e.challengeId && typeof enrichLossTaskOptsFromSpawn==='function'){
               rebuildOpts=enrichLossTaskOptsFromSpawn(rebuildOpts, e.challengeId);
             }else if(e.taskKind==='comment_posts'||(typeof isCommentPostsLossTask==='function'&&isCommentPostsLossTask({challengeId:e.challengeId,taskKind:e.taskKind}))){
               rebuildOpts=buildCommentPostsLossTaskOpts(rebuildOpts, e.challengeId||COMMENT_POSTS_CHALLENGE_ID);
@@ -12380,6 +12473,12 @@ window.redeemGames2Reward=redeemGames2Reward;
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Restore Exposure Dice catalog identity before any form routing.
+      try{
+        if(isDiceCatalogEvidenceTask(task)){
+          task=sanitizeDiceAssignmentInPlace(task) || task;
+        }
+      }catch(eDiceSan){}
       // Coin prize → immediate Claim (no media composer).
       try{
         if(typeof isCoinsRewardTask==='function' && isCoinsRewardTask(task)){
@@ -12390,6 +12489,10 @@ window.redeemGames2Reward=redeemGames2Reward;
           return true;
         }
       }catch(eCoins){}
+      // Dice catalog evidence always uses its proof_type form — never confession / comment / self-confirm.
+      if(isDiceCatalogEvidenceTask(task)){
+        return openDiceProofForm(task);
+      }
       // Comment-on-3-posts loss task → feed comment UI (never the media proof composer).
       try{
         if(typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(task)){
@@ -14638,6 +14741,228 @@ async function claimPayPalPack(p){
       var api=getDiceModesApi();
       return (api && Array.isArray(api.DICE_MODES)) ? api.DICE_MODES : [];
     }
+    function diceBagStorageKey(modeId){
+      var u='guest';
+      try{u=String(gameTaskUserKey()||'guest')}catch(e){}
+      return 'rs_dice_bag_'+u+'_'+String(modeId||'basic').toLowerCase();
+    }
+    function loadClientDiceBag(modeId){
+      try{
+        var raw=JSON.parse(localStorage.getItem(diceBagStorageKey(modeId))||'null');
+        if(raw && Array.isArray(raw.remaining)) return raw;
+      }catch(e){}
+      var api=getDiceModesApi();
+      if(api && typeof api.createDiceShuffleBag==='function') return api.createDiceShuffleBag(modeId);
+      return {mode_id:String(modeId||'basic'),remaining:[],drawn:[],cycle:1};
+    }
+    function saveClientDiceBag(modeId, bag){
+      try{localStorage.setItem(diceBagStorageKey(modeId), JSON.stringify(bag||{}))}catch(e){}
+    }
+    function pickClientDiceFromBag(modeId){
+      var api=getDiceModesApi();
+      var bag=loadClientDiceBag(modeId);
+      if(api && typeof api.pickDiceModeRollFromBag==='function'){
+        var roll=api.pickDiceModeRollFromBag(modeId, bag);
+        if(roll && roll.bag){
+          saveClientDiceBag(modeId, roll.bag);
+          delete roll.bag;
+        }
+        return roll;
+      }
+      return pickCoherentDiceLocal(modeId);
+    }
+    function buildDiceAssignmentOpts(roll, playId){
+      roll=roll||{};
+      var api=getDiceModesApi();
+      var schema=null;
+      if(api && typeof api.buildDiceTaskSchema==='function'){
+        schema=api.buildDiceTaskSchema(roll, {status:'assigned'});
+      }
+      var modeId=String((schema&&schema.mode_id)||roll.mode_id||roll.mode||getSelectedDiceModeId()||'basic');
+      var face=Number((schema&&schema.diceFace)||roll.face||0)||1;
+      var proofType=String((schema&&schema.proof_type)||roll.proof_type||roll.proof||'photo');
+      var submissionType=String((schema&&schema.submission_type)||roll.submission_type||'');
+      var destination=String((schema&&schema.destination)||roll.destination||'private');
+      var catalogId=String((schema&&schema.catalog_task_id)||roll.catalog_task_id||roll.task_id||('dice_'+modeId+'_'+face));
+      var title=String((schema&&schema.task_title)||('Dice '+(roll.mode_label||modeId)+' · '+face));
+      var desc=String((schema&&schema.task_description)||buildDiceTaskTextFromRoll(roll));
+      return {
+        gameId:'dice',
+        sessionId:playId,
+        challengeId:null,
+        title:title,
+        desc:desc,
+        instructions:desc,
+        wear:roll.mode_label||modeId,
+        pose:'Face '+face,
+        proof:roll.text||(schema&&schema.proof)||'',
+        where:destination==='wall'?'Voluntary Wall post':'Private proof',
+        diceMode:modeId,
+        mode_id:modeId,
+        diceFace:face,
+        say:roll.say||'',
+        publish:destination==='wall'?'wall':'upload',
+        badge:'dice',
+        requireMedia:true,
+        proof_type:proofType,
+        submission_type:submissionType,
+        destination:destination,
+        task_id:catalogId,
+        catalog_task_id:catalogId,
+        task_title:title,
+        task_description:desc,
+        taskKind:'',
+        confession:false,
+        created_at:Date.now()
+      };
+    }
+    function sanitizeDiceAssignmentInPlace(task){
+      if(!task) return null;
+      var api=getDiceModesApi();
+      var next=task;
+      if(api && typeof api.sanitizeDiceTaskRecord==='function'){
+        var out=api.sanitizeDiceTaskRecord(task);
+        if(out && out.task) next=out.task;
+      }else if(isDiceCatalogEvidenceTask(task)){
+        next=Object.assign({}, task, {
+          challengeId:null,
+          taskKind:'',
+          confession:false,
+          requireMedia:true
+        });
+        if(String(next.proof_type||'')==='confession') next.proof_type=String(task.proof_kind||'photo');
+      }
+      try{
+        var arr=listGameTasksForUser().map(function(t){return (t&&t.id===next.id)?next:t});
+        persistGameTasksForUser(arr);
+        syncPendingTaskToServer(next);
+      }catch(ePersist){}
+      return next;
+    }
+    function openDiceProofForm(task){
+      task=sanitizeDiceAssignmentInPlace(task)||task;
+      if(!task){toast('Task not found');return false}
+      try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Identity not ready — reload and try again');return false}
+      acceptGameTask(task.id);
+      if(String(task.status||'')==='assigned'){
+        try{
+          task.status='in_progress';
+          task.acceptedAt=task.acceptedAt||Date.now();
+          task.updatedAt=Date.now();
+          var arrIp=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+          persistGameTasksForUser(arrIp);
+          syncPendingTaskToServer(task);
+        }catch(eIp){}
+      }
+      var proofType=String(task.proof_type||'').toLowerCase();
+      var destination=String(task.destination||'').toLowerCase();
+      var badgeKey=task.badge&&RS_GAME_BADGES[task.badge]?task.badge:(RS_GAME_BADGES[task.gameId]?task.gameId:'challenges');
+      var badge=RS_GAME_BADGES[badgeKey]||RS_GAME_BADGES.challenges;
+      var caption=buildGameProofCaption(task);
+      var tags=buildGameProofTags(task, badgeKey);
+      var delTier=task.deletion_tier||(task.permanent?'permanent':(task.free_delete?'deletable':''));
+      window.__composerReturn=String(task.gameId||badgeKey||'dice');
+      try{localStorage.setItem('rs_composer_return', window.__composerReturn)}catch(e){}
+      var mediaHint=proofType==='video'
+        ? 'Upload a VIDEO proof for this dice task.'
+        : (proofType==='photo' || proofType==='private_proof' || proofType==='wall_post'
+          ? 'Upload a PHOTO proof for this dice task.'
+          : 'Submit proof for this dice task.');
+      var destHint=destination==='wall'
+        ? 'Voluntary Wall publication — nothing posts automatically.'
+        : 'Private proof by default — nothing posts automatically or to external platforms.';
+      window.__pendingComposerPrefill={
+        title:task.task_title||task.title,
+        desc:caption,
+        tags:tags.join(', '),
+        note:'Exposure Dice · <strong>'+esc(badge.label)+'</strong> · '+esc(mediaHint)+' '+esc(destHint),
+        btn:'Submit proof',
+        requireMedia:true,
+        proof_type:proofType,
+        destination:destination||'private'
+      };
+      window.__pendingGamePublish={
+        game:task.gameId,
+        playId:task.sessionId,
+        badge:badgeKey,
+        challengeId:null,
+        taskId:task.id,
+        catalog_task_id:task.catalog_task_id||task.task_id||'',
+        proof_type:proofType,
+        destination:destination||'private',
+        game_origin:badgeKey,
+        expectedTitle:task.title||'',
+        requireMedia:true,
+        permanent:!!(task.permanent||delTier==='permanent'),
+        free_delete:!!(task.free_delete||delTier==='deletable'),
+        deletion_tier:delTier||'',
+        rewardKind:'',
+        autoPin:false
+      };
+      window.__pendingChallengePublish={
+        challengeId:null,
+        gameId:task.gameId,
+        sessionId:task.sessionId,
+        taskId:task.id,
+        at:Date.now()
+      };
+      try{localStorage.setItem('rs_pending_composer_prefill', JSON.stringify(window.__pendingComposerPrefill))}catch(e){}
+      try{localStorage.setItem('rs_pending_game_publish', JSON.stringify(window.__pendingGamePublish))}catch(e){}
+      forceWallProofComposer();
+      try{updatePostPanelBackBtn()}catch(e){}
+      toast(mediaHint+' '+destHint);
+      return true;
+    }
+    function auditLocalDiceTasks(){
+      var api=getDiceModesApi();
+      var arr=listGameTasksForUser();
+      var changed=false;
+      var report={duplicates:0,repaired:0,issues:[]};
+      var seenSession={};
+      var next=arr.map(function(t){
+        if(!t) return t;
+        if(String(t.gameId||'')!=='dice') return t;
+        var cur=t;
+        if(api && typeof api.sanitizeDiceTaskRecord==='function'){
+          var out=api.sanitizeDiceTaskRecord(t);
+          if(out && out.changed){
+            report.repaired+=1;
+            report.issues=report.issues.concat(out.issues||[]);
+            cur=out.task;
+            changed=true;
+          }
+        }
+        var sk=String(cur.sessionId||'');
+        if(sk && !isInactiveGameTaskStatus(cur.status)){
+          if(seenSession[sk]){
+            report.duplicates+=1;
+            report.issues.push('duplicate_session:'+sk);
+            if(Number(cur.updatedAt||0)>=Number(seenSession[sk].updatedAt||0)){
+              seenSession[sk].status='deleted';
+              seenSession[sk].deleteReason='audit_duplicate';
+              seenSession[sk]=cur;
+              changed=true;
+            }else{
+              cur=Object.assign({},cur,{status:'deleted',deleteReason:'audit_duplicate'});
+              changed=true;
+            }
+          }else{
+            seenSession[sk]=cur;
+          }
+        }
+        return cur;
+      });
+      if(changed){
+        persistGameTasksForUser(next);
+        try{renderProgressiveTasks('dice')}catch(e){}
+      }
+      window.__diceAuditReport=report;
+      return report;
+    }
+    window.sanitizeDiceAssignmentInPlace=sanitizeDiceAssignmentInPlace;
+    window.openDiceProofForm=openDiceProofForm;
+    window.auditLocalDiceTasks=auditLocalDiceTasks;
     function getSelectedDiceModeId(){
       var id=String(window.__selectedDiceMode||'basic').toLowerCase();
       var modes=listDiceModes();
@@ -14827,6 +15152,14 @@ async function claimPayPalPack(p){
         var saved=localStorage.getItem('rs_dice_mode');
         if(saved) window.__selectedDiceMode=saved;
       }catch(eM){}
+      try{auditLocalDiceTasks()}catch(eAud){}
+      try{
+        apiGamePlay({action:'audit_dice_tasks',game:'dice',user:coinUserId()}).then(function(j){
+          if(j&&j.ok&&Array.isArray(j.tasks)){
+            try{pullPendingTasksFromServer()}catch(ePull){}
+          }
+        }).catch(function(){});
+      }catch(eAudSrv){}
       renderDiceModeGrid();
       try{syncGameFreeUses('dice').then(function(){updateDiceUI()})}catch(e){}
       try{loadFagBalance().then(function(){updateDiceUI()})}catch(e){updateDiceUI()}
@@ -14836,7 +15169,18 @@ async function claimPayPalPack(p){
         box.classList.add('show');
         try{paintDiceResult(window.lastDiceRoll)}catch(ePaint){}
       }else if(!opts.restore && box){
-        box.classList.remove('show');
+        // Keep last roll visible when restoring progressive assignment after reload.
+        try{
+          if(!window.lastDiceRoll){
+            window.lastDiceRoll=JSON.parse(localStorage.getItem('rs_dice_last')||'null');
+          }
+        }catch(eLast){}
+        if(window.lastDiceRoll){
+          box.classList.add('show');
+          try{paintDiceResult(window.lastDiceRoll)}catch(ePaint2){}
+        }else{
+          box.classList.remove('show');
+        }
       }
       try{renderGameTasksSection('dice')}catch(e){}
     }
@@ -15625,15 +15969,38 @@ async function claimPayPalPack(p){
         if(charged.label) toast(charged.label);
       }
       var serverDice=charged&&charged.dice;
-      var localPick=pickCoherentDiceLocal(modeId);
+      // Prefer server shuffle-bag face; keep a local bag only as offline fallback.
+      var localPick=serverDice ? pickCoherentDiceLocal(modeId) : pickClientDiceFromBag(modeId);
       var roll=serverDice||localPick;
       if(!roll.face && roll.face_idx) roll.face=roll.face_idx;
       if(!roll.mode) roll.mode=modeId;
+      if(!roll.mode_id) roll.mode_id=roll.mode||modeId;
       if(!roll.mode_label) roll.mode_label=localPick.mode_label||modeId;
       if(!roll.text) roll.text=roll.task||localPick.text;
-      var proofKind=String(roll.proof||localPick.proof||'photo').toLowerCase();
+      // Sync client bag when server drew a face so reload cannot reshuffle locally out of band.
+      try{
+        if(serverDice && serverDice.face){
+          var bagSync=loadClientDiceBag(modeId);
+          var faceDrawn=Number(serverDice.face)||0;
+          if(bagSync && Array.isArray(bagSync.remaining) && faceDrawn){
+            bagSync.remaining=bagSync.remaining.filter(function(n){return Number(n)!==faceDrawn});
+            if(!Array.isArray(bagSync.drawn)) bagSync.drawn=[];
+            if(bagSync.drawn.indexOf(faceDrawn)<0) bagSync.drawn.push(faceDrawn);
+            if(!bagSync.remaining.length){
+              var apiBag=getDiceModesApi();
+              if(apiBag && typeof apiBag.createDiceShuffleBag==='function'){
+                var refreshed=apiBag.createDiceShuffleBag(modeId);
+                refreshed.cycle=(Number(bagSync.cycle)||0)+1;
+                bagSync=refreshed;
+              }
+            }
+            saveClientDiceBag(modeId, bagSync);
+          }
+        }
+      }catch(eBagSync){}
+      var proofKind=String(roll.proof||roll.proof_kind||localPick.proof||'photo').toLowerCase();
       if(proofKind!=='photo' && proofKind!=='video') proofKind=localPick.proof||'photo';
-      var publishKind=String(roll.publish||localPick.publish||'upload').toLowerCase();
+      var publishKind=String(roll.publish||roll.destination||localPick.publish||'upload').toLowerCase();
       var face=Math.max(1,Math.min(20, Number(roll.face||localPick.face)||1));
       var taskCaption=buildDiceTaskTextFromRoll(Object.assign({}, roll, {face:face, proof:proofKind, publish:publishKind}));
       var settleAt=Date.now()+700;
@@ -15642,6 +16009,7 @@ async function claimPayPalPack(p){
         stopDiceTeaser();
         window.lastDiceRoll={
           mode:roll.mode||modeId,
+          mode_id:roll.mode_id||roll.mode||modeId,
           mode_label:roll.mode_label||modeId,
           face:face,
           n:[face],
@@ -15650,6 +16018,11 @@ async function claimPayPalPack(p){
           task:taskCaption,
           proof:roll.text||localPick.text,
           proof_kind:proofKind,
+          proof_type:roll.proof_type||proofKind,
+          submission_type:roll.submission_type||'',
+          destination:roll.destination||(publishKind==='wall'||publishKind==='twitter'?'wall':'private'),
+          catalog_task_id:roll.catalog_task_id||roll.task_id||('dice_'+(roll.mode||modeId)+'_'+face),
+          task_id:roll.task_id||roll.catalog_task_id||('dice_'+(roll.mode||modeId)+'_'+face),
           publish:publishKind,
           say:roll.say||localPick.say||'',
           wear:roll.mode_label||roll.wear||modeId,
@@ -15685,56 +16058,10 @@ async function claimPayPalPack(p){
               try{renderProgressiveTasks('dice')}catch(e3){}
             }
           }else{
-            var spawnId=spawnDefeatChallenge({
-              id:playId,
-              gameId:'dice',
-              user:(currentUser&&currentUser.name)||coinUserId(),
-              result:'loss',
-              at:Date.now(),
-              opt:{title:'Exposure Dice',desc:taskCaption}
-            });
-            window.__pendingDiceChallengeId=spawnId||null;
-            var diceDesc=taskCaption+'\nWHERE: '+dicePublishLabel(publishKind);
-            var diceTaskOpts={
-              gameId:'dice',
-              sessionId:playId,
-              challengeId:spawnId||null,
-              title:'Dice '+(roll.mode_label||modeId)+' · '+face,
-              desc:diceDesc,
-              instructions:diceDesc,
-              wear:roll.mode_label||modeId,
-              pose:'Face '+face,
-              proof:roll.text||localPick.text,
-              where:dicePublishLabel(publishKind),
-              diceMode:roll.mode||modeId,
-              diceFace:face,
-              say:roll.say||'',
-              publish:publishKind,
-              badge:'dice',
-              requireMedia:true,
-              proof_type:'wall_post',
-              taskKind:''
-            };
-            // Shared pool may offer comment/confess flows with their own publish verification.
+            // Catalog face owns the mission — never adopt shared confess/comment spawns.
             // Never downgrade Exposure Dice evidence into self-confirm ("I did it").
-            try{
-              if(spawnId && typeof enrichLossTaskOptsFromSpawn==='function'){
-                var enrichedDice=enrichLossTaskOptsFromSpawn(Object.assign({}, diceTaskOpts), spawnId);
-                var adoptShared=false;
-                try{
-                  adoptShared=!!(
-                    (typeof isCommentPostsLossTask==='function' && isCommentPostsLossTask(enrichedDice)) ||
-                    (typeof isConfessSomethingLossTask==='function' && isConfessSomethingLossTask(enrichedDice))
-                  );
-                }catch(eAdopt){adoptShared=false}
-                if(adoptShared){
-                  diceTaskOpts=enrichedDice;
-                }else{
-                  diceTaskOpts.challengeId=null;
-                  window.__pendingDiceChallengeId=null;
-                }
-              }
-            }catch(eCmtDice){}
+            window.__pendingDiceChallengeId=null;
+            var diceTaskOpts=buildDiceAssignmentOpts(window.lastDiceRoll, playId);
             var prog=registerProgressivePlayTask('dice', playId, diceTaskOpts);
             if(!prog){
               try{renderProgressiveTasks('dice')}catch(e3){}
@@ -15752,51 +16079,18 @@ async function claimPayPalPack(p){
       }
       if(!r){toast('Roll first');return}
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
-      var title='Dice '+(r.mode_label||r.mode||'mode')+' · '+(r.face||(r.n&&r.n[0])||'?');
-      var body=(r.combined||r.task||r.text||'')+(r.where?('\nWHERE: '+r.where):'');
-      var task=assignGameTask({
-        gameId:'dice',
-        sessionId:r.playId||('dice_'+Date.now()),
-        challengeId:window.__pendingDiceChallengeId||null,
-        title:title,
-        desc:body,
-        instructions:body,
-        wear:r.wear||r.mode_label||'',
-        pose:r.pose||('Face '+(r.face||'')),
-        proof:(r.proof||r.text||''),
-        where:r.where||'',
-        diceMode:r.mode||'',
-        diceFace:r.face||0,
-        say:r.say||'',
-        publish:r.publish||'',
-        badge:'dice',
-        requireMedia:true,
-        proof_type:'wall_post'
-      });
-      // Restore publication proof if a prior shared spawn polluted this roll into self-confirm.
-      if(task){
-        task.requireMedia=true;
-        task.title=title;
-        task.desc=body;
-        task.instructions=body;
-        task.wear=r.wear||r.mode_label||'';
-        task.pose=r.pose||('Face '+(r.face||''));
-        task.proof=r.proof||r.text||'';
-        task.where=r.where||'';
-        task.diceMode=r.mode||task.diceMode||'';
-        task.diceFace=r.face||task.diceFace||0;
-        if(String(task.taskKind||'')==='self_confirm' || String(task.proof_type||'')==='self_confirm'){
-          task.taskKind='';
-          task.challengeId=null;
-        }
-        if(!task.proof_type || task.proof_type==='self_confirm') task.proof_type='wall_post';
-        try{
-          var arrDice=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
-          persistGameTasksForUser(arrDice);
-          syncPendingTaskToServer(task);
-        }catch(eDiceFix){}
+      var playId=r.playId||('dice_'+Date.now());
+      // Prefer the already-registered progressive assignment for this roll (reload-safe).
+      var task=findGameTaskBySession('dice', playId);
+      if(!task || isInactiveGameTaskStatus(task.status)){
+        task=assignGameTask(buildDiceAssignmentOpts(r, playId));
       }
-      window.__pendingDicePublish={playId:r.playId||'',at:Date.now()};
+      // Restore publication proof if a prior shared spawn polluted this roll into confess/self-confirm.
+      if(task){
+        task=sanitizeDiceAssignmentInPlace(Object.assign({}, task, buildDiceAssignmentOpts(r, playId), {id:task.id, sessionId:playId, status:task.status||'assigned'}))||task;
+      }
+      window.__pendingDiceChallengeId=null;
+      window.__pendingDicePublish={playId:playId,at:Date.now(),taskId:task&&task.id||''};
       openGameTaskPublish(task);
     }
     window.publishDiceProof=publishDiceProof;
