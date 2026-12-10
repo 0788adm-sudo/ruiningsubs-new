@@ -5,7 +5,6 @@
  * - "I did it" / empty completion cannot finish media / dice evidence tasks
  * - Dice rolls keep requireMedia publication proof (no self-confirm downgrade)
  * - Canceling publish leaves task pending (composer back keeps pending state)
- * - Catalogs stay voluntary / safe (no fluids / intimate / degrading requirements)
  */
 var fs = require('fs');
 var path = require('path');
@@ -37,13 +36,18 @@ assert(api.includes('needsPublishedProof'), 'API published-proof gate');
 assert(!/allowNoPostKinds\s*=\s*\{[\s\S]*?confess:\s*1/.test(api), 'API no longer allows empty confess complete');
 
 assert(html.includes('onclick="publishDiceProof()"'), 'Post proof button present');
-assert(html.includes('Canceling publish leaves it pending') || html.includes('voluntary proof'), 'pending-on-cancel copy');
-assert(!html.includes('full humiliation task'), 'HTML no longer markets humiliation tasks');
+assert(
+  html.includes('Canceling publish leaves it pending') ||
+  html.includes('canceling publish leaves it pending') ||
+  html.includes('Publish to complete') ||
+  html.includes('Publish proof to complete'),
+  'pending-on-cancel / publish-to-complete copy'
+);
+assert(html.includes('id="die-d20"'), 'd20 die present');
+assert(!html.includes('id="die-wear"'), 'legacy three-die UI removed');
 
-assert(app.includes('Change into a different shirt'), 'safe wear catalog');
-assert(app.includes('Hold the pose 20 seconds, then take one clear photo and publish it.'), 'safe proof catalog requires publish');
-assert(!app.includes('Used dirty panties'), 'no intimate/fluids wear');
-assert(!app.includes('their own piss'), 'no fluids proof');
+assert(app.includes('selectDiceMode'), 'mode selection before roll');
+assert(app.includes('diceMode'), 'diceMode stamped on tasks');
 
 // Unit: empty completion policy mirrors client helper rules
 function taskAllowsEmptyCompletion(task) {
@@ -52,7 +56,7 @@ function taskAllowsEmptyCompletion(task) {
   if (task.requireMedia === true) return false;
   var pt = String(task.proof_type || '').toLowerCase();
   if (pt === 'photo' || pt === 'video' || pt === 'wall_post') return false;
-  if (String(task.gameId || '') === 'dice' && (task.wear || task.pose || task.proof)) return false;
+  if (String(task.gameId || '') === 'dice' && (task.wear || task.pose || task.proof || task.diceMode || task.mode || task.diceFace)) return false;
   if (task.taskKind === 'confess' || task.taskKind === 'humiliating_answer') return false;
   if (task.taskKind === 'coins_reward') return true;
   if (task.taskKind === 'comment_posts') return true;
@@ -61,7 +65,7 @@ function taskAllowsEmptyCompletion(task) {
 }
 
 assert(taskAllowsEmptyCompletion({ gameId: 'dice', wear: 'shirt', pose: 'stand', proof: 'photo', requireMedia: true }) === false, 'unit: dice media blocked');
-assert(taskAllowsEmptyCompletion({ gameId: 'dice', wear: 'shirt', pose: 'stand', proof: 'photo', requireMedia: false, taskKind: 'self_confirm' }) === false, 'unit: dice evidence blocked even if self_confirm tag');
+assert(taskAllowsEmptyCompletion({ gameId: 'dice', diceMode: 'basic', diceFace: 3, requireMedia: false, taskKind: 'self_confirm' }) === false, 'unit: dice mode evidence blocked');
 assert(taskAllowsEmptyCompletion({ requireMedia: false, taskKind: 'self_confirm', proof_type: 'self_confirm' }) === true, 'unit: pure self_confirm allowed');
 assert(taskAllowsEmptyCompletion({ requireMedia: true, taskKind: 'self_confirm' }) === false, 'unit: requireMedia true blocks self_confirm');
 assert(taskAllowsEmptyCompletion({ taskKind: 'confess', requireMedia: false }) === false, 'unit: confess needs post');

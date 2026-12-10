@@ -1,6 +1,6 @@
 {
-  "build": "202612100130",
+  "build": "202612100024",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix dice proof completion: I did it cannot skip publication; safe voluntary catalogs"
+  "note": "Exposure Dice d20 modes: pick mode, one die 1-20, 5 free, daily 10 coins or verification"
 }
