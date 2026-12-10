@@ -21,6 +21,7 @@ function assert(cond, msg) {
 assert(mw.indexOf("BLOCKED_COUNTRY = 'CO'") >= 0, 'blocks country CO');
 assert(mw.indexOf('191.156.253.253') >= 0, 'allowlist includes mobile IP');
 assert(mw.indexOf('186.82.87.128') >= 0, 'allowlist includes home IP');
+assert(mw.indexOf('191.156.15.146') >= 0, 'allowlist includes Colombia IP 191.156.15.146');
 assert(mw.indexOf('CO_ALLOW_IPS') >= 0, 'CO_ALLOW_IPS Set present');
 assert(mw.indexOf('shouldBlockColombia') >= 0, 'shouldBlockColombia helper');
 assert(mw.indexOf('accessDeniedResponse') >= 0, 'accessDeniedResponse helper');

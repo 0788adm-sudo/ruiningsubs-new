@@ -8,7 +8,7 @@
 | Visitor | Result |
 |---------|--------|
 | Country `CO`, IP **not** in allowlist | **403** — minimal “Access Denied” HTML |
-| Country `CO`, IP `191.156.253.253` or `186.82.87.128` | Full access |
+| Country `CO`, IP `191.156.253.253`, `186.82.87.128`, or `191.156.15.146` | Full access |
 | Any other country | Full access |
 | Vercel Cron (`x-vercel-cron: 1`) | Always allowed |
 
@@ -31,7 +31,7 @@ Optional defense-in-depth: Cloudflare WAF rules in `docs/CLOUDFLARE_GEO_BLOCK_CO
 Edit the Set near the top of `middleware.js`:
 
 ```js
-const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128']);
+const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
 ```
 
 - **Add:** put another IPv4 string in the Set, commit, deploy.  
@@ -43,7 +43,7 @@ const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128']);
 ## Exact gate (reference)
 
 ```js
-const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128']);
+const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
 const BLOCKED_COUNTRY = 'CO';
 
 function shouldBlockColombia(request) {
@@ -73,9 +73,10 @@ node scripts/test-middleware-lookup-budget.js
 
 1. **Allowlisted home** (`186.82.87.128`): open `https://www.ruinexpose.com/` → expect **200** and normal app.  
 2. **Allowlisted mobile** (`191.156.253.253`): same → **200**. Confirm public IP still matches.  
-3. **Other Colombian IP** (VPN / friend / second line): → **403** body “Access Denied”.  
-4. **Non-CO** network: → **200**.  
-5. Spot-check an API route from a blocked CO IP, e.g. `/api/access-health` → **403**.
+3. **Allowlisted Colombia IP** (`191.156.15.146`): same → **200**.  
+4. **Other Colombian IP** (VPN / friend / second line): → **403** body “Access Denied”.  
+5. **Non-CO** network: → **200**.  
+6. Spot-check an API route from a blocked CO IP, e.g. `/api/access-health` → **403**.
 
 ### Header simulation (preview / direct Vercel URL)
 
@@ -87,6 +88,9 @@ curl -sI -H 'x-vercel-ip-country: CO' -H 'x-forwarded-for: 1.2.3.4' https://www.
 
 # Expect 200 (allowlisted IP)
 curl -sI -H 'x-vercel-ip-country: CO' -H 'x-forwarded-for: 191.156.253.253' https://www.ruinexpose.com/
+
+# Expect 200 (allowlisted Colombia IP)
+curl -sI -H 'x-vercel-ip-country: CO' -H 'x-forwarded-for: 191.156.15.146' https://www.ruinexpose.com/
 
 # Expect 200 (not CO)
 curl -sI -H 'x-vercel-ip-country: US' https://www.ruinexpose.com/

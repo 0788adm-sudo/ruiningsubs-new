@@ -1,5 +1,5 @@
 // Edge gate:
-// 1) Block Colombia (CO) except two allowlisted IPs — every route.
+// 1) Block Colombia (CO) except allowlisted IPs — every route.
 // 2) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
 // Never 410 an active post: lookup failures fall through to the SPA.
 import { rewrite } from '@vercel/edge';
@@ -14,7 +14,7 @@ const SUPABASE_ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 
 /** Colombian IPs allowed through the CO country block. Edit this Set to add/remove. */
-const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128']);
+const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
 
 const BLOCKED_COUNTRY = 'CO';
 

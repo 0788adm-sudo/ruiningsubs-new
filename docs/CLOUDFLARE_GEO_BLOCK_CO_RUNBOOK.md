@@ -9,12 +9,13 @@
 
 ## 1. Objective
 
-Block visitors whose country code is **CO**, except these two public IPv4 addresses:
+Block visitors whose country code is **CO**, except these public IPv4 addresses:
 
 | Role | IPv4 |
 |------|------|
 | Home internet | `186.82.87.128` |
 | Mobile data | `191.156.253.253` |
+| Colombia allow | `191.156.15.146` |
 
 All other countries remain allowed. No fingerprinting. No extra personal data collection.
 
@@ -89,7 +90,19 @@ In **Security → Security rules → Custom rules** for zone `ruinexpose.com`, c
 - **Action:** **Skip** → select **All remaining custom rules**
 - **Enabled:** Yes (when activating)
 
-### Rule 3 — Block Colombia
+### Rule 3 — Allow Colombia IP (Skip remaining custom rules)
+
+- **Name:** `allow-colombia-191-156-15-146`
+- **Expression:**
+
+```txt
+(ip.src eq 191.156.15.146)
+```
+
+- **Action:** **Skip** → select **All remaining custom rules**
+- **Enabled:** Yes (when activating)
+
+### Rule 4 — Block Colombia
 
 - **Name:** `block-country-co`
 - **Expression:**
@@ -101,9 +114,9 @@ In **Security → Security rules → Custom rules** for zone `ruinexpose.com`, c
 - **Action:** **Block** (HTTP 403)
 - **Enabled:** Yes (when activating)
 
-### Implicit Rule 4 — Allow everyone else
+### Implicit Rule 5 — Allow everyone else
 
-No rule needed. Requests that do not match Rules 1–3 continue normally (other countries allowed).
+No rule needed. Requests that do not match Rules 1–4 continue normally (other countries allowed).
 
 ### Why Skip (not IP Access “Allow”)
 
@@ -111,10 +124,10 @@ IP Access Rules with **Allow** bypass custom rules **and** broader WAF/rate-limi
 
 ### Optional single-rule equivalent
 
-If you prefer one atomic rule instead of three:
+If you prefer one atomic rule instead of four:
 
 ```txt
-(ip.src.country eq "CO" and not ip.src in {186.82.87.128 191.156.253.253})
+(ip.src.country eq "CO" and not ip.src in {186.82.87.128 191.156.253.253 191.156.15.146})
 ```
 
 Action: **Block**. Behavior matches the ordered set above.
@@ -124,8 +137,8 @@ Action: **Block**. Behavior matches the ordered set above.
 Because the admin IPs are **not permanent**:
 
 1. Create an IP list (Account → Configurations → Lists), e.g. `ruinexpose_admin_co_allow`.
-2. Put both IPv4s in the list.
-3. Replace Rules 1–2 with one Skip rule:
+2. Put all allowlisted IPv4s in the list.
+3. Replace Rules 1–3 with one Skip rule:
 
 ```txt
 (ip.src in $ruinexpose_admin_co_allow)
@@ -138,16 +151,17 @@ Updating the list is then the only change when home/mobile IPs rotate.
 ## 5. Safe activation sequence (admin)
 
 1. Confirm you can open `https://dash.cloudflare.com` (independent of the site).
-2. Create Rules 1 and 2 **first**, leave Rule 3 **disabled** or create Rule 3 last.
+2. Create Rules 1–3 **first**, leave Rule 4 **disabled** or create Rule 4 last.
 3. From **home** (`186.82.87.128`): open `https://www.ruinexpose.com/` → expect **200**.
 4. From **mobile data** (`191.156.253.253`): same check → expect **200**. Confirm public IP still matches (carrier NAT changes).
-5. Enable Rule 3 (`block-country-co`).
-6. From a **different Colombian IP** (not the two allowlisted): expect **403** / Cloudflare block page.
-7. From a **non-CO** network (VPN abroad or friend abroad): expect **200**.
-8. Confirm dashboard still opens.
-9. Keep this runbook bookmarked for rollback (§7).
+5. From **Colombia allow** (`191.156.15.146`): same check → expect **200**.
+6. Enable Rule 4 (`block-country-co`).
+7. From a **different Colombian IP** (not the allowlisted ones): expect **403** / Cloudflare block page.
+8. From a **non-CO** network (VPN abroad or friend abroad): expect **200**.
+9. Confirm dashboard still opens.
+10. Keep this runbook bookmarked for rollback (§7).
 
-Do **not** enable Rule 3 before steps 3–4 succeed.
+Do **not** enable Rule 4 before steps 3–5 succeed.
 
 ---
 
@@ -157,6 +171,7 @@ Do **not** enable Rule 3 before steps 3–4 succeed.
 |-------|----------|
 | Home IP exempt | `200` on `/` and normal app shell |
 | Mobile IP exempt | `200` on `/` and normal app shell |
+| Colombia allow IP (`191.156.15.146`) exempt | `200` on `/` and normal app shell |
 | Other CO IP | `403` (or CF block) on `/` |
 | Non-CO visitor | `200` |
 | Cloudflare dashboard | Reachable |
@@ -169,7 +184,7 @@ Agent-side probe (from non-CO egress only):
 node scripts/verify-cf-geo-block-co.js
 ```
 
-That script **cannot** prove CO blocking or the two IP exceptions by itself. It only confirms the public site still answers from the agent’s location and prints the manual checklist.
+That script **cannot** prove CO blocking or the allowlisted IP exceptions by itself. It only confirms the public site still answers from the agent’s location and prints the manual checklist.
 
 ---
 
@@ -180,7 +195,7 @@ Any one of these restores worldwide access including Colombia:
 ### Fastest (dashboard)
 
 1. Open **Security → Security rules**.
-2. Toggle **Off** on `block-country-co` (Rule 3).  
+2. Toggle **Off** on `block-country-co` (Rule 4).  
    Leave Skip rules as-is or disable them too.
 
 ### Delete
@@ -199,14 +214,14 @@ curl -X PATCH "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/ru
 
 Or disable the entire custom ruleset entry for that rule via the dashboard in one click.
 
-**Practice:** Before first activation, create Rule 3 **disabled**, confirm you can find the Off toggle in under 30 seconds.
+**Practice:** Before first activation, create Rule 4 **disabled**, confirm you can find the Off toggle in under 30 seconds.
 
 ---
 
 ## 8. Updating rotating IPs
 
 1. Discover current public IPv4 (from the device that must stay allowed).
-2. Edit Rule 1 / Rule 2 expressions, **or** update the IP list `$ruinexpose_admin_co_allow`.
+2. Edit Rule 1 / Rule 2 / Rule 3 expressions, **or** update the IP list `$ruinexpose_admin_co_allow`.
 3. Re-test from that network before relying on it.
 4. Remove stale IPs promptly so they do not remain allowlisted.
 
