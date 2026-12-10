@@ -26,9 +26,16 @@ function assert(c, m) {
 
 assert(app.includes('function taskAllowsEmptyCompletion'), 'taskAllowsEmptyCompletion helper');
 assert(app.includes('Never downgrade Exposure Dice evidence'), 'dice enricher blocks self-confirm');
-assert(app.includes("proof_type:'wall_post'"), 'dice tasks stamp wall_post proof type');
+assert(
+  app.includes('buildDiceAssignmentOpts') || app.includes("proof_type:'wall_post'") || app.includes('proof_type:proofType'),
+  'dice tasks stamp catalog proof_type'
+);
 assert(app.includes('This challenge requires publication proof — review and publish first'), 'I did it redirects to publish');
-assert(app.includes('Restore publication proof if a prior shared spawn polluted'), 'publishDiceProof restores media task');
+assert(
+  app.includes('Restore publication proof if a prior shared spawn polluted') ||
+  app.includes('sanitizeDiceAssignmentInPlace'),
+  'publishDiceProof restores media task'
+);
 assert(app.includes("gameId||'')==='dice'") || app.includes('gameId||\'\')===\'dice\''), 'dice-specific empty-completion block');
 
 assert(api.includes('isDiceEvidence'), 'API dice evidence gate');

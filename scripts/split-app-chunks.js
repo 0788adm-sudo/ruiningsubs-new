@@ -91,7 +91,7 @@ var html = fs.readFileSync(htmlPath, 'utf8');
 html = html.replace(/content="20\d{10}"/g, 'content="' + BUILD + '"');
 html = html.replace(/window\.__RS_APP_BUILD='20\d{10}'/g, "window.__RS_APP_BUILD='" + BUILD + "'");
 html = html.replace(/var BUILD='20\d{10}'/, "var BUILD='" + BUILD + "'");
-var chunkArr = names.map(function (n) { return '"/' + n + '"'; }).join(', ');
+var chunkArr = ['"/dice-modes.js"'].concat(names.map(function (n) { return '"/' + n + '"'; })).join(', ');
 html = html.replace(/var CHUNKS=\[[^\]]+\]/, 'var CHUNKS=[' + chunkArr + ']');
 fs.writeFileSync(htmlPath, html);
 

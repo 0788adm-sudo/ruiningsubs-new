@@ -1,6 +1,6 @@
 {
-  "build": "202612100024",
+  "build": "202612100050",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Exposure Dice d20 modes: pick mode, one die 1-20, 5 free, daily 10 coins or verification"
+  "note": "Exposure Dice logic rebuild: shuffle bag per mode, catalog proof_type forms, 15-cap, daily completed-only"
 }
