@@ -2,5 +2,5 @@
   "build": "202612100220",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Exposure Dice logic rebuild: shuffle bag per mode, catalog proof_type forms, 15-cap, daily completed-only"
+  "note": "Fix roulette/dice task routing: per-game 15-slot lists, no cross-type publish/comment/confess redirects"
 }
