@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612102400"/>
+  <meta name="rs-app-build" content="202612102430"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612102400';
+  window.__RS_APP_BUILD='202612102430';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1084,25 +1084,69 @@
     #wall-prints-public .wall-prints-sub{
       font-size:13px;color:#cfcfd6;line-height:1.4;margin:0 0 12px
     }
-    /* PRINTS: phone = one under another; PC = rows of 2 independent cards */
+    /* PRINTS rails: mobile swipe carousel; PC grid */
+    #wall-prints-public .pe-jobs-rail,
+    #panel-print-dirty .pe-jobs-rail{
+      position:relative;margin:0 0 14px
+    }
     #wall-prints-public .wall-prints-stack{
-      display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0 0 14px
+      display:flex;flex-direction:row;gap:12px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+      scroll-snap-type:x mandatory;scrollbar-width:thin;padding:2px 2px 10px;margin:0
+    }
+    #wall-prints-public .wall-prints-stack .pe-job-card{
+      flex:0 0 min(78vw,300px);width:min(78vw,300px);scroll-snap-align:start
     }
     @media(min-width:720px){
       #wall-prints-public .wall-prints-stack{
-        grid-template-columns:repeat(2,minmax(0,1fr));gap:16px
+        display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;overflow:visible;
+        scroll-snap-type:none;padding:0
       }
+      #wall-prints-public .wall-prints-stack .pe-job-card{
+        flex:none;width:auto;min-width:0;scroll-snap-align:unset
+      }
+      #wall-prints-public .pe-rail-nav,
+      #panel-print-dirty .pe-rail-nav{display:none!important}
     }
-    #wall-prints-public .pe-job-card{
-      width:100%;min-width:0;flex:none;background:#121214;border:1px solid #2a2a32;border-radius:16px;overflow:hidden;
+    #wall-prints-public .pe-job-card,
+    #panel-print-dirty .pe-job-card{
+      min-width:0;background:#121214;border:1px solid #2a2a32;border-radius:16px;overflow:hidden;
       display:flex;flex-direction:column;box-shadow:0 8px 22px rgba(0,0,0,.28)
     }
-    #wall-prints-public .pe-job-media{position:relative;display:block;width:100%;aspect-ratio:16/10;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden}
-    #wall-prints-public .pe-job-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0c10;z-index:1}
-    #wall-prints-public .pe-job-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:2}
-    #wall-prints-public .pe-job-card:not(.is-playing) .pe-job-video{opacity:0;pointer-events:none}
-    #wall-prints-public .pe-job-card.is-playing .pe-job-video{opacity:1;pointer-events:auto;z-index:4}
-    #wall-prints-public .pe-job-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.28);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:3;pointer-events:none}
+    /* 3:4 shell — full video visible inside (no crop) */
+    #wall-prints-public .pe-job-media,
+    #panel-print-dirty .pe-job-media{
+      position:relative;display:block;width:100%;aspect-ratio:3/4;padding:0;border:0;background:#0a0a0c;cursor:pointer;overflow:hidden
+    }
+    #wall-prints-public .pe-job-poster,
+    #panel-print-dirty .pe-job-poster{
+      position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;background:#0a0a0c;z-index:1
+    }
+    #wall-prints-public .pe-job-video,
+    #panel-print-dirty .pe-job-video{
+      position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;background:#000;z-index:2
+    }
+    #wall-prints-public .pe-job-card:not(.is-playing) .pe-job-video,
+    #panel-print-dirty .pe-job-card:not(.is-playing) .pe-job-video{opacity:0;pointer-events:none}
+    #wall-prints-public .pe-job-card.is-playing .pe-job-video,
+    #panel-print-dirty .pe-job-card.is-playing .pe-job-video{opacity:1;pointer-events:auto;z-index:4}
+    #wall-prints-public .pe-job-play,
+    #panel-print-dirty .pe-job-play{
+      position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;
+      background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.28);color:#fff;display:flex;align-items:center;
+      justify-content:center;font-size:16px;z-index:3;pointer-events:none
+    }
+    .pe-rail-nav{
+      position:absolute;top:42%;transform:translateY(-50%);z-index:8;
+      width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.18);
+      background:rgba(0,0,0,.72);color:#fff;font-size:16px;font-weight:900;cursor:pointer;
+      display:flex;align-items:center;justify-content:center;
+      touch-action:manipulation;-webkit-tap-highlight-color:transparent
+    }
+    .pe-rail-prev{left:4px}
+    .pe-rail-next{right:4px}
+    .pe-rail-nav:active{transform:translateY(-50%) scale(.96)}
+    #wall-prints-public .pe-job-meta-open,
+    #panel-print-dirty .pe-job-meta-open{cursor:pointer}
     /* Print emblem inside video — same idea as game-origin badges */
     .print-origin-badge,
     #wall-prints-public .print-origin-badge,
@@ -4941,24 +4985,40 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     #panel-print-dirty .pe-card{background:#121214;border:1px solid #2a2a32;border-radius:14px;padding:14px}
     #panel-print-dirty .pe-muted{color:#9a9aa3}
     #panel-print-dirty .pe-jobs-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
-    #panel-print-dirty .pe-jobs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    @media(min-width:720px){
-      #panel-print-dirty .pe-jobs-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    #panel-print-dirty .pe-jobs-grid{
+      display:flex;flex-direction:row;gap:12px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+      scroll-snap-type:x mandatory;scrollbar-width:thin;padding:2px 2px 10px;margin:0
     }
-    #panel-print-dirty .pe-job-card{background:#121214;border:1px solid #2a2a32;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
-    #panel-print-dirty .pe-job-media{position:relative;display:block;width:100%;aspect-ratio:1/1;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden}
-    #panel-print-dirty .pe-job-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0c10;z-index:1;transition:opacity .2s ease}
+    #panel-print-dirty .pe-jobs-grid .pe-job-card{
+      flex:0 0 min(78vw,300px);width:min(78vw,300px);scroll-snap-align:start
+    }
+    @media(min-width:720px){
+      #panel-print-dirty .pe-jobs-grid{
+        display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;overflow:visible;
+        scroll-snap-type:none;padding:0
+      }
+      #panel-print-dirty .pe-jobs-grid .pe-job-card{
+        flex:none;width:auto;min-width:0;scroll-snap-align:unset
+      }
+    }
     #panel-print-dirty .pe-job-poster-fallback{background:linear-gradient(160deg,#2a2a32,#121216 55%,#1a1a20);display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px}
     #panel-print-dirty .pe-job-poster-fallback::after{content:"PRINT";font-size:11px;font-weight:900;letter-spacing:2px;color:rgba(245,197,24,.7)}
-    #panel-print-dirty .pe-job-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:2}
-    #panel-print-dirty .pe-job-card:not(.is-playing) .pe-job-video{opacity:0;pointer-events:none}
-    #panel-print-dirty .pe-job-card.is-playing .pe-job-video{opacity:1;pointer-events:auto;z-index:4}
-    #panel-print-dirty .pe-job-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.28);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:3;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.35)}
     #panel-print-dirty .pe-job-error{position:absolute;left:8px;right:8px;bottom:8px;z-index:5;background:rgba(0,0,0,.78);border:1px solid #2a2a32;border-radius:10px;padding:8px 10px;font-size:11px;color:#cfcfd6;text-align:center}
     #panel-print-dirty .pe-job-retry{color:#f5c518;font-weight:800;text-decoration:underline;cursor:pointer;margin-left:4px}
-    #panel-print-dirty .pe-job-meta{padding:8px 10px 10px}
+    #panel-print-dirty .pe-job-meta{padding:8px 10px 6px}
     #panel-print-dirty .pe-job-title{font-size:12px;font-weight:700;line-height:1.3;color:#ececef;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     #panel-print-dirty .pe-job-views{font-size:11px;color:#7a7a86;margin-top:4px}
+    #panel-print-dirty .pe-job-acts.nf-compact-acts{
+      display:flex!important;align-items:center;justify-content:space-between;gap:4px;
+      padding:0 8px 10px!important;margin:0!important;flex-wrap:nowrap
+    }
+    #panel-print-dirty .pe-job-acts .nf-compact-act{
+      flex:1 1 0;min-width:0;min-height:34px!important;max-height:36px;padding:4px 2px!important;margin:0!important;
+      border-radius:8px!important;font-size:11px!important;font-weight:800!important;letter-spacing:0!important;line-height:1!important;
+      background:rgba(255,255,255,.04)!important;border:1px solid rgba(255,255,255,.08)!important;color:#cfcfd6!important;
+      display:inline-flex!important;align-items:center;justify-content:center;gap:3px;white-space:nowrap;
+      -webkit-tap-highlight-color:transparent;touch-action:manipulation
+    }
     #panel-print-dirty .pe-jobs-empty{color:#7a7a86;font-size:13px;padding:12px 0}
     #panel-print-dirty .pe-view-all{width:100%;margin-top:10px;display:none}
     #panel-print-dirty .pe-how-list{display:flex;flex-direction:column;gap:8px}
@@ -6776,7 +6836,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612102400';
+    window.__RS_APP_BUILD='202612102430';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6831,8 +6891,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612102400';
-    var CHUNKS=["/dice-modes.js", "/app.202612102400.p0.js", "/app.202612102400.p1.js", "/app.202612102400.p2.js", "/app.202612102400.p3.js", "/app.202612102400.p4.js", "/app.202612102400.p5.js", "/app.202612102400.p6.js", "/app.202612102400.p7.js", "/app.202612102400.p8.js"];
+    var BUILD='202612102430';
+    var CHUNKS=["/dice-modes.js", "/app.202612102430.p0.js", "/app.202612102430.p1.js", "/app.202612102430.p2.js", "/app.202612102430.p3.js", "/app.202612102430.p4.js", "/app.202612102430.p5.js", "/app.202612102430.p6.js", "/app.202612102430.p7.js", "/app.202612102430.p8.js"];
 
     function paintEntered(){
       try{

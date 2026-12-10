@@ -54,6 +54,8 @@ ok('wall prints after confessions in duo', html.indexOf('id="wall-confessions-co
 ok('GET PRINTED CTAs present', html.indexOf('btn-wall-get-printed') >= 0 && html.indexOf('btn-pe-get-printed') >= 0);
 ok('PRINTS chip present', html.indexOf('data-wall-filter="prints"') >= 0);
 ok('prints stack/grid CSS', html.indexOf('wall-prints-stack') >= 0 && html.indexOf('grid-template-columns:repeat(2') >= 0);
+ok('prints 3:4 contain media', html.indexOf('aspect-ratio:3/4') >= 0 && /#wall-prints-public \.pe-job-video[\s\S]*?object-fit:contain/.test(html));
+ok('prints mobile carousel CSS', html.indexOf('pe-jobs-rail') >= 0 && html.indexOf('scroll-snap-type:x mandatory') >= 0);
 ok('prints mode hides card feed', html.indexOf('wall-prints-mode') >= 0 && html.indexOf('#explore-normal-posts{display:none') >= 0);
 ok('print origin badge CSS', html.indexOf('print-origin-badge') >= 0);
 ok('print card interaction acts CSS', html.indexOf('pe-job-acts') >= 0);
@@ -108,8 +110,11 @@ ok('wall print jobs use vertical stack', app.indexOf("renderPrintJobsInto(wallBo
 ok('no horizontal wall prints scroll layout', app.indexOf("renderPrintJobsInto(wallBox, list, 'scroll')") < 0 && app.indexOf("wall-prints-scroll") < 0);
 ok('print pay panel helper', app.indexOf('function openPrintPayPanel') >= 0 && app.indexOf('window.openPrintPayPanel=openPrintPayPanel') >= 0);
 ok('print badge inside video cards', app.indexOf('print-origin-badge') >= 0 && app.indexOf('data-open-print-badge') >= 0);
-ok('wall print cards interactive acts', app.indexOf("interactive:interactive") >= 0 && app.indexOf('pe-job-acts nf-compact-acts') >= 0);
+ok('wall print cards interactive acts', app.indexOf('pe-job-acts nf-compact-acts') >= 0);
 ok('print cards have like hot comment share', app.indexOf('data-nf-compact-hot="1"') >= 0 && app.indexOf("pe-job-share") >= 0 && app.indexOf("sharePost && sharePost") >= 0);
+ok('text opens print post', app.indexOf('function openPrintJobPost') >= 0 && app.indexOf('pe-job-meta-open') >= 0);
+ok('print jobs rail + next arrow', app.indexOf('pe-jobs-rail') >= 0 && app.indexOf('data-pe-rail="next"') >= 0);
+ok('print jobs newest first sort', app.indexOf('printJobCreatedMs(b)-printJobCreatedMs(a)') >= 0);
 
 var videosApi = read('api/videos.js');
 ok('videos API has print public allowlist', videosApi.indexOf('PRINT_PUBLIC_POST_IDS') >= 0 && videosApi.indexOf('3235') >= 0 && videosApi.indexOf('37602') >= 0 && videosApi.indexOf('59996') >= 0);

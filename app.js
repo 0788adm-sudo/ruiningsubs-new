@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612102400 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
+/* Ruinexpose app bundle build 202612102430 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102430';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7375,7 +7375,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
       if(!src)return '';
       p=p||{};
       opts=opts||{};
-      var interactive=!!opts.interactive;
       poster=String(poster||'').trim();
       try{if(typeof publicMediaUrl==='function') poster=publicMediaUrl(poster)||poster}catch(e){}
       if(poster && typeof isVideoUrl==='function' && isVideoUrl(poster)) poster='';
@@ -7389,26 +7388,28 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
       // Emblem inside the video (same role as game-origin badges) → pay-for-print panel.
       var printBadge='<button type="button" class="print-origin-badge" data-open-print-badge="1" aria-label="Get printed — open pay panel" onclick="event.preventDefault();event.stopPropagation();openPrintPayPanel(event)">🖨 Print</button>';
       var likesN=0, hotN=0, cmtN=0, likedMine=false, alreadyHot=false;
-      if(interactive && pid){
+      if(pid){
         try{likesN=Number(p.likes||0)||(typeof countUniqueLikers==='function'?countUniqueLikers(p.likedBy,p.reactions):0)||0}catch(e){likesN=Number(p.likes||0)||0}
         try{hotN=typeof postHotCount==='function'?postHotCount(p):Number(p.hotCount||0)||0}catch(e){hotN=Number(p.hotCount||0)||0}
         try{cmtN=Number(p.commentCount||p.comments||p.comments_count||0)||0}catch(e){cmtN=0}
         try{likedMine=!!getMyReaction(p)}catch(e){}
         try{alreadyHot=typeof iAlreadyHotted==='function'&&iAlreadyHotted(pid)}catch(e){}
       }
-      var acts=interactive
-        ? ('<div class="pe-job-acts nf-compact-acts" role="group" aria-label="Print post interactions">'
-          +'<button type="button" class="btn btn-like nf-compact-act'+(likedMine?' on liked':'')+'" data-pid="'+esc(pid)+'" aria-label="Like" aria-pressed="'+(likedMine?'true':'false')+'">'
-          +'❤️ <span data-likes-id="'+esc(pid)+'">'+likesN+'</span></button>'
-          +'<button type="button" class="btn btn-hot nf-compact-act'+(alreadyHot?' on':'')+'" data-nf-id="'+esc(pid)+'" data-nf-compact-hot="1" aria-label="Hot" aria-pressed="'+(alreadyHot?'true':'false')+'">'
-          +'🔥 <span data-hot-id="'+esc(pid)+'">'+hotN+'</span></button>'
-          +'<button type="button" class="btn nf-compact-act nf-feed-comment" data-nf-act="comment" data-nf-id="'+esc(pid)+'" aria-label="Comments">'
-          +'💬 <span data-comments-id="'+esc(pid)+'">'+cmtN+'</span></button>'
-          +'<button type="button" class="btn nf-compact-act pe-job-share" data-nf-act="share" data-nf-id="'+esc(pid)+'" aria-label="Share" onclick="event.preventDefault();event.stopPropagation();sharePost && sharePost(\''+String(pid).replace(/'/g,'')+'\')">'
-          +'↗ Share</button>'
-          +'</div>')
+      // Interaction row on Wall PRINTS and /print completed jobs.
+      var acts='<div class="pe-job-acts nf-compact-acts" role="group" aria-label="Print post interactions">'
+        +'<button type="button" class="btn btn-like nf-compact-act'+(likedMine?' on liked':'')+'" data-pid="'+esc(pid)+'" aria-label="Like" aria-pressed="'+(likedMine?'true':'false')+'">'
+        +'❤️ <span data-likes-id="'+esc(pid)+'">'+likesN+'</span></button>'
+        +'<button type="button" class="btn btn-hot nf-compact-act'+(alreadyHot?' on':'')+'" data-nf-id="'+esc(pid)+'" data-nf-compact-hot="1" aria-label="Hot" aria-pressed="'+(alreadyHot?'true':'false')+'">'
+        +'🔥 <span data-hot-id="'+esc(pid)+'">'+hotN+'</span></button>'
+        +'<button type="button" class="btn nf-compact-act nf-feed-comment" data-nf-act="comment" data-nf-id="'+esc(pid)+'" aria-label="Comments">'
+        +'💬 <span data-comments-id="'+esc(pid)+'">'+cmtN+'</span></button>'
+        +'<button type="button" class="btn nf-compact-act pe-job-share" data-nf-act="share" data-nf-id="'+esc(pid)+'" aria-label="Share" onclick="event.preventDefault();event.stopPropagation();sharePost && sharePost(\''+String(pid).replace(/'/g,'')+'\')">'
+        +'↗ Share</button>'
+        +'</div>';
+      var metaOpen=pid
+        ? (' role="link" tabindex="0" onclick="event.preventDefault();event.stopPropagation();openPrintJobPost('+jsId(pid)+')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();event.stopPropagation();openPrintJobPost('+jsId(pid)+')}"')
         : '';
-      return '<article class="pe-job-card'+(interactive?' pe-job-card-interactive':'')+'" data-pid="'+esc(pid)+'" data-src="'+esc(src)+'" data-poster="'+esc(poster)+'">'
+      return '<article class="pe-job-card pe-job-card-interactive" data-pid="'+esc(pid)+'" data-src="'+esc(src)+'" data-poster="'+esc(poster)+'">'
         +'<div class="pe-job-media" role="button" tabindex="0" aria-label="Play completed print video" onclick="if(!event.target.closest(\'.print-origin-badge\')&&!this.parentNode.classList.contains(\'is-playing\'))activatePrintJobVideo(this.parentNode)" onkeydown="if((event.key===\'Enter\'||event.key===\' \')&&!this.parentNode.classList.contains(\'is-playing\')){event.preventDefault();activatePrintJobVideo(this.parentNode)}">'
         +posterHtml
         +'<video class="pe-job-video" playsinline webkit-playsinline preload="none" controlslist="nodownload"'+(poster?' poster="'+esc(poster)+'"':'')+'></video>'
@@ -7416,12 +7417,50 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
         +printBadge
         +'<span class="pe-job-error" hidden><span class="pe-job-error-text">Could not play</span> <span class="pe-job-retry" onclick="event.stopPropagation();retryPrintJobVideo(this)">Retry</span></span>'
         +'</div>'
-        +'<div class="pe-job-meta">'
+        +'<div class="pe-job-meta pe-job-meta-open"'+metaOpen+' aria-label="Open print post">'
         +'<div class="pe-job-title">'+esc(title)+'</div>'
         +'<div class="pe-job-views">'+esc(String(views))+' views</div>'
         +'</div>'
         +acts
         +'</article>';
+    }
+    function openPrintJobPost(id){
+      id=String(id||'');
+      if(!id) return;
+      try{
+        if(typeof setWallFilter==='function') setWallFilter('prints');
+        else wallFilter='prints';
+      }catch(e){}
+      try{if(typeof showPanel==='function') showPanel('wall')}catch(e){}
+      try{openDetail(id)}catch(e){toast('Open post #'+id)}
+    }
+    window.openPrintJobPost=openPrintJobPost;
+    function printJobCreatedMs(it){
+      try{
+        var p=it&&it.p||{};
+        var raw=p.created||p.created_at||p.createdAt||0;
+        if(typeof raw==='number') return raw>1e12?raw:raw*1000;
+        var n=Date.parse(String(raw||''));
+        return isFinite(n)?n:0;
+      }catch(e){return 0}
+    }
+    function wirePrintJobsCarousel(root){
+      if(!root) return;
+      root.querySelectorAll('.pe-jobs-rail').forEach(function(rail){
+        if(rail.__peRailWired) return;
+        rail.__peRailWired=1;
+        var track=rail.querySelector('.wall-prints-stack, .pe-jobs-grid');
+        var next=rail.querySelector('[data-pe-rail="next"]');
+        var prev=rail.querySelector('[data-pe-rail="prev"]');
+        function step(dir){
+          if(!track) return;
+          var card=track.querySelector('.pe-job-card');
+          var w=card?(card.getBoundingClientRect().width+12):Math.max(220, Math.floor(track.clientWidth*0.82));
+          try{track.scrollBy({left:dir*w, behavior:'smooth'})}catch(e){track.scrollLeft+=(dir*w)}
+        }
+        if(next) next.addEventListener('click', function(ev){ev.preventDefault();ev.stopPropagation();step(1)});
+        if(prev) prev.addEventListener('click', function(ev){ev.preventDefault();ev.stopPropagation();step(-1)});
+      });
     }
     // Exact Print Public completed jobs (MasterSan). Backend /api/videos?print_public=1
     // returns only these IDs — no heuristic expansion of other completed work.
@@ -7454,6 +7493,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
           if(u&&images.indexOf(u)<0)images.push(u);
         });
       }catch(e){}
+      var created=0;
+      try{
+        var rawC=row.created_at||row.created||row.createdAt||0;
+        if(typeof rawC==='number') created=rawC>1e12?rawC:rawC*1000;
+        else created=Date.parse(String(rawC||''))||0;
+      }catch(e){created=0}
       var p={
         id:row.id,
         user:user,
@@ -7466,7 +7511,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
         video:src,
         media_url:src,
         poster:poster,
-        views:row.views||0
+        views:row.views||0,
+        likes:row.likes_count||row.likes||0,
+        created:created,
+        created_at:row.created_at||row.created||''
       };
       return {p:p,src:src};
     }
@@ -7479,7 +7527,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
     function renderPrintJobsInto(box, list, layout){
       if(!box) return;
       layout=layout||'grid';
-      var interactive=layout==='stack';
       var html=list.map(function(it){
         var p=it.p||{};
         try{
@@ -7498,18 +7545,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
           title:p.title||p.desc||p.description||'Completed print',
           desc:p.desc||p.description||'',
           views:views
-        }), {interactive:interactive});
+        }), {interactive:true});
       }).join('');
-      if(layout==='stack'){
-        box.innerHTML=html
-          ?('<div class="wall-prints-stack">'+html+'</div>')
-          :'<div class="wall-prints-empty">Print videos from @mastersan appear here.</div>';
-      }else{
-        box.innerHTML=html
-          ?('<div class="pe-jobs-grid">'+html+'</div>')
+      var trackClass=layout==='stack'?'wall-prints-stack':'pe-jobs-grid';
+      if(!html){
+        box.innerHTML=layout==='stack'
+          ?'<div class="wall-prints-empty">Print videos from @mastersan appear here.</div>'
           :'<div class="pe-jobs-empty">Completed print videos appear here when available.</div>';
+        return;
       }
+      box.innerHTML='<div class="pe-jobs-rail" data-pe-layout="'+esc(layout)+'">'
+        +'<button type="button" class="pe-rail-nav pe-rail-prev" data-pe-rail="prev" aria-label="Previous print video">‹</button>'
+        +'<div class="'+trackClass+'">'+html+'</div>'
+        +'<button type="button" class="pe-rail-nav pe-rail-next" data-pe-rail="next" aria-label="Next print video">➡️</button>'
+        +'</div>';
       observePrintJobGallery(box);
+      wirePrintJobsCarousel(box);
     }
     async function loadPrintJobs(opts){
       opts=opts||{};
@@ -7554,7 +7605,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102400';
             &&!(typeof isStoryPost==='function'&&isStoryPost(it.p))
             &&isPrintPublicMasterSan(it.p);
         });
+        // Newest → oldest for mobile swipe and desktop grids.
         list.sort(function(a,b){
+          var db=printJobCreatedMs(b)-printJobCreatedMs(a);
+          if(db) return db;
           return PRINT_PUBLIC_POST_IDS.indexOf(String(a.p.id))-PRINT_PUBLIC_POST_IDS.indexOf(String(b.p.id));
         });
         window.__peJobsAll=list.slice();
