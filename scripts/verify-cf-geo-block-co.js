@@ -4,7 +4,7 @@
  *
  * This script does NOT create or enable WAF rules.
  * From a non-CO egress it only proves the public site still answers.
- * CO allow/block and the two admin IPs must be verified manually
+ * CO allow/block and the admin allowlisted IPs must be verified manually
  * (see docs/CLOUDFLARE_GEO_BLOCK_CO_RUNBOOK.md).
  */
 
@@ -12,7 +12,7 @@
 
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com/';
 const API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
-const ALLOW_IPS = ['186.82.87.128', '191.156.253.253'];
+const ALLOW_IPS = ['186.82.87.128', '191.156.253.253', '191.156.15.146'];
 
 async function fetchHeaders(url) {
   const res = await fetch(url, {
