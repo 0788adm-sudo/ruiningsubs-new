@@ -37,7 +37,7 @@ assert(modes.DICE_DAILY_WINDOW_MS === 12 * 60 * 60 * 1000, '12h window');
 assert(modes.DICE_DAILY_COINS === 10, '10 coin reward');
 
 var basic7 = modes.pickDiceModeRoll('basic', 7);
-assert(basic7.face === 7 && /suelo del baño/.test(basic7.text), 'basic face 7 catalog');
+assert(basic7.face === 7 && /bathroom floor/.test(basic7.text), 'basic face 7 catalog');
 assert(basic7.proof === 'video', 'basic 7 proof video');
 
 assert(html.includes('id="die-d20"'), 'single d20 die in HTML');

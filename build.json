@@ -1,6 +1,6 @@
 {
-  "build": "202612100245",
+  "build": "202612100708",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix sticky PIN publish state + per-game task routing (15 slots each)"
+  "note": "English localization of dice tasks + challenge copy"
 }
