@@ -59,7 +59,11 @@ assert(detailChunk.indexOf('postShowsExtendAction') >= 0, 'detail uses postShows
 assert(/extLed\s*=\s*showExtendBtn\s*\?\s*extendLed\s*:\s*hotLed/.test(detailChunk), 'detail never shows Fire and Add Time together');
 
 assert(app.indexOf("aria-label=\"Add Time\"") >= 0, 'Wall compact Add Time control for eligible games');
-assert(app.indexOf('Eligible timed game pubs → Add Time only') >= 0 || app.indexOf('eligible timed game pubs') >= 0 || app.indexOf('Never show Fire and Add Time') >= 0, 'Fire/Add Time exclusivity documented');
+assert(app.indexOf('Eligible timed game pubs → Add Time only') >= 0 || app.indexOf('eligible timed game pubs') >= 0 || app.indexOf('Never show Fire and Add Time') >= 0 || app.indexOf('Game pubs + timed posts → Add Time') >= 0 || app.indexOf('games pubs always Extend') >= 0 || app.indexOf('if(isGame) return true') >= 0, 'Fire/Add Time exclusivity documented');
+var showAct = sliceFn('postShowsExtendAction');
+assert(showAct.indexOf('if(isGame) return true') >= 0, 'Wall/Feed: all game pubs show Extend (never Hot)');
+assert(app.indexOf("Game pubs never show Hot") >= 0 || app.indexOf("nf-timer-chip\">⏱ +") >= 0, 'Wall head chip uses ⏱ +amount for timeless games');
+assert(app.indexOf("if(isGameCard) return extBtn") >= 0, 'Feed cards: game pubs return Extend only');
 
 assert(api.indexOf('tagsHaveExtendSafetyHold') >= 0, 'API extend refuses held/reported tags');
 assert(api.indexOf('extend_blocked_moderation') >= 0, 'API returns moderation block error');

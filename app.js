@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612102500 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102500';
+/* Ruinexpose app bundle build 202612102545 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102545';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -24801,8 +24801,9 @@ function pendingRouletteTasks(){
     window.postHasGameExtendFeature=postHasGameExtendFeature;
     window.postHasExtendSafetyHold=postHasExtendSafetyHold;
     window.isGameExtendFeedEligible=isGameExtendFeedEligible;
-    // Unified action gate: eligible timed games + regular timed posts → Extend / Add Time.
-    // Legacy timed games (pre feature) stay on Hot / Fire.
+    // Unified action gate: game pubs + regular timed posts → Extend / Add Time.
+    // Game proofs (Roulette / Dice / Tic Tac Toe / Challenges) always use Extend
+    // with the publisher's selected amount — never Hot / Fire on Wall or Feed.
     function postShowsExtendAction(p){
       if(!p)return false;
       var isGame=false;
@@ -24810,7 +24811,7 @@ function pendingRouletteTasks(){
       if(!isGame){
         try{isGame=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGame=false}
       }
-      if(isGame) return !!(typeof isGameExtendFeedEligible==='function'&&isGameExtendFeedEligible(p));
+      if(isGame) return true;
       try{if(typeof postHasActiveTimer==='function') return !!postHasActiveTimer(p)}catch(e){}
       return false;
     }
@@ -25218,6 +25219,12 @@ function pendingRouletteTasks(){
       var hotN=postHotCount(p);
       var alreadyHot=false;
       try{alreadyHot=typeof iAlreadyHotted==='function'&&iAlreadyHotted(p.id)}catch(e){}
+      var isGameCard=false;
+      try{isGameCard=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(e){isGameCard=false}
+      if(!isGameCard){
+        try{isGameCard=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGameCard=false}
+      }
+      var wallExtAmtChip=(typeof postExtendMinutes==='function'?postExtendMinutes(p):(Number(p.extendAmount)||360));
       var timerChip='';
       if(!timeless){
         var rem=Number(p.expires||0)-Date.now();
@@ -25225,6 +25232,9 @@ function pendingRouletteTasks(){
           // class "timer" + data-exp so updateTimers / extend sync tick WALL the same as Feed.
           timerChip='<span class="nf-timer-chip timer" data-exp="'+Number(p.expires)+'">⏱ <span class="t-val">'+esc(fmt(rem))+'</span></span>';
         }
+      }else if(isGameCard){
+        // Game pubs never show Hot — surface the selected Extend amount instead.
+        timerChip='<span class="nf-timer-chip">⏱ +'+esc(typeof fmtMin==='function'?fmtMin(wallExtAmtChip):((wallExtAmtChip||360)+'m'))+'</span>';
       }else if(hotN>0){
         timerChip='<span class="nf-hot-chip">🔥 '+hotN+'</span>';
       }
@@ -25241,9 +25251,9 @@ function pendingRouletteTasks(){
       try{likedMine=!!getMyReaction(p)}catch(e){}
       // Text/confession cards keep a views foot; media thumbs already show the view badge.
       // Like/Hot counts live on the compact action row; comments open in detail.
-      // Eligible timed game pubs → Add Time (same Extend control) instead of Fire/Hot.
+      // Game pubs + timed posts → Add Time (Extend). Games never use Fire/Hot here.
       var wallShowExtend=false;
-      try{wallShowExtend=typeof postShowsExtendAction==='function'&&postShowsExtendAction(p)}catch(e){wallShowExtend=false}
+      try{wallShowExtend=!!isGameCard || (typeof postShowsExtendAction==='function'&&postShowsExtendAction(p))}catch(e){wallShowExtend=!!isGameCard}
       var alreadyExtCd=0;
       try{alreadyExtCd=typeof getLocalExtendCooldown==='function'?getLocalExtendCooldown(p.id):0}catch(e){alreadyExtCd=0}
       var alreadyExt=alreadyExtCd>0;
@@ -35008,10 +35018,13 @@ function profileStatsHtml(userPosts, extra){
     function postCardActionButtons(p, permanent, already, alreadyCd){
       // Permanent / no timer → Hot only. Active timer → Extend.
       // Timed videos → Extend + Hot (timer must not block Hot on video posts).
-      // Eligible timed game proofs → Extend only (never Fire + Add Time together).
+      // Game proofs → Extend only (never Fire / Hot), with the selected amount.
       // Delete is detail-only — never render on feed/Wall cards.
-      var eligibleGame=false;
-      try{eligibleGame=typeof isGameExtendFeedEligible==='function'&&isGameExtendFeedEligible(p)}catch(e){eligibleGame=false}
+      var isGameCard=false;
+      try{isGameCard=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(e){isGameCard=false}
+      if(!isGameCard){
+        try{isGameCard=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGameCard=false}
+      }
       var hasTimer = (typeof postShowsExtendAction === 'function')
         ? postShowsExtendAction(p)
         : ((typeof postHasActiveTimer === 'function')
@@ -35025,18 +35038,18 @@ function profileStatsHtml(userPosts, extra){
         ' data-nf-act="hot" data-nf-id="' + String(p.id).replace(/"/g, '') +
         '" onclick="event.stopPropagation();hotBumpWall(' + jsId(p.id) + ',{allowAnon:true,skipTimer:true})">🔥 Hot' + (hotN ? (' · ' + hotN) : '') + '</button>';
       // Comment lives on the post detail view only — do not render on feed/Wall cards.
-      if(!hasTimer){
+      if(!hasTimer && !isGameCard){
         return hotBtn;
       }
       var extAmt = (typeof postExtendMinutes === 'function' ? postExtendMinutes(p) : (Number(p.extendAmount) || 360));
       var label = already
         ? ('Extended <span class="ext-cd">' + fmtExtendCountdown(alreadyCd) + '</span>')
-        : ('⚡ Extend +' + fmtMin(extAmt) + ' · ' + ((p.extensions || 0) + 1));
+        : ('⏱ +' + fmtMin(extAmt) + ' · ' + ((p.extensions || 0) + 1));
       var extBtn = '<button class="btn btn-extend' + (already ? ' is-cooling' : '') +
         '" type="button" data-nf-act="extend" data-nf-id="' + String(p.id).replace(/"/g, '') + '" data-pid="' + String(p.id).replace(/"/g, '') + '" ' +
         (already ? 'disabled aria-disabled="true"' : '') +
         ' onclick="event.preventDefault();event.stopPropagation();if(event.stopImmediatePropagation)event.stopImmediatePropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend(' + jsId(p.id) + ')">' + label + '</button>';
-      if(eligibleGame) return extBtn;
+      if(isGameCard) return extBtn;
       if(isVid) return extBtn + hotBtn;
       return extBtn;
     }
@@ -36208,12 +36221,19 @@ function postCardHtml(p, compact){
         imgs=typeof collapseFeedVideoGallery==='function'
           ? collapseFeedVideoGallery((splitD.videos||[]).concat([post.media_url,post.video,post.image]), post)
           : (splitD.videos.length?[splitD.videos[0]]:(post.media_url||post.video?[post.media_url||post.video]:[]));
-        // Eligible timed game video proofs keep the live timer + Add Time (not permanent Hot).
+        // Non-game catalog videos stay permanent Hot. Game proofs keep Extend (never Hot).
         if(!detailEligibleGame){
-          permanent=true;
-          timedLive=false;
-          rem=0;
-          already=false;
+          var detailIsGameVid=false;
+          try{detailIsGameVid=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(post)}catch(e){detailIsGameVid=false}
+          if(!detailIsGameVid){
+            try{detailIsGameVid=typeof isRouletteWallPost==='function'&&isRouletteWallPost(post)}catch(e2){detailIsGameVid=false}
+          }
+          if(!detailIsGameVid){
+            permanent=true;
+            timedLive=false;
+            rem=0;
+            already=false;
+          }
         }
       }
       var detailPoster='';
@@ -36238,9 +36258,8 @@ function postCardHtml(p, compact){
       var mineR=getMyReaction(post);
       var hotNDetail=(typeof postHotCount==='function'?postHotCount(post):0)||0;
       var alreadyHotDetail=(typeof iAlreadyHotted==='function'&&iAlreadyHotted(post.id));
-      // Active timer → Add Time / Extend. Eligible timed games (incl. video) use Add Time.
-      // Legacy game posts and permanent / no-timer posts → Hot / Fire only.
-      // Never show Fire and Add Time on the same publication.
+      // Active timer / game pubs → Add Time / Extend. Never Fire + Add Time together.
+      // Game proofs always use Extend with the selected amount (never Hot).
       var showExtendBtn=false;
       try{
         if(typeof postShowsExtendAction==='function') showExtendBtn=!!postShowsExtendAction(post);
@@ -36250,7 +36269,7 @@ function postCardHtml(p, compact){
         showExtendBtn=!detailIsVideo && ((typeof postHasActiveTimer==='function')?postHasActiveTimer(post):(!!(timedLive && !timeless)));
       }
       var hotLed='<button class="dx-ext btn-hot'+(alreadyHotDetail?' on':'')+'" type="button" data-pid="'+String(post.id).replace(/"/g,'')+'" '+(alreadyHotDetail?'disabled':'')+' onclick="hotBumpWall('+jsId(post.id)+',{allowAnon:true,skipTimer:true})"><b>HOT'+(hotNDetail?' · '+hotNDetail:'')+'</b><i>boost wall interaction</i></button>';
-      var extendLed='<button class="dx-ext btn-extend'+(already?' is-cooling':'')+'" type="button" data-nf-act="extend" data-nf-id="'+String(post.id).replace(/"/g,'')+'" data-pid="'+String(post.id).replace(/"/g,'')+'" '+(already?'disabled style="opacity:.5"':'')+' onclick="event.preventDefault();event.stopPropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend('+jsId(post.id)+')"><b>'+(already?'Extended':'Extend +'+fmtMin(typeof postExtendMinutes==='function'?postExtendMinutes(post):(post.extendAmount||360)))+'</b><i>'+(already?fmtExtendCountdown(alreadyCd):'keep him on the board')+'</i></button>';
+      var extendLed='<button class="dx-ext btn-extend'+(already?' is-cooling':'')+'" type="button" data-nf-act="extend" data-nf-id="'+String(post.id).replace(/"/g,'')+'" data-pid="'+String(post.id).replace(/"/g,'')+'" '+(already?'disabled style="opacity:.5"':'')+' onclick="event.preventDefault();event.stopPropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend('+jsId(post.id)+')"><b>'+(already?'Extended':'⏱ +'+fmtMin(typeof postExtendMinutes==='function'?postExtendMinutes(post):(post.extendAmount||360)))+'</b><i>'+(already?fmtExtendCountdown(alreadyCd):'keep him on the board')+'</i></button>';
       var extLed=showExtendBtn ? extendLed : hotLed;
       // Universal Delete on every detail view — owner free / others $5·50 FC.
       var tierBadgeDetail=typeof deletionTierBadgeHtml==='function'?deletionTierBadgeHtml(post):'';
@@ -38759,17 +38778,7 @@ async function onIdFace(e){
           return;
         }
       }catch(e){}
-      // Legacy timed game pubs (pre feature) stay on Hot — never silently Extend them.
-      try{
-        var isGameOpen=false;
-        try{isGameOpen=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(post)}catch(eG){isGameOpen=false}
-        if(!isGameOpen){try{isGameOpen=typeof isRouletteWallPost==='function'&&isRouletteWallPost(post)}catch(eR){isGameOpen=false}}
-        if(isGameOpen && !(typeof isGameExtendFeedEligible==='function'&&isGameExtendFeedEligible(post))){
-          try{Promise.resolve(hotBumpWall(id)).catch(function(){try{hotBumpWall(id)}catch(e2){}})}catch(e){}
-          return;
-        }
-      }catch(e){}
-      // No active timer → Hot (never Extend). Pinned timed posts stay on Extend.
+      // Game pubs always Extend (selected amount). Non-game posts without a timer → Hot.
       // Do NOT await — Hot must not delay the first-tap response path for timed posts.
       try{
         if(post && typeof postShowsExtendAction==='function'){
@@ -38881,18 +38890,6 @@ async function onIdFace(e){
           window.__extLock=null;
           toast('This publication can’t be extended');
           restoreExtendButtons(id, post);
-          return false;
-        }
-      }catch(e){}
-      try{
-        var isGameConf=false;
-        try{isGameConf=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(post)}catch(eG){isGameConf=false}
-        if(!isGameConf){try{isGameConf=typeof isRouletteWallPost==='function'&&isRouletteWallPost(post)}catch(eR){isGameConf=false}}
-        if(isGameConf && !(typeof isGameExtendFeedEligible==='function'&&isGameExtendFeedEligible(post))){
-          window.__extLock=null;
-          toast('No timer on this post — use HOT');
-          restoreExtendButtons(id, post);
-          try{Promise.resolve(hotBumpWall(id)).catch(function(){})}catch(e){}
           return false;
         }
       }catch(e){}
