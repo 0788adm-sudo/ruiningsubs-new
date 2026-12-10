@@ -144,14 +144,30 @@ async function call(body, headers) {
       photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
       payment_method: 'throne',
       payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg',
-      package: 'vip',
+      package: 'normal',
       publish_public: 'no',
       contact_telegram: '@private_delivery_test'
     });
     log(
       'TEST same user second order gets unique request id',
-      r3.status === 200 && r3.json.ok === true && r3.json.request_id && r3.json.request_id !== r.json.request_id && r3.json.package === 'vip' && r3.json.publish_public === 'no' && Number(r3.json.package_price) === 60,
+      r3.status === 200 && r3.json.ok === true && r3.json.request_id && r3.json.request_id !== r.json.request_id && r3.json.package === 'normal' && r3.json.publish_public === 'no' && Number(r3.json.package_price) === 40,
       JSON.stringify({ first: r.json.request_id, second: r3.json.request_id, codeB: r3.json.order_code, pack: r3.json.package, publish: r3.json.publish_public })
+    );
+
+    const rVip = await call({
+      order_code: 'PR-V' + Date.now().toString(36).toUpperCase().slice(-6),
+      user: 'tester_throne',
+      name: 'TEST-AUDIT VIP removed',
+      photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
+      payment_method: 'throne',
+      payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg',
+      package: 'vip',
+      publish_public: 'yes'
+    });
+    log(
+      'TEST VIP package rejected',
+      rVip.status === 400 && rVip.json.error === 'package_required',
+      rVip.status + ' ' + (rVip.json && rVip.json.error)
     );
   }
 
@@ -176,7 +192,7 @@ async function call(body, headers) {
     );
   }
 
-  // Form order regression: packages after details; Coins still last; Throne URL unchanged
+  // Form order: PRINTS → HOW → PACKAGE → YOUR ORDER; no VIP; Coins after Throne
   {
     const fs = require('fs');
     const path = require('path');
@@ -184,40 +200,42 @@ async function call(body, headers) {
     const start = html.indexOf('id="panel-print-dirty"');
     const end = html.indexOf('id="panel-roulette"');
     const panel = start >= 0 && end > start ? html.slice(start, end) : '';
+    const printsIdx = panel.indexOf('PRINTS IN PUBLIC');
+    const howIdx = panel.indexOf('HOW IT WORKS');
+    const packIdx = panel.indexOf('CHOOSE YOUR PACKAGE');
+    const orderIdx = panel.indexOf('YOUR ORDER');
     const coinsIdx = panel.lastIndexOf('Pay 350 Coins');
     const throneIdx = panel.indexOf('Go to Throne');
     const detailsIdx = panel.indexOf('Your details');
-    const receiptIdx = panel.indexOf('Payment receipt');
-    const packIdx = panel.indexOf('Choose your package');
     const publishIdx = panel.indexOf('Publication preference');
     const privateIdx = panel.indexOf('id="pe-private-contact"');
-    const throneBlock = panel.slice(
-      panel.indexOf('id="pe-pay-throne-top"') > 0 ? panel.lastIndexOf('pe-pay-opt', panel.indexOf('id="pe-pay-throne-top"')) : 0,
-      panel.indexOf('id="pe-pay-throne-top"') + 400
-    );
+    const getPrintedIdx = panel.indexOf('GET PRINTED');
     const throneUrlOk = /id="pe-pay-throne-top"[^>]*href="https:\/\/throne\.com\/mastersan"/.test(panel);
-    const throneCopyOk =
-      /Visit Throne, complete your payment, and choose the option you prefer\./.test(panel) &&
-      !/\$40\+/.test(throneBlock) &&
-      !/Throne — \$/.test(throneBlock);
     const ok =
       panel &&
-      throneIdx >= 0 &&
+      printsIdx >= 0 &&
+      howIdx > printsIdx &&
+      packIdx > howIdx &&
+      orderIdx > packIdx &&
+      getPrintedIdx > printsIdx &&
+      getPrintedIdx < howIdx &&
+      throneIdx > orderIdx &&
       coinsIdx > throneIdx &&
       coinsIdx > detailsIdx &&
-      coinsIdx > receiptIdx &&
-      packIdx > detailsIdx &&
       publishIdx > packIdx &&
       privateIdx > publishIdx &&
       coinsIdx > privateIdx &&
       /data-pe-pack="normal"/.test(panel) &&
       /data-pe-pack="premium"/.test(panel) &&
-      /data-pe-pack="vip"/.test(panel) &&
+      !/data-pe-pack="vip"/.test(panel) &&
+      /4 reaction videos/.test(panel) &&
+      /5 videos/.test(panel) &&
       /id="btn-pe-pay-coins"/.test(panel) &&
+      /id="btn-pe-get-printed"/.test(panel) &&
+      /scrollToPrintOrder/.test(panel) &&
       throneUrlOk &&
-      throneCopyOk &&
       !/<div class="pe-pay-grid">/.test(panel);
-    log('TEST form packages + Coins last + Throne profile CTA', ok, 'throne=' + throneIdx + ' pack=' + packIdx + ' publish=' + publishIdx + ' coins=' + coinsIdx);
+    log('TEST print page structure + no VIP', ok, 'prints=' + printsIdx + ' how=' + howIdx + ' pack=' + packIdx + ' order=' + orderIdx + ' coins=' + coinsIdx);
   }
 
   // Admin panel must surface package + publication fields

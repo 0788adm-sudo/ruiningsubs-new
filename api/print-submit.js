@@ -86,19 +86,18 @@ function cleanPhotos(arr) {
 
 var PRINT_PACKAGES = {
   normal: { id: 'normal', label: 'NORMAL', price: 40 },
-  premium: { id: 'premium', label: 'PREMIUM', price: 50 },
-  vip: { id: 'vip', label: 'VIP', price: 60 }
+  premium: { id: 'premium', label: 'PREMIUM', price: 50 }
 };
 
 function parsePrintPackage(body) {
   var raw = String(
     (body && (body.package || body.package_id || body.pack || body.packageId)) || ''
   ).trim().toLowerCase();
+  if (raw === 'vip') return null;
   if (PRINT_PACKAGES[raw]) return PRINT_PACKAGES[raw];
   var priceHint = Number(body && (body.package_price || body.packagePrice || body.price));
   if (priceHint === 40) return PRINT_PACKAGES.normal;
   if (priceHint === 50) return PRINT_PACKAGES.premium;
-  if (priceHint === 60) return PRINT_PACKAGES.vip;
   return null;
 }
 
@@ -375,7 +374,7 @@ module.exports = async function handler(req, res) {
       return json(res, 400, {
         ok: false,
         error: 'package_required',
-        message: 'Select a print package (Normal $40, Premium $50, or VIP $60)'
+        message: 'Select a print package (Normal $40 or Premium $50)'
       });
     }
     if (!publishPref) {

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612102230"/>
+  <meta name="rs-app-build" content="202612101930"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612102230';
+  window.__RS_APP_BUILD='202612101930';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1063,6 +1063,61 @@
     .wall-filter-chip[data-wall-filter="all"].on{background:linear-gradient(90deg,#7c3aed,#ff6a00);box-shadow:0 0 14px rgba(124,58,237,.4)}
     .wall-filter-chip[data-wall-filter="tasks"].on{background:linear-gradient(90deg,#ff8a00,#7c3aed);box-shadow:0 0 14px rgba(255,106,0,.35)}
     .wall-filter-chip[data-wall-filter="text"].on{background:linear-gradient(90deg,#a78bfa,#7c3aed);box-shadow:0 0 14px rgba(167,139,250,.4)}
+    .wall-filter-chip[data-wall-filter="prints"].on{background:linear-gradient(90deg,#ff6a00,#ff2d55);box-shadow:0 0 14px rgba(255,106,0,.4)}
+    /* Confessions + PRINTS IN PUBLIC side-by-side rail */
+    #wall-feature-duo{
+      display:none;gap:12px;margin:0 8px 12px;align-items:start;
+    }
+    #wall-feature-duo.has-confessions,
+    #wall-feature-duo.has-prints{display:grid}
+    #wall-feature-duo > #wall-confessions-composer{margin:0}
+    #wall-prints-public{
+      display:none;padding:14px;border-radius:16px;
+      background:linear-gradient(160deg,rgba(255,106,0,.14),rgba(255,45,85,.08) 55%,#101016);
+      border:1px solid rgba(255,106,0,.35);
+      box-shadow:0 0 24px rgba(255,106,0,.1);
+    }
+    #wall-prints-public.is-on{display:block}
+    #wall-prints-public .wall-prints-kicker{
+      font-size:13px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase;color:#ffb35c;margin:0 0 4px
+    }
+    #wall-prints-public .wall-prints-sub{
+      font-size:13px;color:#cfcfd6;line-height:1.4;margin:0 0 12px
+    }
+    #wall-prints-public .wall-prints-scroll{
+      display:flex;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+      padding-bottom:4px;scrollbar-width:thin;margin:0 0 12px
+    }
+    #wall-prints-public .wall-prints-scroll::-webkit-scrollbar{height:4px}
+    #wall-prints-public .wall-prints-grid{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px
+    }
+    @media(min-width:560px){
+      #wall-prints-public .wall-prints-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+    }
+    #wall-prints-public .pe-job-card{min-width:140px;flex:0 0 148px;background:#121214;border:1px solid #2a2a32;border-radius:14px;overflow:hidden}
+    #wall-prints-public .wall-prints-scroll .pe-job-card{width:148px}
+    #wall-prints-public .pe-job-media{position:relative;display:block;width:100%;aspect-ratio:1/1;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden}
+    #wall-prints-public .pe-job-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0c10;z-index:1}
+    #wall-prints-public .pe-job-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:2}
+    #wall-prints-public .pe-job-card:not(.is-playing) .pe-job-video{opacity:0;pointer-events:none}
+    #wall-prints-public .pe-job-card.is-playing .pe-job-video{opacity:1;pointer-events:auto;z-index:4}
+    #wall-prints-public .pe-job-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.28);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:3;pointer-events:none}
+    #wall-prints-public .pe-job-meta{padding:8px 10px 10px}
+    #wall-prints-public .pe-job-title{font-size:11px;font-weight:700;line-height:1.3;color:#ececef;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    #wall-prints-public .pe-job-views{font-size:10px;color:#7a7a86;margin-top:3px}
+    #wall-prints-public .wall-prints-empty{color:#7a7a86;font-size:12px;padding:8px 0;margin:0 0 12px}
+    #wall-prints-public .wall-prints-cta{
+      width:100%;padding:14px;border-radius:12px;font-weight:900;font-size:14px;letter-spacing:.06em;
+      border:0;cursor:pointer;background:linear-gradient(135deg,#ff6a00,#ff2d55);color:#fff;
+      text-transform:uppercase;min-height:48px
+    }
+    #wall-prints-public .wall-prints-cta:active{transform:scale(.985)}
+    @media(min-width:720px){
+      #wall-feature-duo.has-confessions.has-prints{
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      }
+    }
     .wall-filter-chip[data-wall-filter="roulette"].on{background:linear-gradient(90deg,#ff8a00,#ff3b1f);box-shadow:0 0 14px rgba(255,106,0,.4)}
     .wall-filter-chip[data-wall-filter="dominants"].on{background:linear-gradient(90deg,#7c3aed,#ec4899);box-shadow:0 0 14px rgba(236,72,153,.35)}
     /* PRINT · PUBLIC EXPOSURE — permanent vivid red outline + glow */
@@ -4897,8 +4952,17 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     #panel-print-dirty .form-group label{color:#cfcfd6}
     #panel-print-dirty .consent-box{border-color:#2a2a32;background:#121214}
     #panel-print-dirty #pe-submit-hint{color:#cfcfd6}
-    #panel-print-dirty .pe-pack-grid{display:grid;gap:10px;margin:0 0 14px;align-items:start}
-    @media(min-width:640px){#panel-print-dirty .pe-pack-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    #panel-print-dirty .pe-pack-grid{display:grid;gap:10px;margin:0 0 10px;align-items:start}
+    @media(min-width:560px){#panel-print-dirty .pe-pack-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    #panel-print-dirty .pe-pack-note{font-size:12px;color:#9a9aa3;line-height:1.4;margin:0 0 4px}
+    #panel-print-dirty .pe-get-printed{
+      width:100%;margin-top:12px;padding:16px;border-radius:12px;font-weight:900;font-size:15px;
+      letter-spacing:.08em;text-transform:uppercase;border:0;cursor:pointer;
+      background:linear-gradient(135deg,#ff6a00,#ff2d55);color:#fff;min-height:52px
+    }
+    #panel-print-dirty .pe-get-printed:active{transform:scale(.985)}
+    #panel-print-dirty .pe-how-list.pe-how-short .pe-how-row span{display:none}
+    #panel-print-dirty .pe-how-list.pe-how-short .pe-how-row b{margin:0;font-size:14px}
     #panel-print-dirty .pe-pack-card{appearance:none;-webkit-appearance:none;width:100%;text-align:left;cursor:pointer;background:#121214;border:1.5px solid #2a2a32;border-radius:14px;padding:14px;color:#fff;display:flex;flex-direction:column;gap:8px;transition:border-color .15s ease,background .15s ease,transform .12s ease}
     #panel-print-dirty .pe-pack-card:active{transform:scale(.985)}
     #panel-print-dirty .pe-pack-card.is-selected{border-color:#f5c518;background:rgba(245,197,24,.08);box-shadow:inset 0 0 0 1px rgba(245,197,24,.35)}
@@ -5381,6 +5445,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <button type="button" class="wall-filter-chip" data-wall-filter="normal" role="tab" aria-selected="false">POSTS</button>
               <button type="button" class="wall-filter-chip" data-wall-filter="id_pea" role="tab" aria-selected="false">ID / PEA</button>
               <button type="button" class="wall-filter-chip" data-wall-filter="text" role="tab" aria-selected="false">CONFESSIONS</button>
+              <button type="button" class="wall-filter-chip" data-wall-filter="prints" role="tab" aria-selected="false">PRINTS</button>
             </div>
             <div id="wall-dominants-soon" class="wall-dominants-soon" role="status" aria-live="polite" hidden>
               <div class="wall-dominants-soon-inner">
@@ -5415,6 +5480,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               </div>
               <div class="wall-videos-cta-note" id="wall-videos-cta-note">Video publications only · same sorting as POSTS</div>
             </div>
+            <div id="wall-feature-duo" class="wall-feature-duo">
             <div id="wall-confessions-composer" class="wall-confessions-composer" data-mode="free" aria-label="Write a confession" hidden>
               <div class="wall-confessions-prompt-row">
                 <div class="wall-confessions-prompt" id="wall-confessions-prompt">What’s on your mind?</div>
@@ -5457,6 +5523,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
                   <button type="button" class="btn btn-secondary" id="btn-wall-confession-cancel">Cancel</button>
                 </div>
               </div>
+            </div>
+            <div id="wall-prints-public" class="wall-prints-public" aria-label="Prints in public" hidden>
+              <div class="wall-prints-kicker">PRINTS IN PUBLIC</div>
+              <p class="wall-prints-sub">Real prints. Real streets. Real reactions.</p>
+              <div id="wall-print-jobs-list"></div>
+              <button type="button" class="wall-prints-cta" id="btn-wall-get-printed" onclick="try{openPrintDirty()}catch(e){showPanel('print-dirty')}">GET PRINTED</button>
+            </div>
             </div>
             <div id="wall-roulette-cta" style="display:none" hidden aria-hidden="true"></div>
             <!-- Legacy hooks kept for older wiring; visible CTA is #wall-id-pea-cta -->
@@ -5795,43 +5868,66 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         <div class="panel-h"><button class="back" id="btn-print-dirty-back" type="button">←</button><h2>Print Public</h2><button class="btn btn-ghost btn-sm" type="button" onclick="copySectionLink('print','Print')">Share</button></div>
         <div class="pe-page">
 
-          <section class="pe-section" aria-label="Completed jobs">
+          <section class="pe-section" aria-label="Prints in public">
             <div class="pe-jobs-head">
-              <div class="pe-section-title" style="margin:0">Completed jobs</div>
+              <div>
+                <div class="pe-section-title" style="margin:0">PRINTS IN PUBLIC</div>
+                <div class="pe-muted" style="font-size:13px;margin-top:4px">Real prints. Real streets. Real reactions.</div>
+              </div>
             </div>
             <div id="print-jobs-list"></div>
             <button type="button" class="pe-btn pe-btn-ghost pe-view-all" id="pe-jobs-view-all" onclick="togglePrintJobsViewAll()">View all completed jobs</button>
             <div id="print-videos" hidden aria-hidden="true"></div>
+            <button type="button" class="pe-get-printed" id="btn-pe-get-printed" onclick="scrollToPrintOrder()">GET PRINTED</button>
           </section>
 
           <section class="pe-section pe-card" aria-label="How it works">
-            <div class="pe-section-title">How it works</div>
-            <div class="pe-how-list">
-              <div class="pe-how-row"><div class="pe-how-num">01</div><div><b>Upload your photos</b><span>Send 1–5 photos.</span></div></div>
-              <div class="pe-how-row"><div class="pe-how-num">02</div><div><b>Add your details</b><span>Enter the information you want included in the flyer.</span></div></div>
-              <div class="pe-how-row"><div class="pe-how-num">03</div><div><b>Complete payment</b><span>350 Coins or $40 via Throne.</span></div></div>
-              <div class="pe-how-row"><div class="pe-how-num">04</div><div><b>Printing and confirmation</b><span>We process the order during our scheduled working hours and provide confirmation when completed.</span></div></div>
+            <div class="pe-section-title">HOW IT WORKS</div>
+            <div class="pe-how-list pe-how-short">
+              <div class="pe-how-row"><div class="pe-how-num">01</div><div><b>Upload your photos</b></div></div>
+              <div class="pe-how-row"><div class="pe-how-num">02</div><div><b>Add your details</b></div></div>
+              <div class="pe-how-row"><div class="pe-how-num">03</div><div><b>Pay &amp; confirm</b></div></div>
+              <div class="pe-how-row"><div class="pe-how-num">04</div><div><b>We print it and film the reaction</b></div></div>
             </div>
-            <div class="pe-info">
-              <b style="color:#f5c518">Hours &amp; timing</b><br/>
-              Recordings: Monday to Friday, 1:00 PM – 6:00 PM (Colombia). Saturday and Sunday: no recordings.<br/>
-              Weekdays: about 24 hours. Maximum window is 48 hours. You get a photo of the print in chat as soon as it is done.
-            </div>
+            <div class="pe-info">Printed Monday to Friday. Confirmation + photo within 24–48 hours.</div>
           </section>
 
-          <section class="pe-section" aria-label="Pricing and payment">
-            <div class="pe-section-title">Pricing and payment</div>
+          <section class="pe-section" aria-label="Choose your package">
+            <div class="pe-section-title">CHOOSE YOUR PACKAGE</div>
+            <div class="pe-pack-grid" id="pe-pack-grid" role="radiogroup" aria-label="Print packages">
+              <button type="button" class="pe-pack-card" data-pe-pack="normal" data-pe-price="40" aria-pressed="false">
+                <div class="pe-pack-top"><span class="pe-pack-name">NORMAL</span><span class="pe-pack-price">$40</span></div>
+                <ul class="pe-pack-list">
+                  <li>4 reaction videos</li>
+                  <li>Letter size</li>
+                </ul>
+              </button>
+              <button type="button" class="pe-pack-card" data-pe-pack="premium" data-pe-price="50" aria-pressed="false">
+                <div class="pe-pack-top"><span class="pe-pack-name">PREMIUM</span><span class="pe-pack-price">$50</span></div>
+                <ul class="pe-pack-list">
+                  <li>5 videos</li>
+                  <li>Letter size</li>
+                </ul>
+              </button>
+            </div>
+            <p class="pe-pack-note">All packages can appear in reaction compilations only if you authorize it.</p>
+            <input type="hidden" id="pe-package" value=""/>
+            <input type="hidden" id="pe-package-price" value=""/>
+          </section>
+
+          <section class="pe-section" id="pe-order-form" aria-label="Your order">
+            <div class="pe-section-title">YOUR ORDER</div>
             <div id="pe-order-box" class="pe-card" style="border-color:#f5c518;margin-bottom:12px">
               <div style="font-size:11px;letter-spacing:1.2px;color:#f5c518;font-weight:800">YOUR PRINT ORDER CODE</div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px">
                 <code id="pe-order-code" class="pe-order-code">—</code>
                 <button class="btn btn-secondary btn-sm" type="button" id="btn-pe-copy-code" style="flex-shrink:0">Copy</button>
               </div>
-              <div class="pe-muted" style="font-size:12px;margin-top:8px;line-height:1.45">Put this code in your Throne note / payment memo, then upload the payment screenshot below.</div>
+              <div class="pe-muted" style="font-size:12px;margin-top:8px;line-height:1.45">Put this code in your Throne note / payment memo.</div>
               <div id="pe-pay-status" class="pe-muted" style="font-size:12px;margin-top:8px">Payment: not verified yet</div>
             </div>
 
-            <div class="pe-form-sec">Your photos</div>
+            <div class="pe-form-sec">Photo upload</div>
             <div class="form-group">
               <label>Flyer photos <span class="pe-muted" style="font-weight:500">(1–5 required)</span></label>
               <input type="file" id="pe-photos" accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" multiple style="width:100%;padding:12px;background:var(--elev);border:1px solid var(--border);border-radius:12px;color:#fff"/>
@@ -5839,90 +5935,51 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <div id="pe-photos-preview" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px"></div>
             </div>
 
-            <div class="pe-pay-opt" style="margin:0 0 12px">
-              <div class="pe-pay-label">Throne</div>
-              <div class="pe-pay-desc">Visit Throne, complete your payment, and choose the option you prefer.</div>
-              <a class="pe-btn pe-btn-purple" id="pe-pay-throne-top" href="https://throne.com/mastersan" target="_blank" rel="noopener">Go to Throne</a>
-            </div>
-
-            <div class="pe-form-sec">Payment receipt</div>
-            <div class="form-group">
-              <label>Payment screenshot <span style="color:#f5c518;font-weight:700">(required for Throne · not needed if you pay 350 Coins)</span></label>
-              <input type="file" id="pe-proof" accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" style="width:100%;padding:12px;background:var(--elev);border:1px solid var(--border);border-radius:12px;color:#fff"/>
-              <div id="pe-proof-preview" style="margin-top:8px"></div>
-            </div>
-
             <div class="pe-form-sec">Your details</div>
             <div class="form-group"><label>Name / @ / Telegram</label><input type="text" id="pe-name" placeholder="Name or @username / Telegram" required/></div>
-            <div class="pe-form-sec">Extra information</div>
             <div class="form-group"><label>Extra information <span class="pe-muted" style="font-weight:500">(optional)</span></label><input type="text" id="pe-socials" placeholder="Age, city, IG… or skip"/></div>
-            <div class="form-group"><label>Description</label><textarea id="pe-desc" rows="3" placeholder="Who you are / what to print / where to paste"></textarea></div>
+            <div class="form-group"><label>Description <span class="pe-muted" style="font-weight:500">(optional)</span></label><textarea id="pe-desc" rows="2" placeholder="Who you are / what to print / where to paste"></textarea></div>
             <input type="hidden" id="pe-age" value=""/>
             <input type="hidden" id="pe-city" value=""/>
 
-            <div class="pe-form-sec">Choose your package <span style="color:#f5c518">(required)</span></div>
-            <div class="pe-pack-grid" id="pe-pack-grid" role="radiogroup" aria-label="Print packages">
-              <button type="button" class="pe-pack-card" data-pe-pack="normal" data-pe-price="40" aria-pressed="false">
-                <div class="pe-pack-top"><span class="pe-pack-name">Normal</span><span class="pe-pack-price">$40</span></div>
-                <ul class="pe-pack-list">
-                  <li>3 individual videos</li>
-                  <li>Letter-size paper</li>
-                  <li>Appearance in reaction compilations only with explicit authorization</li>
-                </ul>
-              </button>
-              <button type="button" class="pe-pack-card" data-pe-pack="premium" data-pe-price="50" aria-pressed="false">
-                <div class="pe-pack-top"><span class="pe-pack-name">Premium</span><span class="pe-pack-price">$50</span></div>
-                <ul class="pe-pack-list">
-                  <li>6 individual videos</li>
-                  <li>Letter-size paper</li>
-                  <li>Appearance in reaction compilations only with explicit authorization</li>
-                </ul>
-              </button>
-              <button type="button" class="pe-pack-card" data-pe-pack="vip" data-pe-price="60" aria-pressed="false">
-                <div class="pe-pack-top"><span class="pe-pack-name">VIP</span><span class="pe-pack-price">$60</span></div>
-                <ul class="pe-pack-list">
-                  <li>10 individual videos</li>
-                  <li>Large-size paper</li>
-                  <li>Appearance in reaction compilations only with explicit authorization</li>
-                </ul>
-              </button>
-            </div>
-            <input type="hidden" id="pe-package" value=""/>
-            <input type="hidden" id="pe-package-price" value=""/>
-
-            <div class="pe-form-sec">Publication preference <span style="color:#f5c518">(required)</span></div>
-            <div class="pe-muted" style="font-size:13px;margin:0 0 8px;line-height:1.4">Do you want your content published publicly?</div>
+            <div class="pe-form-sec">Publication preference</div>
             <div class="pe-choice-grid" id="pe-publish-grid" role="radiogroup" aria-label="Publication preference">
-              <button type="button" class="pe-choice" data-pe-publish="yes" aria-pressed="false">YES, I authorize publication</button>
-              <button type="button" class="pe-choice" data-pe-publish="no" aria-pressed="false">NO, I want to keep my content private</button>
+              <button type="button" class="pe-choice" data-pe-publish="yes" aria-pressed="false">YES — public</button>
+              <button type="button" class="pe-choice" data-pe-publish="no" aria-pressed="false">NO — private</button>
             </div>
             <input type="hidden" id="pe-publish-public" value=""/>
-            <p class="pe-auth-note">Publication follows the explicit authorization of the content owner and applies only to reaction compilations and the Print uses explained on this page — not to unrelated uses.</p>
             <div id="pe-private-contact" class="pe-card" style="border-color:#2a2a32;margin-bottom:12px">
-              <div class="pe-muted" style="font-size:12px;line-height:1.45;margin-bottom:10px">Your content will not appear in public posts. Tell us where to deliver your private material (at least one contact required).</div>
+              <div class="pe-muted" style="font-size:12px;line-height:1.45;margin-bottom:10px">Private delivery — at least one contact required.</div>
               <div class="form-group"><label>Email</label><input type="email" id="pe-contact-email" placeholder="you@email.com" autocomplete="email"/></div>
               <div class="form-group"><label>Telegram user or link</label><input type="text" id="pe-contact-telegram" placeholder="@username or t.me/…"/></div>
               <div class="form-group" style="margin-bottom:0"><label>Other contact</label><input type="text" id="pe-contact-other" placeholder="Another way to reach you"/></div>
             </div>
 
-            <div class="pe-form-sec">Consent and authorization</div>
-            <label class="consent-box"><input type="checkbox" class="consent-check" id="consent-pe"/><span>I confirm I have the legal right and explicit authorization to publish and distribute the depicted person’s image. I will not submit minors, non-consensual intimate imagery, or identifying information intended to facilitate harassment or threats.</span></label>
-            <div id="pe-submit-hint" style="font-size:12px;margin:0 0 8px;display:none"></div>
-            <button class="pe-btn pe-btn-purple" type="button" id="btn-pe-submit" disabled>Send Throne print request</button>
-            <a class="pe-btn pe-btn-purple" id="pe-pay-link" href="https://throne.com/mastersan" target="_blank" rel="noopener" style="margin-top:10px;display:none" aria-hidden="true">Go to Throne</a>
+            <div class="pe-form-sec">Consent</div>
+            <label class="consent-box"><input type="checkbox" class="consent-check" id="consent-pe"/><span>I confirm I have the right to publish these images and that no minors are depicted.</span></label>
 
-            <div class="pe-pay-opt" style="margin-top:16px;border-color:#f5c518">
+            <div class="pe-form-sec">Payment</div>
+            <div class="pe-pay-opt" style="margin:0 0 12px">
+              <div class="pe-pay-label">Throne</div>
+              <div class="pe-pay-desc">Pay on Throne, then upload your payment screenshot.</div>
+              <a class="pe-btn pe-btn-purple" id="pe-pay-throne-top" href="https://throne.com/mastersan" target="_blank" rel="noopener">Go to Throne</a>
+            </div>
+            <div class="form-group">
+              <label>Payment screenshot <span style="color:#f5c518;font-weight:700">(required for Throne · not needed for Coins)</span></label>
+              <input type="file" id="pe-proof" accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" style="width:100%;padding:12px;background:var(--elev);border:1px solid var(--border);border-radius:12px;color:#fff"/>
+              <div id="pe-proof-preview" style="margin-top:8px"></div>
+            </div>
+            <div class="pe-pay-opt" style="margin:0 0 12px;border-color:#f5c518">
               <div class="pe-pay-label">Pay 350 Coins</div>
               <div class="pe-pay-price">350 Coins</div>
-              <div class="pe-pay-desc">Last step. Completes photos + details first, then the server validates balance, saves the order, and charges exactly 350 Coins atomically.</div>
+              <div class="pe-pay-desc">Server validates balance, saves the order, and charges 350 Coins.</div>
               <button class="pe-btn pe-btn-gold" type="button" id="btn-pe-pay-coins" onclick="payPrintWithCoins()">Pay 350 Coins</button>
               <button class="pe-btn pe-btn-ghost" type="button" onclick="openCoinShop()">Need coins?</button>
             </div>
-          </section>
 
-          <section class="pe-section pe-card" aria-label="Order status">
-            <div class="pe-section-title" style="margin-bottom:6px">Order information</div>
-            <div class="pe-muted" style="font-size:13px;line-height:1.45">Payment and order code are verified on the server before the request is accepted. Duplicate clicks will not create duplicate paid charges for the same order code.</div>
+            <div id="pe-submit-hint" style="font-size:12px;margin:0 0 8px;display:none"></div>
+            <button class="pe-btn pe-btn-purple" type="button" id="btn-pe-submit" disabled>Send Throne print request</button>
+            <a class="pe-btn pe-btn-purple" id="pe-pay-link" href="https://throne.com/mastersan" target="_blank" rel="noopener" style="margin-top:10px;display:none" aria-hidden="true">Go to Throne</a>
             <a class="pe-btn pe-btn-ghost" href="https://t.me/mastersan01" target="_blank" rel="noopener" style="margin-top:12px">Message on Telegram</a>
           </section>
 
@@ -6689,7 +6746,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612102230';
+    window.__RS_APP_BUILD='202612101930';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6744,8 +6801,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612102230';
-    var CHUNKS=["/dice-modes.js", "/app.202612102145.p0.js", "/app.202612102145.p1.js", "/app.202612102145.p2.js", "/app.202612102145.p3.js", "/app.202612102145.p4.js", "/app.202612102145.p5.js", "/app.202612102145.p6.js", "/app.202612102145.p7.js", "/app.202612102145.p8.js"];
+    var BUILD='202612101930';
+    var CHUNKS=["/dice-modes.js", "/app.202612101930.p0.js", "/app.202612101930.p1.js", "/app.202612101930.p2.js", "/app.202612101930.p3.js", "/app.202612101930.p4.js", "/app.202612101930.p5.js", "/app.202612101930.p6.js", "/app.202612101930.p7.js", "/app.202612101930.p8.js"];
 
     function paintEntered(){
       try{
