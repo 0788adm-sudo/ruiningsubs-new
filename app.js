@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100220 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100220';
+/* Ruinexpose app bundle build 202612100245 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9065,8 +9065,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100220';
         if(opts.diceFace!=null||opts.face!=null) existing.diceFace=Number(opts.diceFace!=null?opts.diceFace:opts.face)||existing.diceFace||0;
         if(opts.say) existing.say=String(opts.say);
         if(opts.publish) existing.publish=String(opts.publish);
-        if(opts.rewardKind||opts.reward_kind) existing.rewardKind=opts.rewardKind||opts.reward_kind;
-        if(opts.autoPin||opts.auto_pin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
+        if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          existing.rewardKind=opts.rewardKind||opts.reward_kind||'';
+        }else if(opts.rewardKind||opts.reward_kind){
+          existing.rewardKind=opts.rewardKind||opts.reward_kind;
+        }
+        // Explicit autoPin false / empty rewardKind must clear sticky pin flags on re-assign.
+        if(Object.prototype.hasOwnProperty.call(opts,'autoPin')||Object.prototype.hasOwnProperty.call(opts,'auto_pin')){
+          existing.autoPin=!!(opts.autoPin||opts.auto_pin);
+        }else if(opts.autoPin||opts.auto_pin){
+          existing.autoPin=true;
+        }else if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          existing.autoPin=String(existing.rewardKind||'')==='pin_new_publication';
+        }
         if(Object.prototype.hasOwnProperty.call(opts,'taskKind')) existing.taskKind=opts.taskKind?String(opts.taskKind):'';
         else if(opts.taskKind) existing.taskKind=opts.taskKind;
         if(opts.coins!=null) existing.coins=Number(opts.coins)||existing.coins||0;
@@ -11674,18 +11685,29 @@ window.redeemGames2Reward=redeemGames2Reward;
           sessionId:playId,
           title:opts.title||existing.title,
           desc:opts.desc||existing.desc,
-          instructions:opts.instructions||existing.instructions||opts.desc||existing.desc,
-          rewardKind:opts.rewardKind||existing.rewardKind||'',
-          autoPin:!!(opts.autoPin||existing.autoPin)
+          instructions:opts.instructions||existing.instructions||opts.desc||existing.desc
         });
+        // Explicit reward/pin flags win — never keep a sticky PIN reward on a later non-pin assign.
+        if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          reuseOpts.rewardKind=opts.rewardKind||opts.reward_kind||'';
+        }else{
+          reuseOpts.rewardKind=existing.rewardKind||'';
+        }
+        if(Object.prototype.hasOwnProperty.call(opts,'autoPin')||Object.prototype.hasOwnProperty.call(opts,'auto_pin')){
+          reuseOpts.autoPin=!!(opts.autoPin||opts.auto_pin);
+        }else if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          reuseOpts.autoPin=String(reuseOpts.rewardKind||'')==='pin_new_publication';
+        }else{
+          reuseOpts.autoPin=!!existing.autoPin;
+        }
         // Explicit challengeId (including null) wins — never reattach a stale loss-task id.
         if(Object.prototype.hasOwnProperty.call(opts,'challengeId')) reuseOpts.challengeId=opts.challengeId||null;
         else if(existing.challengeId) reuseOpts.challengeId=existing.challengeId;
         var reused=assignGameTask(reuseOpts);
         existing.taskId=reused&&reused.id||existing.taskId;
         existing.status=(reused&&reused.status)||existing.status||'assigned';
-        if(opts.rewardKind) existing.rewardKind=opts.rewardKind;
-        if(opts.autoPin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
+        existing.rewardKind=(reused&&reused.rewardKind)||reuseOpts.rewardKind||'';
+        existing.autoPin=!!(reused&&reused.autoPin);
         if(Object.prototype.hasOwnProperty.call(opts,'challengeId')) existing.challengeId=opts.challengeId||null;
         if(Object.prototype.hasOwnProperty.call(opts,'taskKind')) existing.taskKind=opts.taskKind||'';
         persistProgressiveEntries(game, entries);
@@ -12285,6 +12307,8 @@ window.redeemGames2Reward=redeemGames2Reward;
         pinTask=assignGameTask(taskOpts);
       }
       if(!pinTask) return null;
+      // PIN stays in the pending list only — never bind the publish composer until the user opens it.
+      try{clearGameComposerState()}catch(eClearPin){}
       try{
         apiGamePlay({
           action:'grant_pin_publication_task',
@@ -12496,6 +12520,8 @@ window.redeemGames2Reward=redeemGames2Reward;
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Opening one task must replace any sticky composer binding from another task (esp. PIN).
+      try{detachStaleGameComposerForPlay(task)}catch(eDetach){}
       // Restore Exposure Dice catalog identity before any form routing.
       try{
         if(isDiceCatalogEvidenceTask(task)){
@@ -12683,6 +12709,60 @@ window.redeemGames2Reward=redeemGames2Reward;
         }
       }catch(e){}
     }
+    /**
+     * Drop sticky composer / publish state so a previous PIN (or any other task)
+     * cannot leak into a later spin/roll publish panel.
+     * Pending tasks remain in the game lists — only the composer binding is cleared.
+     */
+    function clearGameComposerState(opts){
+      opts=opts||{};
+      try{
+        var cur=window.__pendingGamePublish;
+        if(opts.onlyIfTaskId && cur && String(cur.taskId||'')!==String(opts.onlyIfTaskId)) return false;
+        if(opts.unlessTaskId && cur && String(cur.taskId||'')===String(opts.unlessTaskId)) return false;
+        if(opts.onlyIfPin){
+          var isPinSticky=false;
+          try{isPinSticky=!!(cur&&(cur.autoPin||String(cur.rewardKind||'')==='pin_new_publication'))}catch(eP){}
+          try{
+            if(!isPinSticky && window.__pendingComposerPrefill){
+              var pt=String((window.__pendingComposerPrefill.title||'')+(window.__pendingComposerPrefill.note||'')).toUpperCase();
+              isPinSticky=pt.indexOf('PIN A NEW PUBLICATION')>=0;
+            }
+          }catch(eT){}
+          if(!isPinSticky) return false;
+        }
+      }catch(eGuard){}
+      window.__pendingComposerPrefill=null;
+      window.__pendingGamePublish=null;
+      window.__pendingChallengePublish=null;
+      window.__pendingRoulettePublish=null;
+      window.__pendingDicePublish=null;
+      try{localStorage.removeItem('rs_pending_composer_prefill')}catch(e1){}
+      try{localStorage.removeItem('rs_pending_game_publish')}catch(e2){}
+      if(opts.clearReturn){
+        try{window.__composerReturn=null;localStorage.removeItem('rs_composer_return')}catch(e3){}
+      }
+      return true;
+    }
+    /**
+     * When a new play lands, detach any sticky composer binding that belongs to a
+     * different task (especially a prior PIN reward). The prior task stays pending.
+     */
+    function detachStaleGameComposerForPlay(task){
+      if(!task||!task.id){
+        clearGameComposerState({onlyIfPin:true});
+        return;
+      }
+      try{restorePendingGameComposer()}catch(e){}
+      var cur=window.__pendingGamePublish;
+      if(!cur) return;
+      var sameTask=String(cur.taskId||'')===String(task.id);
+      var samePlay=cur.playId && task.sessionId && String(cur.playId)===String(task.sessionId);
+      if(sameTask||samePlay) return;
+      clearGameComposerState();
+    }
+    window.clearGameComposerState=clearGameComposerState;
+    window.detachStaleGameComposerForPlay=detachStaleGameComposerForPlay;
     window.assignGameTask=assignGameTask;
     window.acceptGameTask=acceptGameTask;
     window.completeGameTask=completeGameTask;
@@ -16084,6 +16164,8 @@ async function claimPayPalPack(p){
             // Catalog face owns the mission — never adopt shared confess/comment spawns.
             // Never downgrade Exposure Dice evidence into self-confirm ("I did it").
             window.__pendingDiceChallengeId=null;
+            // New roll: drop sticky composer from a prior task (PIN stays in the pending list).
+            try{clearGameComposerState()}catch(eClrDice){}
             var diceTaskOpts=buildDiceAssignmentOpts(window.lastDiceRoll, playId);
             var prog=registerProgressivePlayTask('dice', playId, diceTaskOpts);
             if(!prog){
@@ -16605,6 +16687,8 @@ function pendingRouletteTasks(){
             }
             // Always sync/clear — never leave a previous spin's confess/comment id sticky.
             window.__pendingRouletteChallengeId=spawnId||null;
+            // New spin: drop sticky composer from a prior task (PIN stays in the pending list).
+            try{clearGameComposerState()}catch(eClrRou){}
             if(isPinPrize){
               // Shared unlock path — identical to Dice / Triki pin rewards.
               unlockPinPublicationReward('roulette', playId, {badge:'roulette'});
@@ -17421,7 +17505,9 @@ function pendingRouletteTasks(){
           closeSideMenu();
           if(a==='post'){
             try{restorePendingGameComposer()}catch(e){}
-            if(window.__pendingComposerPrefill||window.__pendingGamePublish||window.__activeGameTaskId){
+            // Only resume an explicitly opened game task (pending publish binding).
+            // __activeGameTaskId alone must NOT reopen a sticky PIN after a later spin.
+            if(window.__pendingComposerPrefill||window.__pendingGamePublish){
               try{forceWallProofComposer()}catch(e){try{openNormalPostComposer()}catch(e2){}}
             }else{
               try{openExtendPostComposer()}catch(e){try{setExposurePostMode()}catch(e2){}showPanel('post')}
@@ -18825,9 +18911,10 @@ function pendingRouletteTasks(){
               return;
             }
             // Pending game proof always opens Wall composer — never timed Exposure.
+            // Require an explicit pending publish binding (not a bare active task / sticky PIN id).
             try{
               restorePendingGameComposer();
-              if(window.__pendingComposerPrefill || window.__pendingGamePublish || window.__activeGameTaskId){
+              if(window.__pendingComposerPrefill || window.__pendingGamePublish){
                 if(typeof forceWallProofComposer==='function'){ forceWallProofComposer(); return; }
                 if(typeof openNormalPostComposer==='function'){ openNormalPostComposer(); return; }
               }
@@ -29077,7 +29164,8 @@ function pendingRouletteTasks(){
     function openNormalPostComposer(){
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       try{restorePendingGameComposer()}catch(e){}
-      if(window.__pendingComposerPrefill || window.__pendingGamePublish || window.__activeGameTaskId){
+      // Resume only an explicitly opened game/PIN publish binding — not a bare active task id.
+      if(window.__pendingComposerPrefill || window.__pendingGamePublish){
         forceWallProofComposer();
         return;
       }
@@ -37594,24 +37682,22 @@ async function onIdFace(e){
             });
           }catch(eC){}
           try{
-            var tid=(gpub&&gpub.taskId)||(window.__pendingChallengePublish&&window.__pendingChallengePublish.taskId)||window.__activeGameTaskId;
+            var tid=(gpub&&gpub.taskId)||(window.__pendingChallengePublish&&window.__pendingChallengePublish.taskId)||null;
             var gtForPin=tid?findGameTask(tid):null;
-            // Fallback: pending PIN A NEW PUBLICATION reward without opening the task first.
-            if(!gtForPin || !isPinPublicationTask(gtForPin)){
-              try{
-                var pendPins=pendingGameTasks().filter(function(t){return isPinPublicationTask(t)});
-                if(pendPins.length){
-                  // Prefer task linked to this publish session, else oldest pending pin reward.
-                  var linked=null;
-                  if(gpub&&gpub.playId){
-                    pendPins.forEach(function(t){if(String(t.sessionId||'')===String(gpub.playId)) linked=t});
-                  }
-                  gtForPin=linked||pendPins[0]||gtForPin;
-                  if(gtForPin&&gtForPin.id) tid=gtForPin.id;
-                }
-              }catch(ePendPin){}
+            // PIN reward applies ONLY when this publish was opened for that pin task.
+            // Never steal an unrelated pending PIN while publishing a different challenge.
+            if(gpub&&gpub.playId&&gtForPin&&isPinPublicationTask(gtForPin)){
+              if(String(gtForPin.sessionId||'')!==String(gpub.playId)){
+                gtForPin=null;
+                tid=gpub.taskId||null;
+                if(tid) gtForPin=findGameTask(tid);
+              }
             }
-            var needsAutoPin=!!(gpub&&gpub.autoPin)||isPinPublicationTask(gtForPin)||isPinPublicationTask(gpub);
+            var needsAutoPin=!!(
+              (gpub&&gpub.autoPin) ||
+              (gpub&&String(gpub.rewardKind||'')==='pin_new_publication') ||
+              (gtForPin&&isPinPublicationTask(gtForPin)&&gpub&&String(gpub.taskId||'')===String(gtForPin.id||''))
+            );
             var pinOk=true;
             if(needsAutoPin && row&&row.id){
               pinOk=false;

@@ -1,6 +1,6 @@
 {
-  "build": "202612100220",
+  "build": "202612100245",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix roulette/dice task routing: per-game 15-slot lists, no cross-type publish/comment/confess redirects"
+  "note": "Fix sticky PIN publish state + per-game task routing (15 slots each)"
 }

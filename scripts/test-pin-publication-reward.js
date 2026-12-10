@@ -57,6 +57,21 @@ assert(src.includes("action:'claim_pin_new'"), 'publish claims pin_new');
 assert(src.includes('needsAutoPin'), 'auto-pin gate on publish');
 assert(src.includes('reward stays pending') || src.includes('pin failed'), 'failed pin does not falsely complete');
 assert(/if\(tid && \(!needsAutoPin \|\| pinOk\)\) completeGameTask/.test(src), 'complete only after pin success');
+assert(src.includes('Never steal an unrelated pending PIN') || src.includes('PIN reward applies ONLY when this publish was opened'), 'publish does not steal unrelated pending PIN');
+assert(src.includes('function clearGameComposerState'), 'clearGameComposerState helper');
+assert(src.includes('PIN stays in the pending list only') || src.includes('drop sticky composer from a prior task'), 'PIN unlock does not bind sticky composer');
+assert(src.includes('clearGameComposerState()'), 'new spin/roll clears sticky composer');
+
+// Unit: auto-pin only when this publish binding is the pin task
+function needsAutoPinForPublish(gpub, task) {
+  return !!(
+    (gpub && gpub.autoPin) ||
+    (gpub && String(gpub.rewardKind || '') === 'pin_new_publication') ||
+    (task && task.rewardKind === 'pin_new_publication' && gpub && String(gpub.taskId || '') === String(task.id || ''))
+  );
+}
+assert(needsAutoPinForPublish({ taskId: 'media1', autoPin: false, rewardKind: '' }, { id: 'pin1', rewardKind: 'pin_new_publication' }) === false, 'unit: media publish ignores unrelated pin task');
+assert(needsAutoPinForPublish({ taskId: 'pin1', autoPin: true, rewardKind: 'pin_new_publication' }, { id: 'pin1', rewardKind: 'pin_new_publication' }) === true, 'unit: pin publish keeps auto-pin');
 
 // —— Persistence ——
 assert(src.includes('upsert_pending_task') || src.includes('syncPendingTaskToServer'), 'sync pending tasks to server');
