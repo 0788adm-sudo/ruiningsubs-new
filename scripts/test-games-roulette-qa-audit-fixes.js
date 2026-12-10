@@ -71,8 +71,21 @@ function htmlHasClaim() {
 }
 
 // —— Roulette publish routing ——
-assert(app.includes('Prefer the already-assigned progressive task') || app.includes('findGameTaskBySession(\'roulette\''), 'publishRouletteToFeed prefers existing task');
+assert(app.includes('findGameTaskBySession(\'roulette\'') || app.includes("findGameTaskBySession('roulette'"), 'publishRouletteToFeed prefers existing task');
+assert(app.includes('Bind exclusively to the shown spin') || app.includes('Never fall back to an unrelated active'), 'publishRouletteToFeed rejects cross-task fallbacks');
+assert(app.includes('Shown spin owns the action type') || app.includes('ignore stale globals'), 'publishRouletteToFeed uses shown opt.loss_task only');
 assert(app.includes("isCmtSpin?'Open comment task'") || app.includes('Open comment task') || app.includes('Write confession'), 'result CTA labels match task type');
+
+// Unit: shown opt challenge id must not inherit stale comment/confess globals
+function resolveRouletteChallengeId(opt, stalePending, staleAccepted) {
+  var challengeId = (opt.loss_task != null && String(opt.loss_task)) ? String(opt.loss_task) : null;
+  if (opt.confession && !challengeId) challengeId = 'confess_something';
+  // stalePending / staleAccepted intentionally ignored
+  return challengeId;
+}
+assert(resolveRouletteChallengeId({ title: 'Pig ass pose', loss_task: null }, 'comment_on_3_random_posts', 'confess_something') === null, 'unit: media spin ignores stale comment/confess ids');
+assert(resolveRouletteChallengeId({ title: 'Confession 31', loss_task: 'confess_something', confession: true }, 'comment_on_3_random_posts', null) === 'confess_something', 'unit: confess spin keeps confess id');
+assert(resolveRouletteChallengeId({ title: 'Comment task', loss_task: 'comment_on_3_random_posts' }, 'confess_something', null) === 'comment_on_3_random_posts', 'unit: comment spin keeps comment id');
 
 // —— Unit: completion gate ——
 function canComplete(task, postId) {

@@ -57,7 +57,7 @@ const BOARD_EXTEND_REWARDS = '__GAME_EXTEND_REWARDS__';
 const BOARD_COIN_REWARDS = '__GAME_COIN_REWARDS__';
 const BOARD_PENDING_TASKS = '__GAME_PENDING_TASKS__';
 const ROULETTE_COIN_PRIZE = Math.max(1, Number(process.env.ROULETTE_COIN_PRIZE || 10) || 10);
-/** Max simultaneous pending challenges (Exposure Dice / Roulette / Triki shared). */
+/** Max simultaneous pending challenges PER GAME (Roulette / Dice / Triki each have their own 15). */
 const MAX_PENDING_CHALLENGES = Math.max(1, Number(process.env.MAX_PENDING_CHALLENGES || 15) || 15);
 const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
 let diceModesApi = null;
@@ -175,11 +175,19 @@ function isCapacityExemptPendingTask(task) {
   return false;
 }
 
-function countCapacityPendingTasks(tasks) {
+function normalizeCapacityGameId(game) {
+  game = String(game || '').toLowerCase();
+  if (game === 'triki' || game === 'ttt') return 'tic_tac_toe';
+  return game;
+}
+
+function countCapacityPendingTasks(tasks, game) {
+  game = normalizeCapacityGameId(game);
   return (tasks || []).filter(function (t) {
     if (!t) return false;
     if (isInactivePendingStatus(t.status)) return false;
     if (isCapacityExemptPendingTask(t)) return false;
+    if (game && normalizeCapacityGameId(t.gameId || t.game) !== game) return false;
     return true;
   }).length;
 }
@@ -2309,16 +2317,20 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     await postBoard(BOARD_PENDING_TASKS, user, 'pending_task_upsert', normalized.id, normalized);
     return { ok: true, reused: true, task: normalized, pending_count: countActivePendingTasks(existing) };
   }
-  var active = countActivePendingTasks(existing);
+  var gameKey = normalizeCapacityGameId(normalized.gameId || normalized.game || '');
+  var active = countCapacityPendingTasks(existing, gameKey || null);
   // PIN A NEW PUBLICATION is a special reward — never drop it because challenge slots are full.
   var isPinRewardTask = String(normalized.rewardKind || '') === 'pin_new_publication' || !!normalized.autoPin;
-  if (active >= MAX_PENDING_CHALLENGES && !isInactivePendingStatus(normalized.status) && !isPinRewardTask) {
+  var isCoinRewardTask = String(normalized.rewardKind || '') === 'coins_10' || !!normalized.coins_prize;
+  if (active >= MAX_PENDING_CHALLENGES && !isInactivePendingStatus(normalized.status) && !isPinRewardTask && !isCoinRewardTask) {
     return {
       ok: false,
       error: 'pending_cap',
-      message: 'You already have ' + MAX_PENDING_CHALLENGES + ' pending challenges — complete or delete a pending task before receiving another mission.',
+      message: 'You already have ' + MAX_PENDING_CHALLENGES + ' pending ' + (gameKey || 'game') + ' challenges — complete or delete a pending task for this game before receiving another mission.',
       max_pending: MAX_PENDING_CHALLENGES,
-      pending_count: active
+      pending_count: active,
+      game: gameKey || null,
+      capacity_label: active + '/' + MAX_PENDING_CHALLENGES
     };
   }
   normalized.updatedAt = Date.now();
@@ -2328,7 +2340,9 @@ async function upsertPendingTaskRecord(user, taskPayload, opts) {
     reused: false,
     task: normalized,
     pending_count: active + (!isInactivePendingStatus(normalized.status) ? 1 : 0),
-    max_pending: MAX_PENDING_CHALLENGES
+    max_pending: MAX_PENDING_CHALLENGES,
+    game: gameKey || null,
+    capacity_label: (active + (!isInactivePendingStatus(normalized.status) ? 1 : 0)) + '/' + MAX_PENDING_CHALLENGES
   };
 }
 
