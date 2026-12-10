@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612100050 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
+/* Ruinexpose app bundle build 202612100245 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100245';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9050,7 +9050,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
       }
       if(existing && existing.status!=='completed'){
         // Idempotent: same match/spin never duplicates a pending task.
-        if(opts.challengeId) existing.challengeId=opts.challengeId;
+        // Explicit null challengeId/taskKind must clear prior pollution (never keep stale routing).
+        if(Object.prototype.hasOwnProperty.call(opts,'challengeId')) existing.challengeId=opts.challengeId||null;
+        else if(opts.challengeId) existing.challengeId=opts.challengeId;
         if(opts.title) existing.title=opts.title;
         if(opts.desc) existing.desc=opts.desc;
         if(opts.instructions) existing.instructions=opts.instructions;
@@ -9059,16 +9061,30 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
         if(opts.proof) existing.proof=opts.proof;
         if(opts.where) existing.where=opts.where;
         if(opts.diceMode||opts.mode) existing.diceMode=String(opts.diceMode||opts.mode);
+        if(opts.mode_id) existing.mode_id=String(opts.mode_id);
         if(opts.diceFace!=null||opts.face!=null) existing.diceFace=Number(opts.diceFace!=null?opts.diceFace:opts.face)||existing.diceFace||0;
         if(opts.say) existing.say=String(opts.say);
         if(opts.publish) existing.publish=String(opts.publish);
-        if(opts.rewardKind||opts.reward_kind) existing.rewardKind=opts.rewardKind||opts.reward_kind;
-        if(opts.autoPin||opts.auto_pin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
-        if(opts.taskKind) existing.taskKind=opts.taskKind;
+        if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          existing.rewardKind=opts.rewardKind||opts.reward_kind||'';
+        }else if(opts.rewardKind||opts.reward_kind){
+          existing.rewardKind=opts.rewardKind||opts.reward_kind;
+        }
+        // Explicit autoPin false / empty rewardKind must clear sticky pin flags on re-assign.
+        if(Object.prototype.hasOwnProperty.call(opts,'autoPin')||Object.prototype.hasOwnProperty.call(opts,'auto_pin')){
+          existing.autoPin=!!(opts.autoPin||opts.auto_pin);
+        }else if(opts.autoPin||opts.auto_pin){
+          existing.autoPin=true;
+        }else if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          existing.autoPin=String(existing.rewardKind||'')==='pin_new_publication';
+        }
+        if(Object.prototype.hasOwnProperty.call(opts,'taskKind')) existing.taskKind=opts.taskKind?String(opts.taskKind):'';
+        else if(opts.taskKind) existing.taskKind=opts.taskKind;
         if(opts.coins!=null) existing.coins=Number(opts.coins)||existing.coins||0;
         if(opts.coins_prize||opts.coinsPrize||existing.rewardKind==='coins_10') existing.coins_prize=true;
         if(opts.coinsClaimed) existing.coinsClaimed=true;
-        if(opts.confession) existing.confession=true;
+        if(Object.prototype.hasOwnProperty.call(opts,'confession')) existing.confession=!!opts.confession;
+        else if(opts.confession) existing.confession=true;
         if(opts.requireMedia===false) existing.requireMedia=false;
         else if(opts.requireMedia===true) existing.requireMedia=true;
         if(Array.isArray(opts.assignedPostIds) && opts.assignedPostIds.length){
@@ -9094,7 +9110,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
         }
         if(opts.task_title) existing.task_title=String(opts.task_title);
         if(opts.task_description) existing.task_description=String(opts.task_description);
-        if(opts.mode_id) existing.mode_id=String(opts.mode_id);
         if(opts.created_at && !existing.created_at) existing.created_at=Number(opts.created_at)||existing.createdAt;
         existing.updatedAt=Date.now();
         var arr0=listGameTasksForUser().map(function(t){return (t&&t.id===existing.id)?existing:t});
@@ -9318,12 +9333,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
       }catch(e){}
       return false;
     }
-    function capacityPendingGameTasks(){
-      return pendingGameTasks().filter(function(t){ return !isCapacityExemptGameTask(t); });
+    function normalizeCapacityGameId(game){
+      game=String(game||'').toLowerCase();
+      if(game==='triki'||game==='ttt') return 'tic_tac_toe';
+      return game;
     }
-    function pendingTaskCapacityLabel(){
+    function capacityPendingGameTasks(game){
+      var list=pendingGameTasks().filter(function(t){ return !isCapacityExemptGameTask(t); });
+      game=normalizeCapacityGameId(game);
+      if(!game) return list;
+      return list.filter(function(t){
+        return normalizeCapacityGameId(t&&t.gameId)===game;
+      });
+    }
+    function pendingTaskCapacityLabel(game){
       var n=0;
-      try{n=capacityPendingGameTasks().length}catch(e){n=0}
+      try{n=capacityPendingGameTasks(game).length}catch(e){n=0}
       return n+'/'+(window.PROGRESSIVE_TASK_MAX||15);
     }
     function markProgressiveTaskInactive(found, status){
@@ -9422,7 +9447,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
       if(!opts.confirmed){
         var ok=false;
         try{
-          ok=confirm('Delete this pending task?\n\nThis frees 1 slot ('+pendingTaskCapacityLabel()+'). No XP or coins will be awarded. Game results and earned rewards stay unchanged.');
+          ok=confirm('Delete this pending task?\n\nThis frees 1 slot for its game ('+pendingTaskCapacityLabel(existing.gameId)+'). No XP or coins will be awarded. Game results and earned rewards stay unchanged.');
         }catch(eConf){ok=false}
         if(!ok) return null;
       }
@@ -9878,6 +9903,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
     }
     function isHumiliatingAnswerLossTask(taskOrCh){
       if(!taskOrCh) return false;
+      if(typeof taskOrCh==='object' && isDiceCatalogEvidenceTask(taskOrCh)) return false;
       if(typeof taskOrCh==='string') return taskOrCh===HUMILIATING_ANSWER_CHALLENGE_ID;
       if(String(taskOrCh.taskKind||'')==='humiliating_answer') return true;
       var cid=String(taskOrCh.challengeId||taskOrCh.id||'');
@@ -11066,12 +11092,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
       Object.keys(groups).forEach(function(k){
         groups[k].sort(function(a,b){return pendStatusRank(a)-pendStatusRank(b)});
       });
-      var capHub=pend.length+'/'+PROGRESSIVE_TASK_MAX;
-      var html='<div id="rs-g2-pending" class="rs-g2-section"><div class="rs-g2-sec-kicker">PENDING GAME TASKS · '+esc(capHub)+'</div>';
-      html+='<div class="rs-g2-sec-sub">Grouped by game · active first · expand a group to act · delete frees one slot</div>';
-      if(pend.length>=PROGRESSIVE_TASK_MAX){
-        html+='<div style="font-size:12px;color:#fca5a5;line-height:1.4;margin:0 0 10px">Capacity full ('+esc(capHub)+'). Complete or delete a pending task before receiving another mission.</div>';
-      }
+      var capRou=pendingTaskCapacityLabel('roulette');
+      var capDice=pendingTaskCapacityLabel('dice');
+      var capTriki=pendingTaskCapacityLabel('tic_tac_toe');
+      var html='<div id="rs-g2-pending" class="rs-g2-section"><div class="rs-g2-sec-kicker">PENDING GAME TASKS</div>';
+      html+='<div class="rs-g2-sec-sub">Independent lists · Roulette '+esc(capRou)+' · Dice '+esc(capDice)+' · Triki '+esc(capTriki)+' · expand a group to act</div>';
       [
         {key:'roulette',label:'RUIN ROULETTE',tone:'#fb7185'},
         {key:'dice',label:'DADOS DE EXPOSICIÓN',tone:'#60a5fa'},
@@ -11089,8 +11114,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612100050';
           else if(r===4) counts.expired++;
           else counts.pending++;
         });
+        var groupCap=(g.key==='other')?(list.length+'/?') : pendingTaskCapacityLabel(g.key);
+        var groupFull=g.key!=='other' && capacityPendingGameTasks(g.key).length>=(window.PROGRESSIVE_TASK_MAX||15);
         html+='<details class="rs-pend-group" data-pend-group="'+esc(g.key)+'"'+(open?' open':'')+'>';
-        html+='<summary style="border-color:'+g.tone+'33"><span style="color:'+g.tone+'">'+esc(g.label)+'</span><span>'+list.length+' · A'+counts.active+'/P'+counts.pending+'/D'+counts.done+'/E'+counts.expired+'</span></summary>';
+        html+='<summary style="border-color:'+g.tone+'33"><span style="color:'+g.tone+'">'+esc(g.label)+'</span><span>'+esc(groupCap)+' · A'+counts.active+'/P'+counts.pending+'/D'+counts.done+'/E'+counts.expired+'</span></summary>';
+        if(groupFull){
+          html+='<div style="font-size:12px;color:#fca5a5;line-height:1.4;margin:0 0 10px">Capacity full for this game ('+esc(groupCap)+'). Complete or delete a pending task here to free a slot.</div>';
+        }
         list.slice(0,20).forEach(function(task){
           var badge=RS_GAME_BADGES[task.badge]||RS_GAME_BADGES[task.gameId]||RS_GAME_BADGES.challenges;
           var isPin=isPinPublicationTask(task);
@@ -11650,42 +11680,55 @@ window.redeemGames2Reward=redeemGames2Reward;
         if(String(entries[i].playId)===playId){ existing=entries[i]; break; }
       }
       if(existing){
-        var reused=assignGameTask(Object.assign({},opts,{
+        var reuseOpts=Object.assign({},opts,{
           gameId:game,
           sessionId:playId,
-          challengeId:opts.challengeId||existing.challengeId||null,
           title:opts.title||existing.title,
           desc:opts.desc||existing.desc,
-          instructions:opts.instructions||existing.instructions||opts.desc||existing.desc,
-          rewardKind:opts.rewardKind||existing.rewardKind||'',
-          autoPin:!!(opts.autoPin||existing.autoPin)
-        }));
+          instructions:opts.instructions||existing.instructions||opts.desc||existing.desc
+        });
+        // Explicit reward/pin flags win — never keep a sticky PIN reward on a later non-pin assign.
+        if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          reuseOpts.rewardKind=opts.rewardKind||opts.reward_kind||'';
+        }else{
+          reuseOpts.rewardKind=existing.rewardKind||'';
+        }
+        if(Object.prototype.hasOwnProperty.call(opts,'autoPin')||Object.prototype.hasOwnProperty.call(opts,'auto_pin')){
+          reuseOpts.autoPin=!!(opts.autoPin||opts.auto_pin);
+        }else if(Object.prototype.hasOwnProperty.call(opts,'rewardKind')||Object.prototype.hasOwnProperty.call(opts,'reward_kind')){
+          reuseOpts.autoPin=String(reuseOpts.rewardKind||'')==='pin_new_publication';
+        }else{
+          reuseOpts.autoPin=!!existing.autoPin;
+        }
+        // Explicit challengeId (including null) wins — never reattach a stale loss-task id.
+        if(Object.prototype.hasOwnProperty.call(opts,'challengeId')) reuseOpts.challengeId=opts.challengeId||null;
+        else if(existing.challengeId) reuseOpts.challengeId=existing.challengeId;
+        var reused=assignGameTask(reuseOpts);
         existing.taskId=reused&&reused.id||existing.taskId;
         existing.status=(reused&&reused.status)||existing.status||'assigned';
-        if(opts.rewardKind) existing.rewardKind=opts.rewardKind;
-        if(opts.autoPin||existing.rewardKind==='pin_new_publication') existing.autoPin=true;
+        existing.rewardKind=(reused&&reused.rewardKind)||reuseOpts.rewardKind||'';
+        existing.autoPin=!!(reused&&reused.autoPin);
+        if(Object.prototype.hasOwnProperty.call(opts,'challengeId')) existing.challengeId=opts.challengeId||null;
+        if(Object.prototype.hasOwnProperty.call(opts,'taskKind')) existing.taskKind=opts.taskKind||'';
         persistProgressiveEntries(game, entries);
         try{renderProgressiveTasks(game)}catch(e){}
         return reused;
       }
-      // Cap applies to pending (non-completed/deleted) challenges only — completed stay in history.
-      // Shared across Roulette / Dice / Triki (not per-game silos).
+      // Cap applies per game (Roulette / Dice / Triki each have their own 15-slot list).
       // PIN / coin prizes bypass the challenge capacity — never lose a won reward.
       var rewardKindProg=String(opts.rewardKind||opts.reward_kind||'').toLowerCase();
       var isPinProgressive=!!(opts.autoPin||opts.auto_pin||rewardKindProg==='pin_new_publication');
       var isCoinsProgressive=!!(opts.coins_prize||opts.coinsPrize||rewardKindProg==='coins_10'||rewardKindProg==='coins'||rewardKindProg==='coin_prize');
       var pendingCount=entries.filter(function(e){
         if(isInactiveGameTaskStatus(e.status)) return false;
-        // PIN / coin rewards do not consume the shared 15 mission slots.
+        // PIN / coin rewards do not consume this game's 15 mission slots.
         if(e.autoPin || String(e.rewardKind||'')==='pin_new_publication') return false;
         if(String(e.rewardKind||'')==='coins_10' || e.coins_prize) return false;
         return true;
       }).length;
-      var globalPending=0;
-      try{globalPending=capacityPendingGameTasks().length}catch(eG){globalPending=pendingCount}
-      if(!isPinProgressive && !isCoinsProgressive && (pendingCount>=PROGRESSIVE_TASK_MAX || globalPending>=PROGRESSIVE_TASK_MAX)){
+      if(!isPinProgressive && !isCoinsProgressive && pendingCount>=PROGRESSIVE_TASK_MAX){
         try{renderProgressiveTasks(game)}catch(e){}
-        try{toast('Capacity full ('+pendingTaskCapacityLabel()+'). Complete or delete a pending task before receiving another mission.')}catch(e2){}
+        try{toast('Capacity full ('+pendingTaskCapacityLabel(game)+'). Complete or delete a pending '+game+' task before receiving another mission.')}catch(e2){}
         return null;
       }
       // Drop oldest completed entries when the store grows large (keep pending intact).
@@ -11786,7 +11829,7 @@ window.redeemGames2Reward=redeemGames2Reward;
           });
         }));
       }catch(e){}
-      var capLabel=pendingTaskCapacityLabel();
+      var capLabel=pendingTaskCapacityLabel(game);
       var pendingRows=rows.filter(function(r){return !isInactiveGameTaskStatus((r.task&&r.task.status)||(r.entry&&r.entry.status))});
       if(game==='roulette'){
         var wrap=document.getElementById('roulette-task-picker');
@@ -11805,8 +11848,8 @@ window.redeemGames2Reward=redeemGames2Reward;
         var activeId=window.__activeGameTaskId||'';
         var shownN=pendingRows.length;
         var capNoteR=pendingRows.length>=PROGRESSIVE_TASK_MAX
-          ? '<div class="rt-cap-full">Capacity full ('+esc(capLabel)+' shared). Complete or delete a pending task before receiving another mission.</div>'
-          : '<div class="rt-cap">Roulette '+shownN+' shown · Capacity '+esc(capLabel)+' shared with Dice &amp; Triki</div>';
+          ? '<div class="rt-cap-full">Capacity full ('+esc(capLabel)+' for Roulette). Complete or delete a Roulette task before receiving another mission.</div>'
+          : '<div class="rt-cap">Roulette '+shownN+' shown · Capacity '+esc(capLabel)+' (this game only)</div>';
         list.innerHTML=capNoteR+rows.map(function(row,i){
           var task=row.task;
           var st=String(task.status||'assigned');
@@ -11866,13 +11909,13 @@ window.redeemGames2Reward=redeemGames2Reward;
       if(!listEl) return;
       if(sec){ sec.classList.add('show'); sec.style.display='block'; }
       if(!rows.length){
-        listEl.innerHTML='<div style="font-size:12px;color:var(--muted)">Play to unlock up to '+PROGRESSIVE_TASK_MAX+' challenges. Capacity '+esc(capLabel)+'. Pick any order.</div>';
+        listEl.innerHTML='<div style="font-size:12px;color:var(--muted)">Play to unlock up to '+PROGRESSIVE_TASK_MAX+' Dice challenges. Capacity '+esc(capLabel)+'. Pick any order.</div>';
         return;
       }
       var shownDice=pendingRows.length;
       var capNoteD=pendingRows.length>=PROGRESSIVE_TASK_MAX
-        ? '<div class="gt-cap-full">Capacity full ('+esc(capLabel)+' shared). Complete or delete a pending task before receiving another mission.</div>'
-        : '<div class="gt-cap">Dice '+shownDice+' shown · Capacity '+esc(capLabel)+' shared with Roulette &amp; Triki</div>';
+        ? '<div class="gt-cap-full">Capacity full ('+esc(capLabel)+' for Dice). Complete or delete a Dice task before receiving another mission.</div>'
+        : '<div class="gt-cap">Dice '+shownDice+' shown · Capacity '+esc(capLabel)+' (this game only)</div>';
       listEl.innerHTML=capNoteD+rows.map(function(row,i){
         var task=row.task;
         var st=String(task.status||'assigned');
@@ -11993,7 +12036,8 @@ window.redeemGames2Reward=redeemGames2Reward;
           };
           window.__rouletteAccepted={playId:task.sessionId,title:task.title,at:Date.now(),challengeId:task.challengeId||null};
           localStorage.setItem('rs_roulette_accepted',JSON.stringify(window.__rouletteAccepted));
-          if(task.challengeId) window.__pendingRouletteChallengeId=task.challengeId;
+          // Always sync (or clear) — never leave a stale loss-task id from another spin.
+          window.__pendingRouletteChallengeId=task.challengeId||null;
           window.__composerReturn='roulette';
           localStorage.setItem('rs_composer_return','roulette');
         }catch(e){}
@@ -12006,7 +12050,8 @@ window.redeemGames2Reward=redeemGames2Reward;
         try{
           window.__composerReturn='dice';
           localStorage.setItem('rs_composer_return','dice');
-          if(task.challengeId) window.__pendingDiceChallengeId=task.challengeId;
+          // Dice catalog evidence never carries a shared loss-task challenge id.
+          window.__pendingDiceChallengeId=isDiceCatalogEvidenceTask(task)?null:(task.challengeId||null);
         }catch(e){}
       }
       try{renderProgressiveTasks(game)}catch(e){}
@@ -12036,7 +12081,7 @@ window.redeemGames2Reward=redeemGames2Reward;
         var assigned=pendingGameTasks().filter(function(t){
           return t && String(t.gameId||'')==='tic_tac_toe' && !isInactiveGameTaskStatus(t.status);
         });
-        var capLabelT=pendingTaskCapacityLabel();
+        var capLabelT=pendingTaskCapacityLabel('tic_tac_toe');
         var capElT=document.getElementById('ttt-task-capacity');
         if(capElT) capElT.textContent='Capacity '+capLabelT;
         if(!assigned.length){
@@ -12044,8 +12089,8 @@ window.redeemGames2Reward=redeemGames2Reward;
           return;
         }
         var capNoteT=assigned.length>=(window.PROGRESSIVE_TASK_MAX||15)
-          ? '<div class="gt-cap-full">Capacity full ('+esc(capLabelT)+' shared). Complete or delete a pending task before receiving another mission.</div>'
-          : '<div class="gt-cap">Triki '+assigned.length+' shown · Capacity '+esc(capLabelT)+' shared with Roulette &amp; Dice</div>';
+          ? '<div class="gt-cap-full">Capacity full ('+esc(capLabelT)+' for Triki). Complete or delete a Triki task before receiving another mission.</div>'
+          : '<div class="gt-cap">Triki '+assigned.length+' shown · Capacity '+esc(capLabelT)+' (this game only)</div>';
         listEl.innerHTML=capNoteT+assigned.map(function(t){
           var st=String(t.status||'assigned');
           var isPin=isPinPublicationTask(t);
@@ -12262,6 +12307,8 @@ window.redeemGames2Reward=redeemGames2Reward;
         pinTask=assignGameTask(taskOpts);
       }
       if(!pinTask) return null;
+      // PIN stays in the pending list only — never bind the publish composer until the user opens it.
+      try{clearGameComposerState()}catch(eClearPin){}
       try{
         apiGamePlay({
           action:'grant_pin_publication_task',
@@ -12473,6 +12520,8 @@ window.redeemGames2Reward=redeemGames2Reward;
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
       if(!task){toast('Task not found');return false}
+      // Opening one task must replace any sticky composer binding from another task (esp. PIN).
+      try{detachStaleGameComposerForPlay(task)}catch(eDetach){}
       // Restore Exposure Dice catalog identity before any form routing.
       try{
         if(isDiceCatalogEvidenceTask(task)){
@@ -12660,6 +12709,60 @@ window.redeemGames2Reward=redeemGames2Reward;
         }
       }catch(e){}
     }
+    /**
+     * Drop sticky composer / publish state so a previous PIN (or any other task)
+     * cannot leak into a later spin/roll publish panel.
+     * Pending tasks remain in the game lists — only the composer binding is cleared.
+     */
+    function clearGameComposerState(opts){
+      opts=opts||{};
+      try{
+        var cur=window.__pendingGamePublish;
+        if(opts.onlyIfTaskId && cur && String(cur.taskId||'')!==String(opts.onlyIfTaskId)) return false;
+        if(opts.unlessTaskId && cur && String(cur.taskId||'')===String(opts.unlessTaskId)) return false;
+        if(opts.onlyIfPin){
+          var isPinSticky=false;
+          try{isPinSticky=!!(cur&&(cur.autoPin||String(cur.rewardKind||'')==='pin_new_publication'))}catch(eP){}
+          try{
+            if(!isPinSticky && window.__pendingComposerPrefill){
+              var pt=String((window.__pendingComposerPrefill.title||'')+(window.__pendingComposerPrefill.note||'')).toUpperCase();
+              isPinSticky=pt.indexOf('PIN A NEW PUBLICATION')>=0;
+            }
+          }catch(eT){}
+          if(!isPinSticky) return false;
+        }
+      }catch(eGuard){}
+      window.__pendingComposerPrefill=null;
+      window.__pendingGamePublish=null;
+      window.__pendingChallengePublish=null;
+      window.__pendingRoulettePublish=null;
+      window.__pendingDicePublish=null;
+      try{localStorage.removeItem('rs_pending_composer_prefill')}catch(e1){}
+      try{localStorage.removeItem('rs_pending_game_publish')}catch(e2){}
+      if(opts.clearReturn){
+        try{window.__composerReturn=null;localStorage.removeItem('rs_composer_return')}catch(e3){}
+      }
+      return true;
+    }
+    /**
+     * When a new play lands, detach any sticky composer binding that belongs to a
+     * different task (especially a prior PIN reward). The prior task stays pending.
+     */
+    function detachStaleGameComposerForPlay(task){
+      if(!task||!task.id){
+        clearGameComposerState({onlyIfPin:true});
+        return;
+      }
+      try{restorePendingGameComposer()}catch(e){}
+      var cur=window.__pendingGamePublish;
+      if(!cur) return;
+      var sameTask=String(cur.taskId||'')===String(task.id);
+      var samePlay=cur.playId && task.sessionId && String(cur.playId)===String(task.sessionId);
+      if(sameTask||samePlay) return;
+      clearGameComposerState();
+    }
+    window.clearGameComposerState=clearGameComposerState;
+    window.detachStaleGameComposerForPlay=detachStaleGameComposerForPlay;
     window.assignGameTask=assignGameTask;
     window.acceptGameTask=acceptGameTask;
     window.completeGameTask=completeGameTask;
@@ -16061,6 +16164,8 @@ async function claimPayPalPack(p){
             // Catalog face owns the mission — never adopt shared confess/comment spawns.
             // Never downgrade Exposure Dice evidence into self-confirm ("I did it").
             window.__pendingDiceChallengeId=null;
+            // New roll: drop sticky composer from a prior task (PIN stays in the pending list).
+            try{clearGameComposerState()}catch(eClrDice){}
             var diceTaskOpts=buildDiceAssignmentOpts(window.lastDiceRoll, playId);
             var prog=registerProgressivePlayTask('dice', playId, diceTaskOpts);
             if(!prog){
@@ -16577,8 +16682,13 @@ function pendingRouletteTasks(){
               if(spawnId){
                 try{spawnDefeatChallenge({id:playId,gameId:'roulette',user:(currentUser&&currentUser.name)||coinUserId(),result:'loss',at:Date.now(),forceId:spawnId,opt:opt})}catch(eForceSpawn){}
               }
-              window.__pendingRouletteChallengeId=spawnId||null;
+            }else{
+              spawnId=null;
             }
+            // Always sync/clear — never leave a previous spin's confess/comment id sticky.
+            window.__pendingRouletteChallengeId=spawnId||null;
+            // New spin: drop sticky composer from a prior task (PIN stays in the pending list).
+            try{clearGameComposerState()}catch(eClrRou){}
             if(isPinPrize){
               // Shared unlock path — identical to Dice / Triki pin rewards.
               unlockPinPublicationReward('roulette', playId, {badge:'roulette'});
@@ -17395,7 +17505,9 @@ function pendingRouletteTasks(){
           closeSideMenu();
           if(a==='post'){
             try{restorePendingGameComposer()}catch(e){}
-            if(window.__pendingComposerPrefill||window.__pendingGamePublish||window.__activeGameTaskId){
+            // Only resume an explicitly opened game task (pending publish binding).
+            // __activeGameTaskId alone must NOT reopen a sticky PIN after a later spin.
+            if(window.__pendingComposerPrefill||window.__pendingGamePublish){
               try{forceWallProofComposer()}catch(e){try{openNormalPostComposer()}catch(e2){}}
             }else{
               try{openExtendPostComposer()}catch(e){try{setExposurePostMode()}catch(e2){}showPanel('post')}
@@ -17592,17 +17704,15 @@ function pendingRouletteTasks(){
           return;
         }
       }catch(e){ toast('Accept the challenge first'); return; }
-      // Prefer the already-assigned progressive task so routing matches task type
-      // (comments / confess / self-confirm / PIN / media proof).
+      // Bind exclusively to the shown spin's session task.
+      // Never fall back to an unrelated active/pending task (that mixed publish/comment/confess).
       try{
         var existingRou=playId?findGameTaskBySession('roulette', playId):null;
-        if(!existingRou && window.__activeGameTaskId) existingRou=findGameTask(window.__activeGameTaskId);
-        if(!existingRou && (opt.confession||String(opt.loss_task||'')==='confess_something')){
-          // Recover confess task from pending roulette list if session lookup missed.
-          var pendConfess=pendingRouletteTasks().filter(function(t){
-            return t && isConfessSomethingLossTask(t) && String(t.status)!=='completed';
-          });
-          if(pendConfess.length) existingRou=pendConfess[0];
+        if(!existingRou && window.__activeGameTaskId){
+          var activeRou=findGameTask(window.__activeGameTaskId);
+          if(activeRou && String(activeRou.gameId||'')==='roulette' && playId && String(activeRou.sessionId||'')===String(playId)){
+            existingRou=activeRou;
+          }
         }
         if(existingRou){
           if(String(existingRou.status)==='completed'){ toast('Already completed'); return; }
@@ -17631,7 +17741,14 @@ function pendingRouletteTasks(){
       var body = String(opt.desc||'').trim();
       var caption = 'Roulette task: '+(opt.title||'')+(body?'\n'+body:'');
       if(caption.length>280) caption = caption.slice(0,277)+'…';
-      var challengeId=window.__pendingRouletteChallengeId||(window.__rouletteAccepted&&window.__rouletteAccepted.challengeId)||opt.loss_task||null;
+      // Shown spin owns the action type — ignore stale globals from earlier spins/tasks.
+      var challengeId=(opt.loss_task!=null && String(opt.loss_task)) ? String(opt.loss_task) : null;
+      if(opt.confession && !challengeId) challengeId='confess_something';
+      window.__pendingRouletteChallengeId=challengeId;
+      try{
+        window.__rouletteAccepted={playId:playId, title:opt.title||cleanTitle, at:Date.now(), challengeId:challengeId};
+        localStorage.setItem('rs_roulette_accepted', JSON.stringify(window.__rouletteAccepted));
+      }catch(eAcc2){}
       var rouPublishOpts={
         gameId:'roulette',
         sessionId:playId||('roulette_'+Date.now()),
@@ -17640,10 +17757,13 @@ function pendingRouletteTasks(){
         desc:caption,
         instructions:caption,
         badge:'roulette',
-        requireMedia:true,
+        requireMedia:!(opt.confession || challengeId==='confess_something' || challengeId==='comment_on_3_random_posts' || challengeId==='answer_humiliating_question'),
         permanent:!!(opt.permanent||opt.deletion_tier==='permanent'),
         free_delete:!!(opt.free_delete||opt.deletion_tier==='deletable'),
-        deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':''))
+        deletion_tier:opt.deletion_tier||(opt.permanent?'permanent':(opt.free_delete?'deletable':'')),
+        confession:!!(opt.confession || challengeId==='confess_something'),
+        questionText:opt.questionText||'',
+        taskKind:''
       };
       try{
         if(challengeId && typeof enrichLossTaskOptsFromSpawn==='function'){
@@ -18791,9 +18911,10 @@ function pendingRouletteTasks(){
               return;
             }
             // Pending game proof always opens Wall composer — never timed Exposure.
+            // Require an explicit pending publish binding (not a bare active task / sticky PIN id).
             try{
               restorePendingGameComposer();
-              if(window.__pendingComposerPrefill || window.__pendingGamePublish || window.__activeGameTaskId){
+              if(window.__pendingComposerPrefill || window.__pendingGamePublish){
                 if(typeof forceWallProofComposer==='function'){ forceWallProofComposer(); return; }
                 if(typeof openNormalPostComposer==='function'){ openNormalPostComposer(); return; }
               }
@@ -29043,7 +29164,8 @@ function pendingRouletteTasks(){
     function openNormalPostComposer(){
       try{if(typeof ensureAnonIdentity==='function') ensureAnonIdentity(false)}catch(e){}
       try{restorePendingGameComposer()}catch(e){}
-      if(window.__pendingComposerPrefill || window.__pendingGamePublish || window.__activeGameTaskId){
+      // Resume only an explicitly opened game/PIN publish binding — not a bare active task id.
+      if(window.__pendingComposerPrefill || window.__pendingGamePublish){
         forceWallProofComposer();
         return;
       }
@@ -33001,7 +33123,7 @@ function profileStatsHtml(userPosts, extra){
         +'</div>'
         +'<div class="game-tasks-section show" id="ttt-tasks-section" style="max-width:360px;margin:16px auto 0">'
         +'<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4>'
-        +'<p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active across Roulette, Dice, and Triki — delete a pending task to free a slot.</p>'
+        +'<p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active for Triki — delete a pending Triki task to free a slot.</p>'
         +'<div class="gt-points" id="ttt-points-bal">Points: —</div>'
         +'<div id="ttt-task-list"></div></div>'
       );
@@ -33022,7 +33144,7 @@ function profileStatsHtml(userPosts, extra){
           sec.className='game-tasks-section show';
           sec.style.maxWidth='360px';
           sec.style.margin='16px auto 0';
-          sec.innerHTML='<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4><p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active across Roulette, Dice, and Triki — delete a pending task to free a slot.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
+          sec.innerHTML='<h4>YOUR MATCH TASKS <span id="ttt-task-capacity" style="font-weight:800;letter-spacing:.04em;color:#f5c518">Capacity —/15</span></h4><p class="gt-hint">Only tasks assigned to you after a match appear here. Max 15 active for Triki — delete a pending Triki task to free a slot.</p><div class="gt-points" id="ttt-points-bal">Points: —</div><div id="ttt-task-list"></div>';
           var playRoot=document.getElementById('challenges-play')||host.parentNode;
           if(playRoot) playRoot.appendChild(sec);
         }
@@ -33296,7 +33418,7 @@ function profileStatsHtml(userPosts, extra){
       var pinTask=unlockPinPublicationReward('tic_tac_toe', ch.sessionId||rewardKey, {badge:'tic_tac_toe'});
       if(!pinTask){
         var cappedNow=false;
-        try{cappedNow=pendingGameTasks().length>=(window.PROGRESSIVE_TASK_MAX||15)}catch(eC){}
+        try{cappedNow=capacityPendingGameTasks('tic_tac_toe').length>=(window.PROGRESSIVE_TASK_MAX||15)}catch(eC){}
         return {granted:false,capped:!!cappedNow};
       }
       ch.pinGranted=true;
@@ -33488,11 +33610,11 @@ function profileStatsHtml(userPosts, extra){
           +'<div style="font-size:13px;color:var(--muted)">No task required for this result.</div></div>';
       }
       var capNow='—/15';
-      try{capNow=pendingTaskCapacityLabel()}catch(eCap){}
+      try{capNow=pendingTaskCapacityLabel('tic_tac_toe')}catch(eCap){}
       var tasksStrip='';
       if(lossTask || result==='win' || result==='loss'){
         var assignLine=lossTask
-          ? ('Assigned: <b style="color:#fff">'+esc(lossTask.title||(trikiOpt&&trikiOpt.title)||'Match task')+'</b> · Capacity '+esc(capNow)+' shared with Roulette &amp; Dice.')
+          ? ('Assigned: <b style="color:#fff">'+esc(lossTask.title||(trikiOpt&&trikiOpt.title)||'Match task')+'</b> · Capacity '+esc(capNow)+' for Triki.')
           : (guestBlockedPrize
             ? ('Reward shown above requires a registered account · Capacity '+esc(capNow)+'.')
             : ('No new task stored this match · Capacity '+esc(capNow)+'.'));
@@ -37560,24 +37682,22 @@ async function onIdFace(e){
             });
           }catch(eC){}
           try{
-            var tid=(gpub&&gpub.taskId)||(window.__pendingChallengePublish&&window.__pendingChallengePublish.taskId)||window.__activeGameTaskId;
+            var tid=(gpub&&gpub.taskId)||(window.__pendingChallengePublish&&window.__pendingChallengePublish.taskId)||null;
             var gtForPin=tid?findGameTask(tid):null;
-            // Fallback: pending PIN A NEW PUBLICATION reward without opening the task first.
-            if(!gtForPin || !isPinPublicationTask(gtForPin)){
-              try{
-                var pendPins=pendingGameTasks().filter(function(t){return isPinPublicationTask(t)});
-                if(pendPins.length){
-                  // Prefer task linked to this publish session, else oldest pending pin reward.
-                  var linked=null;
-                  if(gpub&&gpub.playId){
-                    pendPins.forEach(function(t){if(String(t.sessionId||'')===String(gpub.playId)) linked=t});
-                  }
-                  gtForPin=linked||pendPins[0]||gtForPin;
-                  if(gtForPin&&gtForPin.id) tid=gtForPin.id;
-                }
-              }catch(ePendPin){}
+            // PIN reward applies ONLY when this publish was opened for that pin task.
+            // Never steal an unrelated pending PIN while publishing a different challenge.
+            if(gpub&&gpub.playId&&gtForPin&&isPinPublicationTask(gtForPin)){
+              if(String(gtForPin.sessionId||'')!==String(gpub.playId)){
+                gtForPin=null;
+                tid=gpub.taskId||null;
+                if(tid) gtForPin=findGameTask(tid);
+              }
             }
-            var needsAutoPin=!!(gpub&&gpub.autoPin)||isPinPublicationTask(gtForPin)||isPinPublicationTask(gpub);
+            var needsAutoPin=!!(
+              (gpub&&gpub.autoPin) ||
+              (gpub&&String(gpub.rewardKind||'')==='pin_new_publication') ||
+              (gtForPin&&isPinPublicationTask(gtForPin)&&gpub&&String(gpub.taskId||'')===String(gtForPin.id||''))
+            );
             var pinOk=true;
             if(needsAutoPin && row&&row.id){
               pinOk=false;

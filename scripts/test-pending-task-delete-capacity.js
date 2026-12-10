@@ -39,10 +39,12 @@ assert(html.includes('id="roulette-task-capacity"'), 'roulette capacity element'
 assert(html.includes('id="dice-task-capacity"'), 'dice capacity element');
 assert(app.includes('id="ttt-task-capacity"') || app.includes("id='ttt-task-capacity'"), 'triki capacity element');
 assert(
-  app.includes('Complete or delete a pending task before receiving another mission') ||
-    app.includes('complete or delete a pending task'),
+  app.includes('Complete or delete a pending') ||
+    app.includes('complete or delete a pending'),
   'full capacity explains complete or delete'
 );
+assert(app.includes('capacityPendingGameTasks(game)') || app.includes('function capacityPendingGameTasks'), 'capacity helper accepts game filter');
+assert(app.includes('this game only') || app.includes('for Roulette') || app.includes('Independent lists'), 'capacity copy is per-game');
 
 // DELETE buttons across games / hub
 assert(app.includes('data-del-task='), 'DELETE buttons on task cards');
@@ -66,7 +68,7 @@ assert(apiPlay.includes('Completed tasks stay in history'), 'server refuses comp
 assert(apiPlay.includes("status !== 'deleted'") || apiPlay.includes("st === 'deleted'") || apiPlay.includes("status === 'deleted'"), 'deleted recognized in normalize/count');
 assert(apiPlay.includes('isInactivePendingStatus'), 'server inactive helper');
 assert(
-  apiPlay.includes('complete or delete a pending task before receiving another mission'),
+  apiPlay.includes('complete or delete a pending task') && apiPlay.includes('before receiving another mission'),
   'server pending_cap message mentions delete'
 );
 assert(apiPlay.includes('capacity_label'), 'server returns capacity_label');
@@ -125,17 +127,28 @@ var completedSnap = s.filter(function (e) { return e.status === 'completed'; }).
 s = deletePending(s, 'p1'); // p1 was completed
 assert(s.filter(function (e) { return e.status === 'completed'; }).length === completedSnap, 'delete never reverses completed game result');
 
-// Cross-game shared capacity (Roulette / Dice / Triki)
+// Per-game capacity silos (Roulette / Dice / Triki each get their own 15)
+function appendGame(list, playId, game) {
+  if (list.some(function (e) { return e.playId === playId; })) {
+    return { list: list, added: false, reused: true };
+  }
+  var pending = list.filter(function (e) {
+    return !isInactive(e.status) && String(e.game || '') === String(game || '');
+  }).length;
+  if (pending >= MAX) {
+    return { list: list, added: false, reused: false };
+  }
+  list = list.concat([{ playId: playId, status: 'assigned', game: game }]);
+  return { list: list, added: true, reused: false };
+}
 var mixed = [];
-for (var g = 1; g <= 5; g++) mixed = append(mixed, 'r' + g).list.map(function (e, idx) {
-  if (idx < g && e.playId.indexOf('r') === 0) return Object.assign({}, e, { game: 'roulette' });
-  return e;
-});
-for (var d = 1; d <= 5; d++) mixed = append(mixed, 'd' + d).list;
-for (var t = 1; t <= 5; t++) mixed = append(mixed, 't' + t).list;
-assert(mixed.filter(function (e) { return !isInactive(e.status); }).length === 15, 'shared 15 across Roulette/Dice/Triki');
-assert(!append(mixed, 'extra').added, 'shared cap blocks across games');
-mixed = deletePending(mixed, 't5');
-assert(append(mixed, 'extra2').added, 'delete in Triki frees slot for another game mission');
+for (var g = 1; g <= 15; g++) mixed = appendGame(mixed, 'r' + g, 'roulette').list;
+for (var d = 1; d <= 15; d++) mixed = appendGame(mixed, 'd' + d, 'dice').list;
+for (var t = 1; t <= 15; t++) mixed = appendGame(mixed, 't' + t, 'tic_tac_toe').list;
+assert(mixed.filter(function (e) { return !isInactive(e.status); }).length === 45, '45 pending allowed across three games (15 each)');
+assert(!appendGame(mixed, 'r16', 'roulette').added, 'roulette blocks at its own 15');
+assert(!appendGame(mixed, 'd16', 'dice').added, 'dice blocks at its own 15');
+mixed = deletePending(mixed, 't15');
+assert(appendGame(mixed, 't16', 'tic_tac_toe').added, 'delete in Triki frees only Triki capacity');
 
 console.log('\nOK · pending-task-delete-capacity');
