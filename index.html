@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612101800"/>
+  <meta name="rs-app-build" content="202612101845"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612101800';
+  window.__RS_APP_BUILD='202612101845';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1193,7 +1193,20 @@
     }
     .wall-confessions-composer{display:none;margin:0 8px 12px;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(160deg,rgba(124,58,237,.16),rgba(255,106,0,.08) 55%,#101016);border:1px solid rgba(167,139,250,.35);box-shadow:0 0 24px rgba(124,58,237,.12);position:relative}
     .wall-confessions-composer.is-on{display:block}
-    .wall-confessions-prompt{font-size:15px;font-weight:900;letter-spacing:-.2px;color:#f3e8ff;margin:0 0 6px}
+    .wall-confessions-prompt-row{display:flex;align-items:flex-start;gap:10px;margin:0 0 6px}
+    .wall-confessions-prompt{flex:1;min-width:0;font-size:15px;font-weight:900;letter-spacing:-.2px;color:#f3e8ff;margin:0;line-height:1.35}
+    .wall-confessions-composer.is-question .wall-confessions-prompt{font-size:16px;color:#fff;text-shadow:0 0 18px rgba(124,58,237,.35)}
+    .wall-confessions-q-tools{display:flex;align-items:center;gap:6px;flex-shrink:0;margin-top:1px}
+    .wall-conf-q-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(167,139,250,.35);background:rgba(8,8,12,.78);color:#e8e8ef;border-radius:10px;min-width:40px;min-height:40px;padding:0 10px;font-size:16px;font-weight:800;line-height:1;cursor:pointer;touch-action:manipulation}
+    .wall-conf-q-btn:hover,.wall-conf-q-btn:focus{border-color:rgba(255,106,0,.55);color:#ffb35c;outline:none}
+    .wall-conf-q-btn.wall-conf-q-skip{font-size:15px;color:#c4b5fd}
+    .wall-conf-q-btn.wall-conf-q-text{font-size:11px;letter-spacing:.2px;padding:0 12px;white-space:nowrap}
+    .wall-confessions-back-free{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:0;border:0;background:transparent;color:#c4b5fd;font-size:12px;font-weight:800;cursor:pointer;touch-action:manipulation}
+    .wall-confessions-back-free:hover,.wall-confessions-back-free:focus{color:#ffb35c;outline:none}
+    .wall-confessions-composer:not(.is-question) .wall-confessions-back-free,
+    .wall-confessions-composer:not(.is-question) #btn-wall-confession-next-q,
+    .wall-confessions-composer:not(.is-question) #btn-wall-confession-skip{display:none!important}
+    .wall-confessions-composer.is-question #btn-wall-confession-enter-q{display:none!important}
     .wall-confessions-guest-note{font-size:11px;font-weight:700;color:#c4b5fd;margin:0 0 10px;opacity:.9}
     body.rs-auth-logged .wall-confessions-guest-note{display:none}
     .wall-confessions-start{width:100%;text-align:left;border:1px solid rgba(167,139,250,.28);background:rgba(8,8,12,.72);color:#9a9aa3;border-radius:14px;padding:14px 16px;font-size:14px;font-weight:700;cursor:pointer;min-height:48px}
@@ -5109,8 +5122,16 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               </div>
               <div class="wall-videos-cta-note" id="wall-videos-cta-note">Video publications only · same sorting as POSTS</div>
             </div>
-            <div id="wall-confessions-composer" class="wall-confessions-composer" aria-label="Write a confession" hidden>
-              <div class="wall-confessions-prompt">What’s on your mind?</div>
+            <div id="wall-confessions-composer" class="wall-confessions-composer" data-mode="free" aria-label="Write a confession" hidden>
+              <div class="wall-confessions-prompt-row">
+                <div class="wall-confessions-prompt" id="wall-confessions-prompt">What’s on your mind?</div>
+                <div class="wall-confessions-q-tools" id="wall-confessions-q-tools" role="group" aria-label="Confession prompts">
+                  <button type="button" class="wall-conf-q-btn wall-conf-q-text" id="btn-wall-confession-enter-q" title="Next question" aria-label="Next question">➡️ Next question</button>
+                  <button type="button" class="wall-conf-q-btn" id="btn-wall-confession-next-q" title="Next question" aria-label="Next question" hidden>➡️</button>
+                  <button type="button" class="wall-conf-q-btn wall-conf-q-skip" id="btn-wall-confession-skip" title="Skip this question" aria-label="Skip this question" hidden>✕</button>
+                </div>
+              </div>
+              <button type="button" class="wall-confessions-back-free" id="btn-wall-confession-free" hidden>← Write freely · What’s on your mind?</button>
               <div class="wall-confessions-guest-note" id="wall-confessions-guest-note">Guests can publish anonymously · no account required</div>
               <div id="wall-confessions-collapsed" class="wall-confessions-collapsed">
                 <button type="button" class="wall-confessions-start" id="btn-wall-confession-start">Write something…</button>
@@ -6371,7 +6392,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612101800';
+    window.__RS_APP_BUILD='202612101845';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6426,8 +6447,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612101800';
-    var CHUNKS=["/dice-modes.js", "/app.202612101800.p0.js", "/app.202612101800.p1.js", "/app.202612101800.p2.js", "/app.202612101800.p3.js", "/app.202612101800.p4.js", "/app.202612101800.p5.js", "/app.202612101800.p6.js", "/app.202612101800.p7.js", "/app.202612101800.p8.js"];
+    var BUILD='202612101845';
+    var CHUNKS=["/dice-modes.js", "/app.202612101845.p0.js", "/app.202612101845.p1.js", "/app.202612101845.p2.js", "/app.202612101845.p3.js", "/app.202612101845.p4.js", "/app.202612101845.p5.js", "/app.202612101845.p6.js", "/app.202612101845.p7.js", "/app.202612101845.p8.js"];
 
     function paintEntered(){
       try{

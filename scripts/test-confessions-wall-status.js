@@ -30,10 +30,15 @@ assert(html.includes('What’s on your mind?') || html.includes("What's on your 
 assert(html.includes('Write something…') || html.includes('Write something...'), 'composer placeholder');
 assert(html.includes('id="btn-wall-confession-publish"') && html.includes('>PUBLISH<'), 'PUBLISH button');
 assert(html.includes('id="btn-wall-confession-cancel"'), 'Cancel option');
+assert(html.includes('id="btn-wall-confession-enter-q"') && /Next question/.test(html), 'enter question-mode control');
+assert(html.includes('id="btn-wall-confession-next-q"') && html.includes('id="btn-wall-confession-skip"'), 'next + skip controls');
+assert(html.includes('id="btn-wall-confession-free"') && /Write freely/.test(html), 'back to free-text control');
 assert(html.includes('FREE DELETE') && html.includes('LOCKED') && html.includes('PERMANENT'), 'three publication management options');
 assert(html.includes('Text only · no expiration') || html.includes('no expiration'), 'no-expiration copy');
 assert(!/No photo required/.test(html), 'composer hint does not say No photo');
 assert(app.includes('function publishConfessionStatus') && app.includes('function setupWallConfessionsComposer'), 'status publish + wire helpers');
+assert(app.includes('WALL_CONFESSION_CYCLE_QUESTIONS') && app.includes('setWallConfessionComposerMode') && app.includes('advanceWallConfessionQuestion'), 'question-mode helpers');
+assert(/How do you feel when they humiliate you in public\?/.test(app), 'includes provided cycle questions');
 assert(app.includes('syncWallConfessionsComposer'), 'composer visibility sync');
 assert(app.includes("expires_at:null") && app.includes('isConfessionWrite'), 'confessions force no expiration on write');
 assert(app.includes('ensureConfessionPublisherIdentity') && app.includes('validateConfessionText'), 'guest identity + content validation');
