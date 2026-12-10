@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Verifies /api/videos?print_public=1 returns exactly the 4 MasterSan jobs.
+ * Verifies /api/videos?print_public=1 returns exactly the curated MasterSan jobs.
  */
 var assert = require('assert');
 var handler = require('../api/videos.js');
 
-var EXPECTED = [3235, 37602, 4685, 4416];
+var EXPECTED = [3235, 37602, 4685, 4416, 59996];
 var EXPECTED_TITLES = [
   /Compilation of the biggest/i,
   /got out of your hands/i,
   /destroying the dignity/i,
-  /no turning back/i
+  /no turning back/i,
+  /Once you.?re exposed/i
 ];
 
 function mockRes() {
@@ -34,8 +35,8 @@ async function call(url) {
   assert.strictEqual(filtered.status, 200, 'print_public status');
   assert.strictEqual(filtered.json.source, 'print-public-allowlist');
   assert.ok(Array.isArray(filtered.json.posts), 'posts array');
-  assert.strictEqual(filtered.json.posts.length, 4, 'exactly 4 posts');
-  assert.strictEqual(filtered.json.count, 4);
+  assert.strictEqual(filtered.json.posts.length, EXPECTED.length, 'exactly ' + EXPECTED.length + ' posts');
+  assert.strictEqual(filtered.json.count, EXPECTED.length);
 
   var ids = filtered.json.posts.map(function (p) { return Number(p.id); });
   assert.deepStrictEqual(ids, EXPECTED, 'curated id order');
@@ -49,11 +50,11 @@ async function call(url) {
 
   var scoped = await call('/api/videos?scope=print_public');
   assert.strictEqual(scoped.status, 200);
-  assert.strictEqual(scoped.json.posts.length, 4);
+  assert.strictEqual(scoped.json.posts.length, EXPECTED.length);
 
   var full = await call('/api/videos');
   assert.strictEqual(full.status, 200);
-  assert.ok((full.json.posts || []).length > 4, 'full catalog unchanged and larger');
+  assert.ok((full.json.posts || []).length > EXPECTED.length, 'full catalog unchanged and larger');
   assert.notStrictEqual(full.json.source, 'print-public-allowlist');
 
   console.log('PASS · print public allowlist returns exactly', ids.join(','));
