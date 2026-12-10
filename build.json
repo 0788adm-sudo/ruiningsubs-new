@@ -1,6 +1,6 @@
 {
-  "build": "202612101600",
+  "build": "202612101620",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix comments: paint remote threads, Safari Send, optimistic UI, public RLS"
+  "note": "Anonymous comments display as SubN like posts"
 }
