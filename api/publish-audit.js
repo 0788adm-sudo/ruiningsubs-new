@@ -10,14 +10,17 @@
  *   also accepts &post_id= | &anon_id= | &username= | &ip=
  *   or POST { action:'lookup', q:'…' }
  *
- * Soft-fails with table_missing when migration not applied yet.
+ * Prefers Supabase publish_audit when the migration is applied.
+ * If the table is missing, falls back to CF board __PUBLISH_AUDIT__ so
+ * admin Lookup works without waiting on the SQL Editor.
  *
- * Requires migrations/20261211_publish_audit.sql applied in Supabase.
+ * Optional (durable): migrations/20261211_publish_audit.sql in Supabase.
  */
 'use strict';
 
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com';
+const BOARD_PUBLISH_AUDIT = '__PUBLISH_AUDIT__';
 const SB_URL =
   process.env.SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -305,6 +308,95 @@ async function cfFetch(path, opts) {
   return { ok: r.ok, status: r.status, json: j };
 }
 
+function parseBoardMsg(raw) {
+  try {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    return JSON.parse(String(raw));
+  } catch (_) {
+    return null;
+  }
+}
+
+async function stampToCfBoard(row) {
+  var res = await cfFetch('/notifs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: SITE },
+    body: JSON.stringify({
+      to_username: BOARD_PUBLISH_AUDIT,
+      from_username: String(row.username || (row.anon_id ? 'anon_' + row.anon_id : 'anon')).slice(0, 80),
+      type: 'publish_audit',
+      post_id: String(row.post_id || ''),
+      message: JSON.stringify({
+        post_id: String(row.post_id || ''),
+        username: String(row.username || ''),
+        anon_id: String(row.anon_id || ''),
+        ip_address: String(row.ip_address || ''),
+        country: String(row.country || ''),
+        user_agent: String(row.user_agent || '').slice(0, 300),
+        account_type: String(row.account_type || 'anonymous'),
+        created_at: row.created_at || new Date().toISOString(),
+        store: 'cf_board'
+      })
+    })
+  });
+  return !!(res.ok && res.json && res.json.ok !== false);
+}
+
+async function loadCfAuditRows() {
+  var res = await cfFetch('/notifs?to=' + encodeURIComponent(BOARD_PUBLISH_AUDIT));
+  var notifs = (res.json && res.json.notifs) || [];
+  var byPost = Object.create(null);
+  for (var i = 0; i < notifs.length; i++) {
+    var n = notifs[i] || {};
+    var msg = parseBoardMsg(n.message);
+    if (!msg || typeof msg !== 'object') continue;
+    var postId = sanitizePostId(msg.post_id || n.post_id || '');
+    if (!postId) continue;
+    var row = {
+      id: 'cf_' + String(n.id || postId),
+      post_id: postId,
+      username: sanitizeUsername(msg.username || n.from_username || ''),
+      anon_id: sanitizeAnonId(msg.anon_id || ''),
+      ip_address: String(msg.ip_address || msg.ip || '').slice(0, 80),
+      country: String(msg.country || '').toUpperCase().slice(0, 8),
+      user_agent: String(msg.user_agent || '').slice(0, 300),
+      account_type: String(msg.account_type || 'anonymous').slice(0, 24),
+      created_at: msg.created_at || n.created_at || null,
+      store: 'cf_board'
+    };
+    var prev = byPost[postId];
+    if (!prev || String(row.created_at || '') >= String(prev.created_at || '')) {
+      byPost[postId] = row;
+    }
+  }
+  return Object.keys(byPost)
+    .map(function (k) {
+      return byPost[k];
+    })
+    .sort(function (a, b) {
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
+}
+
+function filterAuditRows(rows, opts) {
+  opts = opts || {};
+  var postId = opts.post_id || '';
+  var anonId = opts.anon_id || '';
+  var username = opts.username || '';
+  var ip = opts.ip || '';
+  return (rows || []).filter(function (row) {
+    if (postId) return String(row.post_id) === String(postId);
+    if (anonId) return String(row.anon_id || '') === String(anonId);
+    if (username) {
+      var u = String(row.username || '').replace(/^@/, '');
+      return u.toLowerCase() === String(username).replace(/^@/, '').toLowerCase();
+    }
+    if (ip) return String(row.ip_address || '') === String(ip);
+    return false;
+  });
+}
+
 async function verifyAdminToken(token) {
   if (!token) return false;
   var res = await cfFetch('/admin/requests?limit=1', {
@@ -365,12 +457,33 @@ async function stampPublish(req, body) {
   });
 
   if (tableMissing(up)) {
+    // Supabase migration not applied yet — keep publishing audited via CF board.
+    var cfOk = false;
+    try {
+      cfOk = await stampToCfBoard(row);
+    } catch (_) {
+      cfOk = false;
+    }
+    if (cfOk) {
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          post_id: postId,
+          country: country || null,
+          ip_recorded: !!ip,
+          stamped: true,
+          store: 'cf_board',
+          supabase: 'table_missing'
+        }
+      };
+    }
     return {
       status: 503,
       body: {
         ok: false,
         error: 'table_missing',
-        message: 'Run migrations/20261211_publish_audit.sql in Supabase'
+        message: 'Run migrations/20261211_publish_audit.sql in Supabase (CF fallback also failed)'
       }
     };
   }
@@ -397,11 +510,29 @@ async function stampPublish(req, body) {
             reused: true,
             post_id: postId,
             country: country || null,
-            ip_recorded: !!ip
+            ip_recorded: !!ip,
+            store: 'supabase'
           }
         };
       }
     }
+    // Soft-fallback to CF if Supabase write failed for another reason.
+    try {
+      if (await stampToCfBoard(row)) {
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            post_id: postId,
+            country: country || null,
+            ip_recorded: !!ip,
+            stamped: true,
+            store: 'cf_board',
+            supabase: 'write_failed'
+          }
+        };
+      }
+    } catch (_) {}
     return {
       status: 500,
       body: { ok: false, error: 'stamp_failed', detail: String(JSON.stringify(up.data || '')).slice(0, 200) }
@@ -416,7 +547,8 @@ async function stampPublish(req, body) {
       country: country || null,
       ip_recorded: !!ip,
       // Never echo full IP back to the anonymous client.
-      stamped: true
+      stamped: true,
+      store: 'supabase'
     }
   };
 }
@@ -474,26 +606,20 @@ async function lookupPublish(query) {
     used = 'ip=' + ip;
   }
 
+  var rows = [];
+  var store = 'supabase';
   var res = await sb(path);
   if (tableMissing(res)) {
-    return {
-      status: 503,
-      body: {
-        ok: false,
-        error: 'table_missing',
-        message: 'Run migrations/20261211_publish_audit.sql in Supabase'
-      }
-    };
-  }
-  if (!res.ok) {
-    var detail = String(JSON.stringify(res.data || '')).slice(0, 220);
-    return { status: 500, body: { ok: false, error: 'lookup_failed', detail: detail } };
+    store = 'cf_board';
+  } else if (!res.ok) {
+    // Prefer CF fallback over hard-failing admin Lookup.
+    store = 'cf_board';
+  } else {
+    rows = Array.isArray(res.data) ? res.data : [];
   }
 
-  var rows = Array.isArray(res.data) ? res.data : [];
-
-  // If Sub#### username lookup missed but we later got anon_id, retry once.
-  if (!rows.length && !postId && !ip && subNumber && anonId && used.indexOf('anon_id=') !== 0) {
+  // If Sub#### username lookup missed but we later got anon_id, retry once on Supabase.
+  if (store === 'supabase' && !rows.length && !postId && !ip && subNumber && anonId && used.indexOf('anon_id=') !== 0) {
     var retry = await sb(
       '/rest/v1/publish_audit?select=id,post_id,username,anon_id,ip_address,country,user_agent,account_type,created_at&order=created_at.desc&limit=100&anon_id=eq.' +
         encodeURIComponent(anonId)
@@ -501,6 +627,38 @@ async function lookupPublish(query) {
     if (retry.ok && Array.isArray(retry.data)) {
       rows = retry.data;
       used = 'anon_id=' + anonId + ' (from Sub' + subNumber + ')';
+    }
+  }
+
+  if (store === 'cf_board' || !rows.length) {
+    try {
+      var cfRows = filterAuditRows(await loadCfAuditRows(), {
+        post_id: postId,
+        anon_id: anonId,
+        username: username,
+        ip: ip
+      });
+      if (cfRows.length) {
+        rows = cfRows;
+        store = 'cf_board';
+        if (postId) used = 'post_id=' + postId;
+        else if (anonId) used = 'anon_id=' + anonId;
+        else if (username) used = 'username=' + username;
+        else if (ip) used = 'ip=' + ip;
+      } else if (store === 'cf_board') {
+        rows = [];
+      }
+    } catch (_) {
+      if (store === 'cf_board' && tableMissing(res)) {
+        return {
+          status: 503,
+          body: {
+            ok: false,
+            error: 'table_missing',
+            message: 'Run migrations/20261211_publish_audit.sql in Supabase (CF fallback also failed)'
+          }
+        };
+      }
     }
   }
 
@@ -514,7 +672,8 @@ async function lookupPublish(query) {
       resolved_anon_id: anonId || null,
       resolved_post_id: postId || null,
       resolved_sub_number: subNumber || null,
-      input: norm.parsed_from || null
+      input: norm.parsed_from || null,
+      store: store
     }
   };
 }
