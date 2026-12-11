@@ -206,6 +206,7 @@
           }
         }
         if(!row || !row.id) throw new Error('Post did not save. The server is busy, try again.');
+        try{stampAnonPublishMeta(row, payload&&payload.username)}catch(eStampP){}
         // Ensure posts.extend_amount matches Extend amount (not the 360 DB default / cooldown).
         if(useTimedExpiry){
           try{
