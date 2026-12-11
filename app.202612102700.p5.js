@@ -4511,6 +4511,7 @@ function profileStatsHtml(userPosts, extra){
           }
         }
         if(!row||!row.id) throw new Error('Confession did not save. Try again.');
+        try{stampAnonPublishMeta(row)}catch(eStampC2){}
         try{if(typeof bumpConfessionRate==='function'&&rateTask&&rateTask.ok) bumpConfessionRate(rateTask)}catch(eRateT){}
         var local={
           id:row.id,

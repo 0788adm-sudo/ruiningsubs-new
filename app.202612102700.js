@@ -2040,6 +2040,45 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
     }
     window.assertRestrictedWordsAllowed=assertRestrictedWordsAllowed;
 
+    /**
+     * Server-stamp IP + country for anonymous publishes (fire-and-forget).
+     * Real IP is taken from request headers in /api/publish-audit — never send IP from the client.
+     */
+    function stampAnonPublishMeta(postLike, usernameHint){
+      try{
+        if(!postLike||postLike.id==null) return;
+        var uname=String(usernameHint||postLike.username||(currentUser&&currentUser.name)||'');
+        var isAnon=false;
+        try{isAnon=typeof isAnonymousAccount==='function'&&isAnonymousAccount()}catch(eA){isAnon=false}
+        if(!isAnon){
+          var low=uname.replace(/^@/,'').trim().toLowerCase();
+          isAnon=!low||low==='guest'||low==='anon'||low.indexOf('anon_')===0||low.indexOf('anon:')===0;
+        }
+        if(!isAnon) return;
+        var anonId='';
+        try{anonId=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(eI){}
+        if(!anonId && uname){
+          var m=String(uname).match(/^anon[_:](.+)$/i);
+          if(m) anonId=String(m[1]||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
+        }
+        var body={
+          action:'stamp',
+          post_id:String(postLike.id),
+          username:uname,
+          anon_id:anonId||undefined,
+          account_type:'anonymous'
+        };
+        fetch('/api/publish-audit',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(body),
+          cache:'no-store',
+          keepalive:true
+        }).catch(function(){});
+      }catch(eStamp){}
+    }
+    window.stampAnonPublishMeta=stampAnonPublishMeta;
+
     async function createCfPost(row){
       try{
         await assertRestrictedWordsAllowed({
@@ -2069,7 +2108,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
         if(x.id!=null) return x.id;
         return null;
       })(j);
-      if(r.ok && cfSavedId!=null) return j;
+      if(r.ok && cfSavedId!=null){
+        try{stampAnonPublishMeta({id:cfSavedId,username:row&&row.username}, row&&row.username)}catch(eS){}
+        return j;
+      }
 
       // CF D1 insert is currently broken ("16 values for 18 columns"). Fall back to Supabase
       // so GoonTok / video publish keeps working while the Worker schema is patched.
@@ -2172,6 +2214,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
           }catch(eRec){saved.extend_amount=intendedExt}
         }
         var savedAmt=Number(saved.extend_amount!=null?saved.extend_amount:intendedExt)||0;
+        try{stampAnonPublishMeta(saved, row&&row.username)}catch(eS2){}
         return {ok:true, post:{
           id:saved.id,
           username:saved.username,
@@ -10840,6 +10883,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
         }
       }
       if(!row||!row.id) throw new Error('Confession did not save');
+      try{stampAnonPublishMeta(row)}catch(eStampC){}
       window.__lastConfessionDupKey=dupKey;
       window.__lastConfessionDupAt=Date.now();
       try{if(typeof bumpConfessionRate==='function'&&rate&&rate.ok) bumpConfessionRate(rate)}catch(eRate){}
@@ -22767,6 +22811,7 @@ function pendingRouletteTasks(){
         });
         var saved=cfVid&&cfVid.post;
         if(!saved||!saved.id) throw new Error('Video did not save');
+        try{stampAnonPublishMeta(saved)}catch(eStampV){}
         mergeVideoRow({
           id:saved.id,
           username:saved.username||((currentUser&&currentUser.name)||'anon'),
@@ -32704,6 +32749,7 @@ function profileStatsHtml(userPosts, extra){
           }
         }
         if(!row||!row.id) throw new Error('Confession did not save. Try again.');
+        try{stampAnonPublishMeta(row)}catch(eStampC2){}
         try{if(typeof bumpConfessionRate==='function'&&rateTask&&rateTask.ok) bumpConfessionRate(rateTask)}catch(eRateT){}
         var local={
           id:row.id,
@@ -38184,6 +38230,7 @@ async function onIdFace(e){
           }
         }
         if(!row || !row.id) throw new Error('Post did not save. The server is busy, try again.');
+        try{stampAnonPublishMeta(row, payload&&payload.username)}catch(eStampP){}
         // Ensure posts.extend_amount matches Extend amount (not the 360 DB default / cooldown).
         if(useTimedExpiry){
           try{
@@ -44249,6 +44296,49 @@ async function onIdFace(e){
     }
     window.loadAdminUsers=loadAdminUsers;
     window.renderAdminUsers=renderAdminUsers;
+    async function adminLookupPublishAudit(){
+      var box=document.getElementById('admin-anon-audit-result');
+      var inp=document.getElementById('admin-anon-audit-q');
+      if(!box)return;
+      if(!adminIsUnlocked()){box.textContent='Unlock admin first.';return}
+      var raw=String((inp&&inp.value)||'').trim();
+      if(!raw){box.textContent='Enter anon_id, username, post id, or IP.';return}
+      box.textContent='Looking up…';
+      try{
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(eT){}
+        if(!token) throw new Error('admin token missing');
+        var params={action:'lookup'};
+        if(/^\d+$/.test(raw)) params.post_id=raw;
+        else if(/^(\d{1,3}\.){3}\d{1,3}$/.test(raw) || raw.indexOf(':')>=0) params.ip=raw;
+        else if(/^anon[_:]/i.test(raw) || raw.indexOf('anon_')===0) params.username=raw.replace(/^@/,'');
+        else if(/^[a-z0-9_-]{8,48}$/i.test(raw) && raw.indexOf('anon')!==0) params.anon_id=raw;
+        else params.username=raw.replace(/^@/,'');
+        var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(params[k])}).join('&');
+        var r=await fetchWithTimeout('/api/publish-audit?'+qs,{
+          headers:{Authorization:'Bearer '+token},
+          cache:'no-store'
+        },12000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok || j.ok===false){
+          box.textContent='Lookup failed: '+String((j&&(j.message||j.error))||('HTTP '+r.status));
+          return;
+        }
+        var rows=j.rows||[];
+        if(!rows.length){box.textContent='No publish_audit rows for that query.';return}
+        box.innerHTML=rows.slice(0,40).map(function(row){
+          return '<div style="padding:8px 0;border-bottom:1px solid var(--border);line-height:1.45">'
+            +'<div><strong>post #'+adminEsc(row.post_id)+'</strong> · '+adminEsc(row.username||'')+'</div>'
+            +'<div style="color:var(--muted)">IP '+adminEsc(row.ip_address||'—')+' · '+adminEsc(row.country||'??')
+            +(row.anon_id?' · anon_id '+adminEsc(row.anon_id):'')
+            +(row.created_at?' · '+adminEsc(String(row.created_at).replace('T',' ').slice(0,19))+' UTC':'')
+            +'</div></div>';
+        }).join('');
+      }catch(e){
+        box.textContent='Lookup failed: '+String((e&&e.message)||e);
+      }
+    }
+    window.adminLookupPublishAudit=adminLookupPublishAudit;
     async function adminSetUserStatus(username,status){
       if(!adminIsUnlocked()||!sb)return;
       var action=status==='banned'?'ban':(status==='suspended'?'suspend':'unblock');

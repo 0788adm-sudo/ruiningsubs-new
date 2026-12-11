@@ -361,6 +361,7 @@
         });
         var saved=cfVid&&cfVid.post;
         if(!saved||!saved.id) throw new Error('Video did not save');
+        try{stampAnonPublishMeta(saved)}catch(eStampV){}
         mergeVideoRow({
           id:saved.id,
           username:saved.username||((currentUser&&currentUser.name)||'anon'),

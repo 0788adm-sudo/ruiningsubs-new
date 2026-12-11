@@ -2041,6 +2041,45 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
     }
     window.assertRestrictedWordsAllowed=assertRestrictedWordsAllowed;
 
+    /**
+     * Server-stamp IP + country for anonymous publishes (fire-and-forget).
+     * Real IP is taken from request headers in /api/publish-audit — never send IP from the client.
+     */
+    function stampAnonPublishMeta(postLike, usernameHint){
+      try{
+        if(!postLike||postLike.id==null) return;
+        var uname=String(usernameHint||postLike.username||(currentUser&&currentUser.name)||'');
+        var isAnon=false;
+        try{isAnon=typeof isAnonymousAccount==='function'&&isAnonymousAccount()}catch(eA){isAnon=false}
+        if(!isAnon){
+          var low=uname.replace(/^@/,'').trim().toLowerCase();
+          isAnon=!low||low==='guest'||low==='anon'||low.indexOf('anon_')===0||low.indexOf('anon:')===0;
+        }
+        if(!isAnon) return;
+        var anonId='';
+        try{anonId=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(eI){}
+        if(!anonId && uname){
+          var m=String(uname).match(/^anon[_:](.+)$/i);
+          if(m) anonId=String(m[1]||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
+        }
+        var body={
+          action:'stamp',
+          post_id:String(postLike.id),
+          username:uname,
+          anon_id:anonId||undefined,
+          account_type:'anonymous'
+        };
+        fetch('/api/publish-audit',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(body),
+          cache:'no-store',
+          keepalive:true
+        }).catch(function(){});
+      }catch(eStamp){}
+    }
+    window.stampAnonPublishMeta=stampAnonPublishMeta;
+
     async function createCfPost(row){
       try{
         await assertRestrictedWordsAllowed({
@@ -2070,7 +2109,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
         if(x.id!=null) return x.id;
         return null;
       })(j);
-      if(r.ok && cfSavedId!=null) return j;
+      if(r.ok && cfSavedId!=null){
+        try{stampAnonPublishMeta({id:cfSavedId,username:row&&row.username}, row&&row.username)}catch(eS){}
+        return j;
+      }
 
       // CF D1 insert is currently broken ("16 values for 18 columns"). Fall back to Supabase
       // so GoonTok / video publish keeps working while the Worker schema is patched.
@@ -2173,6 +2215,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
           }catch(eRec){saved.extend_amount=intendedExt}
         }
         var savedAmt=Number(saved.extend_amount!=null?saved.extend_amount:intendedExt)||0;
+        try{stampAnonPublishMeta(saved, row&&row.username)}catch(eS2){}
         return {ok:true, post:{
           id:saved.id,
           username:saved.username,

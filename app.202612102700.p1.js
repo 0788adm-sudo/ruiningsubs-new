@@ -4755,6 +4755,7 @@
         }
       }
       if(!row||!row.id) throw new Error('Confession did not save');
+      try{stampAnonPublishMeta(row)}catch(eStampC){}
       window.__lastConfessionDupKey=dupKey;
       window.__lastConfessionDupAt=Date.now();
       try{if(typeof bumpConfessionRate==='function'&&rate&&rate.ok) bumpConfessionRate(rate)}catch(eRate){}
