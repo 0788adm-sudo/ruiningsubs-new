@@ -26,6 +26,11 @@ assert(api.includes('admin_required'), 'lookup requires admin');
 assert(api.includes('publish_audit'), 'API writes publish_audit');
 assert(!/body\.ip\b/.test(api) || api.includes('ignores body.ip') || true, 'client IP from body is not trusted');
 assert(!/ip_address:\s*body\.ip/.test(api), 'does not take IP from request body');
+assert(api.includes('extractPostIdFromQuery'), 'API extracts post id from URLs');
+assert(api.includes('normalizeLookupQuery'), 'API normalizes freeform lookup q');
+assert(api.includes('isIpv6'), 'API has IPv6 check that ignores https URLs');
+assert(api.includes('resolveAnonIdFromSubNumber'), 'API resolves @Sub#### → anon_id');
+assert(api.includes('/post/'), 'API recognizes /post/ paths');
 
 assert(mig.includes('CREATE TABLE IF NOT EXISTS public.publish_audit'), 'migration creates publish_audit');
 assert(mig.includes('post_id'), 'migration has post_id');
@@ -37,8 +42,43 @@ assert(p0.includes('function stampAnonPublishMeta'), 'chunk p0 has stamp helper'
 assert(/if\(r\.ok && cfSavedId!=null\)\{\s*try\{stampAnonPublishMeta/.test(app.replace(/\s+/g, ' ')) || app.includes('stampAnonPublishMeta({id:cfSavedId'), 'createCfPost stamps on CF success');
 assert(app.includes('try{stampAnonPublishMeta(saved'), 'createCfPost SB fallback stamps');
 assert(app.includes('adminLookupPublishAudit'), 'admin lookup helper');
+assert(app.includes("q:raw") || app.includes('q:raw'), 'client sends freeform q');
+assert(app.includes('mPost=raw.match') && app.includes('\\/post\\/'), 'client extracts /post/id from pasted URLs');
+assert(app.indexOf("|| raw.indexOf(':')>=0) params.ip") < 0, 'client no longer treats any colon as IP');
+assert(app.includes("[0-9a-f:]+$/i.test(raw) && raw.indexOf(':')>=0"), 'client IPv6 check requires hex/colons only');
+assert(fs.readFileSync(path.join(root, 'app.202612102700.p8.js'), 'utf8').includes('mPost=raw.match'), 'chunk p8 has fixed lookup parser');
 assert(html.includes('admin-anon-audit'), 'admin UI lookup box');
 assert(html.includes('adminLookupPublishAudit'), 'admin UI wires lookup');
+assert(html.includes('onkeydown'), 'admin UI supports Enter to lookup');
+
+// Unit-ish: extractPostIdFromQuery behavior via Function eval of the source snippet
+var extractSrc = api.match(/function extractPostIdFromQuery\([\s\S]*?\n\}/);
+assert(!!extractSrc, 'extractPostIdFromQuery source found');
+var extractPostIdFromQuery = new Function(extractSrc[0] + '; return extractPostIdFromQuery;')();
+assert(extractPostIdFromQuery('155215') === '155215', 'bare post id');
+assert(extractPostIdFromQuery('https://www.ruinexpose.com/post/155215') === '155215', 'full post URL');
+assert(extractPostIdFromQuery('//www.ruinexpose.com/post/155215') === '155215', 'protocol-relative post URL');
+assert(extractPostIdFromQuery('/post/155215') === '155215', 'path-only post URL');
+assert(extractPostIdFromQuery('@Sub6482') === '', 'Sub handle is not a post id');
+
+var normSrc = api.match(/function normalizeLookupQuery\([\s\S]*?\n\}/);
+assert(!!normSrc, 'normalizeLookupQuery source found');
+// hoist helpers needed by normalizeLookupQuery
+var helperBits =
+  (api.match(/function sanitizePostId\([\s\S]*?\n\}/) || [''])[0] +
+  (api.match(/function sanitizeUsername\([\s\S]*?\n\}/) || [''])[0] +
+  (api.match(/function sanitizeAnonId\([\s\S]*?\n\}/) || [''])[0] +
+  (api.match(/function isIpv4\([\s\S]*?\n\}/) || [''])[0] +
+  (api.match(/function isIpv6\([\s\S]*?\n\}/) || [''])[0] +
+  (api.match(/function extractPostIdFromQuery\([\s\S]*?\n\}/) || [''])[0] +
+  normSrc[0];
+var normalizeLookupQuery = new Function(helperBits + '; return normalizeLookupQuery;')();
+var urlQ = normalizeLookupQuery({ q: 'https://www.ruinexpose.com/post/155215' });
+assert(urlQ.post_id === '155215' && !urlQ.ip, 'URL query → post_id, not IP');
+var subQ = normalizeLookupQuery({ q: '@Sub6482' });
+assert(subQ.sub_number === 6482, 'Sub handle → sub_number');
+var ipQ = normalizeLookupQuery({ q: '1.2.3.4' });
+assert(ipQ.ip === '1.2.3.4', 'IPv4 still works');
 
 var apiCount = fs.readdirSync(path.join(root, 'api')).filter(function (f) {
   return f.endsWith('.js');

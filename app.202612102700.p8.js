@@ -937,34 +937,56 @@
     async function adminLookupPublishAudit(){
       var box=document.getElementById('admin-anon-audit-result');
       var inp=document.getElementById('admin-anon-audit-q');
-      if(!box)return;
+      if(!box){try{toast('Lookup UI missing — reload');}catch(eM){}return}
       if(!adminIsUnlocked()){box.textContent='Unlock admin first.';return}
       var raw=String((inp&&inp.value)||'').trim();
-      if(!raw){box.textContent='Enter anon_id, username, post id, or IP.';return}
+      if(!raw){box.textContent='Enter a post URL / id, @Sub####, anon_id, or IP.';return}
+      box.style.color='';
       box.textContent='Looking up…';
       try{
         var token='';
         try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(eT){}
-        if(!token) throw new Error('admin token missing');
-        var params={action:'lookup'};
-        if(/^\d+$/.test(raw)) params.post_id=raw;
-        else if(/^(\d{1,3}\.){3}\d{1,3}$/.test(raw) || raw.indexOf(':')>=0) params.ip=raw;
-        else if(/^anon[_:]/i.test(raw) || raw.indexOf('anon_')===0) params.username=raw.replace(/^@/,'');
-        else if(/^[a-z0-9_-]{8,48}$/i.test(raw) && raw.indexOf('anon')!==0) params.anon_id=raw;
+        if(!token) throw new Error('admin token missing — unlock admin again');
+        // Always send freeform `q` so the API can extract /post/123 from pasted URLs.
+        // Do NOT treat "https://…" as an IP just because it contains ':'.
+        var params={action:'lookup', q:raw};
+        var mPost=raw.match(/\/post\/(\d{1,18})\b/i);
+        var postFromUrl=mPost?mPost[1]:(/^\d{1,18}$/.test(raw)?raw:'');
+        if(postFromUrl) params.post_id=postFromUrl;
+        else if(/^(\d{1,3}\.){3}\d{1,3}$/.test(raw)) params.ip=raw;
+        else if(/^[0-9a-f:]+$/i.test(raw) && raw.indexOf(':')>=0) params.ip=raw;
+        else if(/^@?Sub\d+$/i.test(raw)) params.username=raw.replace(/^@/,'');
+        else if(/^@?anon[_:]/i.test(raw) || raw.indexOf('anon_')===0){
+          params.username=raw.replace(/^@/,'');
+          params.anon_id=raw.replace(/^@?anon[_:]/i,'');
+        }else if(/^[a-z0-9_-]{8,48}$/i.test(raw) && !/^Sub/i.test(raw)) params.anon_id=raw;
         else params.username=raw.replace(/^@/,'');
         var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(params[k])}).join('&');
         var r=await fetchWithTimeout('/api/publish-audit?'+qs,{
           headers:{Authorization:'Bearer '+token},
           cache:'no-store'
-        },12000);
+        },15000);
         var j=await r.json().catch(function(){return{}});
         if(!r.ok || j.ok===false){
-          box.textContent='Lookup failed: '+String((j&&(j.message||j.error))||('HTTP '+r.status));
+          box.style.color='#ff8a8a';
+          box.textContent='Lookup failed: '+String((j&&(j.message||j.error||j.hint))||('HTTP '+r.status));
           return;
         }
         var rows=j.rows||[];
-        if(!rows.length){box.textContent='No publish_audit rows for that query.';return}
-        box.innerHTML=rows.slice(0,40).map(function(row){
+        if(!rows.length){
+          box.style.color='#ffb86c';
+          var hintParts=['No IP stamp found'];
+          if(j.query_used) hintParts.push('queried '+j.query_used);
+          if(j.resolved_post_id) hintParts.push('post #'+j.resolved_post_id);
+          if(j.resolved_anon_id) hintParts.push('anon_id '+j.resolved_anon_id);
+          if(j.resolved_sub_number) hintParts.push('Sub'+j.resolved_sub_number);
+          hintParts.push('— post may predate publish_audit, or migration not applied yet');
+          box.textContent=hintParts.join(' · ');
+          return;
+        }
+        box.style.color='';
+        box.innerHTML=(j.query_used?('<div style="margin-bottom:6px;color:var(--muted)">Matched '+adminEsc(j.query_used)+(j.resolved_sub_number?' · Sub'+adminEsc(j.resolved_sub_number):'')+'</div>'):'')
+          +rows.slice(0,40).map(function(row){
           return '<div style="padding:8px 0;border-bottom:1px solid var(--border);line-height:1.45">'
             +'<div><strong>post #'+adminEsc(row.post_id)+'</strong> · '+adminEsc(row.username||'')+'</div>'
             +'<div style="color:var(--muted)">IP '+adminEsc(row.ip_address||'—')+' · '+adminEsc(row.country||'??')
@@ -973,6 +995,7 @@
             +'</div></div>';
         }).join('');
       }catch(e){
+        box.style.color='#ff8a8a';
         box.textContent='Lookup failed: '+String((e&&e.message)||e);
       }
     }
