@@ -2829,7 +2829,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612102700';
     /** Hard-deleted accounts — cannot register, log in, or publish again (admin permanent purge). */
     var PERMANENTLY_DELETED_USERNAMES={
       ukpakiumayr29:true,
-      ukpaki29:true
+      ukpaki29:true,
+      // Sub13930 — NCII / blackmail reports; purged 2026-12-11
+      anon_amwywhci18svjhn8br8:true,
+      amwywhci18svjhn8br8:true
     };
     var PERMANENTLY_DELETED_AUTH_IDS={
       '3941a783-0543-46df-96b8-6aa3d21bb6fa':true
