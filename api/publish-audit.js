@@ -6,8 +6,9 @@
  *   Server reads real client IP/country from CF/Vercel headers (ignores body.ip).
  *
  * GET/POST lookup (admin Bearer required):
- *   ?action=lookup&post_id= | &anon_id= | &username= | &ip=
- *   or POST { action:'lookup', ... }
+ *   ?action=lookup&q=<post URL | post id | @Sub#### | anon_id | IP>
+ *   also accepts &post_id= | &anon_id= | &username= | &ip=
+ *   or POST { action:'lookup', q:'…' }
  *
  * Soft-fails with table_missing when migration not applied yet.
  *
@@ -143,6 +144,117 @@ function isAnonUsername(name) {
     .trim()
     .toLowerCase();
   return !n || n === 'guest' || n === 'anon' || n.indexOf('anon_') === 0 || n.indexOf('anon:') === 0;
+}
+
+function isIpv4(s) {
+  return /^(\d{1,3}\.){3}\d{1,3}$/.test(String(s || '').trim());
+}
+
+function isIpv6(s) {
+  var t = String(s || '').trim();
+  // IPv6 only — never treat https://… URLs as addresses just because they contain ':'.
+  return /^[0-9a-f:]+$/i.test(t) && t.indexOf(':') >= 0 && t.length >= 3;
+}
+
+/**
+ * Extract a post id from freeform admin input:
+ *   155215 | /post/155215 | https://www.ruinexpose.com/post/155215 | post 155215
+ */
+function extractPostIdFromQuery(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\d{1,18}$/.test(s)) return s;
+  var m =
+    s.match(/\/post\/(\d{1,18})\b/i) ||
+    s.match(/[?&#](?:id|post_id|postId)=(\d{1,18})\b/i) ||
+    s.match(/\bpost(?:\s*[#:/]|\s+)(\d{1,18})\b/i);
+  return m ? String(m[1]) : '';
+}
+
+/**
+ * Normalize freeform lookup input into structured fields.
+ * Fixes: pasted post URLs were classified as IP because they contain ':'.
+ */
+function normalizeLookupQuery(query) {
+  query = query || {};
+  var out = {
+    post_id: sanitizePostId(query.post_id || query.postId || ''),
+    anon_id: sanitizeAnonId(query.anon_id || query.anonymous_user_id || query.anonId || ''),
+    username: sanitizeUsername(query.username || query.user || ''),
+    ip: String(query.ip || query.ip_address || '')
+      .trim()
+      .slice(0, 80),
+    sub_number: 0,
+    parsed_from: ''
+  };
+
+  var raw = String(query.q || query.query || query.search || '').trim();
+  if (!raw) return out;
+
+  out.parsed_from = raw;
+
+  var fromUrl = extractPostIdFromQuery(raw);
+  if (fromUrl) {
+    out.post_id = out.post_id || fromUrl;
+    return out;
+  }
+
+  if (isIpv4(raw) || isIpv6(raw)) {
+    out.ip = out.ip || raw;
+    return out;
+  }
+
+  var sub = raw.match(/^@?Sub(\d{1,8})$/i);
+  if (sub) {
+    out.sub_number = Number(sub[1]) || 0;
+    out.username = out.username || 'Sub' + out.sub_number;
+    return out;
+  }
+
+  if (/^@?anon[_:]/i.test(raw) || /^anon_/i.test(raw)) {
+    var stripped = sanitizeAnonId(raw);
+    out.anon_id = out.anon_id || stripped;
+    out.username = out.username || sanitizeUsername(raw);
+    return out;
+  }
+
+  // Bare anon session ids look like a-z0-9_- length 8–48 (not Sub####).
+  if (/^[a-z0-9_-]{8,48}$/i.test(raw) && !/^Sub\d+$/i.test(raw)) {
+    out.anon_id = out.anon_id || sanitizeAnonId(raw);
+    return out;
+  }
+
+  out.username = out.username || sanitizeUsername(raw);
+  return out;
+}
+
+async function resolveAnonIdFromSubNumber(subNumber) {
+  var n = Number(subNumber) || 0;
+  if (n < 1) return '';
+  try {
+    var res = await cfFetch('/notifs?to=' + encodeURIComponent('__ANON_SUBS__'));
+    var rows = (res.json && res.json.notifs) || [];
+    var best = '';
+    for (var i = 0; i < rows.length; i++) {
+      var msg = rows[i] && rows[i].message;
+      try {
+        if (typeof msg === 'string') msg = JSON.parse(msg);
+      } catch (_) {
+        msg = null;
+      }
+      if (!msg || typeof msg !== 'object') continue;
+      var num = Number(msg.sub_number || msg.n || 0) || 0;
+      if (num !== n) continue;
+      var id = sanitizeAnonId(msg.anonymous_user_id || msg.anon_id || msg.id || '');
+      if (id) {
+        best = id;
+        break;
+      }
+    }
+    return best;
+  } catch (_) {
+    return '';
+  }
 }
 
 async function sb(path, opts) {
@@ -310,22 +422,57 @@ async function stampPublish(req, body) {
 }
 
 async function lookupPublish(query) {
-  var postId = sanitizePostId(query.post_id || query.postId || '');
-  var anonId = sanitizeAnonId(query.anon_id || query.anonymous_user_id || query.anonId || '');
-  var username = sanitizeUsername(query.username || query.user || '');
-  var ip = String(query.ip || query.ip_address || '')
-    .trim()
-    .slice(0, 80);
+  var norm = normalizeLookupQuery(query);
+  var postId = norm.post_id;
+  var anonId = norm.anon_id;
+  var username = norm.username;
+  var ip = norm.ip;
+  var subNumber = norm.sub_number || 0;
 
-  if (!postId && !anonId && !username && !ip) {
-    return { status: 400, body: { ok: false, error: 'need_post_id_or_anon_id_or_username_or_ip' } };
+  // Display handles like @Sub6482 are not stored in publish_audit — resolve to anon_id.
+  if (!anonId && subNumber) {
+    anonId = await resolveAnonIdFromSubNumber(subNumber);
   }
 
-  var path = '/rest/v1/publish_audit?select=id,post_id,username,anon_id,ip_address,country,user_agent,account_type,created_at&order=created_at.desc&limit=100';
-  if (postId) path += '&post_id=eq.' + encodeURIComponent(postId);
-  else if (anonId) path += '&anon_id=eq.' + encodeURIComponent(anonId);
-  else if (username) path += '&username=eq.' + encodeURIComponent(username);
-  else if (ip) path += '&ip_address=eq.' + encodeURIComponent(ip);
+  // Also accept /post/URL pasted into post_id / username fields by mistake.
+  if (!postId) {
+    postId = extractPostIdFromQuery(query.post_id || query.username || query.q || '');
+  }
+
+  if (!postId && !anonId && !username && !ip) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: 'need_post_id_or_anon_id_or_username_or_ip',
+        hint: 'Paste a post URL, post id, @Sub####, anon_id, or IP'
+      }
+    };
+  }
+
+  var path =
+    '/rest/v1/publish_audit?select=id,post_id,username,anon_id,ip_address,country,user_agent,account_type,created_at&order=created_at.desc&limit=100';
+  var used = '';
+  if (postId) {
+    path += '&post_id=eq.' + encodeURIComponent(postId);
+    used = 'post_id=' + postId;
+  } else if (anonId) {
+    path += '&anon_id=eq.' + encodeURIComponent(anonId);
+    used = 'anon_id=' + anonId;
+  } else if (username) {
+    // Match stored anon_<id> or exact display username.
+    if (/^Sub\d+$/i.test(username) && !anonId) {
+      // Last resort: username filter will usually miss; still try exact + anon_ prefix.
+      path += '&username=eq.' + encodeURIComponent(username);
+      used = 'username=' + username;
+    } else {
+      path += '&username=eq.' + encodeURIComponent(username);
+      used = 'username=' + username;
+    }
+  } else if (ip) {
+    path += '&ip_address=eq.' + encodeURIComponent(ip);
+    used = 'ip=' + ip;
+  }
 
   var res = await sb(path);
   if (tableMissing(res)) {
@@ -344,12 +491,30 @@ async function lookupPublish(query) {
   }
 
   var rows = Array.isArray(res.data) ? res.data : [];
+
+  // If Sub#### username lookup missed but we later got anon_id, retry once.
+  if (!rows.length && !postId && !ip && subNumber && anonId && used.indexOf('anon_id=') !== 0) {
+    var retry = await sb(
+      '/rest/v1/publish_audit?select=id,post_id,username,anon_id,ip_address,country,user_agent,account_type,created_at&order=created_at.desc&limit=100&anon_id=eq.' +
+        encodeURIComponent(anonId)
+    );
+    if (retry.ok && Array.isArray(retry.data)) {
+      rows = retry.data;
+      used = 'anon_id=' + anonId + ' (from Sub' + subNumber + ')';
+    }
+  }
+
   return {
     status: 200,
     body: {
       ok: true,
       count: rows.length,
-      rows: rows
+      rows: rows,
+      query_used: used,
+      resolved_anon_id: anonId || null,
+      resolved_post_id: postId || null,
+      resolved_sub_number: subNumber || null,
+      input: norm.parsed_from || null
     }
   };
 }
