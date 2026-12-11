@@ -1,6 +1,6 @@
 {
-  "build": "202612102700",
+  "build": "202612111110",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Retire first-visit IMPORTANT NOTICE / safety popup"
+  "note": "Bust immutable CDN cache so anon publish Lookup handler ships"
 }

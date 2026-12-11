@@ -12,12 +12,18 @@ function assert(c, m) {
   console.log('PASS · ' + m);
 }
 
+var build = JSON.parse(read('build.json'));
+var BUILD = String(build.build || '');
+assert(/^\d{12}$/.test(BUILD), 'build.json has 12-digit build id');
+
 var api = read('api/publish-audit.js');
 var mig = read('migrations/20261211_publish_audit.sql');
-var app = read('app.202612102700.js');
-var p0 = read('app.202612102700.p0.js');
+var app = read('app.' + BUILD + '.js');
+var p0 = read('app.' + BUILD + '.p0.js');
+var p8 = read('app.' + BUILD + '.p8.js');
 var html = read('index.html');
 var vercel = read('vercel.json');
+var chunks = JSON.parse(read('_app_chunks.json'));
 
 assert(api.includes('function clientIp'), 'API reads client IP from headers');
 assert(api.includes('cf-connecting-ip') && api.includes('x-vercel-ip-country'), 'API uses CF/Vercel geo headers');
@@ -37,16 +43,21 @@ assert(mig.includes('post_id'), 'migration has post_id');
 assert(mig.includes('ip_address') && mig.includes('country'), 'migration has ip + country');
 
 assert(app.includes('function stampAnonPublishMeta'), 'client stamp helper');
-assert(app.includes("/api/publish-audit"), 'client calls publish-audit');
+assert(app.includes('/api/publish-audit'), 'client calls publish-audit');
 assert(p0.includes('function stampAnonPublishMeta'), 'chunk p0 has stamp helper');
 assert(/if\(r\.ok && cfSavedId!=null\)\{\s*try\{stampAnonPublishMeta/.test(app.replace(/\s+/g, ' ')) || app.includes('stampAnonPublishMeta({id:cfSavedId'), 'createCfPost stamps on CF success');
 assert(app.includes('try{stampAnonPublishMeta(saved'), 'createCfPost SB fallback stamps');
 assert(app.includes('adminLookupPublishAudit'), 'admin lookup helper');
-assert(app.includes("q:raw") || app.includes('q:raw'), 'client sends freeform q');
+assert(app.includes('q:raw'), 'client sends freeform q');
 assert(app.includes('mPost=raw.match') && app.includes('\\/post\\/'), 'client extracts /post/id from pasted URLs');
 assert(app.indexOf("|| raw.indexOf(':')>=0) params.ip") < 0, 'client no longer treats any colon as IP');
 assert(app.includes("[0-9a-f:]+$/i.test(raw) && raw.indexOf(':')>=0"), 'client IPv6 check requires hex/colons only');
-assert(fs.readFileSync(path.join(root, 'app.202612102700.p8.js'), 'utf8').includes('mPost=raw.match'), 'chunk p8 has fixed lookup parser');
+assert(p8.includes('mPost=raw.match') && p8.includes('adminLookupPublishAudit'), 'chunk p8 has fixed lookup parser');
+assert(chunks.build === BUILD, '_app_chunks.json matches build.json');
+assert(html.indexOf("var BUILD='" + BUILD + "'") >= 0, 'index.html BUILD matches');
+assert(html.indexOf('/app.' + BUILD + '.p8.js') >= 0, 'index.html loads new p8 chunk (CDN cache bust)');
+assert(html.includes('Inline Lookup'), 'index.html has inline Lookup fallback');
+assert(html.includes('window.adminLookupPublishAudit=adminLookupPublishAudit'), 'inline Lookup assigns window handler');
 assert(html.includes('admin-anon-audit'), 'admin UI lookup box');
 assert(html.includes('adminLookupPublishAudit'), 'admin UI wires lookup');
 assert(html.includes('onkeydown'), 'admin UI supports Enter to lookup');

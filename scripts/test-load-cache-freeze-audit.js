@@ -101,7 +101,7 @@ assert(/fetchWithTimeout\(\s*CF_API\+'\/avatars/.test(app) ||
   'prefetchAvatars uses fetchWithTimeout');
 var pref = app.slice(app.indexOf('function prefetchAvatars'), app.indexOf('function prefetchAvatars') + 1600);
 assert(pref.indexOf('fetchWithTimeout') >= 0, 'prefetchAvatars timed');
-assert(pref.indexOf('2500') >= 0 || pref.indexOf('3000') >= 0, 'avatar timeout ≤3s');
+assert(pref.indexOf('2000') >= 0 || pref.indexOf('2500') >= 0 || pref.indexOf('3000') >= 0, 'avatar timeout ≤3s');
 assert(pref.indexOf('__cfAvatarsDead') >= 0, 'sticky CF avatars dead flag');
 var pins = app.slice(app.indexOf('async function loadPublicPins'), app.indexOf('async function loadPublicPins') + 500);
 assert(pins.indexOf('fetchWithTimeout') >= 0, 'loadPublicPins timed');
@@ -111,7 +111,7 @@ assert(app.indexOf('function armInteractionWatchdog') >= 0, 'interaction watchdo
 assert(app.indexOf('function armGlobalErrorRecovery') >= 0, 'global error recovery');
 assert(app.indexOf("addEventListener('unhandledrejection'") >= 0, 'unhandledrejection handler');
 assert(app.indexOf('armInteractionWatchdog') >= 0 && app.indexOf('function boot') >= 0, 'boot arms watchdog');
-assert(/showPanel\(name, opts\)\{[\s\S]{0,500}releaseInteractionBlockers/.test(app),
+assert(/showPanel\(name, opts\)\{[\s\S]{0,2000}releaseInteractionBlockers/.test(app),
   'showPanel clears ghost overlays');
 assert(html.indexOf('rs-boot-rescue') >= 0, 'boot rescue UI retained');
 assert(app.indexOf('function releaseInteractionBlockers') >= 0, 'releaseInteractionBlockers retained');
