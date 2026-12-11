@@ -37,6 +37,10 @@ assert(api.includes('normalizeLookupQuery'), 'API normalizes freeform lookup q')
 assert(api.includes('isIpv6'), 'API has IPv6 check that ignores https URLs');
 assert(api.includes('resolveAnonIdFromSubNumber'), 'API resolves @Sub#### → anon_id');
 assert(api.includes('/post/'), 'API recognizes /post/ paths');
+assert(api.includes('BOARD_PUBLISH_AUDIT') || api.includes('__PUBLISH_AUDIT__'), 'API has CF publish-audit board');
+assert(api.includes('stampToCfBoard'), 'API stamps to CF when Supabase table missing');
+assert(api.includes('loadCfAuditRows'), 'API can lookup from CF board');
+assert(api.includes("store: 'cf_board'") || api.includes("store: \"cf_board\"") || api.includes("store: 'cf_board'"), 'API reports cf_board store');
 
 assert(mig.includes('CREATE TABLE IF NOT EXISTS public.publish_audit'), 'migration creates publish_audit');
 assert(mig.includes('post_id'), 'migration has post_id');
