@@ -45,6 +45,8 @@ assert(mw.indexOf('Do NOT wait on CF') >= 0 || mw.indexOf('skip CF for') >= 0 ||
   'middleware documents numeric-id CF skip');
 
 assert(del.indexOf('purgeDeletedPostCaches') >= 0, 'delete-post CDN purge helper');
+assert(del.indexOf('purgePostResidualRows') >= 0, 'delete-post residual notification purge');
+assert(del.indexOf('residualCleanup') >= 0, 'delete-post returns residualCleanup');
 assert(del.indexOf('removalUrl') >= 0, 'delete-post returns GSC removal URL');
 assert(del.indexOf('gscHint') >= 0, 'delete-post GSC hint');
 

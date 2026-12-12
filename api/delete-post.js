@@ -1159,6 +1159,95 @@ function releaseDeleteLock(key) {
   } catch (_) {}
 }
 
+/**
+ * Wipe residual rows that still reference a deleted post (notifications, etc.).
+ * Uses service role when available so RLS cannot leave remove_request ghosts.
+ * Never throws — best-effort only.
+ */
+async function purgePostResidualRows(postId) {
+  const canonical = String(canonicalPostId(postId) || postId || '').trim();
+  const summary = { sbDeleted: 0, sbScrubbed: 0, cfDeleted: 0, postId: canonical };
+  if (!canonical) return summary;
+
+  const keys = [];
+  if (/^\d+$/.test(canonical)) keys.push(Number(canonical));
+  keys.push(canonical);
+
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    try {
+      const client = sbClient();
+      if (client) {
+        const del = await client.from('notifications').delete().eq('post_id', key).select('id');
+        if (!del.error && Array.isArray(del.data)) summary.sbDeleted += del.data.length;
+      } else {
+        const rest = await sbRest(
+          '/rest/v1/notifications?post_id=eq.' + encodeURIComponent(String(key)) + '&select=id',
+          { method: 'DELETE' }
+        );
+        if (rest.ok && Array.isArray(rest.data)) summary.sbDeleted += rest.data.length;
+      }
+    } catch (_) {}
+  }
+
+  // If RLS blocked hard delete, scrub any remaining rows so post id / copy cannot resurface.
+  if (summary.sbDeleted === 0) {
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      try {
+        const client = sbClient();
+        const patch = {
+          message: '',
+          post_id: null,
+          read: true,
+          type: 'purged',
+          from_username: '',
+          to_username: 'purged'
+        };
+        if (client) {
+          const upd = await client.from('notifications').update(patch).eq('post_id', key).select('id');
+          if (!upd.error && Array.isArray(upd.data)) summary.sbScrubbed += upd.data.length;
+        } else {
+          const rest = await sbRest(
+            '/rest/v1/notifications?post_id=eq.' + encodeURIComponent(String(key)) + '&select=id',
+            { method: 'PATCH', body: JSON.stringify(patch) }
+          );
+          if (rest.ok && Array.isArray(rest.data)) summary.sbScrubbed += rest.data.length;
+        }
+      } catch (_) {}
+    }
+  }
+
+  // CF mirror notifs for admin aliases + common boards.
+  const cfTargets = ['admin', 'MasterSan', 'mastersan', 'mastersan01', '__PIN_BOARD__', '__PIN_REWARDS__'];
+  for (let t = 0; t < cfTargets.length; t++) {
+    try {
+      const listed = await cfFetch(
+        '/notifs?to=' + encodeURIComponent(cfTargets[t]),
+        { headers: { Origin: SITE } },
+        6000
+      );
+      const notifs = (listed && listed.json && listed.json.notifs) || [];
+      for (let n = 0; n < notifs.length; n++) {
+        const row = notifs[n] || {};
+        const pid = String(row.post_id || '');
+        const msg = String(row.message || '');
+        if (pid !== canonical && msg.indexOf('post #' + canonical) < 0) continue;
+        if (!row.id) continue;
+        try {
+          const dr = await cfFetch('/notifs/' + encodeURIComponent(String(row.id)), {
+            method: 'DELETE',
+            headers: { Origin: SITE }
+          }, 4000);
+          if (dr && dr.ok) summary.cfDeleted++;
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  return summary;
+}
+
 /** Durable moderation audit trail (CF notif board). Never fails the delete. */
 async function recordModerationAudit(meta) {
   meta = meta || {};
@@ -1398,6 +1487,22 @@ async function handleDeletePost(req, res, ctx) {
     } catch (_) {
       reused = false;
     }
+    // Admin-only residual wipe (remove_request ghosts, CF mirrors) for already-gone posts.
+    let residuals = null;
+    let cfAdminOkEarly = false;
+    try {
+      cfAdminOkEarly = await verifyCfAdminToken(bearerToken(req));
+    } catch (_) {
+      cfAdminOkEarly = false;
+    }
+    if (adminKeyOk(body.adminKey) || cfAdminOkEarly) {
+      residuals = await withTimeout(
+        purgePostResidualRows(canonicalId),
+        8000,
+        { skipped: true, reason: 'residual_purge_timeout' }
+      );
+      await withTimeout(purgeDeletedPostCaches(canonicalId), 1500, null);
+    }
     return json(res, 200, {
       ok: true,
       postId: canonicalId,
@@ -1408,7 +1513,8 @@ async function handleDeletePost(req, res, ctx) {
       free: !reused,
       reason: 'already_deleted',
       status: 'completed',
-      transactionId: spendIdem
+      transactionId: spendIdem,
+      residuals: residuals
     });
   }
 
@@ -1621,6 +1727,11 @@ async function handleDeletePost(req, res, ctx) {
     2500,
     { skipped: true, reason: 'pin_cleanup_timeout', mode: 'fast_invalidate' }
   );
+  const residualCleanup = await withTimeout(
+    purgePostResidualRows(canonicalId),
+    8000,
+    { skipped: true, reason: 'residual_purge_timeout' }
+  );
   const cachePurge = await withTimeout(
     purgeDeletedPostCaches(canonicalId),
     1500,
@@ -1662,6 +1773,7 @@ async function handleDeletePost(req, res, ctx) {
     moderated: !!freeOverride,
     transactionId: spendIdem,
     pinCleanup,
+    residualCleanup,
     cachePurge,
     removalUrl,
     gscHint: 'Request temporary removal for ' + removalUrl + ' in Google Search Console if it still appears in search.'
