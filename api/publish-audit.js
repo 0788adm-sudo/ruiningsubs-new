@@ -37,7 +37,9 @@ const SEED_BLOCKED_IPS = [
   // anon_amwjk3jpmjcjhel8c78wmbcpv — blackmail/expose spam from post #151099 lineage (NG IPv6)
   '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a',
   // anon_amxcaeam86yqj7al5 / Masterdominance — NG IPv4 posts #160111/#160378 (+ #165280 registered)
-  '102.89.83.180'
+  '102.89.83.180',
+  // anon_amxfzigkxuntzitht — NG IPv6 from post #170763
+  '2c0f:f5c0:b24:35d1:1cbd:26ff:fe9a:c37d'
 ];
 const SB_URL =
   process.env.SUPABASE_URL ||
