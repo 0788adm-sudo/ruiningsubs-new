@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612121355 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612121355';
+/* Ruinexpose app bundle build 202612122130 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612122130';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -38,7 +38,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612121355';
             try{boot()}catch(e){console.error(e);try{window.__rsTrace('boot-err', String(e&&e.message||e))}catch(e2){}}
           }, 0);
         }catch(eBoot){ try{boot()}catch(e){console.error(e)} }
-        try{setTimeout(function(){ try{loadFagBalance()}catch(e){} }, 0)}catch(e){}
+        // Wait for auth hydration before wallet fetch — premature load painted 0.
+        try{
+          setTimeout(function(){
+            try{
+              if(window.CoinBalance && typeof window.CoinBalance.ensureLoaded==='function'){
+                window.CoinBalance.ensureLoaded({reason:'boot'});
+              } else if(typeof loadFagBalance==='function'){
+                loadFagBalance();
+              }
+            }catch(e){}
+          }, 0);
+        }catch(e){}
         try{setTimeout(function(){ try{setupPwaInstall()}catch(e){} }, 0)}catch(e){}
         setTimeout(checkRecoveryHash, 300);
         setTimeout(checkRecoveryHash, 1000);
@@ -2699,6 +2710,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612121355';
                 try{
                     if(typeof applyAuthFromSession==='function') applyAuthFromSession(session,{quiet:true,skipHeavy:true});
                     else if(typeof syncAuthShell==='function') syncAuthShell();
+                    // Coin balance must load as soon as a valid session exists — not only
+                    // after navigating to Recharge. SkipHeavy auth still arms wallet hydrate.
+                    if(event==='SIGNED_IN' || event==='INITIAL_SESSION' || event==='USER_UPDATED'){
+                      try{
+                        if(window.CoinBalance && typeof window.CoinBalance.beginLoadingIfNeeded==='function'){
+                          window.CoinBalance.beginLoadingIfNeeded();
+                        }
+                      }catch(eBalArm){}
+                      try{
+                        if(typeof scheduleAuthenticatedHydrate==='function'){
+                          scheduleAuthenticatedHydrate({reason:'auth-'+event, delay:0});
+                        } else if(window.CoinBalance && typeof window.CoinBalance.ensureLoaded==='function'){
+                          window.CoinBalance.ensureLoaded({reason:'auth-'+event, force:true});
+                        }
+                      }catch(eHyd){}
+                    }
                     if((event==='SIGNED_IN' || event==='INITIAL_SESSION') && typeof releaseInteractionBlockers==='function'){
                       // force:true — invite overlays / rescue must not trap nav after login.
                       releaseInteractionBlockers({force:true,unlockBody:true});
@@ -5368,16 +5395,21 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612121355';
       try{clearAdminSession()}catch(e){}
       // Drop cached wallet identity so the next login re-reads DB truth.
       try{
-        window.__fcLast=0;
-        window.__fcBalOk=false;
-        window.__fcBalAt=0;
-        window.__fcWalletUser='';
         window.__fcSpendLocks={};
         localStorage.removeItem('rs_fc_wallet_user');
-        if(typeof paintFcBalanceUi==='function') paintFcBalanceUi(0);
-        else{
-          var hn=document.getElementById('hdr-fc-n');
-          if(hn) hn.textContent='0 Coins';
+        if(window.CoinBalance && typeof window.CoinBalance.resetForLogout==='function'){
+          window.CoinBalance.resetForLogout();
+        } else {
+          window.__fcLast=0;
+          window.__fcBalOk=false;
+          window.__fcBalAt=0;
+          window.__fcBalLoading=false;
+          window.__fcWalletUser='';
+          if(typeof paintFcBalanceUi==='function') paintFcBalanceUi(0);
+          else{
+            var hn=document.getElementById('hdr-fc-n');
+            if(hn) hn.textContent='0 Coins';
+          }
         }
       }catch(e){}
       syncAuthShell();
@@ -5451,10 +5483,21 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612121355';
           }
         }catch(eChk){}
         // Phase 1 — independent services in parallel (each timed / self-catching).
+        // Wallet: force a fresh CoinBalance fetch now that session is confirmed.
+        try{
+          if(window.CoinBalance && typeof window.CoinBalance.beginLoadingIfNeeded==='function'){
+            window.CoinBalance.beginLoadingIfNeeded();
+          }
+        }catch(eBal0){}
         await Promise.all([
           Promise.resolve().then(function(){ return typeof loadNotifs==='function'?loadNotifs():null; }).catch(function(){}),
           Promise.resolve().then(function(){ return typeof updateMsgBadge==='function'?updateMsgBadge():null; }).catch(function(){}),
-          Promise.resolve().then(function(){ return typeof loadFagBalance==='function'?loadFagBalance():null; }).catch(function(){})
+          Promise.resolve().then(function(){
+            if(window.CoinBalance && typeof window.CoinBalance.refresh==='function'){
+              return window.CoinBalance.refresh({reason:opts.reason||'hydrate', force:true});
+            }
+            return typeof loadFagBalance==='function'?loadFagBalance({force:true}):null;
+          }).catch(function(){})
         ]);
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({})}catch(eRel2){}
         // Phase 2 — profile stats (alias map + posts). Never block nav if this fails.
@@ -13499,7 +13542,15 @@ async function claimPayPalPack(p){
         page.innerHTML='<div class="kicker">CUSTOM</div><h3>Custom videos</h3><p>Message on Telegram for personalized exposure.</p><a class="coins-lux-pay paid" href="https://t.me/mastersan01" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Telegram · @mastersan01</a>';
         box.appendChild(page);
       }
-      loadFagBalance().then(function(){syncCoinNeedBanner()}).catch(function(){syncCoinNeedBanner()});
+      try{
+        if(window.CoinBalance && typeof window.CoinBalance.refresh==='function'){
+          window.CoinBalance.refresh({reason:'coin-shop'}).then(function(){syncCoinNeedBanner()}).catch(function(){syncCoinNeedBanner()});
+        } else {
+          loadFagBalance().then(function(){syncCoinNeedBanner()}).catch(function(){syncCoinNeedBanner()});
+        }
+      }catch(eShopBal){
+        try{loadFagBalance().then(function(){syncCoinNeedBanner()}).catch(function(){syncCoinNeedBanner()})}catch(e2){}
+      }
       renderCoinPending();
       try{
         clearInterval(window.__coinPendingPoll);
@@ -13583,11 +13634,169 @@ async function claimPayPalPack(p){
     window.confirmCoinPackPaid=confirmCoinPackPaid;
 
     var __fcBalInflight=null;
+    var __fcBalGen=0;
+    var __fcBalRetryTimer=null;
+    var __fcBalRetryCount=0;
     window.__fcBalOk=window.__fcBalOk||false;
     window.__fcBalAt=window.__fcBalAt||0;
+    window.__fcBalLoading=window.__fcBalLoading||false;
+    /**
+     * CoinBalance — global source of truth for header pill + Recharge Coins vault.
+     * Listens via auth hydrate / ensureLoaded; never flashes 0 while a registered
+     * session is still resolving. Header and #coin-balance-n both paint from here.
+     */
+    window.CoinBalance=(function(){
+      var listeners=[];
+      function getState(){
+        return {
+          balance: window.__fcBalOk ? (Number(window.__fcLast||0)||0) : null,
+          loading: !!window.__fcBalLoading,
+          ready: !!window.__fcBalOk,
+          userId: String(window.__fcWalletUser||'')
+        };
+      }
+      function emit(){
+        var st=getState();
+        for(var i=0;i<listeners.length;i++){
+          try{listeners[i](st)}catch(e){}
+        }
+      }
+      function subscribe(fn){
+        if(typeof fn!=='function') return function(){};
+        listeners.push(fn);
+        try{fn(getState())}catch(e){}
+        return function(){ listeners=listeners.filter(function(x){return x!==fn}); };
+      }
+      function clearLoadingUi(){
+        try{
+          var nEl=document.getElementById('coin-balance-n');
+          var el=document.getElementById('coin-balance');
+          var hn=document.getElementById('hdr-fc-n');
+          var h=document.getElementById('hdr-fc');
+          if(nEl){ nEl.classList.remove('is-loading'); nEl.removeAttribute('aria-busy'); }
+          if(hn){ hn.classList.remove('is-loading'); hn.removeAttribute('aria-busy'); }
+          if(el) el.classList.remove('is-loading');
+          if(h) h.classList.remove('is-loading');
+        }catch(e){}
+      }
+      function paintLoading(){
+        window.__fcBalLoading=true;
+        try{
+          var nEl=document.getElementById('coin-balance-n');
+          var el=document.getElementById('coin-balance');
+          var hn=document.getElementById('hdr-fc-n');
+          var h=document.getElementById('hdr-fc');
+          if(nEl){
+            nEl.textContent='—';
+            nEl.classList.add('is-loading');
+            nEl.setAttribute('aria-busy','true');
+          }
+          if(hn){
+            hn.textContent='… Coins';
+            hn.classList.add('is-loading');
+            hn.setAttribute('aria-busy','true');
+          }
+          if(el) el.classList.add('is-loading');
+          if(h) h.classList.add('is-loading');
+        }catch(e){}
+        emit();
+      }
+      function likelyRegisteredShell(){
+        try{
+          if(typeof isRegistered==='function' && isRegistered()) return true;
+          var role='';
+          try{role=String(localStorage.getItem('rs_role')||'')}catch(e){}
+          if(role==='user'){
+            var uid='';
+            try{uid=String(localStorage.getItem('rs_uid')||'')}catch(e2){}
+            if(uid && typeof isAnonymousAccountName==='function' && !isAnonymousAccountName(uid)) return true;
+            if(uid && uid.indexOf('anon_')!==0 && uid!=='guest' && uid!=='anon') return true;
+          }
+        }catch(e){}
+        return false;
+      }
+      function beginLoadingIfNeeded(){
+        if(window.__fcBalOk) return false;
+        if(!likelyRegisteredShell()) return false;
+        paintLoading();
+        return true;
+      }
+      function setGuestZero(){
+        window.__fcBalLoading=false;
+        window.__fcBalOk=true;
+        window.__fcLast=0;
+        window.__fcBalAt=Date.now();
+        clearLoadingUi();
+        if(typeof paintFcBalanceUi==='function') paintFcBalanceUi(0);
+        emit();
+      }
+      function resetForLogout(){
+        __fcBalGen++;
+        __fcBalRetryCount=0;
+        try{if(__fcBalRetryTimer){clearTimeout(__fcBalRetryTimer);__fcBalRetryTimer=null}}catch(e){}
+        window.__fcBalLoading=false;
+        window.__fcBalOk=false;
+        window.__fcLast=0;
+        window.__fcBalAt=0;
+        window.__fcWalletUser='';
+        clearLoadingUi();
+        if(typeof paintFcBalanceUi==='function') paintFcBalanceUi(0);
+        emit();
+      }
+      function refresh(opts){
+        opts=opts||{};
+        beginLoadingIfNeeded();
+        if(typeof loadFagBalance==='function') return loadFagBalance(opts);
+        return Promise.resolve(null);
+      }
+      function ensureLoaded(opts){
+        opts=opts||{};
+        beginLoadingIfNeeded();
+        var tries=0;
+        function attempt(){
+          tries++;
+          var registered=false;
+          try{registered=typeof isRegistered==='function' && isRegistered()}catch(e){}
+          var sessionOk=!!window.__rsAuthSessionOk;
+          if(registered && (sessionOk || opts.force || tries>=16)){
+            return refresh({force:!!opts.force, reason:opts.reason||'ensure'});
+          }
+          if(!registered && window.__rsStartAppRan && (window.__rsAuthSessionOk===false || tries>=16)){
+            // Confirmed guest (or timed out waiting for session) — 0 is correct.
+            if(!likelyRegisteredShell() || tries>=16){
+              setGuestZero();
+              return Promise.resolve(0);
+            }
+          }
+          return new Promise(function(resolve){
+            setTimeout(function(){ resolve(attempt()); }, tries<6 ? 60 : 140);
+          });
+        }
+        return attempt();
+      }
+      return {
+        getState:getState,
+        subscribe:subscribe,
+        refresh:refresh,
+        ensureLoaded:ensureLoaded,
+        beginLoadingIfNeeded:beginLoadingIfNeeded,
+        paintLoading:paintLoading,
+        setGuestZero:setGuestZero,
+        resetForLogout:resetForLogout,
+        likelyRegisteredShell:likelyRegisteredShell,
+        _emit:emit,
+        _clearLoadingUi:clearLoadingUi
+      };
+    })();
     function paintFcBalanceUi(n){
       n=Number(n);
       if(n!==n || n<0) return;
+      window.__fcBalLoading=false;
+      try{
+        if(window.CoinBalance && typeof window.CoinBalance._clearLoadingUi==='function'){
+          window.CoinBalance._clearLoadingUi();
+        }
+      }catch(eClr){}
       try{
         var el=document.getElementById('coin-balance');
         var nEl=document.getElementById('coin-balance-n');
@@ -13598,18 +13807,38 @@ async function claimPayPalPack(p){
         if(hn)hn.textContent=n+' Coins';
         else if(h)h.textContent=n+' Coins';
       }catch(e){}
+      try{
+        if(window.CoinBalance && typeof window.CoinBalance._emit==='function') window.CoinBalance._emit();
+      }catch(eEm){}
     }
-    async function loadFagBalance(){
+    async function loadFagBalance(opts){
+      opts=opts||{};
       // Coalesce — boot + login + intervals used to stack 4× sequential CF wallet
       // probes (exact + lowercase + aliases). A single hung miss froze the shell.
       // Never overwrite a known-good balance with 0 from failed/empty wallet probes.
-      if(__fcBalInflight) return __fcBalInflight;
+      if(__fcBalInflight && !opts.force) return __fcBalInflight;
+      var myGen=++__fcBalGen;
+      if(window.CoinBalance && typeof window.CoinBalance.beginLoadingIfNeeded==='function'){
+        window.CoinBalance.beginLoadingIfNeeded();
+      } else if(!window.__fcBalOk){
+        window.__fcBalLoading=true;
+      }
       __fcBalInflight=(async function(){
       var uid=coinUserId();
+      // Auth race: registered shell still resolving to anon_* — do not stamp 0.
+      try{
+        if(window.CoinBalance && window.CoinBalance.likelyRegisteredShell && window.CoinBalance.likelyRegisteredShell()){
+          if(typeof isAnonymousAccountName==='function' && isAnonymousAccountName(uid)){
+            if(myGen===__fcBalGen && window.CoinBalance.paintLoading) window.CoinBalance.paintLoading();
+            return window.__fcBalOk ? (Number(window.__fcLast||0)||0) : null;
+          }
+        }
+      }catch(eRace){}
       var n=0;
       var reliable=false;
       var bestWallet=String(window.__fcWalletUser||uid||'');
       var prevKnown=Number(window.__fcLast||0)||0;
+      var hadReady=!!window.__fcBalOk;
       // Same numeric truth as /api/delete-post: highest of CF (exact/lowercase/aliases) and Supabase.
       // CF wallets are case-sensitive (MasterSan ≠ mastersan) — remember the funded key.
       function consider(v, walletKey){
@@ -13632,7 +13861,9 @@ async function claimPayPalPack(p){
           try{consider(await cfWalletGet(remembered), remembered)}catch(e){}
         }
       }catch(e){}
+      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
       try{consider(await cfWalletGet(uid), uid)}catch(e){}
+      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
       try{
         var low=String(uid||'').toLowerCase();
         // Skip casefold probe when exact wallet already funded — CF miss on
@@ -13651,6 +13882,7 @@ async function claimPayPalPack(p){
           if(reliable && n>0) break;
         }
       }catch(e){}
+      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
       if(window.sb){
         try{
           var r=await sbQueryTimeout(sb.from('coin_wallets').select('user_id,balance').eq('user_id',uid).maybeSingle(),4000,{data:null,error:null});
@@ -13674,18 +13906,39 @@ async function claimPayPalPack(p){
           }
         }catch(e){}
       }
+      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
       if(!reliable){
         // Keep last known good balance. Empty/failed responses must never become "0 Coins".
-        paintFcBalanceUi(prevKnown);
+        if(hadReady){
+          paintFcBalanceUi(prevKnown);
+        } else if(window.CoinBalance && window.CoinBalance.likelyRegisteredShell && window.CoinBalance.likelyRegisteredShell()){
+          // Still loading for a registered user — keep skeleton, soft-retry a few times.
+          try{window.CoinBalance.paintLoading()}catch(eL){}
+          if(__fcBalRetryCount<4){
+            __fcBalRetryCount++;
+            try{if(__fcBalRetryTimer) clearTimeout(__fcBalRetryTimer)}catch(eT){}
+            __fcBalRetryTimer=setTimeout(function(){
+              try{
+                if(window.__fcBalOk) return;
+                if(window.CoinBalance) window.CoinBalance.refresh({reason:'retry', force:true});
+                else loadFagBalance({force:true});
+              }catch(eR){}
+            }, 900*__fcBalRetryCount);
+          }
+        } else {
+          paintFcBalanceUi(prevKnown);
+        }
         try{renderCoinPending()}catch(e){}
         return prevKnown;
       }
+      __fcBalRetryCount=0;
       try{
         if(bestWallet && n>0) localStorage.setItem('rs_fc_wallet_user', bestWallet);
       }catch(e){}
       window.__fcWalletUser=bestWallet||uid;
       window.__fcBalOk=true;
       window.__fcBalAt=Date.now();
+      window.__fcBalLoading=false;
       paintFcBalanceUi(n);
       try{
         var prev=prevKnown;
@@ -13704,7 +13957,7 @@ async function claimPayPalPack(p){
       window.__fcLast=n;
       try{renderCoinPending()}catch(e){}
       return n;
-      })().finally(function(){ __fcBalInflight=null; });
+      })().finally(function(){ if(myGen===__fcBalGen) __fcBalInflight=null; });
       return __fcBalInflight;
     }
     async function claimFagCoins(){

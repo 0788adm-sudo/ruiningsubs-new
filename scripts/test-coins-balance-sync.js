@@ -77,4 +77,20 @@ assert(delApi.indexOf('never invent balance 0 from transport errors') >= 0 ||
 // —— Logout clears cached wallet ——
 assert(app.indexOf("localStorage.removeItem('rs_fc_wallet_user')") >= 0, 'logout clears funded wallet key');
 
+// —— CoinBalance global store: auth-gated load, no 0 flash ——
+assert(app.indexOf('window.CoinBalance=') >= 0 || app.indexOf('window.CoinBalance =') >= 0, 'CoinBalance store exists');
+assert(app.indexOf('ensureLoaded') >= 0, 'CoinBalance.ensureLoaded waits for auth');
+assert(app.indexOf('beginLoadingIfNeeded') >= 0, 'CoinBalance loading skeleton arm');
+assert(app.indexOf('paintLoading') >= 0, 'CoinBalance paintLoading skeleton');
+assert(app.indexOf('__fcBalGen') >= 0, 'balance fetch generation guards races');
+assert(app.indexOf("reason:'auth-'") >= 0 || app.indexOf("'auth-'+event") >= 0 || app.indexOf('auth-"+event') >= 0,
+  'auth state change arms wallet hydrate');
+assert(app.indexOf("ensureLoaded({reason:'boot'})") >= 0,
+  'boot uses CoinBalance.ensureLoaded instead of raw early loadFagBalance');
+assert(app.indexOf('is-loading') >= 0, 'loading class used for skeleton');
+
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+assert(html.indexOf('__rsPaintFcBalLoading') >= 0, 'HTML early loading paint for registered shell');
+assert(html.indexOf('fcBalPulse') >= 0, 'HTML loading pulse CSS');
+
 console.log('\nOK · coins-balance-sync');
