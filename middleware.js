@@ -1,6 +1,7 @@
 // Edge gate:
-// 1) Block Colombia (CO) except allowlisted IPs — every route.
-// 2) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
+// 1) Block banned abuse IPs (anon blackmail publishers, etc.) — Access Denied, site does not load.
+// 2) Block Colombia (CO) except allowlisted IPs — every route.
+// 3) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
 // Never 410 an active post: lookup failures fall through to the SPA.
 import { rewrite } from '@vercel/edge';
 
@@ -16,12 +17,76 @@ const SUPABASE_ANON =
 /** Colombian IPs allowed through the CO country block. Edit this Set to add/remove. */
 const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
 
+/**
+ * Hard-denied visitor IPs (site must not load — Access Denied).
+ * Keep in sync with SEED_BLOCKED_IPS in api/publish-audit.js.
+ * anon_amwjk3jpmjcjhel8c78wmbcpv — NG IPv6 from posts #159419/#159980/#160311 (post #151099 lineage).
+ */
+const SEED_BLOCKED_IPS = ['2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a'];
+
 const BLOCKED_COUNTRY = 'CO';
+const BOARD_IP_BANS = '__IP_BANS__';
+const BANNED_IP_CACHE_MS = 45000;
+
+/** @type {{ at: number, ips: string[] }} */
+let bannedIpCache = { at: 0, ips: SEED_BLOCKED_IPS.slice() };
 
 export const config = {
-  // Run on every path so CO is blocked for pages, API, and static assets.
+  // Run on every path so CO / banned IPs are blocked for pages, API, and static assets.
   matcher: '/:path*'
 };
+
+function normalizeIp(raw) {
+  var s = String(raw || '')
+    .trim()
+    .toLowerCase();
+  if (!s) return '';
+  if (s.indexOf('::ffff:') === 0) s = s.slice(7);
+  var zone = s.indexOf('%');
+  if (zone >= 0) s = s.slice(0, zone);
+  return s.slice(0, 80);
+}
+
+function isIpv6(s) {
+  var t = String(s || '');
+  return /^[0-9a-f:]+$/i.test(t) && t.indexOf(':') >= 0 && t.length >= 3;
+}
+
+function ipv6Prefix64(ip) {
+  var n = normalizeIp(ip);
+  if (!isIpv6(n)) return '';
+  var parts;
+  if (n.indexOf('::') >= 0) {
+    var sides = n.split('::');
+    var left = sides[0] ? sides[0].split(':').filter(Boolean) : [];
+    var right = sides[1] ? sides[1].split(':').filter(Boolean) : [];
+    var missing = 8 - left.length - right.length;
+    if (missing < 0) missing = 0;
+    parts = left.concat(Array(missing).fill('0')).concat(right);
+  } else {
+    parts = n.split(':');
+  }
+  while (parts.length < 8) parts.push('0');
+  return parts
+    .slice(0, 4)
+    .map(function (h) {
+      return (h || '0').toLowerCase();
+    })
+    .join(':');
+}
+
+function ipMatchesBan(visitorIp, bannedIp) {
+  var a = normalizeIp(visitorIp);
+  var b = normalizeIp(bannedIp);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (isIpv6(a) && isIpv6(b)) {
+    var pa = ipv6Prefix64(a);
+    var pb = ipv6Prefix64(b);
+    return !!(pa && pb && pa === pb);
+  }
+  return false;
+}
 
 function clientIp(request) {
   const cf = (request.headers.get('cf-connecting-ip') || '').trim();
@@ -68,6 +133,79 @@ function accessDeniedResponse() {
       }
     }
   );
+}
+
+/** Merge seed + CF __IP_BANS__ board (latest wins; banned:false removes). Cached ~45s. */
+async function loadBannedIps() {
+  const now = Date.now();
+  if (now - bannedIpCache.at < BANNED_IP_CACHE_MS && bannedIpCache.ips && bannedIpCache.ips.length) {
+    return bannedIpCache.ips;
+  }
+  const merged = Object.create(null);
+  for (var i = 0; i < SEED_BLOCKED_IPS.length; i++) {
+    var seed = normalizeIp(SEED_BLOCKED_IPS[i]);
+    if (seed) merged[seed] = true;
+  }
+  try {
+    const j = await fetchJson(
+      CF_API + '/notifs?to=' + encodeURIComponent(BOARD_IP_BANS),
+      { Accept: 'application/json', Origin: SITE, 'User-Agent': 'Mozilla/5.0 RuiningSubsEdge/1.0' },
+      1200
+    );
+    const notifs = (j && j.notifs) || [];
+    const byIp = Object.create(null);
+    for (var n = 0; n < notifs.length; n++) {
+      var row = notifs[n] || {};
+      var msg = row.message;
+      try {
+        if (typeof msg === 'string') msg = JSON.parse(msg);
+      } catch (e) {
+        msg = null;
+      }
+      if (!msg || typeof msg !== 'object') continue;
+      var ip = normalizeIp(msg.ip || msg.ip_address || '');
+      if (!ip) continue;
+      var created = String(msg.created_at || row.created_at || '');
+      var prev = byIp[ip];
+      if (!prev || created >= String(prev.created || '')) {
+        byIp[ip] = {
+          created: created,
+          banned: msg.banned !== false && msg.banned !== 'false' && msg.banned !== 0
+        };
+      }
+    }
+    Object.keys(byIp).forEach(function (ip) {
+      if (byIp[ip].banned) merged[ip] = true;
+      else delete merged[ip];
+    });
+  } catch (e) {}
+  const list = Object.keys(merged);
+  bannedIpCache = { at: now, ips: list.length ? list : SEED_BLOCKED_IPS.slice() };
+  return bannedIpCache.ips;
+}
+
+function visitorMatchesBannedList(ip, list) {
+  var visitor = normalizeIp(ip);
+  if (!visitor || !list || !list.length) return false;
+  for (var i = 0; i < list.length; i++) {
+    if (ipMatchesBan(visitor, list[i])) return true;
+  }
+  return false;
+}
+
+/** true → 403 Access Denied for banned abuse IPs (site must not load). */
+async function shouldBlockBannedIp(request) {
+  if (request.headers.get('x-vercel-cron') === '1') return false;
+  const ip = clientIp(request);
+  if (!ip) return false;
+  // Fast path: seed list (no network) so this IP is denied even if CF board is down.
+  if (visitorMatchesBannedList(ip, SEED_BLOCKED_IPS)) return true;
+  try {
+    const list = await loadBannedIps();
+    return visitorMatchesBannedList(ip, list);
+  } catch (e) {
+    return visitorMatchesBannedList(ip, SEED_BLOCKED_IPS);
+  }
 }
 
 /** true → return 403 Access Denied for this request. */
@@ -319,7 +457,10 @@ async function postExists(id) {
 }
 
 export default async function middleware(request) {
-  // Colombia country block (allowlisted IPs excepted) — before any other gate.
+  // Banned abuse IPs first — Access Denied, do not load the SPA/API/assets.
+  if (await shouldBlockBannedIp(request)) return accessDeniedResponse();
+
+  // Colombia country block (allowlisted IPs excepted).
   if (shouldBlockColombia(request)) return accessDeniedResponse();
 
   const ua = request.headers.get('user-agent') || '';

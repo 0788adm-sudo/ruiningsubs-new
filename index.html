@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612111110"/>
+  <meta name="rs-app-build" content="202612120520"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -60,7 +60,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612111110';
+  window.__RS_APP_BUILD='202612120520';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -6489,7 +6489,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               </div>
               <div id="admin-anon-audit-box" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
                 <div style="font-size:12px;font-weight:700;margin-bottom:4px">Anon publish IP / country</div>
-                <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:8px">Lookup server-stamped IP + country for anonymous posts. Paste a post link, post id, @Sub####, anon_id, or IP.</div>
+                <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:8px">Lookup server-stamped IP + country for anonymous posts. Paste a post link, post id, @Sub####, anon_id, or IP. Ban IP denies site access (Access Denied — page will not load). Old posts without a stamp fall back to later stamps from the same anon.</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
                   <input id="admin-anon-audit-q" type="search" placeholder="https://…/post/155215 · 155215 · @Sub6482 · IP" style="flex:1;min-width:160px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card,var(--bg));color:var(--text);font-size:13px" onkeydown="if(event.key==='Enter'){event.preventDefault();adminLookupPublishAudit()}"/>
                   <button class="btn btn-secondary btn-sm" type="button" onclick="adminLookupPublishAudit()">Lookup</button>
@@ -6550,26 +6550,67 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
                       if(j.resolved_post_id) hintParts.push('post #'+j.resolved_post_id);
                       if(j.resolved_anon_id) hintParts.push('anon_id '+j.resolved_anon_id);
                       if(j.resolved_sub_number) hintParts.push('Sub'+j.resolved_sub_number);
-                      hintParts.push('— post may predate publish_audit, or migration not applied yet');
+                      hintParts.push('— '+(j.hint||'post may predate publish_audit (no retroactive IP)'));
                       box.textContent=hintParts.join(' · ');
                       return;
                     }
                     box.style.color='';
-                    box.innerHTML=(j.query_used?('<div style="margin-bottom:6px;color:var(--muted)">Matched '+esc(j.query_used)+(j.resolved_sub_number?' · Sub'+esc(j.resolved_sub_number):'')+'</div>'):'')
+                    var head='';
+                    if(j.related_via==='anon_id'){
+                      head='<div style="margin-bottom:6px;color:#ffb86c">Post #'+esc(j.resolved_post_id||'')+' has no direct stamp (likely before IP logging). Showing later stamps from the same anon_id '+esc(j.resolved_anon_id||'')+'.</div>';
+                    }else if(j.query_used){
+                      head='<div style="margin-bottom:6px;color:var(--muted)">Matched '+esc(j.query_used)+(j.resolved_sub_number?' · Sub'+esc(j.resolved_sub_number):'')+'</div>';
+                    }
+                    box.innerHTML=head
                       +rows.slice(0,40).map(function(row){
+                        var ip=String(row.ip_address||'');
+                        var banned=!!row.ip_banned;
+                        var banBtn=ip
+                          ?(banned
+                            ?'<button class="btn btn-secondary btn-sm" type="button" onclick="adminBanPublishIp('+JSON.stringify(ip)+',false)">Unban IP</button>'
+                            :'<button class="btn btn-secondary btn-sm" type="button" style="border-color:#ff6a00;color:#ff6a00" onclick="adminBanPublishIp('+JSON.stringify(ip)+',true)">Ban IP · Access Denied</button>')
+                          :'';
                         return '<div style="padding:8px 0;border-bottom:1px solid var(--border);line-height:1.45">'
-                          +'<div><strong>post #'+esc(row.post_id)+'</strong> · '+esc(row.username||'')+'</div>'
-                          +'<div style="color:var(--muted)">IP '+esc(row.ip_address||'—')+' · '+esc(row.country||'??')
+                          +'<div><strong>post #'+esc(row.post_id)+'</strong> · '+esc(row.username||'')+(banned?' · <span style="color:#ff8a8a;font-weight:700">IP BANNED</span>':'')+'</div>'
+                          +'<div style="color:var(--muted)">IP '+esc(ip||'—')+' · '+esc(row.country||'??')
                           +(row.anon_id?' · anon_id '+esc(row.anon_id):'')
                           +(row.created_at?' · '+esc(String(row.created_at).replace('T',' ').slice(0,19))+' UTC':'')
-                          +'</div></div>';
+                          +'</div>'
+                          +(banBtn?'<div style="margin-top:6px">'+banBtn+'</div>':'')
+                          +'</div>';
                       }).join('');
                   }catch(e){
                     box.style.color='#ff8a8a';
                     box.textContent='Lookup failed: '+String((e&&e.message)||e);
                   }
                 }
+                async function adminBanPublishIp(ip,ban){
+                  var box=document.getElementById('admin-anon-audit-result');
+                  ip=String(ip||'').trim();
+                  if(!ip){if(box){box.style.color='#ffb86c';box.textContent='No IP';}return}
+                  var unlocked=false;
+                  try{unlocked=typeof isSiteAdmin==='function'?!!isSiteAdmin():(sessionStorage.getItem('rs_admin')==='1'&&!!sessionStorage.getItem('rs_cf_admin_token'))}catch(eU){}
+                  if(!unlocked){if(box){box.style.color='#ff8a8a';box.textContent='Unlock admin first.';}return}
+                  if(!confirm((ban?'Ban':'Unban')+' IP '+ip+'? Banned visitors get Access Denied — the site will not load.')) return;
+                  try{
+                    var token=sessionStorage.getItem('rs_cf_admin_token')||'';
+                    if(!token) throw new Error('admin token missing');
+                    var r=await fetch('/api/publish-audit',{
+                      method:'POST',
+                      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+                      body:JSON.stringify({action:ban?'ban_ip':'unban_ip',ip:ip,reason:ban?'admin_ban_from_lookup':''}),
+                      cache:'no-store'
+                    });
+                    var j=await r.json().catch(function(){return{}});
+                    if(!r.ok || j.ok===false) throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
+                    if(box){box.style.color='';box.textContent=(ban?'Banned':'Unbanned')+' '+ip+' — '+(ban?'Access Denied on next visit':'access restored');}
+                    try{adminLookupPublishAudit()}catch(eL){}
+                  }catch(e){
+                    if(box){box.style.color='#ff8a8a';box.textContent='IP ban failed: '+String((e&&e.message)||e);}
+                  }
+                }
                 window.adminLookupPublishAudit=adminLookupPublishAudit;
+                window.adminBanPublishIp=adminBanPublishIp;
               })();
               </script>
               <div id="admin-users-panel" style="display:block;margin-top:12px">
@@ -6889,7 +6930,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612111110';
+    window.__RS_APP_BUILD='202612120520';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -6944,8 +6985,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612111110';
-    var CHUNKS=["/dice-modes.js", "/app.202612111110.p0.js", "/app.202612111110.p1.js", "/app.202612111110.p2.js", "/app.202612111110.p3.js", "/app.202612111110.p4.js", "/app.202612111110.p5.js", "/app.202612111110.p6.js", "/app.202612111110.p7.js", "/app.202612111110.p8.js"];
+    var BUILD='202612120520';
+    var CHUNKS=["/dice-modes.js", "/app.202612120520.p0.js", "/app.202612120520.p1.js", "/app.202612120520.p2.js", "/app.202612120520.p3.js", "/app.202612120520.p4.js", "/app.202612120520.p5.js", "/app.202612120520.p6.js", "/app.202612120520.p7.js", "/app.202612120520.p8.js"];
 
     function paintEntered(){
       try{

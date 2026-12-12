@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612111110 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612111110';
+/* Ruinexpose app bundle build 202612120520 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120520';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2079,7 +2079,35 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612111110';
     }
     window.stampAnonPublishMeta=stampAnonPublishMeta;
 
+    async function assertIpNotBanned(){
+      try{
+        var r=await fetch('/api/publish-audit',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'check_ban'}),
+          cache:'no-store'
+        });
+        var j=await r.json().catch(function(){return null});
+        if(j&&j.banned){
+          var err=new Error('Access denied');
+          err.code='ip_banned';
+          err.userMessage='Access Denied';
+          throw err;
+        }
+      }catch(e){
+        if(e&&e.code==='ip_banned') throw e;
+        // Soft-open if the check endpoint is down — edge middleware still enforces.
+      }
+      return true;
+    }
+    window.assertIpNotBanned=assertIpNotBanned;
+
     async function createCfPost(row){
+      try{
+        await assertIpNotBanned();
+      }catch(eIp){
+        throw eIp;
+      }
       try{
         await assertRestrictedWordsAllowed({
           title:row&&row.title,
@@ -44342,19 +44370,34 @@ async function onIdFace(e){
           if(j.resolved_post_id) hintParts.push('post #'+j.resolved_post_id);
           if(j.resolved_anon_id) hintParts.push('anon_id '+j.resolved_anon_id);
           if(j.resolved_sub_number) hintParts.push('Sub'+j.resolved_sub_number);
-          hintParts.push('— post may predate publish_audit, or migration not applied yet');
+          hintParts.push('— '+(j.hint||'post may predate publish_audit (no retroactive IP)'));
           box.textContent=hintParts.join(' · ');
           return;
         }
         box.style.color='';
-        box.innerHTML=(j.query_used?('<div style="margin-bottom:6px;color:var(--muted)">Matched '+adminEsc(j.query_used)+(j.resolved_sub_number?' · Sub'+adminEsc(j.resolved_sub_number):'')+'</div>'):'')
+        var head='';
+        if(j.related_via==='anon_id'){
+          head='<div style="margin-bottom:6px;color:#ffb86c">Post #'+adminEsc(j.resolved_post_id||'')+' has no direct stamp (likely before IP logging). Showing later stamps from the same anon_id '+adminEsc(j.resolved_anon_id||'')+'.</div>';
+        }else if(j.query_used){
+          head='<div style="margin-bottom:6px;color:var(--muted)">Matched '+adminEsc(j.query_used)+(j.resolved_sub_number?' · Sub'+adminEsc(j.resolved_sub_number):'')+'</div>';
+        }
+        box.innerHTML=head
           +rows.slice(0,40).map(function(row){
+          var ip=String(row.ip_address||'');
+          var banned=!!row.ip_banned;
+          var banBtn=ip
+            ?(banned
+              ?'<button class="btn btn-secondary btn-sm" type="button" onclick="adminBanPublishIp('+JSON.stringify(ip)+',false)">Unban IP</button>'
+              :'<button class="btn btn-secondary btn-sm" type="button" style="border-color:#ff6a00;color:#ff6a00" onclick="adminBanPublishIp('+JSON.stringify(ip)+',true)">Ban IP · Access Denied</button>')
+            :'';
           return '<div style="padding:8px 0;border-bottom:1px solid var(--border);line-height:1.45">'
-            +'<div><strong>post #'+adminEsc(row.post_id)+'</strong> · '+adminEsc(row.username||'')+'</div>'
-            +'<div style="color:var(--muted)">IP '+adminEsc(row.ip_address||'—')+' · '+adminEsc(row.country||'??')
+            +'<div><strong>post #'+adminEsc(row.post_id)+'</strong> · '+adminEsc(row.username||'')+(banned?' · <span style="color:#ff8a8a;font-weight:700">IP BANNED</span>':'')+'</div>'
+            +'<div style="color:var(--muted)">IP '+adminEsc(ip||'—')+' · '+adminEsc(row.country||'??')
             +(row.anon_id?' · anon_id '+adminEsc(row.anon_id):'')
             +(row.created_at?' · '+adminEsc(String(row.created_at).replace('T',' ').slice(0,19))+' UTC':'')
-            +'</div></div>';
+            +'</div>'
+            +(banBtn?'<div style="margin-top:6px">'+banBtn+'</div>':'')
+            +'</div>';
         }).join('');
       }catch(e){
         box.style.color='#ff8a8a';
@@ -44362,6 +44405,31 @@ async function onIdFace(e){
       }
     }
     window.adminLookupPublishAudit=adminLookupPublishAudit;
+    async function adminBanPublishIp(ip,ban){
+      ip=String(ip||'').trim();
+      if(!ip){try{toast('No IP')}catch(e){}return}
+      if(!adminIsUnlocked()){try{toast('Unlock admin first')}catch(e){}return}
+      var label=ban?'Ban IP '+ip+'? Site will show Access Denied for that visitor.':'Unban IP '+ip+'?';
+      if(!confirm(label)) return;
+      try{
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(eT){}
+        if(!token) throw new Error('admin token missing');
+        var r=await fetchWithTimeout('/api/publish-audit',{
+          method:'POST',
+          headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+          body:JSON.stringify({action:ban?'ban_ip':'unban_ip',ip:ip,reason:ban?'admin_ban_from_lookup':''}),
+          cache:'no-store'
+        },15000);
+        var j=await r.json().catch(function(){return{}});
+        if(!r.ok || j.ok===false) throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
+        try{toast(ban?'IP banned — Access Denied':'IP unbanned')}catch(eT2){}
+        try{adminLookupPublishAudit()}catch(eL){}
+      }catch(e){
+        try{toast('IP ban failed: '+String((e&&e.message)||e))}catch(e2){}
+      }
+    }
+    window.adminBanPublishIp=adminBanPublishIp;
     async function adminSetUserStatus(username,status){
       if(!adminIsUnlocked()||!sb)return;
       var action=status==='banned'?'ban':(status==='suspended'?'suspend':'unblock');
@@ -44392,19 +44460,35 @@ async function onIdFace(e){
       }
     }
     async function adminSetIpBan(ip,ban){
-      if(!adminIsUnlocked()||!sb||!ip)return;
-      if(!confirm((ban?'Ban':'Unban')+' IP '+ip+'?'))return;
+      if(!adminIsUnlocked()||!ip||ip==='Not recorded')return;
+      if(!confirm((ban?'Ban':'Unban')+' IP '+ip+'? Banned visitors get Access Denied and the site will not load.'))return;
       try{
-        var r=await sb.from('profiles').update({ip_banned:!!ban}).eq('ip_address',ip);
-        if(r.error)throw r.error;
+        var token='';
+        try{token=sessionStorage.getItem('rs_cf_admin_token')||''}catch(eT){}
+        if(token){
+          var rApi=await fetchWithTimeout('/api/publish-audit',{
+            method:'POST',
+            headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+            body:JSON.stringify({action:ban?'ban_ip':'unban_ip',ip:ip,reason:ban?'admin_ban_from_users':''}),
+            cache:'no-store'
+          },15000);
+          var jApi=await rApi.json().catch(function(){return{}});
+          if(!rApi.ok || jApi.ok===false) throw new Error((jApi&&(jApi.message||jApi.error))||('HTTP '+rApi.status));
+        }else if(sb){
+          var r=await sb.from('profiles').update({ip_banned:!!ban}).eq('ip_address',ip);
+          if(r.error)throw r.error;
+        }else{
+          throw new Error('admin token missing');
+        }
         adminUsersCache.forEach(function(u){if(String(u.ip_address||u.ip||'')===String(ip))u.ip_banned=!!ban});
         renderAdminUsers();
-        toast((ban?'IP banned: ':'IP unbanned: ')+ip);
+        toast(ban?'IP banned — Access Denied':'IP unbanned');
       }catch(e){
         console.error(e);
-        toast('Could not change IP ban. Add ip_banned + RLS policy.');
+        toast('Could not change IP ban: '+String((e&&e.message)||e));
       }
     }
+    window.adminSetIpBan=adminSetIpBan;
     async function enforceCurrentAccount(){
       if(!sb||!isRegistered())return true;
       try{

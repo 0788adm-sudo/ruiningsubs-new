@@ -4,23 +4,39 @@
  * POST /api/publish-audit
  *   { action: 'stamp', post_id, username?, anon_id?, account_type? }
  *   Server reads real client IP/country from CF/Vercel headers (ignores body.ip).
+ *   Rejects with 403 ip_banned when the client IP is on the deny list.
  *
  * GET/POST lookup (admin Bearer required):
  *   ?action=lookup&q=<post URL | post id | @Sub#### | anon_id | IP>
  *   also accepts &post_id= | &anon_id= | &username= | &ip=
  *   or POST { action:'lookup', q:'…' }
  *
- * Prefers Supabase publish_audit when the migration is applied.
- * If the table is missing, falls back to CF board __PUBLISH_AUDIT__ so
- * admin Lookup works without waiting on the SQL Editor.
+ * Admin IP deny (goal: stop anon blackmail publishers):
+ *   POST { action:'ban_ip', ip, reason? }   — admin Bearer
+ *   POST { action:'unban_ip', ip }          — admin Bearer
+ *   GET/POST action=list_bans               — admin Bearer
+ *   GET/POST action=check_ban | banned_ips  — public; uses request IP for check_ban;
+ *                                            banned_ips returns { ips: string[] } for edge cache
  *
- * Optional (durable): migrations/20261211_publish_audit.sql in Supabase.
+ * Prefers Supabase publish_audit / ip_bans when migrations are applied.
+ * Falls back to CF boards __PUBLISH_AUDIT__ / __IP_BANS__.
+ *
+ * Optional (durable): migrations/20261211_publish_audit.sql,
+ *                     migrations/20261212_ip_bans.sql in Supabase.
  */
 'use strict';
+
+const ipBans = require('../lib/ip-bans');
 
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com';
 const BOARD_PUBLISH_AUDIT = '__PUBLISH_AUDIT__';
+const BOARD_IP_BANS = '__IP_BANS__';
+/** Seed bans (also mirrored in middleware.js) — anon abuse IPs known before dynamic store. */
+const SEED_BLOCKED_IPS = [
+  // anon_amwjk3jpmjcjhel8c78wmbcpv — blackmail/expose spam from post #151099 lineage (NG IPv6)
+  '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a'
+];
 const SB_URL =
   process.env.SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -260,6 +276,52 @@ async function resolveAnonIdFromSubNumber(subNumber) {
   }
 }
 
+/**
+ * When a post has no publish_audit row (published before stamping existed),
+ * resolve its anon_id / username from the posts table so Lookup can show
+ * later stamps from the same anonymous publisher.
+ */
+function anonIdFromPostRow(post) {
+  if (!post || typeof post !== 'object') return { anon_id: '', username: '' };
+  var username = sanitizeUsername(post.username || '');
+  var anonId = sanitizeAnonId(post.anon_id || post.anonymous_user_id || '');
+  if (!anonId && username) {
+    var m = username.match(/^anon[_:](.+)$/i);
+    if (m) anonId = sanitizeAnonId(m[1]);
+  }
+  if (!anonId && Array.isArray(post.tags)) {
+    for (var i = 0; i < post.tags.length; i++) {
+      var tag = String(post.tags[i] || '');
+      var tm = tag.match(/^anon_id:(.+)$/i) || tag.match(/^uid:anon[_:](.+)$/i);
+      if (tm) {
+        anonId = sanitizeAnonId(tm[1]);
+        if (anonId) break;
+      }
+    }
+  }
+  if (!username && anonId) username = 'anon_' + anonId;
+  return { anon_id: anonId, username: username };
+}
+
+async function resolvePublisherFromPostId(postId) {
+  var id = sanitizePostId(postId);
+  if (!id) return { anon_id: '', username: '' };
+  try {
+    var res = await sb(
+      '/rest/v1/posts?select=id,username,tags&id=eq.' + encodeURIComponent(id) + '&limit=1'
+    );
+    if (res.ok && Array.isArray(res.data) && res.data[0]) {
+      return anonIdFromPostRow(res.data[0]);
+    }
+  } catch (_) {}
+  try {
+    var cf = await cfFetch('/posts/' + encodeURIComponent(id));
+    var row = (cf.json && cf.json.post) || cf.json;
+    if (row && row.id) return anonIdFromPostRow(row);
+  } catch (_) {}
+  return { anon_id: '', username: '' };
+}
+
 async function sb(path, opts) {
   opts = opts || {};
   var headers = Object.assign(
@@ -405,6 +467,249 @@ async function verifyAdminToken(token) {
   return !!(res.ok && res.json && res.json.ok !== false);
 }
 
+function ipBansTableMissing(res) {
+  var msg = '';
+  try {
+    msg = typeof res.data === 'object' ? JSON.stringify(res.data) : String(res.data || res.text || '');
+  } catch (_) {
+    msg = String(res.text || '');
+  }
+  return /ip_bans|PGRST205|does not exist|schema cache/i.test(msg);
+}
+
+async function writeIpBanToCfBoard(row) {
+  var res = await cfFetch('/notifs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: SITE },
+    body: JSON.stringify({
+      to_username: BOARD_IP_BANS,
+      from_username: String(row.banned_by || 'admin').slice(0, 80),
+      type: 'ip_ban',
+      message: JSON.stringify({
+        ip: ipBans.normalizeIp(row.ip),
+        banned: row.banned !== false,
+        reason: String(row.reason || '').slice(0, 200),
+        created_at: row.created_at || new Date().toISOString(),
+        banned_by: String(row.banned_by || 'admin').slice(0, 80),
+        store: 'cf_board'
+      })
+    })
+  });
+  return !!(res.ok && res.json && res.json.ok !== false);
+}
+
+async function loadCfIpBanRows() {
+  var res = await cfFetch('/notifs?to=' + encodeURIComponent(BOARD_IP_BANS));
+  var notifs = (res.json && res.json.notifs) || [];
+  var byIp = Object.create(null);
+  for (var i = 0; i < notifs.length; i++) {
+    var n = notifs[i] || {};
+    var msg = parseBoardMsg(n.message);
+    if (!msg || typeof msg !== 'object') continue;
+    var ip = ipBans.normalizeIp(msg.ip || msg.ip_address || '');
+    if (!ip) continue;
+    var row = {
+      ip: ip,
+      banned: msg.banned !== false && msg.banned !== 'false' && msg.banned !== 0,
+      reason: String(msg.reason || '').slice(0, 200),
+      created_at: msg.created_at || n.created_at || null,
+      banned_by: String(msg.banned_by || n.from_username || '').slice(0, 80),
+      store: 'cf_board'
+    };
+    var prev = byIp[ip];
+    if (!prev || String(row.created_at || '') >= String(prev.created_at || '')) {
+      byIp[ip] = row;
+    }
+  }
+  return Object.keys(byIp)
+    .map(function (k) {
+      return byIp[k];
+    })
+    .filter(function (r) {
+      return r.banned;
+    });
+}
+
+async function loadAllBannedIpRows() {
+  var rows = [];
+  var store = 'seed';
+  var sbRes = await sb(
+    '/rest/v1/ip_bans?select=ip,reason,created_at,banned_by,banned&banned=eq.true&order=created_at.desc&limit=500'
+  );
+  if (sbRes.ok && Array.isArray(sbRes.data)) {
+    rows = sbRes.data.map(function (r) {
+      return {
+        ip: ipBans.normalizeIp(r.ip),
+        reason: String(r.reason || '').slice(0, 200),
+        created_at: r.created_at || null,
+        banned_by: String(r.banned_by || '').slice(0, 80),
+        banned: true,
+        store: 'supabase'
+      };
+    });
+    store = 'supabase';
+  } else {
+    try {
+      rows = await loadCfIpBanRows();
+      store = 'cf_board';
+    } catch (_) {
+      rows = [];
+      store = 'cf_board';
+    }
+  }
+
+  var seen = Object.create(null);
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var ip = ipBans.normalizeIp(rows[i].ip);
+    if (!ip || seen[ip]) continue;
+    seen[ip] = true;
+    out.push(rows[i]);
+  }
+  for (var s = 0; s < SEED_BLOCKED_IPS.length; s++) {
+    var seed = ipBans.normalizeIp(SEED_BLOCKED_IPS[s]);
+    if (!seed || seen[seed]) continue;
+    seen[seed] = true;
+    out.push({
+      ip: seed,
+      reason: 'seed_blocked_ip',
+      created_at: null,
+      banned_by: 'seed',
+      banned: true,
+      store: 'seed'
+    });
+  }
+  return { rows: out, store: store };
+}
+
+async function isClientIpBanned(ip) {
+  var n = ipBans.normalizeIp(ip);
+  if (!n) return null;
+  // Fast path: seed list (no network).
+  for (var i = 0; i < SEED_BLOCKED_IPS.length; i++) {
+    if (ipBans.ipMatchesBan(n, SEED_BLOCKED_IPS[i])) {
+      return { ip: ipBans.normalizeIp(SEED_BLOCKED_IPS[i]), reason: 'seed_blocked_ip', store: 'seed' };
+    }
+  }
+  var all = await loadAllBannedIpRows();
+  return ipBans.findMatchingBan(n, all.rows);
+}
+
+async function banIp(ipRaw, opts) {
+  opts = opts || {};
+  var ip = ipBans.normalizeIp(ipRaw);
+  if (!ip || !(ipBans.isIpv4(ip) || ipBans.isIpv6(ip))) {
+    return { status: 400, body: { ok: false, error: 'need_valid_ip' } };
+  }
+  var row = {
+    ip: ip,
+    banned: true,
+    reason: String(opts.reason || 'admin_ban').slice(0, 200),
+    banned_by: String(opts.banned_by || 'admin').slice(0, 80),
+    created_at: new Date().toISOString()
+  };
+
+  var up = await sb('/rest/v1/ip_bans?on_conflict=ip', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=representation',
+    headers: {
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=representation'
+    },
+    body: JSON.stringify({
+      ip: row.ip,
+      banned: true,
+      reason: row.reason,
+      banned_by: row.banned_by,
+      created_at: row.created_at,
+      updated_at: row.created_at
+    })
+  });
+
+  var store = 'supabase';
+  if (ipBansTableMissing(up) || !up.ok) {
+    var cfOk = false;
+    try {
+      cfOk = await writeIpBanToCfBoard(row);
+    } catch (_) {
+      cfOk = false;
+    }
+    if (!cfOk && ipBansTableMissing(up)) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          error: 'ban_store_unavailable',
+          message: 'Run migrations/20261212_ip_bans.sql (CF __IP_BANS__ fallback also failed)'
+        }
+      };
+    }
+    store = cfOk ? 'cf_board' : 'supabase';
+    if (!cfOk && !up.ok) {
+      return {
+        status: 500,
+        body: { ok: false, error: 'ban_failed', detail: String(JSON.stringify(up.data || '')).slice(0, 200) }
+      };
+    }
+  }
+
+  // Best-effort: also flip profiles.ip_banned for any registered rows with this IP.
+  try {
+    await sb('/rest/v1/profiles?ip_address=eq.' + encodeURIComponent(ip), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ip_banned: true })
+    });
+  } catch (_) {}
+
+  return {
+    status: 200,
+    body: { ok: true, banned: true, ip: ip, store: store, reason: row.reason }
+  };
+}
+
+async function unbanIp(ipRaw) {
+  var ip = ipBans.normalizeIp(ipRaw);
+  if (!ip) return { status: 400, body: { ok: false, error: 'need_valid_ip' } };
+
+  var patch = await sb('/rest/v1/ip_bans?ip=eq.' + encodeURIComponent(ip), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ banned: false, updated_at: new Date().toISOString() })
+  });
+
+  var store = 'supabase';
+  if (ipBansTableMissing(patch) || !patch.ok) {
+    try {
+      await writeIpBanToCfBoard({
+        ip: ip,
+        banned: false,
+        reason: 'admin_unban',
+        banned_by: 'admin',
+        created_at: new Date().toISOString()
+      });
+      store = 'cf_board';
+    } catch (_) {
+      if (ipBansTableMissing(patch)) {
+        return {
+          status: 503,
+          body: { ok: false, error: 'ban_store_unavailable' }
+        };
+      }
+    }
+  }
+
+  try {
+    await sb('/rest/v1/profiles?ip_address=eq.' + encodeURIComponent(ip), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ip_banned: false })
+    });
+  } catch (_) {}
+
+  return { status: 200, body: { ok: true, banned: false, ip: ip, store: store } };
+}
+
 async function stampPublish(req, body) {
   var postId = sanitizePostId(body.post_id || body.postId || body.id);
   if (!postId) return { status: 400, body: { ok: false, error: 'need_post_id' } };
@@ -428,6 +733,24 @@ async function stampPublish(req, body) {
   var ip = clientIp(req);
   var country = clientCountry(req);
   var ua = clientUa(req);
+
+  var bannedHit = null;
+  try {
+    bannedHit = await isClientIpBanned(ip);
+  } catch (_) {
+    bannedHit = null;
+  }
+  if (bannedHit) {
+    return {
+      status: 403,
+      body: {
+        ok: false,
+        error: 'ip_banned',
+        message: 'Access denied',
+        matched_ip: bannedHit.ip || null
+      }
+    };
+  }
 
   var ipKey = 'stamp:' + (ip || 'unknown');
   if (!rateLimit(ipKey, 40, 10 * 60 * 1000)) {
@@ -662,6 +985,44 @@ async function lookupPublish(query) {
     }
   }
 
+  // Post predates publish_audit (or stamp never fired): fall back to later
+  // stamps from the same anonymous publisher resolved via the posts table.
+  var relatedVia = null;
+  var sourcePostId = postId || null;
+  if (!rows.length && postId && !ip) {
+    var fromPost = await resolvePublisherFromPostId(postId);
+    if (fromPost.anon_id && fromPost.anon_id !== anonId) {
+      anonId = fromPost.anon_id;
+    }
+    if (!username && fromPost.username) username = fromPost.username;
+    if (anonId) {
+      var related = [];
+      if (store === 'supabase' || !tableMissing(res)) {
+        var relatedSb = await sb(
+          '/rest/v1/publish_audit?select=id,post_id,username,anon_id,ip_address,country,user_agent,account_type,created_at&order=created_at.desc&limit=100&anon_id=eq.' +
+            encodeURIComponent(anonId)
+        );
+        if (relatedSb.ok && Array.isArray(relatedSb.data) && relatedSb.data.length) {
+          related = relatedSb.data;
+          store = 'supabase';
+        }
+      }
+      if (!related.length) {
+        try {
+          related = filterAuditRows(await loadCfAuditRows(), { anon_id: anonId });
+          if (related.length) store = 'cf_board';
+        } catch (_) {
+          related = [];
+        }
+      }
+      if (related.length) {
+        rows = related;
+        relatedVia = 'anon_id';
+        used = 'anon_id=' + anonId + ' (post #' + postId + ' has no direct stamp)';
+      }
+    }
+  }
+
   return {
     status: 200,
     body: {
@@ -670,10 +1031,14 @@ async function lookupPublish(query) {
       rows: rows,
       query_used: used,
       resolved_anon_id: anonId || null,
-      resolved_post_id: postId || null,
+      resolved_post_id: sourcePostId,
       resolved_sub_number: subNumber || null,
+      related_via: relatedVia,
       input: norm.parsed_from || null,
-      store: store
+      store: store,
+      hint: !rows.length && sourcePostId
+        ? 'No stamp for this post — it may predate publish_audit. If you know the @Sub#### / anon_id, look that up instead.'
+        : null
     }
   };
 }
@@ -719,7 +1084,46 @@ module.exports = async function handler(req, res) {
     return json(res, stamped.status, stamped.body);
   }
 
-  if (action === 'lookup' || action === 'search' || action === 'get') {
+  // Public: edge/middleware + pre-publish gate. Never echoes unrelated ban reasons.
+  if (action === 'check_ban' || action === 'check') {
+    var checkIp = clientIp(req);
+    var hit = null;
+    try {
+      hit = await isClientIpBanned(checkIp);
+    } catch (_) {
+      hit = null;
+    }
+    return json(res, 200, {
+      ok: true,
+      banned: !!hit,
+      // Do not echo the visitor's IP back to anonymous clients.
+      matched: hit ? true : false
+    });
+  }
+
+  if (action === 'banned_ips') {
+    // Compact list for edge cache / middleware refresh. IPs only — no reasons.
+    var allBanned = await loadAllBannedIpRows();
+    var ips = allBanned.rows.map(function (r) {
+      return r.ip;
+    });
+    res.statusCode = 200;
+    Object.keys(cors).forEach(function (k) {
+      res.setHeader(k, cors[k]);
+    });
+    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=30');
+    res.end(JSON.stringify({ ok: true, ips: ips, count: ips.length, store: allBanned.store }));
+    return;
+  }
+
+  if (
+    action === 'lookup' ||
+    action === 'search' ||
+    action === 'get' ||
+    action === 'ban_ip' ||
+    action === 'unban_ip' ||
+    action === 'list_bans'
+  ) {
     var token = bearerToken(req);
     var adminOk = false;
     try {
@@ -729,7 +1133,39 @@ module.exports = async function handler(req, res) {
     }
     if (!adminOk) return json(res, 401, { ok: false, error: 'admin_required' });
     var q = Object.assign({}, query, body || {});
+
+    if (action === 'ban_ip') {
+      var banRes = await banIp(q.ip || q.ip_address || q.q, {
+        reason: q.reason || 'admin_ban',
+        banned_by: q.banned_by || 'admin'
+      });
+      return json(res, banRes.status, banRes.body);
+    }
+    if (action === 'unban_ip') {
+      var unbanRes = await unbanIp(q.ip || q.ip_address || q.q);
+      return json(res, unbanRes.status, unbanRes.body);
+    }
+    if (action === 'list_bans') {
+      var listed = await loadAllBannedIpRows();
+      return json(res, 200, {
+        ok: true,
+        count: listed.rows.length,
+        rows: listed.rows,
+        store: listed.store
+      });
+    }
+
     var looked = await lookupPublish(q);
+    if (looked.status === 200 && looked.body && Array.isArray(looked.body.rows) && looked.body.rows.length) {
+      try {
+        var banList = await loadAllBannedIpRows();
+        looked.body.rows = looked.body.rows.map(function (row) {
+          var match = ipBans.findMatchingBan(row.ip_address, banList.rows);
+          return Object.assign({}, row, { ip_banned: !!match });
+        });
+        looked.body.ban_actions = true;
+      } catch (_) {}
+    }
     return json(res, looked.status, looked.body);
   }
 

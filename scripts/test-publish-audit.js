@@ -36,6 +36,12 @@ assert(api.includes('extractPostIdFromQuery'), 'API extracts post id from URLs')
 assert(api.includes('normalizeLookupQuery'), 'API normalizes freeform lookup q');
 assert(api.includes('isIpv6'), 'API has IPv6 check that ignores https URLs');
 assert(api.includes('resolveAnonIdFromSubNumber'), 'API resolves @Sub#### → anon_id');
+assert(api.includes('resolvePublisherFromPostId'), 'API resolves anon from post when stamp missing');
+assert(api.includes('anonIdFromPostRow'), 'API extracts anon_id from post username/tags');
+assert(api.includes("related_via"), 'API reports related_via for post→anon fallback');
+assert(api.includes('ban_ip') && api.includes('unban_ip'), 'API has ban_ip / unban_ip');
+assert(api.includes('SEED_BLOCKED_IPS'), 'API seeds hard-denied IPs');
+assert(api.includes('__IP_BANS__') || api.includes('BOARD_IP_BANS'), 'API IP bans board');
 assert(api.includes('/post/'), 'API recognizes /post/ paths');
 assert(api.includes('BOARD_PUBLISH_AUDIT') || api.includes('__PUBLISH_AUDIT__'), 'API has CF publish-audit board');
 assert(api.includes('stampToCfBoard'), 'API stamps to CF when Supabase table missing');
@@ -62,9 +68,30 @@ assert(html.indexOf("var BUILD='" + BUILD + "'") >= 0, 'index.html BUILD matches
 assert(html.indexOf('/app.' + BUILD + '.p8.js') >= 0, 'index.html loads new p8 chunk (CDN cache bust)');
 assert(html.includes('Inline Lookup'), 'index.html has inline Lookup fallback');
 assert(html.includes('window.adminLookupPublishAudit=adminLookupPublishAudit'), 'inline Lookup assigns window handler');
+assert(html.includes('related_via'), 'inline Lookup shows related anon stamps');
+assert(app.includes("related_via==='anon_id'") || app.includes('related_via===\'anon_id\''), 'app Lookup shows related anon stamps');
+assert(html.includes('adminBanPublishIp'), 'inline Lookup Ban IP helper');
+assert(app.includes('adminBanPublishIp'), 'app Ban IP helper');
+assert(app.includes('assertIpNotBanned'), 'publish path checks IP ban');
 assert(html.includes('admin-anon-audit'), 'admin UI lookup box');
 assert(html.includes('adminLookupPublishAudit'), 'admin UI wires lookup');
 assert(html.includes('onkeydown'), 'admin UI supports Enter to lookup');
+
+// Unit: anonIdFromPostRow extracts from username + tags
+var anonRowSrc = api.match(/function anonIdFromPostRow\([\s\S]*?\n\}/);
+assert(!!anonRowSrc, 'anonIdFromPostRow source found');
+var anonHelperBits =
+  (api.match(/function sanitizeUsername\([\s\S]*?\n\}/) || [''])[0] +
+  (api.match(/function sanitizeAnonId\([\s\S]*?\n\}/) || [''])[0] +
+  anonRowSrc[0];
+var anonIdFromPostRow = new Function(anonHelperBits + '; return anonIdFromPostRow;')();
+var fromUser = anonIdFromPostRow({ username: 'anon_amwjk3jpmjcjhel8c78wmbcpv', tags: [] });
+assert(fromUser.anon_id === 'amwjk3jpmjcjhel8c78wmbcpv', 'anon_id from username');
+var fromTags = anonIdFromPostRow({
+  username: 'guest',
+  tags: ['account:anonymous', 'anon_id:amwjk3jpmjcjhel8c78wmbcpv']
+});
+assert(fromTags.anon_id === 'amwjk3jpmjcjhel8c78wmbcpv', 'anon_id from tags');
 
 // Unit-ish: extractPostIdFromQuery behavior via Function eval of the source snippet
 var extractSrc = api.match(/function extractPostIdFromQuery\([\s\S]*?\n\}/);

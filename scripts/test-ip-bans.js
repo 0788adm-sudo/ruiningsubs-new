@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+'use strict';
+var fs = require('fs');
+var path = require('path');
+var root = path.join(__dirname, '..');
+
+function read(p) {
+  return fs.readFileSync(path.join(root, p), 'utf8');
+}
+function assert(c, m) {
+  if (!c) throw new Error(m);
+  console.log('PASS · ' + m);
+}
+
+var ipBans = require(path.join(root, 'lib/ip-bans.js'));
+var api = read('api/publish-audit.js');
+var mw = read('middleware.js');
+var mig = read('migrations/20261212_ip_bans.sql');
+var html = read('index.html');
+var app = read('app.js');
+var TARGET = '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a';
+
+assert(ipBans.normalizeIp(TARGET) === TARGET, 'normalize keeps NG IPv6');
+assert(ipBans.ipMatchesBan(TARGET, TARGET), 'exact IPv6 match');
+assert(
+  ipBans.ipMatchesBan('2c0f:f5c0:b00:3087:aaaa:bbbb:cccc:dddd', TARGET),
+  'same /64 matches for residential IPv6'
+);
+assert(
+  !ipBans.ipMatchesBan('2c0f:f5c0:b00:3088:5c38:f1ff:fe32:123a', TARGET),
+  'different /64 does not match'
+);
+assert(ipBans.ipMatchesBan('1.2.3.4', '1.2.3.4'), 'IPv4 exact match');
+assert(!ipBans.ipMatchesBan('1.2.3.4', '1.2.3.5'), 'IPv4 different no match');
+
+assert(api.includes('SEED_BLOCKED_IPS'), 'API seeds blocked IPs');
+assert(api.includes(TARGET), 'API seeds the NG abuse IPv6');
+assert(api.includes("action === 'ban_ip'") || api.includes("'ban_ip'"), 'API ban_ip action');
+assert(api.includes("action === 'unban_ip'") || api.includes("'unban_ip'"), 'API unban_ip action');
+assert(api.includes('check_ban') || api.includes("'check_ban'"), 'API check_ban action');
+assert(api.includes('BOARD_IP_BANS') || api.includes('__IP_BANS__'), 'API IP bans board');
+assert(api.includes("error: 'ip_banned'") || api.includes("error: \"ip_banned\""), 'stamp rejects banned IP');
+
+assert(mw.includes('SEED_BLOCKED_IPS'), 'middleware seeds blocked IPs');
+assert(mw.includes(TARGET), 'middleware seeds the NG abuse IPv6');
+assert(mw.includes('shouldBlockBannedIp'), 'middleware has banned-IP gate');
+assert(
+  /if\s*\(\s*await\s+shouldBlockBannedIp\s*\(\s*request\s*\)\s*\)\s*return\s+accessDeniedResponse\s*\(\s*\)/.test(mw),
+  'middleware returns Access Denied for banned IPs before SPA'
+);
+assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockColombia'), 'banned IP check before CO geo');
+
+assert(mig.includes('CREATE TABLE IF NOT EXISTS public.ip_bans'), 'migration creates ip_bans');
+assert(mig.includes(TARGET), 'migration seeds NG abuse IPv6');
+
+assert(html.includes('adminBanPublishIp'), 'inline Lookup has Ban IP');
+assert(html.includes('Ban IP · Access Denied'), 'Ban IP button copy');
+assert(app.includes('adminBanPublishIp'), 'app has Ban IP helper');
+assert(app.includes('assertIpNotBanned'), 'createCfPost checks IP ban');
+assert(app.includes("action:'check_ban'") || app.includes('action:"check_ban"') || app.includes("action: 'check_ban'"), 'client check_ban call');
+
+console.log('\nIP ban checks passed');

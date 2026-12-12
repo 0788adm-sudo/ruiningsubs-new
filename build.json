@@ -1,6 +1,6 @@
 {
-  "build": "202612111110",
+  "build": "202612120520",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Bust immutable CDN cache so anon publish Lookup handler ships"
+  "note": "Deny banned abuse IPs site-wide (Access Denied) + Ban IP from anon Lookup"
 }
