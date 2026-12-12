@@ -260,6 +260,52 @@ async function resolveAnonIdFromSubNumber(subNumber) {
   }
 }
 
+/**
+ * When a post has no publish_audit row (published before stamping existed),
+ * resolve its anon_id / username from the posts table so Lookup can show
+ * later stamps from the same anonymous publisher.
+ */
+function anonIdFromPostRow(post) {
+  if (!post || typeof post !== 'object') return { anon_id: '', username: '' };
+  var username = sanitizeUsername(post.username || '');
+  var anonId = sanitizeAnonId(post.anon_id || post.anonymous_user_id || '');
+  if (!anonId && username) {
+    var m = username.match(/^anon[_:](.+)$/i);
+    if (m) anonId = sanitizeAnonId(m[1]);
+  }
+  if (!anonId && Array.isArray(post.tags)) {
+    for (var i = 0; i < post.tags.length; i++) {
+      var tag = String(post.tags[i] || '');
+      var tm = tag.match(/^anon_id:(.+)$/i) || tag.match(/^uid:anon[_:](.+)$/i);
+      if (tm) {
+        anonId = sanitizeAnonId(tm[1]);
+        if (anonId) break;
+      }
+    }
+  }
+  if (!username && anonId) username = 'anon_' + anonId;
+  return { anon_id: anonId, username: username };
+}
+
+async function resolvePublisherFromPostId(postId) {
+  var id = sanitizePostId(postId);
+  if (!id) return { anon_id: '', username: '' };
+  try {
+    var res = await sb(
+      '/rest/v1/posts?select=id,username,tags&id=eq.' + encodeURIComponent(id) + '&limit=1'
+    );
+    if (res.ok && Array.isArray(res.data) && res.data[0]) {
+      return anonIdFromPostRow(res.data[0]);
+    }
+  } catch (_) {}
+  try {
+    var cf = await cfFetch('/posts/' + encodeURIComponent(id));
+    var row = (cf.json && cf.json.post) || cf.json;
+    if (row && row.id) return anonIdFromPostRow(row);
+  } catch (_) {}
+  return { anon_id: '', username: '' };
+}
+
 async function sb(path, opts) {
   opts = opts || {};
   var headers = Object.assign(
@@ -662,6 +708,44 @@ async function lookupPublish(query) {
     }
   }
 
+  // Post predates publish_audit (or stamp never fired): fall back to later
+  // stamps from the same anonymous publisher resolved via the posts table.
+  var relatedVia = null;
+  var sourcePostId = postId || null;
+  if (!rows.length && postId && !ip) {
+    var fromPost = await resolvePublisherFromPostId(postId);
+    if (fromPost.anon_id && fromPost.anon_id !== anonId) {
+      anonId = fromPost.anon_id;
+    }
+    if (!username && fromPost.username) username = fromPost.username;
+    if (anonId) {
+      var related = [];
+      if (store === 'supabase' || !tableMissing(res)) {
+        var relatedSb = await sb(
+          '/rest/v1/publish_audit?select=id,post_id,username,anon_id,ip_address,country,user_agent,account_type,created_at&order=created_at.desc&limit=100&anon_id=eq.' +
+            encodeURIComponent(anonId)
+        );
+        if (relatedSb.ok && Array.isArray(relatedSb.data) && relatedSb.data.length) {
+          related = relatedSb.data;
+          store = 'supabase';
+        }
+      }
+      if (!related.length) {
+        try {
+          related = filterAuditRows(await loadCfAuditRows(), { anon_id: anonId });
+          if (related.length) store = 'cf_board';
+        } catch (_) {
+          related = [];
+        }
+      }
+      if (related.length) {
+        rows = related;
+        relatedVia = 'anon_id';
+        used = 'anon_id=' + anonId + ' (post #' + postId + ' has no direct stamp)';
+      }
+    }
+  }
+
   return {
     status: 200,
     body: {
@@ -670,10 +754,14 @@ async function lookupPublish(query) {
       rows: rows,
       query_used: used,
       resolved_anon_id: anonId || null,
-      resolved_post_id: postId || null,
+      resolved_post_id: sourcePostId,
       resolved_sub_number: subNumber || null,
+      related_via: relatedVia,
       input: norm.parsed_from || null,
-      store: store
+      store: store,
+      hint: !rows.length && sourcePostId
+        ? 'No stamp for this post — it may predate publish_audit. If you know the @Sub#### / anon_id, look that up instead.'
+        : null
     }
   };
 }

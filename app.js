@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612111110 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612111110';
+/* Ruinexpose app bundle build 202612120500 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120500';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -44342,12 +44342,18 @@ async function onIdFace(e){
           if(j.resolved_post_id) hintParts.push('post #'+j.resolved_post_id);
           if(j.resolved_anon_id) hintParts.push('anon_id '+j.resolved_anon_id);
           if(j.resolved_sub_number) hintParts.push('Sub'+j.resolved_sub_number);
-          hintParts.push('— post may predate publish_audit, or migration not applied yet');
+          hintParts.push('— '+(j.hint||'post may predate publish_audit (no retroactive IP)'));
           box.textContent=hintParts.join(' · ');
           return;
         }
         box.style.color='';
-        box.innerHTML=(j.query_used?('<div style="margin-bottom:6px;color:var(--muted)">Matched '+adminEsc(j.query_used)+(j.resolved_sub_number?' · Sub'+adminEsc(j.resolved_sub_number):'')+'</div>'):'')
+        var head='';
+        if(j.related_via==='anon_id'){
+          head='<div style="margin-bottom:6px;color:#ffb86c">Post #'+adminEsc(j.resolved_post_id||'')+' has no direct stamp (likely before IP logging). Showing later stamps from the same anon_id '+adminEsc(j.resolved_anon_id||'')+'.</div>';
+        }else if(j.query_used){
+          head='<div style="margin-bottom:6px;color:var(--muted)">Matched '+adminEsc(j.query_used)+(j.resolved_sub_number?' · Sub'+adminEsc(j.resolved_sub_number):'')+'</div>';
+        }
+        box.innerHTML=head
           +rows.slice(0,40).map(function(row){
           return '<div style="padding:8px 0;border-bottom:1px solid var(--border);line-height:1.45">'
             +'<div><strong>post #'+adminEsc(row.post_id)+'</strong> · '+adminEsc(row.username||'')+'</div>'

@@ -1,6 +1,6 @@
 {
-  "build": "202612111110",
+  "build": "202612120500",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Bust immutable CDN cache so anon publish Lookup handler ships"
+  "note": "Lookup falls back to later anon stamps when a post has no direct publish_audit row"
 }
