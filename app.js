@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612120520 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120520';
+/* Ruinexpose app bundle build 202612121355 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612121355';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2041,8 +2041,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120520';
     window.assertRestrictedWordsAllowed=assertRestrictedWordsAllowed;
 
     /**
-     * Server-stamp IP + country for anonymous publishes (fire-and-forget).
+     * Server-stamp IP + country for every publish — anonymous AND registered (fire-and-forget).
      * Real IP is taken from request headers in /api/publish-audit — never send IP from the client.
+     * Registered stamps also refresh profiles.ip_address server-side so Lookup / Ban IP can act.
      */
     function stampAnonPublishMeta(postLike, usernameHint){
       try{
@@ -2054,9 +2055,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120520';
           var low=uname.replace(/^@/,'').trim().toLowerCase();
           isAnon=!low||low==='guest'||low==='anon'||low.indexOf('anon_')===0||low.indexOf('anon:')===0;
         }
-        if(!isAnon) return;
         var anonId='';
-        try{anonId=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(eI){}
+        try{anonId=String((currentUser&&currentUser.anonymous_user_id)||localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(eI){}
         if(!anonId && uname){
           var m=String(uname).match(/^anon[_:](.+)$/i);
           if(m) anonId=String(m[1]||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
@@ -2066,7 +2066,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120520';
           post_id:String(postLike.id),
           username:uname,
           anon_id:anonId||undefined,
-          account_type:'anonymous'
+          account_type:isAnon?'anonymous':'registered'
         };
         fetch('/api/publish-audit',{
           method:'POST',
@@ -2078,6 +2078,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612120520';
       }catch(eStamp){}
     }
     window.stampAnonPublishMeta=stampAnonPublishMeta;
+    window.stampPublishMeta=stampAnonPublishMeta;
 
     async function assertIpNotBanned(){
       try{

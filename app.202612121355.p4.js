@@ -1,0 +1,5778 @@
+/* Ruinexpose app chunk 5/9 build 202612121355 */
+    function remuxMp4FastStartBuffer(buf){
+      var info=inspectMp4Buffer(buf);
+      if(!info.ok) return {ok:false,changed:false,buffer:info.u8||null,error:info.reason||'bad_mp4'};
+      if(info.faststart) return {ok:true,changed:false,buffer:info.u8,info:info};
+      var u8=info.u8, boxes=info.boxes, moovBox=info.moov;
+      var head=[], tail=[], seenMdat=false;
+      for(var j=0;j<boxes.length;j++){
+        var bx=boxes[j];
+        if(bx.type==='moov') continue;
+        if(bx.type==='mdat') seenMdat=true;
+        if(!seenMdat) head.push(bx); else tail.push(bx);
+      }
+      var moovBytes=u8.subarray(moovBox.offset, moovBox.offset+moovBox.size);
+      var patched=__mp4PatchChunkOffsets(moovBytes, moovBox.size);
+      var out=new Uint8Array(u8.length), o=0;
+      for(var a=0;a<head.length;a++){out.set(u8.subarray(head[a].offset,head[a].offset+head[a].size),o);o+=head[a].size}
+      out.set(patched,o); o+=patched.length;
+      for(var t=0;t<tail.length;t++){out.set(u8.subarray(tail[t].offset,tail[t].offset+tail[t].size),o);o+=tail[t].size}
+      if(o!==u8.length) return {ok:false,changed:false,buffer:u8,error:'size_mismatch'};
+      var check=inspectMp4Buffer(out);
+      if(!check.ok||!check.faststart) return {ok:false,changed:false,buffer:u8,error:'validate_failed'};
+      return {ok:true,changed:true,buffer:out,info:check};
+    }
+    async function ensureMp4FastStart(file, opts){
+      // opts.silent: background optimize must NEVER show the upload progress modal
+      // (same ghost-UI leak that compressVideoForUpload already guards against).
+      opts=opts||{};
+      var showUi=!!opts.showProgress || (!opts.silent && !!window.__publishingVideo);
+      try{
+        if(!file) return file;
+        var name=String(file.name||'').toLowerCase();
+        var type=String(file.type||'').toLowerCase();
+        var isMp4=(type.indexOf('mp4')>=0)||/\.mp4$/i.test(name)||/\.m4v$/i.test(name);
+        if(!isMp4) return file;
+        // Skip huge in-browser remux to avoid iPhone OOM; R2 Range still plays moov-at-end.
+        if(file.size>55*1024*1024) return file;
+        if(showUi){
+          try{if(typeof updateVideoProgress==='function') updateVideoProgress('Preparing video…','Fast Start remux (no quality loss)',10)}catch(e){}
+        }
+        var ab=await file.arrayBuffer();
+        var before=inspectMp4Buffer(ab);
+        if(!before.ok) return file;
+        if(before.faststart){ file.__rsFastStart=1; return file; }
+        var remuxed=remuxMp4FastStartBuffer(ab);
+        if(!remuxed.ok||!remuxed.changed||!remuxed.buffer){
+          // Keep original intact — never publish a broken processed file.
+          return file;
+        }
+        var out=new File([remuxed.buffer], file.name||('gt_'+Date.now()+'.mp4'), {type:file.type||'video/mp4'});
+        out.__rsFastStart=1;
+        try{if(file.__rsOptimized) out.__rsOptimized=1}catch(e){}
+        return out;
+      }catch(e){
+        console.warn('faststart skip', e);
+        return file;
+      }
+    }
+    window.inspectMp4Buffer=inspectMp4Buffer;
+    window.remuxMp4FastStartBuffer=remuxMp4FastStartBuffer;
+    window.ensureMp4FastStart=ensureMp4FastStart;
+    async function persistVthumbForPost(postId, posterUrl){
+      try{
+        if(!postId||!posterUrl) return false;
+        if(typeof isVideoUrl==='function' && isVideoUrl(posterUrl)) return false;
+        var list=(window.__videoCache||[]).concat(posts||[]);
+        var post=null;
+        for(var i=0;i<list.length;i++){ if(String(list[i].id)===String(postId)){ post=list[i]; break; } }
+        var tags=(post&&post.tags)||[];
+        if(typeof tags==='string'){ try{tags=JSON.parse(tags)}catch(e){tags=[]} }
+        if(!Array.isArray(tags)) tags=[];
+        if(typeof withVthumbTag==='function') tags=withVthumbTag(tags, posterUrl);
+        if(post){ post.tags=tags; post.poster=posterUrl; post.thumb_url=posterUrl; }
+        if(typeof patchCfPost==='function'){
+          await patchCfPost(postId, {tags:tags, thumb_url:posterUrl});
+          return true;
+        }
+      }catch(e){}
+      return false;
+    }
+    // Controlled recovery for old posts missing vthumb: at most one durable upload at a time,
+    // only from an already-decoded main player frame (never a full remote download).
+    window.__gtVthumbPersist=window.__gtVthumbPersist||{};
+    async function maybePersistPosterFromActivePlayer(v, src){
+      try{
+        var id=v&&(v.getAttribute('data-gid')||'');
+        if(!id||!src) return;
+        if(window.__gtVthumbPersist[id]) return;
+        var existing=typeof videoPosterOf==='function'?videoPosterOf(null, src):'';
+        if(existing && String(existing).indexOf('http')===0) return;
+        var data=typeof capturePosterFromVideoEl==='function'?capturePosterFromVideoEl(v, src):'';
+        if(!data||data.indexOf('data:')!==0) return;
+        window.__gtVthumbPersist[id]=1;
+        var blob=await (await fetch(data)).blob();
+        if(!blob||blob.size<400){ delete window.__gtVthumbPersist[id]; return; }
+        var thumbFile=new File([blob],'vthumb_'+id+'_'+Date.now()+'.jpg',{type:'image/jpeg'});
+        var url='';
+        try{ if(typeof uploadCfFile==='function') url=await uploadCfFile(thumbFile); }catch(e){}
+        if(!url){ delete window.__gtVthumbPersist[id]; return; }
+        cacheVideoPosterUrl(src, url);
+        await persistVthumbForPost(id, url);
+      }catch(e){ try{delete window.__gtVthumbPersist[id]}catch(e2){} }
+    }
+    window.maybePersistPosterFromActivePlayer=maybePersistPosterFromActivePlayer;
+    window.persistVthumbForPost=persistVthumbForPost;
+
+    async function compressVideoForUpload(file, opts){
+      // Best-effort mobile-friendly re-encode for huge originals (keeps payments/publish flow intact).
+      // CRITICAL: never publish a recompressed clip that drops/kills the audio track.
+      // Prior MediaRecorder path muted the source element → MediaElementSource went silent after
+      // ~1–2s (or entirely), which matched "audio disappears after 2 seconds" on Wall/Feed.
+      // Prefer returning the original (Fast Start remux preserves AAC/audio bit-exact) unless
+      // we can verify the output kept a live audio track for the full duration.
+      // opts.silent: background optimize must NEVER show the upload progress modal.
+      opts=opts||{};
+      var showUi=!!opts.showProgress || (!opts.silent && !!window.__publishingVideo);
+      function prog(title,status,pct){
+        if(!showUi)return;
+        try{if(typeof updateVideoProgress==='function') updateVideoProgress(title,status,pct)}catch(e){}
+      }
+      try{
+        if(!file||file.size<18*1024*1024)return file;
+        if(typeof MediaRecorder==='undefined')return file;
+        var url=URL.createObjectURL(file);
+        var v=document.createElement('video');
+        // Must NOT stay muted — muted elements feed silence into MediaElementSource.
+        v.muted=false;v.volume=0.0001;v.playsInline=true;v.src=url;
+        await new Promise(function(res,rej){
+          v.onloadedmetadata=function(){res()};
+          v.onerror=function(){rej(new Error('meta'))};
+          setTimeout(function(){rej(new Error('meta timeout'))},8000);
+        });
+        var inputHasAudio=false;
+        try{
+          // captureStream exposes tracks when the element has decoded an audio stream.
+          if(typeof v.captureStream==='function'){
+            var probe=v.captureStream();
+            inputHasAudio=!!(probe&&probe.getAudioTracks&&probe.getAudioTracks().length);
+            try{probe.getTracks().forEach(function(t){t.stop()})}catch(e){}
+          }
+        }catch(e){}
+        // Heuristic: most phone camera uploads include audio; assume yes unless proven empty.
+        if(!inputHasAudio) inputHasAudio=true;
+        var maxW=720;
+        var vw=v.videoWidth||720, vh=v.videoHeight||1280;
+        var w=vw, h=vh;
+        if(w>maxW){h=Math.round(h*(maxW/w));w=maxW}
+        var canvas=document.createElement('canvas');
+        canvas.width=w;canvas.height=h;
+        var ctx=canvas.getContext('2d');
+        if(!v.captureStream && !canvas.captureStream){URL.revokeObjectURL(url);return file}
+        var stream=canvas.captureStream?canvas.captureStream(24):null;
+        if(!stream){URL.revokeObjectURL(url);return file}
+        var audioOk=false;
+        var aCtx=null;
+        try{
+          aCtx=new (window.AudioContext||window.webkitAudioContext)();
+          try{ if(aCtx.state==='suspended') await aCtx.resume(); }catch(e){}
+          var srcNode=aCtx.createMediaElementSource(v);
+          var dest=aCtx.createMediaStreamDestination();
+          // Do NOT connect to aCtx.destination (avoids speaker feedback / ducking).
+          srcNode.connect(dest);
+          var aTracks=dest.stream.getAudioTracks?dest.stream.getAudioTracks():[];
+          if(aTracks&&aTracks.length){
+            aTracks.forEach(function(t){stream.addTrack(t)});
+            audioOk=true;
+          }
+        }catch(e){ audioOk=false; }
+        // If we cannot attach a real audio track, keep the original file intact
+        // (Fast Start remux still runs later and preserves AAC/audio fully).
+        if(inputHasAudio && !audioOk){
+          try{URL.revokeObjectURL(url)}catch(e){}
+          try{ if(aCtx) aCtx.close(); }catch(e){}
+          return file;
+        }
+        var mime='';
+        // Prefer codecs that keep an audio stream. Avoid bare video/webm / video/mp4
+        // that some engines accept as video-only.
+        ['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/mp4'].forEach(function(m){
+          if(!mime && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) mime=m;
+        });
+        if(!mime){URL.revokeObjectURL(url);try{if(aCtx)aCtx.close()}catch(e){}return file}
+        // If the only supported mime has no audio codec token and input has audio, skip.
+        if(inputHasAudio && /webm/i.test(mime) && !/opus|vorbis/i.test(mime)){
+          URL.revokeObjectURL(url);try{if(aCtx)aCtx.close()}catch(e){}return file;
+        }
+        var chunks=[];
+        var rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1800000});
+        rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data)};
+        var done=new Promise(function(res){rec.onstop=function(){res()}});
+        prog('Compressing video…','Making a mobile-friendly copy (keeping audio)',12);
+        rec.start(250);
+        v.playbackRate=1;
+        await v.play().catch(function(){});
+        // Keep element unmuted for the audio graph; tiny volume avoids speaker bleed.
+        try{v.muted=false;v.volume=0.0001}catch(e){}
+        var draw=function(){
+          if(v.paused||v.ended)return;
+          ctx.drawImage(v,0,0,w,h);
+          requestAnimationFrame(draw);
+        };
+        draw();
+        var fullMs=Math.min(90000, (v.duration||30)*1000+500);
+        await new Promise(function(res){
+          v.onended=function(){res()};
+          setTimeout(function(){try{v.pause()}catch(e){}res()}, fullMs);
+        });
+        try{rec.stop()}catch(e){}
+        await done;
+        try{URL.revokeObjectURL(url)}catch(e){}
+        try{ if(aCtx) aCtx.close(); }catch(e){}
+        if(!chunks.length)return file;
+        var blob=new Blob(chunks,{type:mime});
+        if(blob.size<50000 || blob.size>file.size*0.98)return file;
+        // Verify the recompressed clip still has an audio track when the source did.
+        if(inputHasAudio){
+          var kept=false;
+          try{
+            var checkUrl=URL.createObjectURL(blob);
+            var cv=document.createElement('video');
+            cv.muted=true;cv.preload='metadata';cv.src=checkUrl;
+            await new Promise(function(res){
+              var to=setTimeout(function(){res()},5000);
+              cv.onloadedmetadata=function(){clearTimeout(to);res()};
+              cv.onerror=function(){clearTimeout(to);res()};
+            });
+            try{
+              if(typeof cv.captureStream==='function'){
+                try{await cv.play()}catch(e){}
+                var cs=cv.captureStream();
+                kept=!!(cs&&cs.getAudioTracks&&cs.getAudioTracks().length);
+                try{cv.pause()}catch(e){}
+                try{cs.getTracks().forEach(function(t){t.stop()})}catch(e){}
+              }
+            }catch(e){}
+            try{URL.revokeObjectURL(checkUrl)}catch(e){}
+          }catch(e){kept=false}
+          if(!kept){
+            console.warn('video compress discarded — output missing audio track');
+            return file;
+          }
+        }
+        var ext=mime.indexOf('webm')>=0?'webm':'mp4';
+        prog('Compression done','Uploading optimized clip',28);
+        var outFile=new File([blob],'gt_'+Date.now()+'.'+ext,{type:mime});
+        outFile.__rsOptimized=1;
+        return outFile;
+      }catch(e){
+        console.warn('video compress skip',e);
+        return file;
+      }
+    }
+    async function uploadRawVideo(file){
+      if(!file){window.__vpErr='No storage';return null}
+      window.__vpWasOptimized=false;
+      window.__vpFastStart=false;
+      try{
+        var before=file;
+        file=await compressVideoForUpload(file);
+        if(file&&file.__rsOptimized) window.__vpWasOptimized=true;
+        if(file!==before && file&&file.size<before.size) window.__vpWasOptimized=true;
+      }catch(e){}
+      try{
+        // Fast Start remux before publish — moov at front, no recompress.
+        var preFs=file;
+        file=await ensureMp4FastStart(file);
+        if(file&&file.__rsFastStart) window.__vpFastStart=true;
+        // Validate remuxed bytes before upload; never publish a broken processed file.
+        if(file && file!==preFs){
+          var probe=await file.arrayBuffer();
+          var info=inspectMp4Buffer(probe);
+          if(!info.ok || !info.faststart){
+            console.warn('faststart validation failed — uploading original');
+            file=preFs;
+            window.__vpFastStart=false;
+          }else{
+            // Re-wrap once after validation read (arrayBuffer consumed on some engines).
+            file=new File([probe], preFs.name||file.name||('gt_'+Date.now()+'.mp4'), {type:file.type||'video/mp4'});
+            file.__rsFastStart=1;
+            if(preFs.__rsOptimized) file.__rsOptimized=1;
+          }
+        }
+      }catch(e){console.warn('faststart',e)}
+      try{
+        var cfUrl=await uploadCfFile(file);
+        if(cfUrl)return cfUrl;
+      }catch(e){console.warn('cf upload',e)}
+      if(!sb){window.__vpErr='No storage';return null}
+
+      var buckets=['videos','posts'];
+      var type=String(file.type||'').toLowerCase();
+      var name=String(file.name||'').toLowerCase();
+      var ext='mp4';
+      if(type.indexOf('webm')>=0 || /\.webm$/i.test(name)) ext='webm';
+      else if(type.indexOf('quicktime')>=0 || /\.mov$/i.test(name)) ext='mov';
+      else if(type.indexOf('mp4')>=0 || /\.mp4$/i.test(name)) ext='mp4';
+
+      // Unique path = no CDN overwrite/stale-cache problem.
+      var path='pe_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)+'_v.'+ext;
+      var ctype=file.type || (ext==='webm'?'video/webm':ext==='mov'?'video/quicktime':'video/mp4');
+
+      // Supabase recommends TUS for files >6 MB because it is resumable and
+      // exposes real progress events. It also resumes after interruptions.
+      async function tusUpload(bucket){
+        if(!window.tus || !window.tus.Upload) throw new Error('Resumable uploader unavailable');
+
+        var sessRes=await sbAuthTimeout(sb.auth.getSession(),8000);
+        var session=sessRes&&sessRes.data&&sessRes.data.session;
+        if(!session||!session.access_token) throw new Error('Session expired. Log in again.');
+
+        var projectId=String(SUPABASE_URL||'').replace(/^https?:\/\//,'').split('.')[0];
+        if(!projectId) throw new Error('Supabase project not found');
+
+        var endpoint='https://'+projectId+'.storage.supabase.co/storage/v1/upload/resumable';
+
+        return new Promise(function(resolve,reject){
+          var upload=new tus.Upload(file,{
+            endpoint:endpoint,
+            retryDelays:[0,3000,5000,10000,20000],
+            headers:{
+              authorization:'Bearer '+session.access_token,
+              'x-upsert':'true'
+            },
+            uploadDataDuringCreation:true,
+            removeFingerprintOnSuccess:true,
+            metadata:{
+              bucketName:bucket,
+              objectName:path,
+              contentType:ctype,
+              cacheControl:'31536000'
+            },
+            chunkSize:6*1024*1024,
+            onError:function(err){
+              reject(err||new Error('Upload failed'));
+            },
+            onProgress:function(bytesUploaded,bytesTotal){
+              var pct=bytesTotal?((bytesUploaded/bytesTotal)*100):0;
+              updateVideoProgress(
+                'Uploading video…',
+                Math.round(bytesUploaded/1024/1024)+' / '+Math.max(1,Math.round(bytesTotal/1024/1024))+' MB · resumable',
+                pct
+              );
+            },
+            onSuccess:function(){
+              resolve(true);
+            }
+          });
+
+          upload.findPreviousUploads().then(function(previousUploads){
+            if(previousUploads&&previousUploads.length){
+              upload.resumeFromPreviousUpload(previousUploads[0]);
+            }
+            upload.start();
+          }).catch(reject);
+        });
+      }
+
+      var last='Upload failed';
+      // Prefer the videos bucket. Fall back to posts only if that bucket is not writable.
+      for(var b=0;b<buckets.length;b++){
+        try{
+          updateVideoProgress('Connecting…','Opening resumable upload',0);
+          await tusUpload(buckets[b]);
+          var pub=sb.storage.from(buckets[b]).getPublicUrl(path);
+          var url=pub&&pub.data&&pub.data.publicUrl;
+          if(url){
+            window.__vpErr='';
+            return url;
+          }
+        }catch(e){
+          last=(e&&e.message)||last;
+          // For very small files, a normal upload is a safe fallback.
+          if(file.size<=6*1024*1024){
+            try{
+              var up=await sb.storage.from(buckets[b]).upload(path,file,{
+                contentType:ctype,
+                cacheControl:'31536000',
+                upsert:true
+              });
+              if(up&&!up.error){
+                var pub2=sb.storage.from(buckets[b]).getPublicUrl(path);
+                var url2=pub2&&pub2.data&&pub2.data.publicUrl;
+                if(url2){
+                  updateVideoProgress('Upload complete','Small file uploaded',100);
+                  window.__vpErr='';
+                  return url2;
+                }
+              }
+              last=(up&&up.error&&(up.error.message||up.error.error))||last;
+            }catch(e2){last=(e2&&e2.message)||last}
+          }
+        }
+      }
+      window.__vpErr=last;
+      return null;
+    }
+    async function publishVideoPost(){
+      var vpConsent=document.getElementById('vp-consent'); if(vpConsent) vpConsent.checked=true;
+      var title=(document.getElementById('vp-title').value||'').trim();
+      var desc=(document.getElementById('vp-desc').value||'').trim();
+      var tags=(document.getElementById('vp-tags').value||'').split(/[,\s]+/).map(function(t){return t.replace(/^#/,'').trim()}).filter(Boolean);
+      if(title.length<3){title='Exposed video'; var ti=document.getElementById('vp-title'); if(ti) ti.value=title}
+      if(!window.__vpFile && !window.__vpData){toast('Pick a video first');return}
+      try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+      if(!currentUser||!currentUser.name){toast('Identity not ready — reload');return}
+      tags.push('video');
+      tags.push('goontok');
+      tags.push(window.__vpGender||'man');
+      if(window.__publishingVideo){toast('Already publishing');return}
+      window.__publishingVideo=true;
+      var pubBtn=document.querySelector('#panel-video-composer .btn-primary, button[onclick="publishVideoPost()"]');
+      if(pubBtn){pubBtn.disabled=true;pubBtn.setAttribute('data-label',pubBtn.textContent);pubBtn.textContent='Publishing…'}
+      showVideoProgress('Uploading video…','Starting secure upload',6);
+      toast('Uploading video…');
+      try{
+        var imageField=null;
+        if(window.__vpFile) imageField=await uploadRawVideo(window.__vpFile);
+        if(!imageField && window.__vpData){
+          var uploaded=await uploadPostPhotos([window.__vpData]);
+          imageField=uploaded[0];
+        }
+        if(!imageField || String(imageField).indexOf('http')!==0){toast(window.__vpErr||'Upload failed');window.__publishingVideo=false;return}
+        updateVideoProgress('Upload complete','Making thumbnail…',82);
+        // Always generate a real poster from the local file — never download the just-uploaded MP4.
+        if(!window.__vpPosterBlob && window.__vpFile && typeof grabVideoPoster==='function'){
+          try{window.__vpPosterBlob=await grabVideoPoster(window.__vpFile)}catch(e){}
+        }
+        var posterUrl='';
+        try{
+          var shot=window.__vpPosterBlob||null;
+          if(!shot && window.__vpFile) shot=await grabVideoPoster(window.__vpFile);
+          // Do NOT call grabVideoPosterFromUrl here (full remote download). Local file only.
+          if(shot){
+            var thumbFile=new File([shot],'thumb_'+Date.now()+'.jpg',{type:'image/jpeg'});
+            try{posterUrl=await uploadCfFile(thumbFile)}catch(e){}
+            if(!posterUrl && sb){
+              var ppath='pe_'+Date.now()+'_thumb.jpg';
+              var upP=await sb.storage.from('posts').upload(ppath,shot,{contentType:'image/jpeg',upsert:true});
+              if(upP&&!upP.error){
+                var pubP=sb.storage.from('posts').getPublicUrl(ppath);
+                posterUrl=pubP&&pubP.data&&pubP.data.publicUrl||'';
+              }
+            }
+          }
+        }catch(e){}
+        updateVideoProgress('Almost done','Publishing so everyone can see it…',94);
+        // Videos are permanent — no auto-expiry / no Extend timer. Thumb is preview-only.
+        // If upload was already mobile-optimized, stamp optv so GoonTok prefers it
+        try{
+          if(window.__vpWasOptimized) tags=withOptTag(tags, imageField);
+        }catch(e){}
+        try{
+          if(posterUrl && typeof withVthumbTag==='function') tags=withVthumbTag(tags, posterUrl);
+        }catch(e){}
+        var cfVid=await createCfPost({
+          username:(currentUser&&currentUser.name)||'anon',
+          title:title,
+          description:desc,
+          tags:tags,
+          media_url:imageField,
+          thumb_url:posterUrl||'',
+          media_type:'video',
+          expires_at:null,
+          extend_amount:0,
+          extend_mins:0
+        });
+        var saved=cfVid&&cfVid.post;
+        if(!saved||!saved.id) throw new Error('Video did not save');
+        try{stampAnonPublishMeta(saved)}catch(eStampV){}
+        mergeVideoRow({
+          id:saved.id,
+          username:saved.username||((currentUser&&currentUser.name)||'anon'),
+          title:title,
+          description:desc,
+          tags:tags,
+          image_url:imageField,
+          media_url:imageField,
+          thumb_url:posterUrl||saved.thumb_url||'',
+          optimized_url:parseOptTag(tags)||'',
+          created_at:saved.created_at||Date.now(),
+          expires_at:null,
+          expires:0,
+          views:0,likes_count:0
+        });
+        try{
+          (posts||[]).forEach(function(p){if(String(p.id)===String(saved.id)){p.expires=0;p.extendAmount=0;p.optimized_url=parseOptTag(tags)||p.optimized_url||'';p.poster=posterUrl||p.poster;p.thumb_url=posterUrl||p.thumb_url;p.images=[imageField];p.image=imageField;p.media_url=imageField;p.video=imageField;p.media_type='video';p._kind='video'}});
+        }catch(e){}
+        try{markVideoPlayable(saved.id, imageField); if(parseOptTag(tags)) markVideoHealth(saved.id,'playable',{optimized:imageField,src:imageField})}catch(e){}
+        rememberVideos((posts||[]).filter(function(p){return String(p.id)===String(saved.id)}));
+        // Pin brand-new video to the front of GoonTok/Videos for everyone (by created).
+        try{
+          var just={
+            id:saved.id,user:saved.username||((currentUser&&currentUser.name)||'anon'),title:title,desc:desc,tags:tags,
+            created:Date.now(),expires:0,views:0,likes:0,image:imageField,images:[imageField],
+            media_url:imageField,video:imageField,thumb_url:posterUrl||'',poster:posterUrl||'',media_type:'video',_kind:'video'
+          };
+          window.__videoCache=(window.__videoCache||[]).filter(function(x){return String(x.id)!==String(saved.id)});
+          window.__videoCache.unshift(just);
+          window.__gtLoaded=Math.max(Number(window.__gtLoaded)||GT_PAGE, GT_PAGE);
+          try{localStorage.setItem('rs_last_vid',JSON.stringify({id:saved.id,t:Date.now(),src:imageField,title:title,user:just.user}))}catch(eL){}
+        }catch(e){}
+        try{
+          if(posterUrl) cacheVideoPosterUrl(imageField, posterUrl);
+          else if(window.__vpPosterDataUrl) cacheVideoPosterUrl(imageField, window.__vpPosterDataUrl);
+        }catch(e){}
+        window.__vpFile=null;
+        window.__vpData=null;
+        updateVideoProgress('Video published','Live on GoonTok',100);
+        setTimeout(hideVideoProgress,500);
+        toast(cfVid.deduped?'Already live':'Video live on GoonTok');
+        try{if(typeof renderPosts==='function')renderPosts()}catch(e){}
+        try{showPanel('goontok')}catch(e){try{openGoonTok()}catch(e2){}}
+        try{if(typeof renderGoonTok==='function')renderGoonTok()}catch(e){}
+        try{window.__vidFetchAt=0;window.__vidFetchP=null}catch(e){}
+        try{await fetchVideoPosts()}catch(e){}
+        try{drawVideoGrid()}catch(e){try{renderVideos()}catch(err){}}
+        try{if(typeof renderGoonTok==='function')renderGoonTok()}catch(e){}
+        try{if(typeof renderNormalFeed==='function')renderNormalFeed()}catch(e){}
+        try{if(typeof renderPosts==='function')renderPosts()}catch(e){}
+      }catch(e){
+        console.error('publishVideoPost',e);
+        hideVideoProgress();
+        toast((e&&e.message)||window.__vpErr||'Publish failed');
+      }finally{
+        window.__publishingVideo=false;
+        if(pubBtn){pubBtn.disabled=false;pubBtn.textContent=pubBtn.getAttribute('data-label')||'Publish'}
+      }
+    }
+    window.setVideoFilter=setVideoFilter;window.setVpGender=setVpGender;window.publishVideoPost=publishVideoPost;
+    window.startVideoPost=startVideoPost;
+    window.renderVideos=renderVideos;
+    function stopAllMedia(){
+      try{
+        document.querySelectorAll('video,audio').forEach(function(v){
+          try{v.pause();v.muted=true;v.currentTime=v.currentTime}catch(e){}
+        });
+      }catch(e){}
+    }
+    var WALL_CACHE_TTL_MS=45000; // reuse in-memory Wall for 45s between section hops
+    function wallCacheFresh(){
+      var at=Number(window.__wallFetchedAt||0)||0;
+      if(!at) return false;
+      if(Date.now()-at>WALL_CACHE_TTL_MS) return false;
+      if(!(typeof normalFeedPosts!=='undefined' && normalFeedPosts && normalFeedPosts.length)) return false;
+      return true;
+    }
+    function refreshWallSection(opts){
+      opts=opts||{};
+      var quiet=opts.quiet!==false;
+      var force=!!opts.force;
+      try{setupWallTopicsUi();renderWallTopics()}catch(e){}
+      try{renderWallStories()}catch(e){}
+      try{renderWallHot()}catch(e){}
+      if(!force && wallCacheFresh()){
+        try{renderNormalFeed({keepVisible:true})}catch(e){}
+        return false;
+      }
+      try{
+        loadNormalFeed(false,{quiet:quiet && !!(normalFeedPosts&&normalFeedPosts.length)});
+      }catch(e){}
+      return true;
+    }
+    function scheduleSectionPrefetch(which){
+      which=String(which||'');
+      try{
+        if(window.__sectionPrefetchT) clearTimeout(window.__sectionPrefetchT);
+      }catch(e){}
+      window.__sectionPrefetchT=setTimeout(function(){
+        try{
+          if(document.hidden) return;
+          var act=document.querySelector('.panel.active');
+          var pid=act&&act.id||'';
+          if(which==='goontok'){
+            if(pid==='panel-goontok') return;
+            var n=0;try{n=(window.__videoCache&&window.__videoCache.length)||0}catch(e){}
+            if(n>=12 && window.__vidFetchAt && Date.now()-(window.__vidFetchAt||0)<60000) return;
+            if(typeof fetchVideoPosts==='function') fetchVideoPosts().catch(function(){});
+          }else if(which==='wall'){
+            if(pid==='panel-wall'||pid==='panel-explore') return;
+            if(wallCacheFresh()) return;
+            if(typeof loadNormalFeed==='function') loadNormalFeed(false,{quiet:true});
+          }
+        }catch(e){}
+      }, 900);
+    }
+    window.refreshWallSection=refreshWallSection;
+    window.scheduleSectionPrefetch=scheduleSectionPrefetch;
+    window.wallCacheFresh=wallCacheFresh;
+    function showPanel(name, opts){
+      opts=opts||{};
+      try{
+        // Count only real panel switches — never prefetch, recovery, detail-back, or same-panel redraws.
+        var skipSec=!!(opts.quiet||opts.prefetch||opts.fromRecovery||opts.fromDetail||opts.skipXpSection);
+        if(!skipSec){
+          var sec=String(name||'').toLowerCase();
+          if(sec==='challenges') sec='games';
+          if(sec==='idcard'||sec==='id'||sec==='pea') sec='explore';
+          var cur='';
+          try{
+            var act=document.querySelector('.panel.active');
+            cur=act&&act.id?String(act.id).replace(/^panel-/,'').toLowerCase():'';
+            if(cur==='challenges') cur='games';
+            if(cur==='idcard'||cur==='id'||cur==='pea') cur='explore';
+          }catch(eCur){}
+          var target=sec;
+          var same=(cur===target)||(cur===String(name||'').toLowerCase());
+          if(!same && /^(wall|explore|feed|games|map|roulette|dice|spotlight|goontok|videos|print|coins|profile)$/.test(sec)){
+            if(typeof reportDailyActivity==='function') reportDailyActivity('section_explore', sec);
+          }
+        }
+      }catch(eSec){}
+      // Drop ghost overlays before section switches so nav never feels "frozen".
+      // Also soft-dismiss the Telegram channel invite — a visible #modal-tg covers
+      // the whole viewport (near-black) and blocked bottom-nav taps until dismissed.
+      try{if(typeof softDismissTelegram==='function') softDismissTelegram('nav')}catch(eTgNav){}
+      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true})}catch(eRelNav){}
+      if(name==='packages'){openCoinShop();return;}
+      if(name==='admin' && !opts.fromSecret && !adminGateOpen()){
+        // No public Admin control — require unlinked /admin (or #admin) entry first
+        showPanel('feed');
+        return;
+      }
+      // Leaving detail / switching sections must never auto-reopen a previous post
+      // via hash/route. Do NOT set __blockFeedTap here — that caused "tap 2–3 times"
+      // right after opening Wall/Extend/GoonTok.
+      if(name!=='detail'){
+        try{
+          if(!window.__routing && !opts.fromRoute){
+            // Only for automatic hash/route reopen — openCardFromEvent ignores this flag.
+            window.__suppressAutoOpenPost=Date.now()+500;
+            if(!opts.keepPostHash){
+              window.__openedHashPost=null;
+              currentDetailId=null;
+            }
+          }
+        }catch(e){}
+        try{if(typeof restoreDefaultSeoMeta==='function')restoreDefaultSeoMeta()}catch(e){}
+      }
+      try{document.body.classList.toggle('gt-on',name==='goontok')}catch(e){}
+      try{document.body.classList.toggle('rc-on',name==='randomcam')}catch(e){}
+      if(name!=='goontok'&&name!=='randomcam'){
+        // Defer media teardown so Chrome paints the new panel first (nav feels instant).
+        try{
+          requestAnimationFrame(function(){
+            try{
+              if(!document.body.classList.contains('gt-on') && !document.body.classList.contains('rc-on')) stopAllMedia();
+            }catch(e){}
+          });
+        }catch(e){try{stopAllMedia()}catch(e2){}}
+      }
+      // Clear ghost compress/upload modal when leaving sections if no user publish is active.
+      // Background optimize used to leave "Compressing video… 12%" stuck on Map etc.
+      if(name!=='video-composer' && !window.__publishingVideo){
+        try{if(typeof hideVideoProgress==='function') hideVideoProgress()}catch(e){}
+      }
+      if(name!=='feed')viewingSaved=false;
+      try{var ad=document.getElementById('fc-ad');if(ad)ad.style.display=(name==='feed'||name==='explore')?'flex':'none'}catch(e){}
+      var keep=!!(opts.keepScroll||opts.fromDetail||opts.fromRecovery||name==='detail'||window.__rs_recovery_ui_ready);
+      if(!keep) forceTop();
+      // Leaving roulette must keep /roulette in history so browser Back returns here.
+      try{
+        if(!opts.skipRoute && !opts.fromRoute && !window.__routing && name && name!=='roulette' && name!=='detail'){
+          var actNow=document.querySelector('.panel.active');
+          var curId=actNow&&actNow.id?String(actNow.id).replace(/^panel-/,''):'';
+          if(curId==='roulette'){
+            anchorRouletteHistory();
+            window.__leftRouletteViaPush=true;
+          }
+        }
+      }catch(eAnchor){}
+      document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active')});
+      var panel=document.getElementById('panel-'+name);if(panel)panel.classList.add('active');
+      try{if(!opts.skipRoute && !(opts.fromDetail&&name==='detail'))setPanelRoute(name)}catch(e){}
+      try{if(name&&name!=='detail')sessionStorage.setItem('rs_panel',name)}catch(e){}
+      document.querySelectorAll('.nav-row .nav-item').forEach(function(n){
+        var dp=n.getAttribute('data-p');
+        // FEED owns both EXTENDED (panel-feed) and ALL POSTS (panel-wall).
+        var on=dp===name || ((name==='extended'||name==='wall') && dp==='feed');
+        n.classList.toggle('active', on);
+      });
+      try{
+        if(name==='feed'||name==='extended'){
+          localStorage.setItem('rs_feed_tab','extended');
+          if(typeof syncFeedModeTabs==='function') syncFeedModeTabs('extended');
+        }else if(name==='wall'){
+          localStorage.setItem('rs_feed_tab','all');
+          if(typeof syncFeedModeTabs==='function') syncFeedModeTabs('all');
+          if(typeof syncWallTopicActiveUi==='function') syncWallTopicActiveUi();
+        }
+        if(typeof syncFeedFloatVisibility==='function') syncFeedFloatVisibility(name);
+      }catch(e){}
+      if(name==='admin'){var unlocked=typeof isSiteAdmin==='function'&&isSiteAdmin();var lock=document.getElementById('admin-lock');var body=document.getElementById('admin-body');var loBtn=document.getElementById('btn-admin-logout');if(unlocked){if(lock)lock.style.display='none';if(body)body.style.display='block';if(loBtn)loBtn.style.display='inline-flex';try{setupAdminSections();renderAdminReqTab(window.__adminReqTab||'pin')}catch(e){renderAdmin()}}else{if(lock)lock.style.display='block';if(body)body.style.display='none';if(loBtn)loBtn.style.display='none';try{sessionStorage.removeItem('rs_admin')}catch(e){}}}
+      if(name==='feed' || name==='extended'){
+        if(opts.fromDetail && posts && posts.length){
+          try{startViewVisit('feed')}catch(e){}
+          try{if(name==='extended')syncExtendedPanel(window.__feedRest||posts)}catch(e){}
+        }else{
+          if(!viewingSaved)loadPosts();else renderSavedPostsOnly();
+          // Defer GoonTok/home-video catalog — competing with first-paint feed on
+          // mobile Safari saturates the connection and leaves black media shells.
+          try{
+            if(!window.__feedVideoPrefetchT){
+              window.__feedVideoPrefetchT=setTimeout(function(){
+                window.__feedVideoPrefetchT=0;
+                try{fetchVideoPosts().then(function(){renderHomeVideos()})}catch(e){try{renderHomeVideos()}catch(e2){}}
+              }, 1600);
+            }
+          }catch(e){try{renderHomeVideos()}catch(e2){}}
+          try{if(name==='extended')syncExtendedPanel(window.__feedRest||posts)}catch(e){}
+          startViewVisit('feed');
+        }
+      }
+      if(name==='profile'){
+        var mine=posts.filter(function(p){return p.user===currentUser.name});
+        var pe=document.getElementById('profile-extra');
+        if(pe) pe.innerHTML=mine.length?'You have '+mine.length+' active exposure(s).':'';
+        refreshProfileUI();
+        // If boot/session hydrate owns the profile refresh, do not stack another
+        // alias+posts storm on top (authenticated nav freeze).
+        try{
+          if(__rsAuthHydrateInflight){ /* hydrate in flight */ }
+          else if(typeof scheduleAuthenticatedHydrate==='function' && isRegistered()){
+            scheduleAuthenticatedHydrate({reason:'profile-nav',delay:0});
+          }else{
+            updateProfilePanel();
+          }
+        }catch(eProfNav){try{updateProfilePanel()}catch(e2){}}
+        if(!isRegistered()&&!window.__rs_recovery)showAuth('login');
+      }
+      if(name==='notifs'){notifs=[];renderNotifs();loadNotifs();}
+      if(name==='explore'){
+        try{renderTrendingTags()}catch(e){}
+        try{setupWallTopicsUi();renderExploreCommunities()}catch(e){}
+        /* Explore is a discovery hub — do not treat it as another community feed. */
+        try{if(typeof refreshExploreMapPreview==='function')refreshExploreMapPreview()}catch(e){}
+        startViewVisit('explore');
+      }
+      if(name==='wall'){
+        try{refreshWallSection({force:!!opts.forceRefresh})}catch(e){}
+        try{setupWallTopicsUi();renderWallTopics()}catch(e){}
+        try{scheduleSectionPrefetch('goontok')}catch(e){}
+      }
+      // Loss-task / in-play surfaces call showPanel('challenges',{skipHub:true}) so we must
+      // NOT remount the Games hub here — that wipe was sending Triki/Roulette back to hub.
+      if((name==='games'||name==='challenges') && !(opts&&opts.skipHub)){
+        try{renderChallengesHub()}catch(e){try{renderGamesHub()}catch(e2){}}
+      }
+      if(name==='goontok'){
+        // openGoonTok already fetches + paints; avoid a second remount/re-arm storm.
+        // Returning from detail: preserve scroll + keep armed players (TikTok feel).
+        if(opts&&opts.fromDetail){
+          try{bindGoonTok({preservePlay:true})}catch(e){}
+          try{restoreGoonTokScroll()}catch(e){}
+        }else if(!window.__gtOpening){
+          try{
+            var haveGt=0;try{haveGt=(window.__videoCache&&window.__videoCache.length)||0}catch(e0){}
+            var gtFresh=window.__vidFetchAt && (Date.now()-(window.__vidFetchAt||0)<15000) && haveGt>=8;
+            if(gtFresh){
+              try{renderGoonTok({quiet:true})}catch(e){}
+            }else if(typeof fetchVideoPosts==='function'){
+              fetchVideoPosts().then(function(){renderGoonTok({quiet:true})}).catch(function(){renderGoonTok({quiet:true})});
+            }else{
+              renderGoonTok({quiet:true});
+            }
+          }catch(e){try{renderGoonTok({quiet:true})}catch(e2){}}
+        }
+        startViewVisit('goontok');
+        try{scheduleSectionPrefetch('wall')}catch(e){}
+      }
+      if(name==='videos'){try{fetchVideoPosts().then(function(){try{renderVideos()}catch(e){}})}catch(e){}try{renderVideos()}catch(e){}startViewVisit('videos')}
+      if(name==='idcard'){try{loadIdArchive()}catch(e){}startViewVisit('idcard')}
+      if(name==='privacy'){
+        try{if(typeof mountFreeRemovalSlots==='function') mountFreeRemovalSlots()}catch(e){}
+        try{window.scrollTo(0,0)}catch(e){}
+      }
+      // Feed video catalog is deferred inside the feed/extended branch above — do not
+      // fire a second fetchVideoPosts() here (was racing first-paint media).
+      if(name==='doms'){try{if(!activeDomId)paintDomGrid()}catch(e){}}
+      if(name==='messages'){if(!chatWith){loadConversations();try{loadGlobalChat()}catch(e){};markMessagesRead(null)}else{markMessagesRead(chatWith)}updateMsgBadge();}
+      if(keep){
+        if(name!=='detail') restoreFeedScroll();
+      }else{
+        setTimeout(forceTop,0);
+        setTimeout(forceTop,50);
+      }
+      // Soft-refresh Coins from DB truth on every real section enter (throttled).
+      // Buys must not be the only place that re-syncs the wallet.
+      try{
+        if(!opts.quiet && !opts.prefetch && typeof loadFagBalance==='function'){
+          var nowBal=Date.now();
+          if(!window.__fcBalNavAt || (nowBal-Number(window.__fcBalNavAt||0))>2000){
+            window.__fcBalNavAt=nowBal;
+            Promise.resolve().then(function(){ return loadFagBalance(); }).catch(function(){});
+          }
+        }
+      }catch(eBalNav){}
+    }
+    var gtTab='feed';
+    var GT_TARGET=80;
+    var GT_PAGE=24;
+    var GT_PROBE_MS=6000; // warm neighbors patiently on mobile
+    var GT_LOAD_TIMEOUT_MS=9000; // soft-fail slow clips; never leave Loading forever
+    var GT_LOAD_UI_MS=900; // brief Loading chip; poster stays underneath
+    var GT_LOAD_MAX_MS=3200; // hard cap: Loading… chip always hides by this time
+    var GT_BROKEN_TTL=45*60*1000; // retry failed media after 45m (was 6h — starved the feed)
+    var GT_SOFT_RETRY_MS=90*1000; // allow soft-failed slides to retry in-place
+    var GT_PREFLIGHT_MS=2800;
+    function isSafariLikeBrowser(){
+      try{
+        var ua=navigator.userAgent||'';
+        var iOS=/iP(hone|ad|od)/i.test(ua);
+        var webkit=/WebKit/i.test(ua);
+        var chrome=/CriOS|Chrome|Chromium|Edg|Firefox|FxiOS|OPR|Opera/i.test(ua);
+        if(iOS && webkit) return true;
+        if(/Safari/i.test(ua) && webkit && !chrome) return true;
+      }catch(e){}
+      return false;
+    }
+    function isSafariIncompatibleVideoUrl(url){
+      // Safari/iOS has no VP8/VP9/Opus WebM decode — fail fast instead of endless Loading…
+      return /\.webm(\?|#|$)/i.test(String(url||''));
+    }
+    function saveGoonTokScroll(){
+      try{
+        var sc=document.getElementById('gt-scroller');
+        if(!sc)return;
+        window.__gtScrollY=sc.scrollTop||0;
+        if(typeof window.__gtActiveIndex==='function') window.__gtSavedIdx=window.__gtActiveIndex();
+        else window.__gtSavedIdx=window.__gtLastIdx||0;
+      }catch(e){}
+    }
+    function restoreGoonTokScroll(){
+      try{
+        var sc=document.getElementById('gt-scroller');
+        if(!sc)return;
+        var y=Number(window.__gtScrollY||0)||0;
+        var idx=Number(window.__gtSavedIdx);
+        function go(){
+          try{
+            if(isFinite(idx) && idx>=0){
+              var h=sc.clientHeight||1;
+              sc.scrollTop=idx*h;
+            }else{
+              sc.scrollTop=y;
+            }
+          }catch(e){}
+        }
+        go();
+        requestAnimationFrame(go);
+        setTimeout(go,40);
+        setTimeout(function(){
+          go();
+          try{
+            if(typeof window.__gtWindowVideos==='function'){
+              var i=typeof window.__gtActiveIndex==='function'?window.__gtActiveIndex():(window.__gtLastIdx||0);
+              window.__gtWindowVideos(i);
+            }
+          }catch(e){}
+        },120);
+      }catch(e){}
+    }
+    window.saveGoonTokScroll=saveGoonTokScroll;
+    window.restoreGoonTokScroll=restoreGoonTokScroll;
+    window.isSafariLikeBrowser=isSafariLikeBrowser;
+    // Verify the media can actually decode — URL existence alone is not enough.
+    function probeVideoPlayable(url, ms){
+      return new Promise(function(resolve){
+        url=publicMediaUrl(String(url||''));
+        if(!url||(typeof isVideoUrl==='function'&&!isVideoUrl(url))){resolve({ok:false,reason:'bad_url'});return}
+        var done=false;
+        var v=document.createElement('video');
+        v.muted=true; v.defaultMuted=true; v.playsInline=true; v.preload='auto';
+        v.setAttribute('playsinline',''); v.setAttribute('webkit-playsinline','');
+        v.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+        function finish(ok, reason){
+          if(done)return; done=true;
+          try{clearTimeout(timer)}catch(e){}
+          try{v.onerror=v.onloadeddata=v.oncanplay=null}catch(e){}
+          try{v.pause();v.removeAttribute('src');v.load()}catch(e){}
+          try{if(v.parentNode)v.parentNode.removeChild(v)}catch(e){}
+          resolve({ok:!!ok,reason:String(reason||'')});
+        }
+        var timer=setTimeout(function(){finish(false,'probe_timeout')}, Math.max(2500, Number(ms)||GT_PROBE_MS));
+        v.onerror=function(){finish(false,'media_error')};
+        function maybeOk(){
+          if(v.error){finish(false,'media_error');return}
+          if(v.readyState>=2 && (v.videoWidth>0 || v.duration>0 || !isNaN(v.duration))) finish(true,'ready');
+        }
+        v.onloadeddata=maybeOk;
+        v.oncanplay=maybeOk;
+        try{document.body.appendChild(v); v.src=url; v.load()}catch(e){finish(false,'src_fail')}
+      });
+    }
+    window.probeVideoPlayable=probeVideoPlayable;
+    function loadVideoHealth(){
+      try{return JSON.parse(localStorage.getItem('rs_video_health')||'{}')||{}}catch(e){return{}}
+    }
+    function saveVideoHealth(map){
+      try{
+        var keys=Object.keys(map||{});
+        if(keys.length>300){
+          keys.sort(function(a,b){return Number((map[a]&&map[a].at)||0)-Number((map[b]&&map[b].at)||0)});
+          keys.slice(0,keys.length-250).forEach(function(k){delete map[k]});
+        }
+        localStorage.setItem('rs_video_health',JSON.stringify(map||{}));
+      }catch(e){}
+    }
+    function videoHealthOf(id){
+      var m=loadVideoHealth();
+      var h=m[String(id)]||null;
+      if(!h)return null;
+      if((h.status==='broken'||h.status==='error') && h.at && Date.now()-Number(h.at)>GT_BROKEN_TTL){
+        // Allow retry after TTL (CDN may have recovered / opt finished)
+        delete m[String(id)];
+        saveVideoHealth(m);
+        return null;
+      }
+      return h;
+    }
+    function markVideoHealth(id, status, extra){
+      if(!id)return;
+      var m=loadVideoHealth();
+      var cur=m[String(id)]||{};
+      m[String(id)]=Object.assign({},cur,extra||{},{status:status,at:Date.now()});
+      saveVideoHealth(m);
+    }
+    function markVideoPlayable(id, src){
+      markVideoHealth(id,'playable',{src:src||''});
+    }
+    function markVideoBroken(id, reason, src){
+      // Soft timeouts must NOT hide clips forever — only hard media errors leave the pool.
+      var why=String(reason||'fail');
+      if(/load_timeout|probe_timeout|warm_|preflight_|play_reject|autoplay_blocked|prune_/.test(why)){
+        markVideoNeedsOpt(id, why);
+        return;
+      }
+      markVideoHealth(id,'broken',{reason:why.slice(0,80),src:src||''});
+      enqueueVideoOptimize(id, reason||'broken');
+    }
+    function markVideoNeedsOpt(id, reason){
+      var h=videoHealthOf(id);
+      if(h&&h.status==='playable'&&h.optimized)return;
+      if(h&&h.status==='broken'&&!h.soft)return;
+      markVideoHealth(id,'needs_opt',{reason:String(reason||'needs_opt').slice(0,80),soft:1});
+      enqueueVideoOptimize(id, reason||'needs_opt');
+    }
+    function isVideoHiddenFromGoonTok(id){
+      var h=videoHealthOf(id);
+      if(!h)return false;
+      // Soft/needs_opt stay in the pool — only hard broken/error hide.
+      if(h.soft || h.status==='needs_opt') return false;
+      return h.status==='broken' || h.status==='error';
+    }
+    function parseOptTag(tags){
+      tags=tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      if(!Array.isArray(tags))return '';
+      for(var i=0;i<tags.length;i++){
+        var t=String(tags[i]||'');
+        if(t.indexOf('optv:')===0) return t.slice(5);
+      }
+      return '';
+    }
+    function withOptTag(tags, url){
+      tags=Array.isArray(tags)?tags.slice():[];
+      tags=tags.filter(function(t){return String(t||'').indexOf('optv:')!==0});
+      if(url) tags.push('optv:'+String(url));
+      return tags;
+    }
+    function loadOptQueue(){
+      try{return JSON.parse(localStorage.getItem('rs_video_opt_queue')||'[]')||[]}catch(e){return[]}
+    }
+    function saveOptQueue(arr){
+      try{localStorage.setItem('rs_video_opt_queue',JSON.stringify((arr||[]).slice(0,80)))}catch(e){}
+    }
+    function enqueueVideoOptimize(id, reason){
+      id=String(id||'');
+      if(!id)return;
+      var q=loadOptQueue().filter(function(x){return x&&x.id!==id});
+      q.unshift({id:id,reason:String(reason||'').slice(0,60),at:Date.now()});
+      saveOptQueue(q);
+      try{scheduleVideoOptimizeWorker()}catch(e){}
+    }
+    function goontokPrimaryVideo(p){
+      if(!p)return null;
+      // GoonTok is video-only — never mount photo albums as fake clips.
+      var health=videoHealthOf(p.id)||{};
+      var opt=publicMediaUrl(p.optimized_url||health.optimized||parseOptTag(p.tags)||'');
+      var candidates=[];
+      if(opt) candidates.push(opt);
+      if(p.media_url) candidates.push(p.media_url);
+      if(p.video) candidates.push(p.video);
+      try{
+        if(p.videos&&p.videos.length) candidates=candidates.concat(p.videos);
+        // Prefer explicit video fields first. Only fall back to images[] when items are real video URLs.
+        if(p.images&&p.images.length) candidates=candidates.concat(p.images);
+        else if(p.image) candidates=candidates.concat((typeof parseImages==='function')?parseImages(p.image):[p.image]);
+      }catch(e){}
+      var safari=typeof isSafariLikeBrowser==='function'&&isSafariLikeBrowser();
+      var mp4='', webm='', other='';
+      for(var i=0;i<candidates.length;i++){
+        var u=publicMediaUrl(String(candidates[i]||''));
+        if(!u||isImageUrl(u)||!isVideoUrl(u))continue;
+        if(/\.(mp4|m4v|mov)(\?|#|$)/i.test(u)){ if(!mp4) mp4=u; }
+        else if(/\.webm(\?|#|$)/i.test(u)){ if(!webm) webm=u; }
+        else if(!other) other=u;
+      }
+      // Safari cannot decode WebM/VP8 — prefer H.264 MP4. Skip WebM-only rows on Safari.
+      var src=mp4||other||(!safari?webm:'');
+      if(!src)return null;
+      var poster='';
+      try{poster=publicMediaUrl(p.thumb_url||p.poster||videoPosterOf(p, src)||'')}catch(e){poster=publicMediaUrl(p.thumb_url||p.poster||'')}
+      if(poster && (isVideoUrl(poster) || poster===src)) poster='';
+      return {type:'video',src:src,poster:poster,optimized:!!(opt&&src===opt)};
+    }
+    function goontokMedia(p){
+      // Primary clip for the slide; keep extras available without a hard feed cap of 2.
+      var m=goontokPrimaryVideo(p);
+      if(!m)return [];
+      var out=[m];
+      try{
+        var extras=[];
+        if(p.videos&&p.videos.length) extras=extras.concat(p.videos);
+        if(p.images&&p.images.length) extras=extras.concat(p.images);
+        for(var i=0;i<extras.length && out.length<6;i++){
+          var u=publicMediaUrl(String(extras[i]||''));
+          if(!u||isImageUrl(u)||!isVideoUrl(u)) continue;
+          if(out.some(function(x){return x.src===u})) continue;
+          out.push({type:'video',src:u,poster:m.poster||'',optimized:false});
+        }
+      }catch(e){}
+      return out;
+    }
+    function goontokCandidatePool(){
+      var seen={},out=[];
+      function add(p){
+        if(!p||p.id==null)return;
+        var k=String(p.id);
+        if(seen[k]||(typeof isDeletedId==='function'&&isDeletedId(k)))return;
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p))return;
+        if(isVideoHiddenFromGoonTok(k))return;
+        // Strict: must resolve to a real playable video URL (not photo albums).
+        var media=goontokPrimaryVideo(p);
+        if(!media||!media.src||!isVideoUrl(media.src))return;
+        var blob=((p.title||'')+' '+(p.desc||'')+' '+(Array.isArray(p.tags)?p.tags.join(' '):'')+' '+(p.user||'')).toLowerCase();
+        if(/\b(teen|underage|under age|preteen|loli|shota|years ?old|yearsold|#15|#16|#17)\b/.test(blob))return;
+        seen[k]=1;out.push(p);
+      }
+      (window.__videoCache||[]).forEach(function(p){
+        if(typeof isVideoPost==='function' && !isVideoPost(p)) return;
+        add(p);
+      });
+      try{
+        var vids=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
+        vids.forEach(function(p){
+          if(typeof isVideoPost==='function' && !isVideoPost(p)) return;
+          add(p);
+        });
+      }catch(e){}
+      (posts||[]).forEach(function(p){
+        if(typeof isVideoPost==='function' && !isVideoPost(p)) return;
+        add(p);
+      });
+      (normalFeedPosts||[]).forEach(function(p){
+        if(typeof isVideoPost==='function'&&isVideoPost(p)) add(p);
+      });
+      if(gtTab==='follow'){
+        var fol={};
+        loadFollowingLocal().forEach(function(u){fol[String(u).toLowerCase()]=1});
+        out=out.filter(function(p){return fol[String(p.user||'').toLowerCase()]});
+      }
+      // Stable ranking: HOT boosts priority, but a day-seeded rotate mix keeps the feed
+      // from freezing on the same top clips. Do NOT sort by videoHealth — that remounted
+      // the whole scroller every time a slide became "playable" and wiped prior videos.
+      var rotSeed=0;
+      try{
+        var day=new Date();
+        var dkey=day.getUTCFullYear()+'-'+(day.getUTCMonth()+1)+'-'+day.getUTCDate();
+        for(var si=0;si<dkey.length;si++) rotSeed=(rotSeed*31+dkey.charCodeAt(si))>>>0;
+      }catch(e){rotSeed=1}
+      function gtRot(id){
+        var s=rotSeed;
+        var str=String(id||'');
+        for(var i=0;i<str.length;i++) s=(s*1664525+str.charCodeAt(i)+1013904223)>>>0;
+        return s%1000;
+      }
+      out.sort(function(a,b){
+        // Stable ranking — never re-order by live playable health (that caused
+        // "random" clips while swiping as health flipped and slides remounted).
+        var newA=(typeof isBrandNewPost==='function'&&isBrandNewPost(a))?1:0;
+        var newB=(typeof isBrandNewPost==='function'&&isBrandNewPost(b))?1:0;
+        if(newB!==newA) return newB-newA;
+        if(newA&&newB) return (Number(b.created||0)||0)-(Number(a.created||0)||0);
+        var hotA=typeof postHotCount==='function'?postHotCount(a):Number(a.hotCount||0);
+        var hotB=typeof postHotCount==='function'?postHotCount(b):Number(b.hotCount||0);
+        if(gtTab==='feed'){
+          // Feed = newest first (deterministic).
+          return (Number(b.created)||0)-(Number(a.created)||0);
+        }
+        if(gtTab==='foryou'){
+          var scoreA=hotA*40+(Number(a.likes)||0)*6+(Number(a.views)||0)*0.15+gtRot(a.id)*0.08;
+          var scoreB=hotB*40+(Number(b.likes)||0)*6+(Number(b.views)||0)*0.15+gtRot(b.id)*0.08;
+          if(scoreB!==scoreA) return scoreB-scoreA;
+        }else if(hotB!==hotA){
+          return hotB-hotA;
+        }
+        return (Number(b.created)||0)-(Number(a.created)||0);
+      });
+      return out;
+    }
+    function goontokList(){
+      // Deduped pool of all available published videos. Grow window.__gtLoaded as user scrolls.
+      var pool=goontokCandidatePool();
+      var want=Math.max(GT_PAGE, Number(window.__gtLoaded)||GT_PAGE);
+      want=Math.min(pool.length, Math.max(want, GT_PAGE));
+      window.__gtLoaded=want;
+      return pool.slice(0, want);
+    }
+    function loadMoreGoonTok(){
+      var now=Date.now();
+      if(window.__gtLoadMoreAt && now-window.__gtLoadMoreAt<700) return;
+      window.__gtLoadMoreAt=now;
+      var pool=goontokCandidatePool();
+      var have=Number(window.__gtLoaded)||GT_PAGE;
+      if(have>=pool.length){
+        // Exhausted local pool — soft refill without clearing the fetch lock every swipe.
+        if(!window.__gtEndFetchAt || now-window.__gtEndFetchAt>60000){
+          window.__gtEndFetchAt=now;
+          try{refillGoonTokPlayable(false)}catch(e){}
+        }
+        return;
+      }
+      window.__gtLoaded=Math.min(pool.length, have+GT_PAGE);
+      try{renderGoonTok({quiet:true})}catch(e){}
+    }
+    function setGoonTokTab(tab){
+      gtTab=tab||'foryou';
+      ['follow','foryou','feed'].forEach(function(t){
+        var el=document.getElementById('gt-tab-'+t);
+        if(el)el.classList.toggle('on',t===gtTab);
+      });
+      if(gtTab==='follow'){
+        syncFollowingFromServer().then(function(){renderGoonTok()}).catch(function(){renderGoonTok()});
+        return;
+      }
+      renderGoonTok();
+    }
+    function openGoonTok(){
+      window.__gtOpening=1;
+      try{showPanel('goontok')}catch(e){}
+      window.__gtOpening=0;
+      // Soft-fail cooldown map (session) — stop remount loops of the same clip.
+      if(!window.__gtSoftCooldown) window.__gtSoftCooldown={};
+      // Clear only expired soft health so a prior bad probe pass can't starve the feed forever.
+      try{
+        var hm=loadVideoHealth();
+        var changed=false;
+        var now=Date.now();
+        Object.keys(hm||{}).forEach(function(k){
+          var h=hm[k];
+          if(!h)return;
+          if((h.soft || h.status==='needs_opt') && h.at && now-Number(h.at)>GT_BROKEN_TTL){
+            delete hm[k]; changed=true;
+          }
+        });
+        if(changed) saveVideoHealth(hm);
+      }catch(e){}
+      // Paint cached videos immediately — do not wipe or re-arm if already mounted.
+      try{renderGoonTok({quiet:true})}catch(e){}
+      var jobs=[];
+      // Respect the 15s fetch coalescer; only force a fresh pull if catalog is empty.
+      var haveVids=0;
+      try{haveVids=(window.__videoCache&&window.__videoCache.length)||0}catch(e){}
+      if(haveVids<8){
+        try{window.__vidFetchAt=0;window.__vidFetchP=null}catch(e){}
+      }
+      if(typeof fetchVideoPosts==='function') jobs.push(Promise.resolve(fetchVideoPosts()));
+      if(typeof syncFollowingFromServer==='function') jobs.push(Promise.resolve(syncFollowingFromServer()));
+      if(jobs.length){
+        Promise.all(jobs.map(function(j){return Promise.resolve(j).catch(function(){})})).then(function(){
+          try{window.__gtLoaded=Math.max(Number(window.__gtLoaded)||0, GT_PAGE)}catch(e){}
+          renderGoonTok({quiet:true});
+          try{refillGoonTokPlayable(false)}catch(e){}
+        }).catch(function(){renderGoonTok({quiet:true})});
+      }
+    }
+    function goontokShareUrl(){
+      return typeof sectionShareUrl==='function'?sectionShareUrl('goontok'):((location.origin&&location.origin.indexOf('http')===0)?location.origin:siteOrigin())+'/goontok';
+    }
+    function copyGoonTokLink(){
+      if(typeof copySectionLink==='function'){copySectionLink('goontok','GoonTok');return;}
+      var url=goontokShareUrl();
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(url).then(function(){toast('GoonTok link copied')}).catch(function(){toast(url)});
+        return;
+      }
+      toast(url);
+    }
+    window.openGoonTok=openGoonTok;
+    window.copyGoonTokLink=copyGoonTokLink;
+    window.goontokShareUrl=goontokShareUrl;
+    window.setGoonTokTab=setGoonTokTab;
+    function goontokTimed(p){
+      // Videos are permanent on GoonTok — never show Extend / countdown chrome.
+      return false;
+    }
+    function goontokSlideHtml(p){
+      var m=goontokPrimaryVideo(p);
+      if(!m)return '';
+      if(isVideoHiddenFromGoonTok(p.id))return '';
+      var pst=m.poster||'';
+      if(!pst){
+        // Cache-only fill — never download the remote MP4 solely for a poster.
+        try{
+          scheduleVideoPosterFill(m.src, function(data){
+            var box=document.getElementById('gt-scroller');
+            if(!box)return;
+            var slide=box.querySelector('.gt-slide[data-gid="'+String(p.id).replace(/"/g,'')+'"]');
+            applyPosterToGtSlide(slide, data);
+            try{if(p){p.poster=data;p.thumb_url=p.thumb_url||data}}catch(e){}
+          });
+        }catch(e){}
+      }
+      var hotN=typeof postHotCount==='function'?postHotCount(p):Number(p.hotCount||0);
+      var timed=goontokTimed(p);
+      var alreadyCd=0;try{alreadyCd=typeof getLocalExtendCooldown==='function'?getLocalExtendCooldown(p.id):0}catch(e){alreadyCd=0}
+      var alreadyExt=alreadyCd>0;
+      var extAmt=typeof postExtendMinutes==='function'?postExtendMinutes(p):(Number(p.extendAmount)||360);
+      // Single player only. Missing durable thumb → empty poster shell (no gt-poster-vid).
+      // Main player uses clean R2 src (Range). No secondary metadata download.
+      var posterHtml=pst
+        ?('<img class="gt-poster" src="'+esc(pst)+'" alt="" decoding="async" fetchpriority="high"/>')
+        :('<img class="gt-poster gt-poster-empty" alt="" aria-hidden="true"/>');
+      var album='<div class="gt-media" data-i="0">'
+        +posterHtml
+        +'<video playsinline webkit-playsinline loop muted preload="none" poster="'+(pst?esc(pst):'')+'" data-src="'+esc(m.src)+'" data-gt-vid="1" data-gid="'+esc(String(p.id))+'" style="width:100%;height:100%;object-fit:contain;object-position:center;background:#000"></video>'
+        +'<div class="gt-load" hidden>Loading…</div>'
+        +'<div class="gt-err" hidden><div>Video stalled</div><button type="button" class="btn btn-secondary btn-sm gt-retry" style="margin-top:8px;pointer-events:auto">Retry</button></div>'
+        +'</div>';
+      var tags=(p.tags||[]).filter(function(t){var s=String(t||'');return s.indexOf('album:')!==0&&s.indexOf('optv:')!==0&&s.indexOf('vthumb:')!==0&&!/^hot:\d+$/i.test(s)}).slice(0,6).map(function(t){return '#'+String(t).replace(/^#/,'')}).join(' ');
+      var av=avatarHtml(p.user);
+      var likes=Number(p.likes)||0;
+      var comments=Number(p.commentCount||p.comments||0);
+      var extBtn=timed
+        ?('<button class="gt-act gt-ext'+(alreadyExt?' is-cooling':'')+'" type="button" '+(alreadyExt?'disabled':'')+' onclick="event.stopPropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend(\''+String(p.id).replace(/'/g,'')+'\')"><span class="ico">⏱</span><span class="lab">'+(alreadyExt?'WAIT':'EXTEND')+'</span></button>')
+        :'';
+      var keepBtn=timed
+        ?('<button class="gt-keep'+(alreadyExt?' is-cooling':'')+'" type="button" '+(alreadyExt?'disabled':'')+' onclick="event.stopPropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend(\''+String(p.id).replace(/'/g,'')+'\')">'+(alreadyExt?('Extended · '+fmtExtendCountdown(alreadyCd)):('Extend +'+fmtMin(extAmt)+' · keep this clip live'))+'</button>')
+        :'';
+      return '<div class="gt-slide" data-gid="'+String(p.id).replace(/"/g,'')+'">'+
+        '<div class="gt-album">'+album+'</div>'+
+        keepBtn+
+        '<div class="gt-rail">'+
+          '<div class="gt-av" onclick="event.stopPropagation();openUser(\''+String(p.user||'').replace(/'/g,'')+'\')">'+av+'</div>'+
+          '<span class="gt-plus">+</span>'+
+          '<button class="gt-act" type="button" onclick="event.stopPropagation();openReact(\''+String(p.id).replace(/'/g,'')+'\',event)"><span class="ico">♥</span><span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+likes+'</span></button>'+
+          '<button class="gt-act" type="button" onclick="event.stopPropagation();openDetail(\''+String(p.id).replace(/'/g,'')+'\',true)"><span class="ico">💬</span>'+comments+'</button>'+
+          '<button class="gt-act gt-hot" type="button" aria-label="Hot '+hotN+'" onclick="event.stopPropagation();hotBumpGoonTok(\''+String(p.id).replace(/'/g,'')+'\')"><span class="ico">🔥</span><span class="lab">HOT</span><span class="gt-hot-n">'+hotN+'</span></button>'+
+          extBtn+
+          (typeof universalDeleteButtonHtml==='function'?universalDeleteButtonHtml(p,{style:'gt'}):('<button class="gt-act gt-del" type="button" aria-label="Delete" onclick="event.stopPropagation();openRemove(\''+String(p.id).replace(/'/g,'')+'\')"><span class="ico">🗑</span><span class="lab">DEL</span></button>'))+
+          '<button class="gt-act gt-share" type="button" onclick="event.stopPropagation();sharePost && sharePost(\''+String(p.id).replace(/'/g,'')+'\')"><span class="ico">↗</span>Share</button>'+
+        '</div>'+
+        '<div class="gt-meta">'+
+          '<div class="gt-user" onclick="event.stopPropagation();openUser(\''+String(p.user||'').replace(/'/g,'')+'\')">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user||'anon'):(p.user||'anon'))+'</div>'+
+          '<div class="gt-title">'+esc(p.title||'')+'</div>'+
+          (p.desc?'<div class="gt-desc">'+esc(String(p.desc).slice(0,180))+(String(p.desc).length>180?'…':'')+'</div>':'')+
+          (tags?'<div class="gt-tags">'+esc(tags)+'</div>':'')+
+        '</div>'+
+      '</div>';
+    }
+    function renderGoonTok(opts){
+      opts=opts||{};
+      var quiet=!!opts.quiet;
+      var box=document.getElementById('gt-scroller');
+      if(!box)return;
+      var list=goontokList();
+      if(!list.length){
+        if(!box.querySelector('.gt-slide')){
+          box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
+        }
+        if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
+        return;
+      }
+      var existing=gtVisibleIds();
+      var tabChanged=box.getAttribute('data-gt-tab')!==gtTab;
+      // Keep already-mounted slides alive. Only full-rebuild on first paint or tab change.
+      // Never wipe the scroller just because ranking/health/fetch reordered the pool.
+      if(existing.length && !tabChanged && box.querySelector('.gt-slide')){
+        var present={};
+        existing.forEach(function(id){present[id]=1});
+        var added=0;
+        list.forEach(function(p){
+          var id=String(p.id);
+          if(present[id])return;
+          if(window.__gtSoftCooldown && window.__gtSoftCooldown[id] && Date.now()<window.__gtSoftCooldown[id]) return;
+          var html=goontokSlideHtml(p);
+          if(!html)return;
+          box.insertAdjacentHTML('beforeend', html);
+          present[id]=1;added++;
+        });
+        box.setAttribute('data-gt-tab',gtTab);
+        box.setAttribute('data-gt-sig',gtVisibleIds().join(',')+'|'+gtTab);
+        // Only rebind/re-arm when new slides were actually mounted.
+        if(added>0 || !window.__gtBound) bindGoonTok({preservePlay:true});
+        if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
+        try{scheduleVideoOptimizeWorker()}catch(e){}
+        return;
+      }
+      var sig=list.map(function(p){return String(p.id)}).join(',')+'|'+gtTab;
+      if(box.getAttribute('data-gt-sig')===sig && box.querySelector('.gt-slide')){
+        if(!window.__gtBound) bindGoonTok({preservePlay:true});
+        return;
+      }
+      var keepScroll=box.scrollTop||0;
+      box.setAttribute('data-gt-sig',sig);
+      box.setAttribute('data-gt-tab',gtTab);
+      // First paint: mount a full page of clips (TikTok feel). Drop hard failures live.
+      var paint=list.slice(0, Math.max(GT_PAGE, 24));
+      box.innerHTML=paint.map(goontokSlideHtml).filter(Boolean).join('');
+      if(!box.querySelector('.gt-slide')){
+        box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
+      }
+      try{box.scrollTop=keepScroll}catch(e){}
+      bindGoonTok({preservePlay:false});
+      if(!quiet) try{refillGoonTokPlayable(false)}catch(e){}
+      try{scheduleVideoOptimizeWorker()}catch(e){}
+    }
+    function gtVisibleIds(){
+      var box=document.getElementById('gt-scroller');
+      if(!box)return [];
+      return [].slice.call(box.querySelectorAll('.gt-slide[data-gid]')).map(function(el){return el.getAttribute('data-gid')});
+    }
+    function showGoonTokSlideError(id, reason){
+      // Soft stalls keep the slide + Retry. Only hard media errors leave the feed.
+      var why=String(reason||'playback_fail');
+      if(/media_error|no_src|known_broken|origin_missing|empty_blob/.test(why)){
+        silentlyDropGoonTokSlide(id, why);
+        return;
+      }
+      softFailGoonTokSlide(id, why);
+    }
+    function softFailGoonTokSlide(id, reason){
+      id=String(id||'');
+      if(!id)return;
+      markVideoNeedsOpt(id, reason||'soft_fail');
+      // Real cooldown: block auto re-arm of this slide until Retry or expiry.
+      window.__gtSoftCooldown=window.__gtSoftCooldown||{};
+      window.__gtSoftCooldown[id]=Date.now()+GT_SOFT_RETRY_MS;
+      var box=document.getElementById('gt-scroller');
+      if(!box)return;
+      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
+      if(!slide)return;
+      try{
+        slide.setAttribute('data-gt-error','1');
+        var err=slide.querySelector('.gt-err');
+        var load=slide.querySelector('.gt-load');
+        if(load) load.hidden=true;
+        if(err){
+          err.hidden=false;
+          var label=err.querySelector('div');
+          if(label){
+            var why=String(reason||'');
+            label.textContent=/incompatible_codec|safari_webm/i.test(why)
+              ? 'Format not supported on iPhone'
+              : (/load_timeout|warm_|probe_/i.test(why) ? 'Slow connection' : 'Video stalled');
+          }
+          var btn=err.querySelector('.gt-retry');
+          if(btn && !btn.__bound){
+            btn.__bound=1;
+            btn.addEventListener('click', function(ev){
+              ev.preventDefault();ev.stopPropagation();
+              retryGoonTokSlide(id);
+            });
+          }
+        }
+        slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
+          try{clearTimeout(v.__gtTimer)}catch(e){}
+          try{clearTimeout(v.__gtWarmTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadGuard)}catch(e){}
+          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
+          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
+          v.__gtArmGen=(v.__gtArmGen||0)+1;
+          try{v.pause()}catch(e){}
+          // Keep failed=1 so bind/windowVideos cannot clearSlideError→re-arm in a loop.
+          v.__gtFailed=1;
+        });
+      }catch(e){}
+    }
+    function retryGoonTokSlide(id){
+      id=String(id||'');
+      var box=document.getElementById('gt-scroller');
+      if(!box||!id)return;
+      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
+      if(!slide)return;
+      try{
+        // Clear soft health so the clip can arm again.
+        var hm=loadVideoHealth();
+        if(hm&&hm[id]&&(hm[id].soft||hm[id].status==='needs_opt')){ delete hm[id]; saveVideoHealth(hm); }
+        if(window.__gtSoftCooldown) delete window.__gtSoftCooldown[id];
+        slide.removeAttribute('data-gt-error');
+        var err=slide.querySelector('.gt-err'); if(err) err.hidden=true;
+        slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
+          try{clearTimeout(v.__gtTimer)}catch(e){}
+          try{clearTimeout(v.__gtWarmTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadGuard)}catch(e){}
+          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
+          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
+          v.__gtArmGen=(v.__gtArmGen||0)+1;
+          v.__gtFailed=0;
+          try{v.removeAttribute('src');v.load()}catch(e){}
+          try{
+            if(typeof window.__gtWindowVideos==='function' && typeof window.__gtActiveIndex==='function'){
+              window.__gtWindowVideos(window.__gtActiveIndex());
+            }else{
+              // Force re-arm as active
+              v.setAttribute('src', publicMediaUrl(v.getAttribute('data-src')||''));
+              v.muted=true; v.play().catch(function(){});
+            }
+          }catch(e){}
+        });
+      }catch(e){}
+    }
+    window.retryGoonTokSlide=retryGoonTokSlide;
+    function silentlyDropGoonTokSlide(id, reason){
+      id=String(id||'');
+      if(!id)return;
+      // Soft timeouts / autoplay blocks must NOT remove slides — that made the
+      // feed jump to "random" posts while the user was swiping.
+      var why=String(reason||'playback_fail');
+      if(/load_timeout|warm_|play_reject|autoplay_blocked|probe_timeout|preflight_|play_error/.test(why)){
+        softFailGoonTokSlide(id, why);
+        return;
+      }
+      if(window.__gtDropping && window.__gtDropping[id])return;
+      window.__gtDropping=window.__gtDropping||{};
+      window.__gtDropping[id]=1;
+      markVideoBroken(id, why);
+      var box=document.getElementById('gt-scroller');
+      if(!box){delete window.__gtDropping[id];return}
+      var slide=box.querySelector('.gt-slide[data-gid="'+id.replace(/"/g,'')+'"]');
+      if(!slide){delete window.__gtDropping[id];return}
+      try{
+        var slides=[].slice.call(box.querySelectorAll('.gt-slide'));
+        var idx=slides.indexOf(slide);
+        var h=box.clientHeight||1;
+        var activeIdx=Math.round((box.scrollTop||0)/h);
+        var wasActive=idx===activeIdx || Math.abs(idx-activeIdx)<1;
+        slide.querySelectorAll('video').forEach(function(v){
+          try{clearTimeout(v.__gtTimer)}catch(e){}
+          try{v.pause()}catch(e){}
+          try{v.removeAttribute('src');v.load()}catch(e){}
+        });
+        slide.remove();
+        box.setAttribute('data-gt-sig','');
+        window.__gtSoftCooldown=window.__gtSoftCooldown||{};
+        window.__gtSoftCooldown[id]=Date.now()+GT_SOFT_RETRY_MS;
+        var remaining=[].slice.call(box.querySelectorAll('.gt-slide'));
+        if(wasActive){
+          if(remaining.length){
+            var nextIdx=Math.min(Math.max(0,idx), remaining.length-1);
+            try{
+              remaining[nextIdx].scrollIntoView({block:'start',inline:'nearest'});
+              box.scrollTop=nextIdx*(box.clientHeight||h);
+            }catch(e){}
+          }else{
+            box.innerHTML='<div class="gt-empty">Finding playable videos…<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="refillGoonTokPlayable(true)">Retry</button></div>';
+          }
+        }
+        try{bindGoonTok({preservePlay:!wasActive})}catch(e){}
+        try{refillGoonTokPlayable(false)}catch(e){}
+      }finally{
+        setTimeout(function(){try{delete window.__gtDropping[id]}catch(e){}},400);
+      }
+    }
+    async function refillGoonTokPlayable(forceFetch){
+      if(window.__gtRefilling){
+        window.__gtRefillAgain=!!(window.__gtRefillAgain||forceFetch);
+        return;
+      }
+      window.__gtRefilling=true;
+      try{
+        var box=document.getElementById('gt-scroller');
+        if(!box)return;
+        try{pruneBrokenGoonTokSlides()}catch(e){}
+        var have=gtVisibleIds();
+        if(have.length>=GT_TARGET && !forceFetch)return;
+        if(forceFetch || have.length<Math.min(12, GT_TARGET)){
+          try{
+            // Only clear the fetch lock when explicitly forced — quiet refills reuse the coalescer.
+            if(forceFetch){ window.__vidFetchAt=0;window.__vidFetchP=null; }
+            await fetchVideoPosts();
+          }catch(e){
+            try{
+              await fetchCfFeed('video', 50).then(function(cf){
+                (cf||[]).forEach(function(row){try{mergeVideoRow(row)}catch(e2){}});
+              });
+            }catch(e3){}
+          }
+        }
+        have=gtVisibleIds();
+        var pool=goontokCandidatePool();
+        var present={};have.forEach(function(id){present[id]=1});
+        var soft=window.__gtSoftCooldown||{};
+        var now=Date.now();
+        var added=0;
+        // Mount the full catalog page immediately (TikTok). Hard failures drop live via armVideo.
+        for(var i=0;i<pool.length && have.length+added<GT_TARGET;i++){
+          var p=pool[i];
+          var id=String(p.id);
+          if(present[id])continue;
+          if(isVideoHiddenFromGoonTok(id))continue;
+          if(soft[id] && now<soft[id]) continue;
+          var media=goontokPrimaryVideo(p);
+          if(!media||!media.src||!isVideoUrl(media.src))continue;
+          var html=goontokSlideHtml(p);
+          if(!html)continue;
+          if(box.querySelector('.gt-empty')) box.innerHTML='';
+          box.insertAdjacentHTML('beforeend', html);
+          present[id]=1;added++;
+        }
+        if(added){
+          box.setAttribute('data-gt-sig','');
+          bindGoonTok({preservePlay:true});
+        }else if(!gtVisibleIds().length){
+          box.innerHTML='<div class="gt-empty">No playable videos right now. Try again soon.</div>';
+        }
+      }finally{
+        window.__gtRefilling=false;
+        if(window.__gtRefillAgain){
+          window.__gtRefillAgain=false;
+          setTimeout(function(){refillGoonTokPlayable(false).catch(function(){})},0);
+        }
+      }
+    }
+    function pruneBrokenGoonTokSlides(){
+      if(window.__gtPruning)return 0;
+      window.__gtPruning=1;
+      var box=document.getElementById('gt-scroller');
+      if(!box){window.__gtPruning=0;return 0}
+      var dropIds=[];
+      [].slice.call(box.querySelectorAll('.gt-slide[data-gid]')).forEach(function(sl){
+        var id=sl.getAttribute('data-gid');
+        if(!id)return;
+        if(isVideoHiddenFromGoonTok(id)){ dropIds.push(id); return; }
+        try{
+          var v=sl.querySelector('video[data-gt-vid]');
+          var src=v&&(v.getAttribute('data-src')||v.getAttribute('src'));
+          if(!src || (typeof isVideoUrl==='function' && !isVideoUrl(src))) dropIds.push(id);
+        }catch(e){}
+      });
+      // Remove DOM nodes in one pass — avoid re-entrant bind/refill per slide.
+      dropIds.forEach(function(id){
+        try{
+          markVideoBroken(id, 'prune_broken');
+          var slide=box.querySelector('.gt-slide[data-gid="'+String(id).replace(/"/g,'')+'"]');
+          if(!slide)return;
+          slide.querySelectorAll('video').forEach(function(v){
+            try{v.pause()}catch(e){}
+            try{v.removeAttribute('src');v.load()}catch(e){}
+          });
+          slide.remove();
+        }catch(e){}
+      });
+      if(dropIds.length){
+        try{box.setAttribute('data-gt-sig','')}catch(e){}
+        if(!box.querySelector('.gt-slide')){
+          box.innerHTML='<div class="gt-empty">Finding playable videos…</div>';
+        }
+      }
+      window.__gtPruning=0;
+      return dropIds.length;
+    }
+    window.pruneBrokenGoonTokSlides=pruneBrokenGoonTokSlides;
+    window.silentlyDropGoonTokSlide=silentlyDropGoonTokSlide;
+    window.refillGoonTokPlayable=refillGoonTokPlayable;
+    window.__gtSound=false;
+    function toggleGtSound(){window.__gtSound=!window.__gtSound}
+    window.toggleGtSound=toggleGtSound;
+    function gtAlbumMove(btn,dir){
+      try{
+        var slide=btn&&btn.closest?btn.closest('.gt-slide'):null;
+        var alb=slide&&slide.querySelector('.gt-album');
+        if(!alb)return;
+        var w=alb.clientWidth||1;
+        var current=Math.round(alb.scrollLeft/w);
+        var count=alb.querySelectorAll('.gt-media').length;
+        var next=Math.max(0,Math.min(count-1,current+(dir||1)));
+        alb.scrollTo({left:next*w,behavior:'smooth'});
+      }catch(e){}
+    }
+    window.gtAlbumMove=gtAlbumMove;
+    function bindGoonTok(opts){
+      opts=opts||{};
+      var preservePlay=!!opts.preservePlay;
+      var sc=document.getElementById('gt-scroller');
+      if(!sc||typeof sc.addEventListener!=='function')return;
+      if(window.__gtObs){try{window.__gtObs.disconnect()}catch(e){}}
+      if(window.__gtIO){try{window.__gtIO.disconnect()}catch(e){}}
+      if(!sc.__gtMoreBound){
+        sc.__gtMoreBound=1;
+        sc.addEventListener('scroll', function(){
+          try{
+            var nearEnd=(sc.scrollTop+sc.clientHeight)>=(sc.scrollHeight-sc.clientHeight*1.6);
+            if(nearEnd) loadMoreGoonTok();
+          }catch(e){}
+        }, {passive:true});
+      }
+      try{pruneBrokenGoonTokSlides()}catch(e){}
+      var slides=[].slice.call(sc.querySelectorAll('.gt-slide'));
+      if(!slides.length)return;
+      window.__gtBound=1;
+      try{
+        var h=sc.clientHeight||(window.innerHeight-82);
+        sc.style.setProperty('--gt-h',h+'px');
+        slides.forEach(function(sl){sl.style.height=h+'px';sl.style.minHeight=h+'px';sl.style.maxHeight=h+'px'});
+      }catch(e){}
+      function postersOf(v){
+        try{return v.parentElement?v.parentElement.querySelectorAll('.gt-poster'):[]}catch(e){return []}
+      }
+      function showPoster(v){
+        try{
+          postersOf(v).forEach(function(pst){pst.classList.remove('gt-hide');pst.style.display='';});
+          v.classList.remove('gt-on');
+        }catch(e){}
+      }
+      function hidePoster(v){
+        try{
+          postersOf(v).forEach(function(pst){pst.classList.add('gt-hide');pst.style.display='none'});
+          v.classList.add('gt-on');
+        }catch(e){}
+      }
+      function slideShell(v){
+        try{return v.closest?v.closest('.gt-slide'):null}catch(e){return null}
+      }
+      function setLoad(v, on){
+        try{
+          var sl=slideShell(v); if(!sl)return;
+          var el=sl.querySelector('.gt-load'); if(!el)return;
+          try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
+          try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
+          if(!on){ el.hidden=true; return; }
+          // Delay chip so fast muted autoplay never flashes Loading… over the poster.
+          // Cap visible time so it never sticks forever (Safari / broken CF).
+          el.hidden=true;
+          var err=sl.querySelector('.gt-err'); if(err) err.hidden=true;
+          v.__gtLoadUiTimer=setTimeout(function(){
+            try{
+              if(v.__gtFailed || (!v.paused && v.readyState>=2)){ el.hidden=true; return; }
+              el.hidden=false;
+              v.__gtLoadUiTimer=setTimeout(function(){
+                try{ if(el) el.hidden=true; }catch(e){}
+              }, GT_LOAD_UI_MS);
+            }catch(e){}
+          }, 280);
+          // Absolute safety: Loading… must never remain visible indefinitely.
+          v.__gtLoadMaxTimer=setTimeout(function(){
+            try{ if(el) el.hidden=true; }catch(e){}
+          }, GT_LOAD_MAX_MS);
+        }catch(e){}
+      }
+      function clearSlideError(v){
+        try{
+          v.__gtFailed=0;
+          var sl=slideShell(v); if(!sl)return;
+          sl.removeAttribute('data-gt-error');
+          var err=sl.querySelector('.gt-err'); if(err) err.hidden=true;
+        }catch(e){}
+      }
+      function clearGtVideoTimers(v){
+        if(!v)return;
+        try{clearTimeout(v.__gtTimer)}catch(e){}
+        try{clearTimeout(v.__gtWarmTimer)}catch(e){}
+        try{clearTimeout(v.__gtLoadGuard)}catch(e){}
+        try{clearTimeout(v.__gtLoadUiTimer)}catch(e){}
+        try{clearTimeout(v.__gtWaitTimer)}catch(e){}
+        try{clearTimeout(v.__gtLoadMaxTimer)}catch(e){}
+      }
+      function detachVideo(v){
+        // Pause far slides but KEEP the element mounted. Only drop the network buffer
+        // for slides far from the viewport to save memory — never remove the slide node.
+        if(!v)return;
+        // Invalidate any pending warm/load/play callbacks for this element.
+        v.__gtArmGen=(v.__gtArmGen||0)+1;
+        try{v.pause()}catch(e){}
+        clearGtVideoTimers(v);
+        setLoad(v,false);
+        showPoster(v);
+      }
+      function unloadFarVideo(v){
+        detachVideo(v);
+        try{
+          if(v.getAttribute('src')){
+            v.removeAttribute('src');
+            v.removeAttribute('srcObject');
+            v.load();
+          }
+        }catch(e){}
+      }
+      function slideIdOf(v){
+        try{return v.getAttribute('data-gid')||(v.closest&&v.closest('.gt-slide')&&v.closest('.gt-slide').getAttribute('data-gid'))||''}catch(e){return ''}
+      }
+      function failVideo(v, reason){
+        var id=slideIdOf(v);
+        if(!id)return;
+        if(v.__gtFailed)return;
+        v.__gtFailed=1;
+        v.__gtArmGen=(v.__gtArmGen||0)+1;
+        clearGtVideoTimers(v);
+        setLoad(v,false);
+        showPoster(v);
+        // Soft stalls keep the slide (Retry). Hard media errors leave the feed.
+        showGoonTokSlideError(id, reason||'error');
+      }
+      function ensurePosterFromFrame(v, src){
+        try{
+          var sl=slideShell(v);
+          var hasImg=sl&&sl.querySelector('img.gt-poster');
+          if(hasImg&&hasImg.getAttribute('src')) return;
+          var data=capturePosterFromVideoEl(v, src);
+          if(data){
+            applyPosterToGtSlide(sl, data);
+            // Controlled durable recovery for old posts missing vthumb (no full download).
+            try{maybePersistPosterFromActivePlayer(v, src)}catch(e2){}
+          }
+        }catch(e){}
+      }
+      function armVideo(v, play){
+        if(!v)return;
+        var s=publicMediaUrl(v.getAttribute('data-src')||'');
+        if(s && v.getAttribute('data-src')!==s) v.setAttribute('data-src',s);
+        if(!s){failVideo(v,'no_src');return}
+        // Safari cannot play WebM — fail fast with Retry (no endless Loading…).
+        if(play && typeof isSafariLikeBrowser==='function' && isSafariLikeBrowser() && isSafariIncompatibleVideoUrl(s)){
+          setLoad(v,false);
+          showPoster(v);
+          failVideo(v,'incompatible_codec');
+          try{enqueueVideoOptimize(slideIdOf(v),'safari_webm')}catch(e){}
+          return;
+        }
+        var sid=slideIdOf(v);
+        if(sid&&isVideoHiddenFromGoonTok(sid)){failVideo(v,'known_broken');return}
+        // Soft-fail cooldown: no automatic re-arm. Manual Retry clears __gtSoftCooldown first.
+        if(sid && window.__gtSoftCooldown && window.__gtSoftCooldown[sid]){
+          if(Date.now()<window.__gtSoftCooldown[sid]){
+            try{v.pause()}catch(e){}
+            setLoad(v,false);
+            showPoster(v);
+            return;
+          }
+          try{delete window.__gtSoftCooldown[sid]}catch(e){}
+        }
+        // Soft-failed slides stay failed until Retry (or cooldown expiry above).
+        if(v.__gtFailed){
+          if(!play){
+            try{v.pause()}catch(e){}
+            setLoad(v,false);
+            showPoster(v);
+            return;
+          }
+          // Active slide after cooldown expiry: allow one clean re-arm.
+          clearSlideError(v);
+        }else if(play){
+          clearSlideError(v);
+        }
+        var needSet=v.getAttribute('src')!==s;
+        // Already playing stably — never flash Loading / restart the same clip.
+        if(play && !needSet && !v.__gtFailed && !v.paused && v.readyState>=2){
+          hidePoster(v);
+          setLoad(v,false);
+          return;
+        }
+        // Active slide already buffered while paused — play immediately (TikTok feel).
+        if(play && !needSet && !v.__gtFailed && v.readyState>=2){
+          setLoad(v,false);
+          try{
+            v.muted=!(window.__gtSound && window.__gtSoundUnlocked);
+            var readyPlay=v.play();
+            if(readyPlay&&readyPlay.then){
+              readyPlay.then(function(){
+                if(v.__gtFailed||!v.isConnected) return;
+                hidePoster(v);setLoad(v,false);
+              }).catch(function(){
+                if(v.__gtFailed||!v.isConnected) return;
+                v.muted=true;
+                v.play().then(function(){if(!v.__gtFailed&&v.isConnected) hidePoster(v)}).catch(function(){if(v.isConnected) showPoster(v)});
+              });
+            }else hidePoster(v);
+          }catch(e){showPoster(v)}
+          return;
+        }
+        // Neighbor already buffered — keep poster, do not restart warm timers.
+        if(!play && !needSet && v.readyState>=2 && !v.__gtFailed){
+          try{v.pause()}catch(e){}
+          showPoster(v);
+          setLoad(v,false);
+          return;
+        }
+        // New arm generation — stale timers/promises from a prior arm must no-op.
+        clearGtVideoTimers(v);
+        v.__gtArmGen=(v.__gtArmGen||0)+1;
+        var armGen=v.__gtArmGen;
+        function gtAlive(){
+          try{
+            if(!v||!v.isConnected) return false;
+            if(v.__gtFailed) return false;
+            if((v.__gtArmGen||0)!==armGen) return false;
+            return true;
+          }catch(e){return false}
+        }
+        if(needSet){
+          try{v.preload=play?'auto':'metadata'}catch(e){}
+          try{v.src=s}catch(e){}
+        }
+        v.playsInline=true;
+        v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');
+        // First clip of a session starts muted (browser autoplay policy). After the
+        // user unmutes, keep that preference across swipes — never force-reset sound.
+        if(typeof window.__gtSound!=='boolean') window.__gtSound=false;
+        if(play && !window.__gtSoundUnlocked){
+          v.muted=true; v.defaultMuted=true; window.__gtSound=false;
+        }else{
+          v.muted=!window.__gtSound;
+          v.defaultMuted=!window.__gtSound;
+        }
+        v.autoplay=!!play;
+        v.loop=true;
+        // TikTok-style: poster always under; Loading chip is brief only.
+        showPoster(v);
+        if(play){
+          setLoad(v,true);
+        }
+        v.onplaying=function(){
+          if(!gtAlive()) return;
+          ensurePosterFromFrame(v, s);
+          hidePoster(v);
+          setLoad(v,false);
+          clearSlideError(v);
+          clearGtVideoTimers(v);
+          var id=slideIdOf(v);
+          if(id) markVideoPlayable(id, s);
+        };
+        v.onwaiting=function(){
+          // Don't flash Loading on every buffer hitch — only if stalled >700ms.
+          if(!(play && v.paused===false)) return;
+          if(!gtAlive()) return;
+          try{clearTimeout(v.__gtWaitTimer)}catch(e){}
+          v.__gtWaitTimer=setTimeout(function(){
+            if(!gtAlive()||v.paused) return;
+            if(v.readyState<3) setLoad(v,true);
+          }, 700);
+        };
+        v.oncanplay=function(){
+          if(!gtAlive()) return;
+          ensurePosterFromFrame(v, s);
+          if(play){
+            setLoad(v,false);
+            if(v.paused) tryPlay();
+            else hidePoster(v);
+          }
+        };
+        v.onloadeddata=function(){
+          if(!gtAlive()) return;
+          ensurePosterFromFrame(v, s);
+          if(!play){ showPoster(v); return; }
+          setLoad(v,false);
+          if(!v.paused) hidePoster(v);
+          else tryPlay();
+        };
+        v.onerror=function(){
+          if((v.__gtArmGen||0)!==armGen) return;
+          failVideo(v,'media_error');
+        };
+        if(!play){
+          try{v.pause()}catch(e){}
+          setLoad(v,false);
+          // Warm neighbor: keep poster. Do NOT drop solely for readyState===0 —
+          // that remount loop caused endless Loading… on slow mobile networks.
+          v.__gtWarmTimer=setTimeout(function(){
+            if(!gtAlive())return;
+            if(v.error){failVideo(v,'warm_error');return}
+            if(v.readyState>=2 && (v.videoWidth>0 || v.duration>0)){
+              var wid=slideIdOf(v);
+              if(wid) markVideoPlayable(wid, s);
+              ensurePosterFromFrame(v, s);
+              showPoster(v);
+              return;
+            }
+            // Still buffering — leave poster up; arm again when user swipes to it.
+            showPoster(v);
+            setLoad(v,false);
+          }, GT_PROBE_MS);
+          return;
+        }
+        // Hard timeout: skip unplayable Cloudflare media and auto-advance.
+        v.__gtTimer=setTimeout(function(){
+          if(!gtAlive())return;
+          if(v.error){failVideo(v,'play_error');return}
+          if(!v.paused && v.readyState>=2){ setLoad(v,false); return; }
+          if(v.readyState>=2 && (v.videoWidth>0 || v.duration>0)){
+            setLoad(v,false);
+            ensurePosterFromFrame(v, s);
+            tryPlay();
+            var okId=slideIdOf(v);
+            if(okId) markVideoPlayable(okId, s);
+            return;
+          }
+          try{v.load()}catch(e){}
+          tryPlay();
+          v.__gtLoadGuard=setTimeout(function(){
+            if(!gtAlive())return;
+            if(!v.paused && v.readyState>=2){ setLoad(v,false); return; }
+            if(v.readyState>=2 && (v.videoWidth>0 || v.duration>0)){
+              setLoad(v,false); tryPlay(); return;
+            }
+            failVideo(v,'load_timeout');
+          }, 2800);
+        }, GT_LOAD_TIMEOUT_MS);
+        var tryPlay=function(){
+          if(!gtAlive())return;
+          // Honor user unmute; fall back to muted only when autoplay rejects.
+          try{
+            if(window.__gtSound && window.__gtSoundUnlocked){ v.muted=false; v.defaultMuted=false; }
+            else { v.muted=true; v.defaultMuted=true; }
+          }catch(e){}
+          var p=v.play();
+          if(p&&p.then){
+            p.then(function(){
+              if(!gtAlive())return;
+              ensurePosterFromFrame(v, s);
+              hidePoster(v);
+              setLoad(v,false);
+              var id=slideIdOf(v);
+              if(id) markVideoPlayable(id, s);
+            }).catch(function(){
+              if(!gtAlive())return;
+              v.muted=true; v.defaultMuted=true;
+              v.play().then(function(){
+                if(!gtAlive())return;
+                ensurePosterFromFrame(v, s);
+                hidePoster(v);
+                setLoad(v,false);
+                var id=slideIdOf(v);
+                if(id) markVideoPlayable(id, s);
+              }).catch(function(){
+                if(!gtAlive())return;
+                setLoad(v,false);
+                if(v.error){
+                  failVideo(v, 'media_error');
+                  return;
+                }
+                // Decoded but blocked / slow — keep slide with Retry, do NOT remove it.
+                ensurePosterFromFrame(v, s);
+                showPoster(v);
+                setTimeout(function(){
+                  if(!gtAlive()||!v.paused)return;
+                  v.muted=true;
+                  var r=v.play();
+                  if(r&&r.then) r.catch(function(){ if(gtAlive()) failVideo(v,'autoplay_blocked'); });
+                }, 500);
+              });
+            });
+          }else{
+            ensurePosterFromFrame(v, s);
+            if(!v.paused) hidePoster(v); else showPoster(v);
+          }
+        };
+        // Kick autoplay ASAP (TikTok feel).
+        tryPlay();
+        if(v.readyState<2){
+          var once=function(){
+            v.removeEventListener('loadeddata',once);
+            if(!gtAlive())return;
+            tryPlay();
+          };
+          v.addEventListener('loadeddata',once);
+          setTimeout(function(){ if(gtAlive()) tryPlay(); },180);
+        }
+      }
+      function activeIndex(){
+        var top=sc.scrollTop||0;
+        var h=sc.clientHeight||1;
+        var i=Math.round(top/h);
+        if(i<0)i=0; if(i>=slides.length)i=slides.length-1;
+        return i;
+      }
+      function windowVideos(playIdx){
+        var i=playIdx;
+        slides.forEach(function(sl,n){
+          var vids=sl.querySelectorAll('video[data-gt-vid]');
+          var dist=Math.abs(n-i);
+          if(n===i){
+            // Visible: preload=auto so first frame starts quickly (single active player).
+            vids.forEach(function(v){
+              try{v.preload='auto'}catch(e){}
+              armVideo(v,true);
+            });
+          } else if(n===i+1){
+            // Next only: limited metadata warm — never compete with full 15MB downloads.
+            vids.forEach(function(v){
+              try{v.preload='metadata'}catch(e){}
+              armVideo(v,false);
+            });
+          } else {
+            // Prev + far: no download. Keep poster so swipe never hits black.
+            vids.forEach(function(v){
+              try{v.preload='none'}catch(e){}
+              unloadFarVideo(v);
+              showPoster(v);
+            });
+          }
+        });
+      }
+      window.__gtWindowVideos=windowVideos;
+      window.__gtActiveIndex=activeIndex;
+      var last=-1;
+      var scrollTO=null;
+      function onScroll(){
+        if(scrollTO)return;
+        scrollTO=requestAnimationFrame(function(){
+          scrollTO=null;
+          var i=activeIndex();
+          if(i===last)return;
+          last=i;
+          windowVideos(i);
+          try{
+            var id=slides[i]&&slides[i].getAttribute('data-gid');
+            if(id&&typeof bumpViews==='function')bumpViews(id,1);
+          }catch(e){}
+        });
+      }
+      if(window.__gtScroll){try{sc.removeEventListener('scroll',window.__gtScroll)}catch(e){}}
+      window.__gtScroll=onScroll;
+      sc.addEventListener('scroll',onScroll,{passive:true});
+      // IntersectionObserver backup for snap precision on iOS
+      if(window.IntersectionObserver){
+        window.__gtIO=new IntersectionObserver(function(entries){
+          var best=null,bestRatio=0;
+          entries.forEach(function(en){
+            if(en.isIntersecting && en.intersectionRatio>bestRatio){
+              best=en.target;bestRatio=en.intersectionRatio;
+            }
+          });
+          if(!best)return;
+          var i=slides.indexOf(best);
+          if(i<0||i===last)return;
+          last=i;
+          windowVideos(i);
+        },{root:sc,threshold:[0.55,0.7,0.85]});
+        slides.forEach(function(sl){window.__gtIO.observe(sl)});
+      }
+      var idx=activeIndex();
+      if(preservePlay && typeof window.__gtLastIdx==='number' && window.__gtLastIdx===idx){
+        // Same active slide already armed — only warm new neighbors if needed.
+        last=idx;
+        windowVideos(idx);
+      }else{
+        last=-1;
+        windowVideos(idx);
+        last=idx;
+      }
+      window.__gtLastIdx=last;
+      if(!sc.__gtTap){
+        sc.__gtTap=1;
+        sc.addEventListener('click',function(ev){
+          if(ev.target&&ev.target.closest&&ev.target.closest('.gt-rail,.gt-meta,.gt-top,.gt-keep'))return;
+          var slide=ev.target.closest?ev.target.closest('.gt-slide'):null;
+          if(!slide)return;
+          slide.querySelectorAll('video[data-gt-vid]').forEach(function(v){
+            try{
+              if(v.__gtFailed)return;
+              if(v.paused){
+                armVideo(v,true);
+              }else{
+                window.__gtSound=!window.__gtSound;
+                window.__gtSoundUnlocked=true;
+                v.muted=!window.__gtSound;
+                v.defaultMuted=v.muted;
+                v.play().catch(function(){});
+              }
+            }catch(e){}
+          });
+        });
+      }
+    }
+
+    /* —— Background optimize queue (client-side, rate-limited; never deletes posts) —— */
+    function findPostAnywhere(id){
+      id=String(id||'');
+      if(typeof isDeletedId==='function' && isDeletedId(id)) return null;
+      var pools=[window.__videoCache||[],posts||[],normalFeedPosts||[]];
+      try{pools.push(JSON.parse(localStorage.getItem('rs_videos')||'[]')||[])}catch(e){}
+      for(var i=0;i<pools.length;i++){
+        for(var j=0;j<(pools[i]||[]).length;j++){
+          if(String(pools[i][j]&&pools[i][j].id)===id) return pools[i][j];
+        }
+      }
+      return null;
+    }
+    function canRunVideoOptimizeNow(){
+      try{
+        if(document.hidden)return false;
+        var c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+        if(c){
+          if(c.saveData)return false;
+          if(c.effectiveType && /^(slow-2g|2g)$/i.test(c.effectiveType))return false;
+        }
+      }catch(e){}
+      // At most one optimize every 3 minutes on this device
+      try{
+        var last=Number(localStorage.getItem('rs_video_opt_last')||0)||0;
+        if(Date.now()-last<3*60*1000)return false;
+      }catch(e){}
+      return true;
+    }
+    function scheduleVideoOptimizeWorker(){
+      if(window.__gtOptTimer)return;
+      window.__gtOptTimer=setTimeout(function(){
+        window.__gtOptTimer=null;
+        runVideoOptimizeWorker().catch(function(){});
+      }, 2500);
+    }
+    async function runVideoOptimizeWorker(){
+      if(window.__gtOptRunning)return;
+      // Never steal the UI while the user is publishing a video, or while Random Cam is open.
+      // Also never compete with an active GoonTok / Wall player for bandwidth.
+      try{
+        if(window.__publishingVideo)return;
+        if(document.body.classList.contains('rc-on'))return;
+        var act=document.querySelector('.panel.active');
+        if(act&&(act.id==='panel-randomcam'||act.id==='panel-map'||act.id==='panel-video-composer'))return;
+        var busyVid=document.querySelector('#gt-scroller video[data-gt-vid][src], .lazy-video[data-lv-active="1"] video[src]');
+        if(busyVid && !busyVid.paused && busyVid.readyState<3) return;
+        if(document.body.classList.contains('gt-on')){
+          // During GoonTok viewing, only remux when the active clip is already playing stably.
+          var activeGt=document.querySelector('#gt-scroller .gt-slide video[data-gt-vid].gt-on');
+          if(activeGt && (activeGt.paused || activeGt.readyState<2)) return;
+        }
+      }catch(e){}
+      if(!canRunVideoOptimizeNow())return;
+      var q=loadOptQueue();
+      if(!q.length)return;
+      var job=q.shift();
+      saveOptQueue(q);
+      if(!job||!job.id)return;
+      var post=findPostAnywhere(job.id);
+      if(!post)return;
+      var health=videoHealthOf(job.id)||{};
+      if(health.optimized||parseOptTag(post.tags)||post.optimized_url){
+        markVideoHealth(job.id,'playable',{optimized:health.optimized||post.optimized_url||parseOptTag(post.tags)});
+        return;
+      }
+      // Prefer original media for repair even if currently hidden from GoonTok as broken
+      var src=post.media_url||post.video||parseOptTag(post.tags)||post.optimized_url||'';
+      if(!src||!isVideoUrl(src))return;
+      // fetch() needs Worker (CORS). Element playback uses R2 (Range). Probe both carefully.
+      var fetchSrc=typeof fetchableMediaUrl==='function'?fetchableMediaUrl(src):src;
+      var playSrc=typeof publicMediaUrl==='function'?publicMediaUrl(src):src;
+      // Light existence probe via Range on R2 — never full download for probing
+      var cl=0;
+      try{
+        var hr=await fetch(playSrc,{method:'GET',headers:{Range:'bytes=0-0'},mode:'cors',cache:'force-cache'}).catch(function(){return null});
+        if(!hr || !(hr.ok||hr.status===206)){
+          // R2 has no CORS → browser fetch fails. Fall back to Worker GET (full OK, no Range).
+          hr=await fetch(fetchSrc,{method:'GET',headers:{Range:'bytes=0-0'},mode:'cors',cache:'force-cache'});
+        }
+        if(!(hr.ok||hr.status===206)){
+          markVideoBroken(job.id,'origin_missing',playSrc);
+          return;
+        }
+        var cr=hr.headers.get('Content-Range')||'';
+        var m=/\/(\d+)$/.exec(cr);
+        if(m) cl=Number(m[1])||0;
+        if(!cl){
+          var clHdr=hr.headers.get('Content-Length');
+          if(clHdr) cl=Number(clHdr)||0;
+        }
+      }catch(e){
+        markVideoNeedsOpt(job.id,'probe_network');
+        return;
+      }
+      // Skip huge files on-device (cost/battery). Keep queued as needs_opt for later/server.
+      if(cl && cl>35*1024*1024){
+        markVideoNeedsOpt(job.id,'too_large_'+Math.round(cl/1024/1024)+'mb');
+        return;
+      }
+      window.__gtOptRunning=true;
+      try{
+        localStorage.setItem('rs_video_opt_last',String(Date.now()));
+      }catch(e){}
+      try{
+        var blob=await fetch(fetchSrc,{mode:'cors',cache:'force-cache'}).then(function(r){
+          if(!r.ok)throw new Error('fetch '+r.status);
+          return r.blob();
+        });
+        if(!blob||blob.size<1000){markVideoBroken(job.id,'empty_blob',src);return}
+        var file=new File([blob],'src_'+job.id+'.mp4',{type:blob.type||'video/mp4'});
+        var out=file;
+        // Silent: background repair must not open the user-facing upload modal.
+        try{if(typeof compressVideoForUpload==='function') out=await compressVideoForUpload(file,{silent:true})}catch(e){}
+        // Fast Start remux (moov before mdat) — same as upload path; no recompress.
+        try{if(typeof ensureMp4FastStart==='function') out=await ensureMp4FastStart(out,{silent:true})}catch(e){}
+        if(!out||out.size<1000){markVideoNeedsOpt(job.id,'compress_fail');return}
+        // If compress didn't shrink much and original was already small/playable, just mark needs_opt lightly
+        var up=null;
+        try{up=await uploadCfFile(out)}catch(e){up=null}
+        if(!up){markVideoNeedsOpt(job.id,'upload_fail');return}
+        var tags=withOptTag(post.tags||[], up);
+        post.tags=tags;
+        post.optimized_url=up;
+        markVideoHealth(job.id,'playable',{optimized:up,src:up});
+        // Persist opt URL via tags (API has no dedicated optimized_url column in feed)
+        try{await patchCfPost(job.id,{tags:tags,thumb_url:post.thumb_url||post.poster||''})}catch(e){}
+        try{
+          // Reflect in local caches without deleting originals
+          function bump(arr){
+            return (arr||[]).map(function(x){
+              if(String(x.id)!==String(job.id))return x;
+              x.optimized_url=up;x.tags=tags;return x;
+            });
+          }
+          posts=bump(posts);
+          window.__videoCache=bump(window.__videoCache||[]);
+          normalFeedPosts=bump(normalFeedPosts||[]);
+          try{
+            var loc=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
+            localStorage.setItem('rs_videos',JSON.stringify(bump(loc).slice(0,60)));
+          }catch(e){}
+        }catch(e){}
+      }catch(e){
+        console.warn('optimize worker',e);
+        markVideoNeedsOpt(job.id,'opt_exception');
+      }finally{
+        window.__gtOptRunning=false;
+        // Continue queue slowly
+        if(loadOptQueue().length) scheduleVideoOptimizeWorker();
+      }
+    }
+    window.scheduleVideoOptimizeWorker=scheduleVideoOptimizeWorker;
+    window.runVideoOptimizeWorker=runVideoOptimizeWorker;
+    function showAuth(tab, opts){
+      tab=tab||'login';
+      opts=opts||{};
+      // Login UI must render independently of session restore / auth hydrate.
+      try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRelAuth){}
+      try{
+        var authWrap=document.getElementById('auth-wrap');
+        var loggedWrap=document.getElementById('logged-wrap');
+        if(authWrap) authWrap.style.display='block';
+        if(loggedWrap && !isRegistered()) loggedWrap.style.display='none';
+      }catch(eShell){}
+      var login=document.getElementById('auth-login');
+      var reg=document.getElementById('auth-register');
+      var forgot=document.getElementById('auth-forgot');
+      var newpass=document.getElementById('auth-newpass');
+      if(login)login.style.display=tab==='login'?'block':'none';
+      if(reg)reg.style.display=tab==='register'?'block':'none';
+      if(forgot)forgot.style.display=tab==='forgot'?'block':'none';
+      if(newpass)newpass.style.display=tab==='newpass'?'block':'none';
+      var tl=document.getElementById('tab-login');
+      var tr=document.getElementById('tab-register');
+      if(tl)tl.classList.toggle('active',tab==='login'||tab==='forgot');
+      if(tr)tr.classList.toggle('active',tab==='register');
+      var tabRow=tl?tl.parentElement:null;
+      if(tabRow)tabRow.style.display=(tab==='newpass')?'none':'flex';
+      // clear status when switching tabs (except when we set a message right after)
+      if(tab==='login'||tab==='register'){
+        /* keep status if error shown */
+      }
+      try{
+        var authPath=tab==='register'?'/register':(tab==='forgot'?'/login':(tab==='newpass'?'/login':'/login'));
+        if(!window.__routing && (location.pathname||'').indexOf('/profile')!==0){
+          // Keep shareable auth URLs when auth UI is shown from profile gate.
+          if(tab==='login'||tab==='register'){
+            history.replaceState({panel:'profile',auth:tab},'',authPath);
+          }
+        }
+      }catch(e){}
+      // Never scroll during recovery — scrollTo/forceTop dismisses the iOS keyboard
+      // and makes the password fields feel "frozen".
+      if(!opts.noScroll && tab!=='newpass' && !window.__rs_recovery){
+        try{window.scrollTo(0,0)}catch(e){}
+      }
+    }
+
+    var normalFeedPosts=[];
+    var normalFeedQuery='';
+
+    function isRouletteWallPost(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('roulette')>=0||tg.indexOf('roulette_task')>=0)return true;
+      var blob=(String(p.title||'')+' '+String(p.desc||'')).toLowerCase();
+      return blob.indexOf('roulette order')>=0||blob.indexOf('roulette task')>=0;
+    }
+    // Wall · Tasks: every proof published from Roulette / Dice / Tic-Tac-Toe / Challenges (reuse existing posts).
+    function isGameTaskWallPost(p){
+      if(!p)return false;
+      // Confessions publish into WALL → CONFESSIONS, never the GAMES filter.
+      try{
+        var tg0=p.tags||[];
+        if(typeof tg0==='string'){try{tg0=JSON.parse(tg0)}catch(e){tg0=[]}}
+        if(Array.isArray(tg0)){
+          tg0=tg0.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+          if(tg0.indexOf('confession')>=0||tg0.indexOf('confessions')>=0||tg0.indexOf('wall_text')>=0||tg0.indexOf('confession_post')>=0) return false;
+        }
+      }catch(e){}
+      try{
+        var origin=typeof detectGameOrigin==='function'?detectGameOrigin(p):'';
+        if(origin==='roulette'||origin==='dice'||origin==='tic_tac_toe'||origin==='challenges') return true;
+      }catch(e){}
+      try{if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)) return true}catch(e){}
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('dice')>=0||tg.indexOf('exposure_dice')>=0||tg.indexOf('game_badge_dice')>=0) return true;
+      if(tg.indexOf('tic_tac_toe')>=0||tg.indexOf('ttt_challenge')>=0||tg.indexOf('game_badge_ttt')>=0) return true;
+      if(tg.indexOf('game_badge_roulette')>=0||tg.indexOf('roulette_task')>=0||tg.indexOf('roulette')>=0) return true;
+      if(tg.indexOf('challenge')>=0||tg.indexOf('challenge_proof')>=0||tg.indexOf('game_badge_challenge')>=0) return true;
+      if(tg.indexOf('public_task')>=0) return true;
+      for(var i=0;i<tg.length;i++){
+        if(tg[i].indexOf('game_origin:roulette')===0||tg[i].indexOf('game_origin:dice')===0||tg[i].indexOf('game_origin:tic_tac_toe')===0||tg[i].indexOf('game_origin:challenges')===0) return true;
+        if(tg[i].indexOf('game_task:')===0) return true;
+      }
+      var blob=(String(p.title||'')+' '+String(p.desc||'')).toLowerCase();
+      if(blob.indexOf('roulette order')>=0||blob.indexOf('roulette task')>=0) return true;
+      if(blob.indexOf('exposure dice')>=0||blob.indexOf('dice challenge')>=0) return true;
+      if(blob.indexOf('tic-tac-toe')>=0||blob.indexOf('tic tac toe')>=0||blob.indexOf('triki')>=0) return true;
+      return false;
+    }
+    window.isGameTaskWallPost=isGameTaskWallPost;
+    // Unified community feed: discover publications from existing posts records (no copies).
+    // Includes Post / Tasks / IDs·PEA / Text / print cases. Timed/Extended exposures stay on the
+    // EXTENDED feed only. Excludes GoonTok catalog-only clips and admin pin/print requests.
+    function isStoryPost(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      return tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')}).indexOf('__story__')>=0;
+    }
+    window.isStoryPost=isStoryPost;
+    function isWallUnifiedPost(p){
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
+      // Discover types first — games / ID·PEA stay in All Posts even with a timer.
+      if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)) return true;
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return true;
+      if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)) return true;
+      // Pure Extended / timed exposures live in Feed → EXTENDED only.
+      if(typeof isWallTimedPost==='function'&&isWallTimedPost(p)) return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('__story__')>=0||tg.indexOf('story_deleted')>=0) return false;
+      if(tg.indexOf('print_case')>=0) return true;
+      if(tg.indexOf('confession')>=0||tg.indexOf('confessions')>=0||tg.indexOf('wall_text')>=0||tg.indexOf('confession_post')>=0) return true;
+      if(tg.indexOf('public_task')>=0||tg.indexOf('challenge')>=0||tg.indexOf('challenge_proof')>=0) return true;
+      if(tg.indexOf('dominant')>=0||tg.indexOf('dominants')>=0) return true;
+      // Wall-composed / native only — never flood All Posts with GoonTok catalog rows.
+      if(typeof isWallNativePost==='function') return !!isWallNativePost(p);
+      if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return true;
+      if(typeof isWallNormalPost==='function'&&isWallNormalPost(p)) return true;
+      return false;
+    }
+    window.isWallUnifiedPost=isWallUnifiedPost;
+    function wallCategoryBadgeHtml(p){
+      if(!p)return '';
+      try{
+        if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
+          var pea=String(p.title||'').toLowerCase().indexOf('pea')>=0;
+          try{
+            var tg0=p.tags||[];
+            if(typeof tg0==='string'){try{tg0=JSON.parse(tg0)}catch(e){tg0=[]}}
+            if(Array.isArray(tg0)&&(tg0.indexOf('generated_pea')>=0||tg0.indexOf('pea')>=0)) pea=true;
+          }catch(e){}
+          return pea
+            ?'<span class="nf-cat-badge" style="background:#34d399">PEA</span>'
+            :'<span class="nf-cat-badge" style="background:#60a5fa">ID</span>';
+        }
+      }catch(e){}
+      try{
+        if(typeof gameOriginBadgeHtml==='function'){
+          var g=gameOriginBadgeHtml(p);
+          if(g) return g;
+        }
+      }catch(e){}
+      try{
+        // Game proofs without a resolvable game_type/origin stay generic TASK
+        // (never invent a game from publication titles).
+        if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)){
+          return '<span class="nf-cat-badge cat-task">TASK</span>';
+        }
+      }catch(e){}
+      try{
+        var tg=p.tags||[];
+        if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+        if(Array.isArray(tg)){
+          tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+          if(tg.indexOf('print_case')>=0||tg.indexOf('print')>=0) return '<span class="nf-cat-badge cat-print">PRINT</span>';
+          if(tg.indexOf('public_task')>=0) return '<span class="nf-cat-badge cat-task">TASK</span>';
+          if(tg.indexOf('dominant')>=0||tg.indexOf('dominants')>=0){
+            return '<span class="nf-cat-badge" style="background:linear-gradient(135deg,#c4b5fd,#e879f9)">DOMINANT</span>';
+          }
+        }
+      }catch(e){}
+      try{
+        if(typeof isWallTimedPost==='function'&&isWallTimedPost(p)) return '<span class="nf-cat-badge cat-extend">EXTENDED</span>';
+      }catch(e){}
+      try{
+        if((typeof isVideoPost==='function'&&isVideoPost(p))||p._kind==='video') return '<span class="nf-cat-badge cat-video">VIDEO</span>';
+      }catch(e){}
+      try{
+        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return '<span class="nf-cat-badge cat-text">CONFESSION</span>';
+      }catch(e){}
+      return '<span class="nf-cat-badge cat-post">POST</span>';
+    }
+    window.wallCategoryBadgeHtml=wallCategoryBadgeHtml;
+    function isNormalFeedPost(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('generated_id')>=0 || tg.indexOf('generated_pea')>=0 || tg.indexOf('idcard')>=0 || tg.indexOf('pea')>=0)return true;
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return true;
+      if(isRouletteWallPost(p))return true;
+      // Videos stay on The Wall as normal publications
+      if(tg.indexOf('video')>=0)return true;
+      if(typeof isVideoPost==='function' && isVideoPost(p))return true;
+      if(tg.indexOf('normal_feed')>=0 || tg.indexOf('profile_gallery')>=0 || tg.indexOf('profile_only')>=0)return true;
+      if(typeof isIdCardPost==='function' && isIdCardPost(p))return true;
+      var title=String(p.title||'').toLowerCase();
+      var desc=String(p.desc||'').toLowerCase();
+      if(title.indexOf('pea')>=0||title==='published id'||title==='photo'||title==='status'||title==='wall post')return true;
+      if(desc.indexOf('pea')>=0)return true;
+      if(tg.indexOf('profile_only')>=0)return true;
+      var exp=p.expires||0;
+      if(!exp || !isFinite(exp) || exp>Date.now()+60*24*3600*1000){
+        return true;
+      }
+      return false;
+    }
+
+    function isTimelessWallPost(p){
+      if(!p)return false;
+      var exp=Number(p.expires||0);
+      if(!exp||!isFinite(exp))return true;
+      // Far-future / permanent expiry = timeless (eligible for Hot)
+      return exp>Date.now()+60*24*3600*1000;
+    }
+    // Active countdown timer → Extend. No live timer (incl. pinned without expiry) → Hot.
+    // Timed videos may show BOTH Extend and Hot. Pinning alone does NOT remove Extend.
+    // Far-future / permanent expiry is Wall territory (Hot), not Extend.
+    function postHasActiveTimer(p){
+      if(!p)return false;
+      // Timed game/challenge proofs keep Extend even when media is video.
+      var isGameTimed=false;
+      try{isGameTimed=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(eG){isGameTimed=false}
+      // GoonTok / catalog videos are permanent — never treat as timed exposures.
+      // Exception: game proofs published with a Feed timer.
+      if(!isGameTimed){
+        try{
+          if(p._kind==='video' || p.media_type==='video') return false;
+          if(typeof isVideoPost==='function' && isVideoPost(p)) return false;
+          var tg=p.tags||[];
+          if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+          if(Array.isArray(tg)){
+            tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+            if(tg.indexOf('video')>=0||tg.indexOf('goontok')>=0) return false;
+          }
+        }catch(e){}
+      }
+      var exp=Number(p.expires||0);
+      if(!exp||!isFinite(exp))return false;
+      var now=Date.now();
+      if(exp<=now)return false;
+      if(exp>now+60*24*3600*1000)return false;
+      return true;
+    }
+    window.postHasActiveTimer=postHasActiveTimer;
+    // Timed game pubs (Roulette / Dice / Tic-Tac-Toe / Challenges) join Extend feed
+    // and show Add Time on Wall — same lifecycle as Roulette timed exposures.
+    // Permanent / timeless historical game Wall posts stay out (no live timer).
+    var GAME_EXTEND_FEED_TAG='feat:game_extend_v1';
+    // Legacy cutoff kept for analytics / older clients; eligibility uses the live timer.
+    var GAME_EXTEND_FEED_LIVE_AT=Date.UTC(2026,11,9,22,45,0);
+    function postHasGameExtendFeature(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      for(var i=0;i<tg.length;i++){
+        var t=String(tg[i]||'').toLowerCase().replace(/^#/,'');
+        if(t===GAME_EXTEND_FEED_TAG || t==='feat_game_extend_v1' || t==='game_extend_v1') return true;
+      }
+      var created=Number(p.created||0)||0;
+      if(created>0 && created>=GAME_EXTEND_FEED_LIVE_AT) return true;
+      // Any consented game proof that already has a live Feed timer belongs in Extend
+      // (Roulette / Dice / Tic Tac Toe share one query + countdown).
+      try{if(typeof postHasActiveTimer==='function'&&postHasActiveTimer(p)) return true}catch(e){}
+      return false;
+    }
+    function postHasExtendSafetyHold(p){
+      if(!p)return true;
+      try{if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return true}catch(e){}
+      try{if(typeof isDeletedId==='function'&&isDeletedId(p.id)) return true}catch(e){}
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      for(var i=0;i<tg.length;i++){
+        var t=String(tg[i]||'').toLowerCase().replace(/^#/,'');
+        if(t==='admin_hidden'||t==='report_hold'||t==='removal_hold'||t==='nc_report'||t==='nonconsensual'||t==='privacy_hold'||t==='harassment_hold') return true;
+      }
+      return false;
+    }
+    function isGameExtendFeedEligible(p){
+      if(!p)return false;
+      if(postHasExtendSafetyHold(p)) return false;
+      var isGame=false;
+      try{isGame=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(e){isGame=false}
+      if(!isGame){
+        try{isGame=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGame=false}
+      }
+      if(!isGame) return false;
+      // Roulette / Dice / Tic Tac Toe: one Extend rule — live Feed timer only.
+      // Permanent historical game Wall rows (no timer) remain excluded.
+      try{
+        if(typeof postHasActiveTimer==='function') return !!postHasActiveTimer(p);
+      }catch(e){}
+      var exp=Number(p.expires||0);
+      var now=Date.now();
+      return !!(exp && isFinite(exp) && exp>now && exp<=now+60*24*3600*1000);
+    }
+    window.GAME_EXTEND_FEED_TAG=GAME_EXTEND_FEED_TAG;
+    window.GAME_EXTEND_FEED_LIVE_AT=GAME_EXTEND_FEED_LIVE_AT;
+    window.postHasGameExtendFeature=postHasGameExtendFeature;
+    window.postHasExtendSafetyHold=postHasExtendSafetyHold;
+    window.isGameExtendFeedEligible=isGameExtendFeedEligible;
+    // Unified action gate: game pubs + regular timed posts → Extend / Add Time.
+    // Game proofs (Roulette / Dice / Tic Tac Toe / Challenges) always use Extend
+    // with the publisher's selected amount — never Hot / Fire on Wall or Feed.
+    function postShowsExtendAction(p){
+      if(!p)return false;
+      var isGame=false;
+      try{isGame=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(e){isGame=false}
+      if(!isGame){
+        try{isGame=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGame=false}
+      }
+      if(isGame) return true;
+      try{if(typeof postHasActiveTimer==='function') return !!postHasActiveTimer(p)}catch(e){}
+      return false;
+    }
+    window.postShowsExtendAction=postShowsExtendAction;
+    function loadWallHotMap(){
+      try{return JSON.parse(localStorage.getItem('rs_wall_hots')||'{}')||{}}catch(e){return{}}
+    }
+    function saveWallHotMap(map){
+      try{
+        var keys=Object.keys(map||{});
+        if(keys.length>400){
+          keys.sort(function(a,b){return Number((map[a]&&map[a].at)||0)-Number((map[b]&&map[b].at)||0)});
+          keys.slice(0,keys.length-320).forEach(function(k){delete map[k]});
+        }
+        localStorage.setItem('rs_wall_hots',JSON.stringify(map||{}));
+      }catch(e){}
+    }
+    function parseHotTag(tags){
+      tags=tags||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      if(!Array.isArray(tags))return 0;
+      for(var i=0;i<tags.length;i++){
+        var m=String(tags[i]||'').match(/^hot:(\d+)$/i);
+        if(m) return Number(m[1])||0;
+      }
+      return 0;
+    }
+    function withHotTag(tags, n){
+      tags=Array.isArray(tags)?tags.slice():[];
+      tags=tags.filter(function(t){return !/^hot:\d+$/i.test(String(t||''))});
+      n=Math.max(0, Number(n)||0);
+      if(n>0) tags.push('hot:'+n);
+      return tags;
+    }
+    function postHotCount(p){
+      if(!p)return 0;
+      var fromTag=parseHotTag(p.tags);
+      var loc=0;
+      try{loc=Number((loadWallHotMap()[String(p.id)]||{}).n)||0}catch(e){}
+      return Math.max(Number(p.hotCount)||0, fromTag, loc);
+    }
+    var BRAND_NEW_MS=2*60*60*1000; // 2h — brand-new publishes stay first for everyone
+    function isBrandNewPost(p, graceMs){
+      graceMs=graceMs!=null?Number(graceMs):BRAND_NEW_MS;
+      var c=Number(p&&p.created||0)||0;
+      if(!c) return false;
+      var age=Date.now()-c;
+      return age>=-60000 && age<graceMs;
+    }
+    function pinBrandNewFirst(list, graceMs){
+      // Universal: any client pins posts by created time (not localStorage).
+      list=(list||[]).slice();
+      var fresh=[], rest=[];
+      list.forEach(function(p){
+        if(isBrandNewPost(p, graceMs)) fresh.push(p);
+        else rest.push(p);
+      });
+      fresh.sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
+      return fresh.concat(rest);
+    }
+    window.isBrandNewPost=isBrandNewPost;
+    window.pinBrandNewFirst=pinBrandNewFirst;
+    function wallRankScore(p){
+      // Balance: fresh posts stay near the top, Hot lifts without burying newcomers,
+      // and older engaged posts don't die in oblivion.
+      var now=Date.now();
+      var created=Number(p&&p.created||0)||now;
+      var ageH=Math.max(0,(now-created)/3600000);
+      var hot=postHotCount(p);
+      // Diminishing Hot lift (cap ~2.5 days) so mega-Hot can't own the wall forever
+      var hotBoost=Math.min(60, hot*7 + Math.log10(1+hot)*10) * 3600 * 1000;
+      // New-post grace: first ~36h get an extra push so they aren't buried
+      var freshBoost=Math.max(0, 36-ageH) * 0.55 * 3600 * 1000;
+      // Brand-new window (~2h): huge lift so every user sees fresh publishes first
+      if(ageH<2) freshBoost += (2-ageH) * 8 * 3600 * 1000;
+      // Soft longevity from likes/views/Hot so older posts still surface
+      var eng=(Number(p.likes||0)||0) + (Number(p.views||0)||0)/25 + hot*2 + (Number(p.commentCount||p.comments||0)||0)*2;
+      var engBoost=Math.min(30, Math.log10(1+eng)*12) * 3600 * 1000;
+      // Mild age decay after 10 days so truly abandoned posts drift down
+      var agePenalty=ageH>240 ? Math.min(48,(ageH-240)*0.08)*3600*1000 : 0;
+      return created + hotBoost + freshBoost + engBoost - agePenalty;
+    }
+    function iAlreadyHotted(id){
+      try{
+        var u=(currentUser&&currentUser.name)||'guest';
+        var m=JSON.parse(localStorage.getItem('rs_hot_votes')||'{}')||{};
+        var at=Number(m[u+'|'+String(id)]||0)||0;
+        return at && (Date.now()-at)<12*3600*1000;
+      }catch(e){return false}
+    }
+    function markIHotted(id){
+      try{
+        var u=(currentUser&&currentUser.name)||'guest';
+        var m=JSON.parse(localStorage.getItem('rs_hot_votes')||'{}')||{};
+        m[u+'|'+String(id)]=Date.now();
+        var keys=Object.keys(m);
+        if(keys.length>250){
+          keys.sort(function(a,b){return Number(m[a])-Number(m[b])});
+          keys.slice(0,keys.length-200).forEach(function(k){delete m[k]});
+        }
+        localStorage.setItem('rs_hot_votes',JSON.stringify(m));
+      }catch(e){}
+    }
+    function clearIHotted(id){
+      try{
+        var u=(currentUser&&currentUser.name)||'guest';
+        var m=JSON.parse(localStorage.getItem('rs_hot_votes')||'{}')||{};
+        delete m[u+'|'+String(id)];
+        localStorage.setItem('rs_hot_votes',JSON.stringify(m));
+      }catch(e){}
+    }
+    function paintHotDom(id, next, mineOn){
+      id=String(id||'');
+      next=Math.max(0, Number(next)||0);
+      mineOn=!!mineOn;
+      var escId=id.replace(/"/g,'');
+      try{
+        document.querySelectorAll('[data-hot-id="'+escId+'"]').forEach(function(el){
+          el.textContent=String(next);
+        });
+      }catch(e){}
+      try{
+        document.querySelectorAll(
+          '.nf-compact-acts .btn-hot[data-nf-id="'+escId+'"],'+
+          '[data-pid="'+escId+'"] .nf-compact-acts .btn-hot,'+
+          '[data-normal-post-id="'+escId+'"] .nf-compact-acts .btn-hot'
+        ).forEach(function(b){
+          b.classList.toggle('on', mineOn);
+          b.disabled=false;
+          b.setAttribute('aria-pressed', mineOn?'true':'false');
+          b.innerHTML='🔥 <span data-hot-id="'+escId+'">'+next+'</span>';
+        });
+      }catch(e){}
+    }
+    async function hotBumpWall(id, opts){
+      opts=opts||{};
+      id=String(id||'');
+      if(!id)return;
+      var nowHotLock=Date.now();
+      window.__hotLock=window.__hotLock||{};
+      if(window.__hotLock[id] && nowHotLock-window.__hotLock[id]<700) return;
+      window.__hotLock[id]=nowHotLock;
+      // Guests and logged-in users can Hot — device key limits one active vote / 12h.
+      // ALL POSTS compact row may pass allowToggle to deactivate the same user's Hot.
+      if(iAlreadyHotted(id)){
+        if(!opts.allowToggle){toast('Already marked Hot');return}
+        var pOff=null;
+        try{pOff=(normalFeedPosts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+        if(!pOff) try{pOff=(posts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+        if(!pOff) try{pOff=(window.__videoCache||[]).find(function(x){return String(x.id)===id})}catch(e){}
+        if(!pOff) try{pOff=typeof findPostAnywhere==='function'?findPostAnywhere(id):null}catch(e){}
+        if(!pOff){toast('Post not found');return}
+        var nextOff=Math.max(0, postHotCount(pOff)-1);
+        pOff.hotCount=nextOff;
+        pOff.tags=withHotTag(pOff.tags||[], nextOff);
+        var mapOff=loadWallHotMap();
+        if(nextOff>0) mapOff[id]={n:nextOff,at:Date.now()};
+        else delete mapOff[id];
+        saveWallHotMap(mapOff);
+        clearIHotted(id);
+        try{
+          (normalFeedPosts||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=nextOff;x.tags=withHotTag(x.tags||[],nextOff)}});
+          (posts||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=nextOff;x.tags=withHotTag(x.tags||[],nextOff)}});
+          (window.__videoCache||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=nextOff;x.tags=withHotTag(x.tags||[],nextOff)}});
+        }catch(e){}
+        try{writePostCache('rs_wall_cache',normalFeedPosts)}catch(e){}
+        try{paintHotDom(id, nextOff, false)}catch(e){}
+        try{
+          var escOff=id.replace(/"/g,'');
+          document.querySelectorAll('.btn-hot[data-nf-id="'+escOff+'"],[data-pid="'+escOff+'"] .btn-hot,[data-normal-post-id="'+escOff+'"] .btn-hot,.id-archive-card[data-pid="'+escOff+'"] .btn-hot').forEach(function(b){
+            if(b.closest && b.closest('.nf-compact-acts')) return;
+            b.classList.remove('on'); b.disabled=false;
+            b.innerHTML='🔥 HOT'+(nextOff?(' · '+nextOff):'');
+          });
+        }catch(e){}
+        try{
+          var dxHotOff=document.querySelector('#detail-content .btn-hot[data-pid="'+id.replace(/"/g,'')+'"],#panel-detail .btn-hot');
+          if(dxHotOff && String(currentDetailId)===id){
+            dxHotOff.classList.remove('on'); dxHotOff.disabled=false;
+            dxHotOff.innerHTML='🔥 HOT'+(nextOff?(' · '+nextOff):'')+'<i>boost wall interaction</i>';
+          }
+        }catch(e){}
+        toast('Hot removed');
+        try{
+          if(typeof sb!=='undefined' && sb){
+            await sb.from('posts').update({tags:pOff.tags}).eq('id', isFinite(Number(id))?Number(id):id);
+          }
+        }catch(e){}
+        try{await patchCfPost(id,{tags:pOff.tags})}catch(e){}
+        return;
+      }
+      var p=null;
+      try{p=(normalFeedPosts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+      if(!p) try{p=(posts||[]).find(function(x){return String(x.id)===id})}catch(e){}
+      if(!p) try{p=(window.__videoCache||[]).find(function(x){return String(x.id)===id})}catch(e){}
+      if(!p){
+        try{
+          var rv=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
+          p=rv.find(function(x){return String(x.id)===id})||null;
+        }catch(e){}
+      }
+      if(!p) try{p=typeof findPostAnywhere==='function'?findPostAnywhere(id):null}catch(e){}
+      if(!p){toast('Post not found');return}
+      var isVideo=false;
+      try{isVideo=!!(opts.fromGoonTok || opts.skipTimer || p._kind==='video' || (typeof isVideoPost==='function' && isVideoPost(p)))}catch(e){isVideo=!!opts.fromGoonTok}
+      // Wall timeless / GoonTok videos → Hot. Active Extend timers (photos) stay Extend-only.
+      // Eligible timed game pubs → Add Time only (never Fire/Hot for the same live timer).
+      var allowHot=true;
+      try{
+        if(!opts.fromGoonTok && typeof isGameExtendFeedEligible==='function' && isGameExtendFeedEligible(p)){
+          allowHot=false;
+        }else if(opts.fromGoonTok || opts.skipTimer || isVideo){
+          allowHot=true;
+        }else if(typeof postHasActiveTimer==='function'){
+          allowHot=!postHasActiveTimer(p);
+        }else{
+          allowHot=!(Number(p.expires||0)>Date.now());
+        }
+      }catch(e){allowHot=true}
+      if(!allowHot){toast('Hot is for posts without a timer');return}
+      var next=postHotCount(p)+1;
+      p.hotCount=next;
+      p.tags=withHotTag(p.tags||[], next);
+      var map=loadWallHotMap();
+      map[id]={n:next,at:Date.now()};
+      saveWallHotMap(map);
+      markIHotted(id);
+      try{
+        (normalFeedPosts||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=next;x.tags=withHotTag(x.tags||[],next)}});
+        (posts||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=next;x.tags=withHotTag(x.tags||[],next)}});
+        (window.__videoCache||[]).forEach(function(x){if(String(x.id)===id){x.hotCount=next;x.tags=withHotTag(x.tags||[],next)}});
+        try{
+          var rv2=JSON.parse(localStorage.getItem('rs_videos')||'[]')||[];
+          var changed=false;
+          rv2.forEach(function(x){if(String(x.id)===id){x.hotCount=next;x.tags=withHotTag(x.tags||[],next);changed=true}});
+          if(changed) localStorage.setItem('rs_videos',JSON.stringify(rv2));
+        }catch(e){}
+      }catch(e){}
+      try{writePostCache('rs_wall_cache',normalFeedPosts)}catch(e){}
+      try{paintHotDom(id, next, true)}catch(e){}
+      try{
+        var escId=id.replace(/"/g,'');
+        document.querySelectorAll('.btn-hot[data-nf-id="'+escId+'"],[data-pid="'+escId+'"] .btn-hot,[data-normal-post-id="'+escId+'"] .btn-hot,.id-archive-card[data-pid="'+escId+'"] .btn-hot').forEach(function(b){
+          if(b.closest && b.closest('.nf-compact-acts')) return;
+          b.classList.add('on'); b.disabled=true;
+          b.innerHTML='🔥 HOT · '+next;
+        });
+        document.querySelectorAll('.gt-slide[data-gid="'+escId+'"] .gt-hot').forEach(function(gt){
+          gt.innerHTML='<span class="ico">🔥</span><span class="lab">HOT</span><span class="gt-hot-n">'+next+'</span>';
+          gt.setAttribute('aria-label','Hot '+next);
+        });
+      }catch(e){}
+      // Avoid full FEED re-render when toggled from compact ALL POSTS row.
+      if(!opts.fromGoonTok && !opts.allowToggle){
+        try{renderNormalFeed()}catch(e){}
+        try{if(typeof renderPosts==='function')renderPosts()}catch(e){}
+      }else if(!opts.fromGoonTok && opts.allowToggle){
+        try{
+          // Refresh foot hot chip without rebuilding EXTENDED.
+          document.querySelectorAll('[data-pid="'+id.replace(/"/g,'')+'"] .nf-stat-hot,[data-normal-post-id="'+id.replace(/"/g,'')+'"] .nf-stat-hot').forEach(function(el){
+            el.textContent='🔥 '+next;
+          });
+        }catch(e){}
+      }
+      // Keep open detail HOT button in sync immediately.
+      try{
+        var dxHot=document.querySelector('#detail-content .btn-hot[data-pid="'+id.replace(/"/g,'')+'"],#panel-detail .btn-hot');
+        if(dxHot && String(currentDetailId)===id){
+          dxHot.classList.add('on'); dxHot.disabled=true;
+          dxHot.innerHTML='🔥 HOT · '+next+'<i>boost wall interaction</i>';
+        }
+      }catch(e){}
+      toast('Hot🔥 · boosted');
+      // Persist hot:N on Supabase (public) — CF PATCH requires admin token and often fails for guests.
+      try{
+        if(typeof sb!=='undefined' && sb){
+          await sb.from('posts').update({tags:p.tags}).eq('id', isFinite(Number(id))?Number(id):id);
+        }
+      }catch(e){}
+      try{await patchCfPost(id,{tags:p.tags})}catch(e){}
+    }
+    function hotBumpGoonTok(id){
+      // GoonTok videos always allow Hot (guests + logged-in), even if a catalog timer exists.
+      return hotBumpWall(id,{allowAnon:true,fromGoonTok:true,skipTimer:true});
+    }
+    window.hotBumpWall=hotBumpWall;
+    window.hotBumpGoonTok=hotBumpGoonTok;
+    function parseConfessionQuestion(title){
+      var t=String(title||'').replace(/\s+/g,' ').trim();
+      if(!t) return '';
+      var m=t.match(/^confession\s*[·•\-–—:]\s*(.+)$/i);
+      if(m && m[1]) return String(m[1]).trim();
+      return '';
+    }
+    function normalFeedPostHtml(p){
+      // Compact ALL POSTS card — confession Q+A + Like/Hot; comments open in detail only.
+      var imgs=p.images&&p.images.length?p.images:parseImages(p.image);
+      imgs=(imgs||[]).filter(function(u){return u&&String(u).trim()&&String(u)!=='null'&&String(u)!=='undefined'});
+      var isTextOnly=false;
+      try{isTextOnly=typeof isWallTextPost==='function'?isWallTextPost(p):(!imgs.length)}catch(e){isTextOnly=!imgs.length}
+      if(isTextOnly) imgs=[];
+      var viewSrc=p;
+      try{var hit=(posts||[]).find(function(x){return String(x.id)===String(p.id)});if(hit)viewSrc=hit}catch(e){}
+      var viewLabel=displayViews((viewSrc&&viewSrc.views)||p.views||0);
+      var treatAsVideo=false;
+      var vsrc='';
+      if(imgs&&imgs.length){
+        try{treatAsVideo=typeof isVideoPost==='function'&&isVideoPost(p)}catch(e){treatAsVideo=false}
+        if(treatAsVideo){
+          try{if(typeof sanitizeVideoPostMedia==='function') sanitizeVideoPostMedia(p)}catch(e){}
+          vsrc=(imgs||[]).filter(function(u){return typeof isVideoUrl==='function'&&isVideoUrl(u)})[0]||'';
+          if(!vsrc){
+            var cand=p.media_url||p.video||'';
+            if(cand && typeof isVideoUrl==='function' && isVideoUrl(cand)) vsrc=cand;
+          }
+          vsrc=typeof publicMediaUrl==='function'?publicMediaUrl(vsrc):vsrc;
+          if(vsrc && typeof isVideoUrl==='function' && !isVideoUrl(vsrc)) vsrc='';
+        }
+      }
+      var wallEager=false;
+      try{wallEager=(Number(window.__wallCardIdx)||0)<4}catch(e){wallEager=false}
+      var media='';
+      if(!isTextOnly && imgs && imgs.length){
+        var thumbSrc='';
+        var playOverlay='';
+        if(treatAsVideo && vsrc){
+          thumbSrc=typeof videoPosterOf==='function'?videoPosterOf(p,vsrc):(p.poster||p.thumb_url||'');
+          if(!thumbSrc){
+            // Prefer a non-video image frame if present; else leave empty poster shell.
+            for(var ti=0;ti<imgs.length;ti++){
+              if(typeof isVideoUrl==='function'&&isVideoUrl(imgs[ti])) continue;
+              thumbSrc=imgs[ti]; break;
+            }
+          }
+          playOverlay='<span class="nf-compact-play" aria-hidden="true">▶</span>';
+        }else{
+          thumbSrc=imgs[0];
+        }
+        thumbSrc=thumbSrc?(typeof publicMediaUrl==='function'?publicMediaUrl(thumbSrc):(typeof feedThumb==='function'?feedThumb(thumbSrc,380):thumbSrc)):'';
+        var imgHtml='';
+        if(thumbSrc){
+          imgHtml=typeof wallImageHtml==='function'
+            ? wallImageHtml(thumbSrc,{orig:imgs[0]||thumbSrc,alt:p.title||('Post '+p.id),lazy:!wallEager,priority:wallEager?'high':'',className:'nf-compact-thumb'})
+            : '<img class="nf-media-img" src="'+esc(thumbSrc)+'" data-orig="'+esc(imgs[0]||thumbSrc)+'" loading="'+(wallEager?'eager':'lazy')+'" decoding="async" alt="" onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"/>';
+        }else{
+          imgHtml='<span class="nf-compact-thumb-ph" aria-hidden="true"></span>';
+        }
+        var moreBadge=(!treatAsVideo && imgs.length>1)
+          ? '<span class="nf-compact-more">+'+Math.min(99, imgs.length-1)+'</span>'
+          : '';
+        media='<div class="normal-feed-post-media nf-compact-media'+(treatAsVideo?' is-video':'')+'">'
+          +'<div class="normal-feed-view-badge"><span class="eye">👁</span><span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+esc(String(viewLabel))+'</span></div>'
+          +imgHtml
+          +playOverlay
+          +moreBadge
+          +'</div>';
+      }
+      var safeTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
+      var safeDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||'');
+      // Preview-only truncation — full text opens in detail.
+      function previewClamp(s, max){
+        s=String(s||'').replace(/\s+/g,' ').trim();
+        if(!s) return '';
+        if(s.length<=max) return s;
+        return s.slice(0, Math.max(0, max-1)).replace(/\s+\S*$/,'')+'…';
+      }
+      var titleLine='';
+      var body='';
+      if(isTextOnly){
+        var confQ=parseConfessionQuestion(safeTitle);
+        var confA=String(safeDesc||'').trim();
+        if(!confA && !confQ) confA=String(safeTitle||'Confession').trim();
+        body='<div class="nf-confession-block">'
+          +'<div class="nf-confession-label">CONFESSION</div>'
+          +(confQ?'<div class="nf-confession-q">'+esc(previewClamp(confQ, 140))+'</div>':'')
+          +'<div class="normal-feed-post-text nf-confession-text nf-confession-a nf-compact-text">'
+          +(confQ?'<span class="nf-confession-a-lab">Answer</span>':'')
+          +esc(previewClamp(confA||'…', confQ?160:200))
+          +'</div></div>';
+      }else{
+        if(safeTitle && String(safeTitle).toLowerCase()!=='photo' && String(safeTitle).toLowerCase()!=='status' && String(safeTitle).toLowerCase()!=='wall post'){
+          titleLine='<div class="normal-feed-post-title nf-compact-title">'+esc(previewClamp(safeTitle, 72))+'</div>';
+        }
+        if(safeDesc){
+          body='<div class="normal-feed-post-text nf-compact-text">'+esc(previewClamp(safeDesc, 110))+'</div>';
+        }
+        if(!body && !media && !titleLine){
+          body='<div class="normal-feed-post-text nf-compact-text">'+esc(previewClamp(safeTitle||'Post', 110))+'</div>';
+        }
+      }
+      var clickable=userClickable(p.user);
+      var userShown=typeof shortDisplayUser==='function'?shortDisplayUser(p.user):String(p.user||'');
+      var userName=clickable
+        ? '<span class="normal-feed-post-user" style="cursor:pointer" onclick="event.preventDefault();event.stopPropagation();openUser(\''+String(p.user).replace(/'/g,'')+'\')">@'+esc(userShown)+'</span>'
+        : '<span class="normal-feed-post-user">@'+esc(userShown)+'</span>';
+      var pid=esc(String(p.id));
+      // Game badge as its own chip (not nested in username) so compact Wall grids cannot clip it.
+      var gameBadge='';
+      try{gameBadge=typeof gameOriginBadgeHtml==='function'?gameOriginBadgeHtml(p)||'':''}catch(e){gameBadge=''}
+      var kindBadge='';
+      try{
+        if(!gameBadge && typeof wallCategoryBadgeHtml==='function') kindBadge=wallCategoryBadgeHtml(p)||'';
+      }catch(e){}
+      var timeless=isTimelessWallPost(p);
+      var hotN=postHotCount(p);
+      var alreadyHot=false;
+      try{alreadyHot=typeof iAlreadyHotted==='function'&&iAlreadyHotted(p.id)}catch(e){}
+      var isGameCard=false;
+      try{isGameCard=typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}catch(e){isGameCard=false}
+      if(!isGameCard){
+        try{isGameCard=typeof isRouletteWallPost==='function'&&isRouletteWallPost(p)}catch(e2){isGameCard=false}
+      }
+      var wallExtAmtChip=(typeof postExtendMinutes==='function'?postExtendMinutes(p):(Number(p.extendAmount)||360));
+      var timerChip='';
+      if(!timeless){
+        var rem=Number(p.expires||0)-Date.now();
+        if(rem>0 && typeof fmt==='function'){
+          // class "timer" + data-exp so updateTimers / extend sync tick WALL the same as Feed.
+          timerChip='<span class="nf-timer-chip timer" data-exp="'+Number(p.expires)+'">⏱ <span class="t-val">'+esc(fmt(rem))+'</span></span>';
+        }
+      }else if(isGameCard){
+        // Game pubs never show Hot — surface the selected Extend amount instead.
+        timerChip='<span class="nf-timer-chip">⏱ +'+esc(typeof fmtMin==='function'?fmtMin(wallExtAmtChip):((wallExtAmtChip||360)+'m'))+'</span>';
+      }else if(hotN>0){
+        timerChip='<span class="nf-hot-chip">🔥 '+hotN+'</span>';
+      }
+      var tierBadge='';
+      try{
+        var tier=typeof postDeletionTier==='function'?postDeletionTier(p):'';
+        if(tier==='deletable') tierBadge='<span class="del-tier-badge nf-tier-compact" style="background:#14532d;color:#bbf7d0">Deletable</span>';
+        else if(tier==='locked') tierBadge='<span class="del-tier-badge nf-tier-compact" style="background:#7c2d12;color:#fdba74">Locked</span>';
+        else if(tier==='permanent') tierBadge='<span class="del-tier-badge nf-tier-compact" style="background:#7f1d1d;color:#fecaca">Permanent</span>';
+      }catch(e){}
+      var likesN=Number(p.likes||0)||0;
+      var cmtN=Number(p.commentCount||p.comments||p.comments_count||0)||0;
+      var likedMine=false;
+      try{likedMine=!!getMyReaction(p)}catch(e){}
+      // Text/confession cards keep a views foot; media thumbs already show the view badge.
+      // Like/Hot counts live on the compact action row; comments open in detail.
+      // Game pubs + timed posts → Add Time (Extend). Games never use Fire/Hot here.
+      var wallShowExtend=false;
+      try{wallShowExtend=!!isGameCard || (typeof postShowsExtendAction==='function'&&postShowsExtendAction(p))}catch(e){wallShowExtend=!!isGameCard}
+      var alreadyExtCd=0;
+      try{alreadyExtCd=typeof getLocalExtendCooldown==='function'?getLocalExtendCooldown(p.id):0}catch(e){alreadyExtCd=0}
+      var alreadyExt=alreadyExtCd>0;
+      var wallExtAmt=(typeof postExtendMinutes==='function'?postExtendMinutes(p):(Number(p.extendAmount)||360));
+      var wallMidAct=wallShowExtend
+        ? ('<button type="button" class="btn btn-extend nf-compact-act'+(alreadyExt?' is-cooling':'')+'" data-nf-act="extend" data-nf-id="'+pid+'" data-pid="'+pid+'" '+(alreadyExt?'disabled aria-disabled="true"':'')+' aria-label="Add Time" onclick="event.preventDefault();event.stopPropagation();window.__blockFeedTap=Date.now()+800;window.__suppressDetailOpen=Date.now()+800;window.__suppressModalClose=Date.now()+900;openExtend('+jsId(p.id)+')">'
+          +(alreadyExt?('⏱ '+fmtExtendCountdown(alreadyExtCd)):('⏱ +'+fmtMin(wallExtAmt)))+'</button>')
+        : ('<button type="button" class="btn btn-hot nf-compact-act'+(alreadyHot?' on':'')+'" data-nf-id="'+pid+'" data-nf-compact-hot="1" aria-label="Hot" aria-pressed="'+(alreadyHot?'true':'false')+'">'
+          +'🔥 <span data-hot-id="'+pid+'">'+hotN+'</span></button>');
+      var foot=isTextOnly
+        ? ('<div class="normal-feed-post-stats nf-compact-foot" aria-label="Post stats">'
+          +'<span class="nf-stat-views">👁 '+esc(String(viewLabel))+'</span>'
+          +'</div>')
+        : '';
+      // Comment opens only inside post detail — omit the feed Comment control.
+      var acts='<div class="nf-compact-acts" role="group" aria-label="Post interactions">'
+        +'<button type="button" class="btn btn-like nf-compact-act'+(likedMine?' on liked':'')+'" data-pid="'+pid+'" aria-label="Like" aria-pressed="'+(likedMine?'true':'false')+'">'
+        +'❤️ <span data-likes-id="'+pid+'">'+likesN+'</span></button>'
+        +wallMidAct
+        +'</div>';
+      var idPeaClass=' nf-compact-card';
+      try{
+        if(typeof isPeaPost==='function'&&isPeaPost(p)) idPeaClass+=' nf-pea-card';
+        else if(typeof isIdPost==='function'&&isIdPost(p)) idPeaClass+=' nf-id-card';
+        else if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
+          idPeaClass+=(String(p.title||'').toLowerCase().indexOf('pea')>=0)?' nf-pea-card':' nf-id-card';
+        }
+      }catch(e){}
+      if(isTextOnly) idPeaClass+=' nf-confession-card';
+      else if(media) idPeaClass+=' nf-photo-card';
+      var avOpen=clickable
+        ? 'onclick="event.preventDefault();event.stopPropagation();openUser(\''+String(p.user).replace(/'/g,'')+'\')"'
+        : '';
+      // Entire card opens detail via openCardFromEvent (article.normal-feed-post).
+      // Do not set data-nf-act on the article — that would steal avatar/profile taps.
+      // Game badge sits in the head end (top-right) so compact 2-col Wall cards cannot clip it.
+      var wallHeadEnd=(gameBadge||timerChip)
+        ? ('<div class="nf-head-end">'+(gameBadge||'')+(timerChip||'')+'</div>')
+        : '';
+      return '<article class="normal-feed-post'+idPeaClass+'" data-pid="'+pid+'" data-normal-post-id="'+pid+'" role="button" tabindex="0" aria-label="Open publication">'
+        +'<div class="normal-feed-post-head"><div class="av" style="cursor:pointer" '+avOpen+'>'+avatarHtml(p.user)+'</div>'
+        +'<div class="normal-feed-post-meta" style="flex:1">'+userName+kindBadge+tierBadge+'<div class="normal-feed-post-time">'+ago(p.created)+'</div></div>'
+        +wallHeadEnd+'</div>'
+        +(media||'')
+        +'<div class="normal-feed-post-body">'+(titleLine||'')+(body||'')+'</div>'
+        +foot
+        +acts
+        +'</article>';
+    }
+
+    function interactionScore(p){
+      return (Number(p.likes||0)||0) + (Number(p.views||0)||0) + (Number(p.commentCount||p.comments||0)||0) + (Number(p.extensions||0)||0)*2;
+    }
+    function isPeaOrIdPost(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      // Bare tag "id" matches older Publish ID rows (same as loadIdArchive).
+      if(tg.indexOf('generated_pea')>=0||tg.indexOf('pea')>=0||tg.indexOf('generated_id')>=0||tg.indexOf('idcard')>=0||tg.indexOf('id')>=0)return true;
+      var title=String(p.title||'').toLowerCase();
+      return title.indexOf('published pea')>=0||title.indexOf('published id')>=0||title==='pea'||title.indexOf('pea ')===0||title==='id'||title.indexOf('id card')>=0;
+    }
+    function isPeaPost(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('generated_pea')>=0||tg.indexOf('pea')>=0) return true;
+      var title=String(p.title||'').toLowerCase();
+      return title.indexOf('published pea')>=0||title==='pea'||title.indexOf('pea ')===0;
+    }
+    function isIdPost(p){
+      if(!p)return false;
+      if(isPeaPost(p)) return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      // generated_id / idcard / bare "id" — older publishes often used only "id".
+      if(tg.indexOf('generated_id')>=0||tg.indexOf('idcard')>=0||tg.indexOf('id')>=0) return true;
+      var title=String(p.title||'').toLowerCase();
+      return title.indexOf('published id')>=0||title.indexOf('id card')>=0||title==='id';
+    }
+    window.isPeaPost=isPeaPost;
+    window.isIdPost=isIdPost;
+    function wallDayKey(){
+      var d=new Date();
+      return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    }
+    function pickWallHot(list){
+      var weekAgo=Date.now()-7*24*60*60*1000;
+      var pool=(list||[]).filter(function(p){
+        if(!p||p.id==null)return false;
+        if(typeof isDeletedId==='function'&&isDeletedId(p.id))return false;
+        if(typeof isVideoPost==='function'&&isVideoPost(p))return false;
+        var imgs=p.images&&p.images.length?p.images:(p.image?[p.image]:[]);
+        if(!imgs.length)return false;
+        var created=Number(p.created||0)||0;
+        // Prefer recent + interacted posts; keep PEA/ID eligible
+        if(interactionScore(p)>0) return true;
+        if(isPeaOrIdPost(p) && created>=weekAgo) return true;
+        return false;
+      }).sort(function(a,b){
+        var sb=interactionScore(b), sa=interactionScore(a);
+        if(sb!==sa) return sb-sa;
+        return (Number(b.created||0)||0)-(Number(a.created||0)||0);
+      });
+      if(pool.length<3){
+        var more=(list||[]).filter(function(p){
+          if(!p||p.id==null)return false;
+          if(typeof isDeletedId==='function'&&isDeletedId(p.id))return false;
+          var imgs=p.images&&p.images.length?p.images:(p.image?[p.image]:[]);
+          return imgs.length>0 && !pool.some(function(x){return String(x.id)===String(p.id)});
+        }).sort(function(a,b){return (Number(b.created||0)||0)-(Number(a.created||0)||0)});
+        pool=pool.concat(more);
+      }
+      return pool.slice(0,3);
+    }
+    function pickWallRandom(list, excludeIds, n){
+      n=n||3;
+      excludeIds=excludeIds||[];
+      var ex={};
+      excludeIds.forEach(function(id){ex[String(id)]=1});
+      var pool=(list||[]).filter(function(p){
+        if(!p||p.id==null)return false;
+        if(ex[String(p.id)])return false;
+        if(typeof isDeletedId==='function'&&isDeletedId(p.id))return false;
+        if(typeof isVideoPost==='function'&&isVideoPost(p))return false;
+        var imgs=p.images&&p.images.length?p.images:(p.image?[p.image]:[]);
+        return imgs.length>0;
+      });
+      // Day-seeded shuffle so the random 3 stay stable until tomorrow, then rotate
+      var seed=0;
+      try{
+        var key=wallDayKey();
+        for(var i=0;i<key.length;i++) seed=(seed*31+key.charCodeAt(i))>>>0;
+      }catch(e){seed=Date.now()>>>0}
+      var arr=pool.slice();
+      for(var j=arr.length-1;j>0;j--){
+        seed=(seed*1103515245+12345)>>>0;
+        var k=seed%(j+1);
+        var tmp=arr[j];arr[j]=arr[k];arr[k]=tmp;
+      }
+      return arr.slice(0,n);
+    }
+    function stopWallHotRotation(){
+      try{if(window.__wallHotRot){clearInterval(window.__wallHotRot);window.__wallHotRot=null}}catch(e){}
+      try{if(window.__wallHotRefresh){clearInterval(window.__wallHotRefresh);window.__wallHotRefresh=null}}catch(e){}
+    }
+    function startWallHotRotation(){
+      stopWallHotRotation();
+      window.__wallHotIdx=0;
+      window.__wallHotRot=setInterval(function(){
+        try{
+          var panel=document.getElementById('panel-wall');
+          if(!panel||!panel.classList.contains('active'))return;
+          var car=document.getElementById('wall-hot-carousel');
+          if(!car)return;
+          var slides=car.querySelectorAll('.feat-slide');
+          if(slides.length<2)return;
+          window.__wallHotIdx=((window.__wallHotIdx||0)+1)%slides.length;
+          var w=car.clientWidth||1;
+          car.scrollTo({left:window.__wallHotIdx*w,behavior:'smooth'});
+          var box=document.getElementById('wall-hot-slot');
+          if(box) box.querySelectorAll('.feat-dot').forEach(function(d,n){d.classList.toggle('on',n===window.__wallHotIdx)});
+        }catch(e){}
+      },4800);
+      window.__wallHotRefresh=setInterval(function(){
+        try{
+          var panel=document.getElementById('panel-wall');
+          if(!panel||!panel.classList.contains('active'))return;
+          renderWallHot();
+        }catch(e){}
+      },45000);
+    }
+    function renderWallHot(){
+      var box=document.getElementById('wall-hot-slot');
+      if(!box)return;
+      // MOST INTERACTIONS / top-3 carousel removed by request — keep only daily random 3
+      try{stopWallHotRotation()}catch(e){}
+      var pool=[];
+      try{
+        var seen={};
+        [(normalFeedPosts||[]),(posts||[]),(window.__videoCache||[])].forEach(function(arr){
+          (arr||[]).forEach(function(p){
+            if(!p||p.id==null)return;
+            var k=String(p.id);
+            if(seen[k])return;
+            seen[k]=1;
+            pool.push(p);
+          });
+        });
+      }catch(e){pool=normalFeedPosts||[]}
+      var rand=pickWallRandom(pool, [], 3);
+      if(!rand.length){box.innerHTML='';return}
+      var sig=rand.map(function(p){return String(p.id)}).join(',');
+      if(box.getAttribute('data-day-sig')===sig && box.querySelector('.wall-day-photo')) return;
+      box.setAttribute('data-day-sig', sig);
+      box.classList.add('wall-day-photos');
+      box.innerHTML='<div class="wall-day-photos-label">PHOTOS OF THE DAY · RANDOM 3 · changes daily</div>'
+        +'<div class="wall-day-photos-grid">'
+        +rand.map(function(p){
+          var imgs=p.images&&p.images.length?p.images:parseImages(p.image||'');
+          var src=imgs[0]||p.thumb_url||p.poster||'';
+          var thumb='';
+          if(src && typeof isVideoUrl==='function' && isVideoUrl(src)){
+            var poster=p.poster||p.thumb_url||'';
+            if(poster && !(typeof isVideoUrl==='function' && isVideoUrl(poster))) src=poster;
+          }
+          if(src){
+            thumb=typeof wallImageHtml==='function'
+              ? wallImageHtml(feedThumb(src,280),{lazy:false,alt:String(p.user||''),className:'wall-day-thumb'})
+              :('<img src="'+esc(feedThumb(src,280))+'" data-orig="'+esc(publicMediaUrl(src))+'" alt="" decoding="async" loading="eager" onerror="window.__nfImgRetry&&window.__nfImgRetry(this)"/>');
+          }else{
+            thumb='<div class="wall-day-ph" aria-hidden="true"></div>';
+          }
+          return '<button type="button" class="wall-day-photo" onclick="openDetail(\''+String(p.id).replace(/'/g,'')+'\')">'
+            +thumb
+            +'<div class="wall-day-photo-meta">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user||''):(p.user||''))+'</div>'
+            +'</button>';
+        }).join('')
+        +'</div>';
+    }
+    var wallFilter=(function(){
+      try{
+        // Deep link wins over localStorage so refresh on /wall/games stays on Games.
+        try{
+          var pathParts=String((location.pathname||'/').replace(/\/+$/,'')||'/').split('/').filter(Boolean);
+          if(pathParts[0]==='index.html') pathParts=pathParts.slice(1);
+          var root=String(pathParts[0]||'').toLowerCase();
+          if(root==='wall'||root==='normal'||root==='thewall'){
+            var sub=pathParts[1]?String(pathParts[1]):'';
+            var fromUrl=typeof wallFilterFromPathSlug==='function'?wallFilterFromPathSlug(sub):(function(s){
+              s=String(s||'').toLowerCase();
+              if(!s||s==='all') return 'all';
+              if(s==='games'||s==='tasks'||s==='roulette') return 'tasks';
+              if(s==='posts'||s==='post'||s==='normal') return 'normal';
+              if(s==='id-pea'||s==='id_pea'||s==='id'||s==='pea') return 'id_pea';
+              if(s==='confessions'||s==='confession'||s==='text'||s==='texts') return 'text';
+              if(s==='prints'||s==='print') return 'prints';
+              if(s==='videos'||s==='video') return 'videos';
+              return '';
+            })(sub);
+            if(fromUrl){
+              localStorage.setItem('rs_wall_filter',fromUrl);
+              return fromUrl;
+            }
+          }
+        }catch(eUrlFilt){}
+        // One-time: land everyone on the unified community feed.
+        if(!localStorage.getItem('rs_wall_unified_v1')){
+          localStorage.setItem('rs_wall_filter','all');
+          localStorage.setItem('rs_wall_unified_v1','1');
+        }
+        // v2 primary chips: All / Posts / Games / Extended
+        if(!localStorage.getItem('rs_wall_filters_v2')){
+          localStorage.setItem('rs_wall_filters_v2','1');
+          localStorage.setItem('rs_wall_filter','all');
+        }
+        // v3: ALL · GAMES · ID · PEA · REGULAR POSTS (+ timed chip later removed in v6)
+        if(!localStorage.getItem('rs_wall_filters_v3')){
+          localStorage.setItem('rs_wall_filters_v3','1');
+          localStorage.setItem('rs_wall_filter','all');
+        }
+        // v4: unify ID + PEA into one chip (ID / PEA). Preserve content; remap old keys.
+        if(!localStorage.getItem('rs_wall_filters_v4')){
+          localStorage.setItem('rs_wall_filters_v4','1');
+          try{
+            var prevF=localStorage.getItem('rs_wall_filter')||'';
+            if(prevF==='id'||prevF==='pea') localStorage.setItem('rs_wall_filter','id_pea');
+          }catch(eV4){}
+        }
+        // v5: restore Text subsection as CONFESSIONS (same filter key `text`).
+        if(!localStorage.getItem('rs_wall_filters_v5')){
+          localStorage.setItem('rs_wall_filters_v5','1');
+        }
+        // v6: drop TIMED POSTS chip — Extended exposures only live on Feed → EXTENDED.
+        if(!localStorage.getItem('rs_wall_filters_v6')){
+          localStorage.setItem('rs_wall_filters_v6','1');
+          try{
+            var prevTimed=localStorage.getItem('rs_wall_filter')||'';
+            if(prevTimed==='timed'||prevTimed==='extend'||prevTimed==='extended'||prevTimed==='timed_posts'||prevTimed==='extend_post'){
+              localStorage.setItem('rs_wall_filter','all');
+            }
+          }catch(eV6){}
+        }
+        var f=localStorage.getItem('rs_wall_filter')||'all';
+        if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
+        // Timed / Extended chip removed — remap legacy keys to All (discover).
+        if(f==='extend'||f==='extend_post'||f==='extended'||f==='timed_posts'||f==='timed') f='all';
+        // Games = former Tasks / Roulette proofs.
+        if(f==='roulette'||f==='games') f='tasks';
+        // Legacy separate ID / PEA chips → unified filter (no content migration).
+        if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
+        // CONFESSIONS = former TEXTS subsection (keep key `text` for storage compatibility).
+        if(f==='confessions'||f==='confession'||f==='texts') f='text';
+        if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
+        if(f==='print'||f==='prints_in_public'||f==='print_public') f='prints';
+        // Secondary destinations moved to Explore — collapse to All.
+        if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
+        if(['all','tasks','id_pea','normal','text','videos','prints'].indexOf(f)<0) f='all';
+        localStorage.setItem('rs_wall_filter',f);
+        return f;
+      }catch(e){return'all'}
+    })();
+    var wallSortMode=(function(){
+      try{
+        var m=localStorage.getItem('rs_wall_sort_'+wallFilter)||'recent';
+        if(m!=='recent'&&m!=='interaction') m='recent';
+        return m;
+      }catch(e){return'recent'}
+    })();
+    function setWallSort(mode){
+      mode=String(mode||'recent');
+      if(mode!=='interaction') mode='recent';
+      wallSortMode=mode;
+      try{localStorage.setItem('rs_wall_sort_'+wallFilter, mode)}catch(e){}
+      syncWallSortChips();
+      window.__wallVisible=12;
+      window.__wallPaintSig='';
+      window.__wallPaintIds='';
+      try{cancelFeedScrollRestore()}catch(e){}
+      renderNormalFeed({force:true});
+    }
+    window.setWallSort=setWallSort;
+    function syncWallSortChips(){
+      document.querySelectorAll('#wall-sort-bar .wall-sort-chip').forEach(function(b){
+        var on=b.getAttribute('data-wall-sort')===wallSortMode;
+        b.classList.toggle('on',on);
+        b.setAttribute('aria-pressed',on?'true':'false');
+      });
+    }
+    function setWallFilter(f, opts){
+      opts=opts||{};
+      f=String(f||'all');
+      // Primary All Posts chips: ALL / GAMES / POSTS / ID / PEA / CONFESSIONS / PRINTS
+      // (Timed/Extended exposures stay on Feed → EXTENDED — no TIMED chip here.)
+      // POSTS = former REGULAR POSTS (filter key remains `normal`).
+      // VIDEOS = sub-view under POSTS (banner button — not a primary chip).
+      // Share links: /wall · /wall/games · /wall/posts · /wall/id-pea · /wall/confessions · /wall/prints · /wall/videos
+      var allowed=['all','tasks','id_pea','normal','text','videos','prints'];
+      if(f==='post'||f==='posts'||f==='regular'||f==='regular_posts') f='normal';
+      if(f==='extend' || f==='extend_post' || f==='extended' || f==='timed_posts' || f==='timed') f='all';
+      if(f==='roulette'||f==='games') f='tasks';
+      // Legacy separate ID / PEA (and old combined "generated") → unified chip.
+      if(f==='id'||f==='pea'||f==='generated'||f==='idpea'||f==='ids_pea') f='id_pea';
+      // CONFESSIONS = former TEXTS (filter key remains `text`).
+      if(f==='confessions'||f==='confession'||f==='texts') f='text';
+      if(f==='video'||f==='wall_videos'||f==='wall_video') f='videos';
+      if(f==='print'||f==='prints_in_public'||f==='print_public') f='prints';
+      if(['trending','following','new','foryou','moment','dominants'].indexOf(f)>=0) f='all';
+      if(allowed.indexOf(f)<0) f='all';
+      wallFilter=f;
+      // Category chips (ID/PEA/…) must not keep a stuck Explore topic filter.
+      // Topics only apply on ALL (openTopicInAllPosts sets filter=all + topic).
+      if(f!=='all' && window.__wallTopicFilter){
+        window.__wallTopicFilter='';
+        try{syncWallTopicActiveUi()}catch(e){}
+      }
+      // Spec: every category defaults to Most Recent when opened; user can switch after.
+      wallSortMode='recent';
+      try{localStorage.setItem('rs_wall_sort_'+f,'recent')}catch(e){}
+      try{localStorage.setItem('rs_wall_filter',f)}catch(e){}
+      // Keep the address bar on the active Wall section so refresh does not jump away.
+      try{
+        if(!opts.skipRoute && typeof syncWallFilterRoute==='function'){
+          syncWallFilterRoute(f,{replace:!!opts.replace});
+        }
+      }catch(eRoute){}
+      syncWallFilterChips();
+      syncWallSortChips();
+      try{
+        var box=document.getElementById('explore-normal-posts');
+        if(box){
+          box.classList.toggle('wall-ids-mode', f==='id_pea');
+          box.classList.toggle('wall-text-mode', f==='text');
+          box.classList.toggle('wall-roulette-mode', f==='tasks');
+          box.classList.toggle('wall-tasks-mode', f==='tasks');
+        }
+        var wrap=document.getElementById('explore-normal-wrap');
+        if(wrap) wrap.classList.remove('wall-dominants-mode');
+        var soon=document.getElementById('wall-dominants-soon');
+        if(soon){soon.hidden=true;soon.classList.remove('is-on')}
+        var cta=document.getElementById('wall-tasks-cta')||document.getElementById('wall-roulette-cta');
+        if(cta){
+          if(f==='tasks'){cta.style.display='block';cta.classList.add('is-on')}
+          else{cta.style.display='none';cta.classList.remove('is-on')}
+        }
+        var idPeaCta=document.getElementById('wall-id-pea-cta');
+        if(idPeaCta){
+          if(f==='id_pea'){idPeaCta.style.display='block';idPeaCta.classList.add('is-on')}
+          else{idPeaCta.style.display='none';idPeaCta.classList.remove('is-on')}
+        }
+        syncWallPostsIntro(f==='normal' || f==='videos');
+        syncWallConfessionsComposer(f==='text');
+        // PRINTS is its own section only — never on ALL or CONFESSIONS.
+        syncWallPrintsPublic(f==='prints');
+      }catch(e){}
+      // Instant client filter — remount this category only (do not keep previous tab cards).
+      window.__wallVisible=12;
+      window.__wallPaintSig='';
+      window.__wallPaintIds='';
+      try{cancelFeedScrollRestore()}catch(e){}
+      // Category corpora (ID/PEA, GAMES, CONFESSIONS, POSTS): if the in-memory pool only has a
+      // thin recent-window hit (often ~2 ID/PEA cards), wait for the tagged corpus
+      // before treating the section as loaded — never flash a partial category as final.
+      function countWallCategory(pred){
+        var n=0;
+        try{
+          (normalFeedPosts||[]).forEach(function(p){ if(p && pred(p)) n++; });
+        }catch(e){}
+        return n;
+      }
+      try{
+        if(f==='id_pea' && typeof ensureIdPeaWallCorpus==='function'){
+          var haveId=countWallCategory(function(p){return typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)});
+          if(haveId<8 || !window.__idPeaCorpusAt){
+            try{
+              var idBox=document.getElementById('explore-normal-posts');
+              if(idBox && haveId<2) idBox.innerHTML='<div class="normal-feed-empty">Loading…</div>';
+              else renderNormalFeed({force:true});
+            }catch(ePaintId){try{renderNormalFeed({force:true})}catch(e2){}}
+            ensureIdPeaWallCorpus({force:true}).then(function(){
+              try{
+                if(wallFilter==='id_pea'){
+                  window.__wallVisible=12;
+                  renderNormalFeed({force:true});
+                }
+              }catch(eRenId){}
+            });
+          }else{
+            renderNormalFeed({force:true});
+            ensureIdPeaWallCorpus({force:true});
+          }
+        }else if((f==='tasks'||f==='text'||f==='normal') && typeof ensureWallCategoryCorpus==='function'){
+          var pred=f==='tasks'
+            ? function(p){return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)}
+            : (f==='normal'
+              ? function(p){return typeof isWallNormalPost==='function'&&isWallNormalPost(p)}
+              : function(p){return typeof isWallTextPost==='function'&&isWallTextPost(p)});
+          var haveCat=countWallCategory(pred);
+          var stampKey=f==='tasks'?'__gamesCorpusAt':(f==='normal'?'__postsCorpusAt':'__confessCorpusAt');
+          var thin=f==='normal'?4:6;
+          if(haveCat<thin || !window[stampKey]){
+            try{
+              var catBox=document.getElementById('explore-normal-posts');
+              if(catBox && haveCat<2) catBox.innerHTML='<div class="normal-feed-empty">Loading…</div>';
+              else renderNormalFeed({force:true});
+            }catch(ePaintCat){try{renderNormalFeed({force:true})}catch(e3){}}
+            ensureWallCategoryCorpus(f,{force:true}).then(function(){
+              try{
+                if(wallFilter===f){
+                  window.__wallVisible=12;
+                  renderNormalFeed({force:true});
+                }
+              }catch(eRenCat){}
+            });
+          }else{
+            renderNormalFeed({force:true});
+            ensureWallCategoryCorpus(f,{force:true});
+          }
+        }else if(f==='videos'){
+          renderNormalFeed({force:true});
+          try{
+            if(typeof ensureWallCategoryCorpus==='function') ensureWallCategoryCorpus('normal',{force:false,keepVisible:true});
+            if(typeof fetchVideoPosts==='function'){
+              Promise.resolve(fetchVideoPosts()).then(function(){
+                try{
+                  if(wallFilter==='videos'){
+                    window.__wallRest=null;
+                    renderNormalFeed({keepVisible:true});
+                  }
+                }catch(eVidRen){}
+              }).catch(function(){});
+            }
+          }catch(eVidLoad){}
+        }else{
+          renderNormalFeed({force:true});
+          var n=(window.__lastWallListLen||0);
+          if(n<8 && typeof loadNormalFeed==='function') loadNormalFeed(true);
+        }
+      }catch(e){
+        try{renderNormalFeed({force:true})}catch(e4){}
+      }
+    }
+    window.setWallFilter=setWallFilter;
+    /**
+     * Ensure Wall has the full ID/PEA tagged corpus before/while viewing that filter.
+     * loadNormalFeed only pulls a recent window + previously capped tag queries;
+     * this pages every tag so infinite scroll can reach all records without dupes.
+     */
+    function ensureIdPeaWallCorpus(opts){
+      opts=opts||{};
+      var force=!!opts.force;
+      if(window.__idPeaCorpusLoading) return window.__idPeaCorpusLoading;
+      if(!force && window.__idPeaCorpusAt && (Date.now()-window.__idPeaCorpusAt)<60000){
+        try{if(wallFilter==='id_pea'||wallFilter==='all') renderNormalFeed({keepVisible:true})}catch(e){}
+        return Promise.resolve(normalFeedPosts||[]);
+      }
+      // Primary generated_* first so PEA is not behind legacy id/idcard pages.
+      var tags=['generated_id','generated_pea','idcard','pea','id'];
+      var primaryTags=['generated_id','generated_pea'];
+      var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+      function mergeIdPeaRows(rows, paintForce){
+        var mapped=[];
+        try{
+          mapped=(rows||[]).map(function(r){
+            if(typeof cfRowToFeed==='function') return cfRowToFeed(r);
+            return r;
+          }).filter(Boolean);
+        }catch(eMap){mapped=[]}
+        if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
+        var seen={};
+        normalFeedPosts.forEach(function(p){if(p&&p.id!=null)seen[String(p.id)]=1});
+        var added=0;
+        mapped.forEach(function(p){
+          if(!p||p.id==null)return;
+          var k=String(p.id);
+          if(seen[k]){
+            try{
+              var hit=normalFeedPosts.find(function(x){return String(x.id)===k});
+              if(hit){
+                hit.likes=Math.max(Number(hit.likes)||0, Number(p.likes)||0);
+                hit.views=Math.max(Number(hit.views)||0, Number(p.views)||0);
+                hit.hotCount=Math.max(Number(hit.hotCount)||0, Number(p.hotCount)||0);
+                if(p.tags&&p.tags.length) hit.tags=p.tags;
+              }
+            }catch(eHit){}
+            return;
+          }
+          seen[k]=1;
+          normalFeedPosts.push(p);
+          added++;
+        });
+        if(added>0 || paintForce){
+          try{
+            if(typeof pinBrandNewFirst==='function' && typeof wallRankScore==='function'){
+              normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), typeof BRAND_NEW_MS!=='undefined'?BRAND_NEW_MS:0);
+            }
+          }catch(eSort){}
+          try{if(typeof writePostCache==='function') writePostCache('rs_wall_cache',normalFeedPosts)}catch(eC){}
+          try{
+            if(wallFilter==='id_pea' || wallFilter==='all'){
+              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12 || wallFilter==='all';
+              if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
+              renderNormalFeed({force:!!paintForce && !keep && wallFilter==='id_pea', keepVisible:keep});
+            }
+          }catch(eRen){}
+        }
+        return added;
+      }
+      // Fast path: first page of primary generated_* tags paints immediately; full
+      // archive continues in the same promise so ID/PEA is not blocked by games/text.
+      window.__idPeaCorpusLoading=Promise.resolve(
+        typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(primaryTags,{cols:cols,pageSize:40,maxPages:1})
+          : []
+      ).then(function(firstRows){
+        mergeIdPeaRows(firstRows||[], !!force);
+        return typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:100,maxPages:30})
+          : [];
+      }).then(function(rows){
+        mergeIdPeaRows(rows||[], !!force);
+        window.__idPeaCorpusAt=Date.now();
+        return normalFeedPosts;
+      }).catch(function(){
+        try{window.__idPeaCorpusAt=Date.now()}catch(eAt){}
+        return normalFeedPosts||[];
+      }).finally(function(){
+        window.__idPeaCorpusLoading=null;
+      });
+      return window.__idPeaCorpusLoading;
+    }
+    window.ensureIdPeaWallCorpus=ensureIdPeaWallCorpus;
+    /**
+     * Page tagged corpora for GAMES / CONFESSIONS / POSTS so those chips are not
+     * limited to whatever happened to land in the recent Wall window. Dedupes by
+     * id into normalFeedPosts. Does not touch EXTENDED / coins / payments.
+     * Re-renders ALL (and VIDEOS) when rows arrive so first paint is never left
+     * looking complete with a thin confession/posts slice.
+     */
+    function ensureWallCategoryCorpus(kind, opts){
+      opts=opts||{};
+      kind=String(kind||'');
+      if(kind!=='tasks' && kind!=='text' && kind!=='normal') return Promise.resolve(normalFeedPosts||[]);
+      var force=!!opts.force;
+      var loadKey=kind==='tasks'?'__gamesCorpusLoading':(kind==='normal'?'__postsCorpusLoading':'__confessCorpusLoading');
+      var atKey=kind==='tasks'?'__gamesCorpusAt':(kind==='normal'?'__postsCorpusAt':'__confessCorpusAt');
+      if(window[loadKey]) return window[loadKey];
+      if(!force && window[atKey] && (Date.now()-window[atKey])<60000){
+        try{
+          if(wallFilter===kind || wallFilter==='all' || (kind==='normal' && wallFilter==='videos')){
+            renderNormalFeed({keepVisible:true});
+          }
+        }catch(e){}
+        return Promise.resolve(normalFeedPosts||[]);
+      }
+      var tags=kind==='tasks'
+        ? ['roulette','roulette_task','dice','exposure_dice','tic_tac_toe','ttt_challenge','challenge','challenge_proof','public_task','game_badge_roulette','game_badge_dice','game_badge_ttt','game_badge_challenge']
+        : (kind==='normal'
+          ? ['normal_feed','profile_gallery','profile_only']
+          : ['confession','confessions','wall_text','confession_post']);
+      var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+      var pageSize=kind==='normal'?80:100;
+      var maxPages=kind==='text'?20:(kind==='normal'?25:20);
+      window[loadKey]=Promise.resolve(
+        typeof fetchSbPostsByTagsPaged==='function'
+          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:pageSize,maxPages:maxPages})
+          : []
+      ).then(function(rows){
+        var mapped=[];
+        try{
+          mapped=(rows||[]).map(function(r){
+            if(typeof cfRowToFeed==='function') return cfRowToFeed(r);
+            return r;
+          }).filter(Boolean);
+        }catch(eMap){mapped=[]}
+        // Keep only rows that actually match this chip (tag overlap can be noisy).
+        mapped=mapped.filter(function(p){
+          if(!p) return false;
+          // Timed game proofs expire out of WALL GAMES — never keep a permanent leftover.
+          var exp=Number(p.expires||0);
+          if(exp>0 && exp<=Date.now()) return false;
+          if(kind==='tasks') return typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p);
+          if(kind==='normal') return typeof isWallNormalPost==='function'&&isWallNormalPost(p);
+          return typeof isWallTextPost==='function'&&isWallTextPost(p);
+        });
+        if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
+        var seen={};
+        normalFeedPosts.forEach(function(p){if(p&&p.id!=null)seen[String(p.id)]=1});
+        var added=0;
+        mapped.forEach(function(p){
+          if(!p||p.id==null)return;
+          var k=String(p.id);
+          if(seen[k])return;
+          seen[k]=1;
+          normalFeedPosts.push(p);
+          added++;
+        });
+        window[atKey]=Date.now();
+        if(added>0 || force){
+          try{
+            if(typeof pinBrandNewFirst==='function' && typeof wallRankScore==='function'){
+              normalFeedPosts=pinBrandNewFirst(normalFeedPosts.sort(function(a,b){return wallRankScore(b)-wallRankScore(a)}), typeof BRAND_NEW_MS!=='undefined'?BRAND_NEW_MS:0);
+            }
+          }catch(eSort){}
+          try{if(typeof writePostCache==='function') writePostCache('rs_wall_cache',normalFeedPosts)}catch(eC){}
+          try{
+            // ALWAYS refresh ALL / VIDEOS / matching chip — corpus rows used to land
+            // in memory while ALL stayed stuck on the thin recent-window paint.
+            var shouldPaint=wallFilter===kind || wallFilter==='all' || (kind==='normal' && wallFilter==='videos') || (kind==='text' && wallFilter==='all');
+            if(shouldPaint){
+              var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12 || wallFilter==='all';
+              if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
+              renderNormalFeed({force:!!force && !keep && wallFilter===kind, keepVisible:keep});
+            }
+          }catch(eRen){}
+        }
+        return normalFeedPosts;
+      }).catch(function(){
+        return normalFeedPosts||[];
+      }).finally(function(){
+        window[loadKey]=null;
+      });
+      return window[loadKey];
+    }
+    window.ensureWallCategoryCorpus=ensureWallCategoryCorpus;
+    function syncWallDominantsMode(){
+      var on=wallFilter==='dominants';
+      var wrap=document.getElementById('explore-normal-wrap');
+      if(wrap) wrap.classList.toggle('wall-dominants-mode', on);
+      var soon=document.getElementById('wall-dominants-soon');
+      if(soon){
+        soon.classList.toggle('is-on', on);
+        if(on) soon.removeAttribute('hidden');
+        else soon.setAttribute('hidden','');
+      }
+    }
+    function syncWallFilterChips(){
+      document.querySelectorAll('#wall-filter-bar .wall-filter-chip').forEach(function(b){
+        var chip=b.getAttribute('data-wall-filter');
+        // VIDEOS is a POSTS sub-view — keep the POSTS chip highlighted.
+        var on=chip===wallFilter || (wallFilter==='videos' && chip==='normal');
+        b.classList.toggle('on',on);
+        b.setAttribute('aria-selected',on?'true':'false');
+      });
+      try{
+        var box=document.getElementById('explore-normal-posts');
+        if(box){
+          // Keep wall-ids-mode for the unified ID / PEA chip.
+          box.classList.toggle('wall-ids-mode', wallFilter==='id_pea');
+          box.classList.toggle('wall-text-mode', wallFilter==='text');
+          box.classList.toggle('wall-roulette-mode', wallFilter==='tasks');
+          box.classList.toggle('wall-tasks-mode', wallFilter==='tasks');
+          box.classList.toggle('wall-videos-mode', wallFilter==='videos');
+        }
+        var cta=document.getElementById('wall-tasks-cta')||document.getElementById('wall-roulette-cta');
+        if(cta){
+          if(wallFilter==='tasks'){cta.style.display='block';cta.classList.add('is-on')}
+          else{cta.style.display='none';cta.classList.remove('is-on')}
+        }
+        var idPeaCta=document.getElementById('wall-id-pea-cta');
+        if(idPeaCta){
+          if(wallFilter==='id_pea'){idPeaCta.style.display='block';idPeaCta.classList.add('is-on')}
+          else{idPeaCta.style.display='none';idPeaCta.classList.remove('is-on')}
+        }
+        syncWallPostsIntro(wallFilter==='normal' || wallFilter==='videos');
+        syncWallConfessionsComposer(wallFilter==='text');
+        syncWallPrintsPublic(wallFilter==='prints');
+        syncWallDominantsMode();
+      }catch(e){}
+    }
+    function syncWallPostsIntro(on){
+      var el=document.getElementById('wall-posts-intro');
+      if(el){
+        if(on){
+          el.hidden=false;
+          el.classList.add('is-on');
+          el.style.display='block';
+        }else{
+          el.hidden=true;
+          el.classList.remove('is-on');
+          el.style.display='none';
+        }
+      }
+      var videosCta=document.getElementById('wall-videos-cta');
+      if(videosCta){
+        var showVideos=on;
+        if(showVideos){
+          videosCta.hidden=false;
+          videosCta.classList.add('is-on');
+          videosCta.style.display='block';
+        }else{
+          videosCta.hidden=true;
+          videosCta.classList.remove('is-on');
+          videosCta.style.display='none';
+        }
+        var openBtn=document.getElementById('btn-wall-videos');
+        var backBtn=document.getElementById('btn-wall-videos-back');
+        var note=document.getElementById('wall-videos-cta-note');
+        var inVideos=wallFilter==='videos';
+        if(openBtn) openBtn.style.display=inVideos?'none':'block';
+        if(backBtn) backBtn.style.display=inVideos?'block':'none';
+        if(note) note.textContent=inVideos?'Showing video publications · Most Recent / Most Interaction apply':'Video publications only · same sorting as POSTS';
+      }
+    }
+    function openWallVideosView(){
+      try{setWallFilter('videos')}catch(e){wallFilter='videos';try{syncWallFilterChips()}catch(e2){}try{renderNormalFeed({force:true})}catch(e3){}}
+    }
+    function closeWallVideosView(){
+      try{setWallFilter('normal')}catch(e){wallFilter='normal';try{syncWallFilterChips()}catch(e2){}try{renderNormalFeed({force:true})}catch(e3){}}
+    }
+    window.openWallVideosView=openWallVideosView;
+    window.closeWallVideosView=closeWallVideosView;
+    function syncWallConfessionsComposer(on){
+      var el=document.getElementById('wall-confessions-composer');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+        try{collapseWallConfessionComposer()}catch(e){}
+      }
+      try{syncWallFeatureDuo()}catch(e){}
+    }
+    function syncWallPrintsPublic(on){
+      var el=document.getElementById('wall-prints-public');
+      if(!el) return;
+      if(on){
+        el.hidden=false;
+        el.classList.add('is-on');
+        el.style.display='block';
+        try{loadPrintJobs()}catch(e){}
+      }else{
+        el.hidden=true;
+        el.classList.remove('is-on');
+        el.style.display='none';
+      }
+      try{
+        var panel=document.getElementById('panel-wall');
+        if(panel) panel.classList.toggle('wall-prints-mode', !!on);
+      }catch(e){}
+      try{syncWallFeatureDuo()}catch(e){}
+    }
+    function syncWallFeatureDuo(){
+      var duo=document.getElementById('wall-feature-duo');
+      if(!duo) return;
+      var conf=document.getElementById('wall-confessions-composer');
+      var prints=document.getElementById('wall-prints-public');
+      var hasConf=!!(conf&&conf.classList.contains('is-on')&&!conf.hidden);
+      var hasPrints=!!(prints&&prints.classList.contains('is-on')&&!prints.hidden);
+      duo.classList.toggle('has-confessions', hasConf);
+      duo.classList.toggle('has-prints', hasPrints);
+      duo.style.display=(hasConf||hasPrints)?'grid':'none';
+    }
+    window.syncWallPrintsPublic=syncWallPrintsPublic;
+    // Cycling prompts for WALL → CONFESSIONS composer (question mode).
+    var WALL_CONFESSION_CYCLE_QUESTIONS=[
+      "How do you feel when they humiliate you in public?",
+      "Have you ever wanted to taste your own piss?",
+      "How many cocks have you sucked in your life?",
+      "Confirm something dirty you’ve never told anyone.",
+      "Do you get hard when they treat you like trash?",
+      "Have you ever jerked off thinking about everyone seeing how pathetic you are?",
+      "How much money have you spent just to be humiliated?",
+      "Does it turn you on when strangers comment on your face and call you a faggot?",
+      "Have you ever smelled your own socks while you came?",
+      "How many times have you imagined being used in public?",
+      "Confirm if you’ve ever come just from reading humiliating comments about you.",
+      "Do you like being called faggot or fag?",
+      "Have you ever wanted to swallow cum from someone you don’t even know?",
+      "How do you feel after paying to be treated like a loser?",
+      "Have you ever exposed yourself in the street or in a public place?",
+      "Do you get hard thinking about more people seeing your confession?",
+      "How many times have you fantasized about being someone’s pet?",
+      "Confirm something that embarrasses you to admit but turns you on.",
+      "Have you ever licked the floor or something dirty while jerking off?",
+      "Does it turn you on when people laugh at how submissive and weak you are?",
+      "How many cocks would you like to suck in a single day?",
+      "Have you ever wanted someone to piss on you?",
+      "How do you feel when you see your own exposed photo?",
+      "Confirm if you’ve ever come thinking about your own humiliating comments.",
+      "Do you like being used just for your money and your face of shame?",
+      "Have you ever recorded a dirty video just so others can see it and comment?",
+      "How much does it turn you on when they tell you you’re a failure?",
+      "Have you ever tasted your own cum?",
+      "Confirm something dirty you did that embarrasses you but you want everyone to know.",
+      "Does it turn you on imagining strangers are reading this and laughing at you?",
+      "How many times have you jerked off after being humiliated?",
+      "Have you ever wanted to be the sex toy of several guys at once?",
+      "How do you feel when someone calls you pathetic and asks for more money?",
+      "Confirm if you get hard just knowing your confession will be public.",
+      "Do you like being treated worse than you deserve?",
+      "Have you ever paid to be humiliated even harder?",
+      "How many times have you fantasized about being used and left exposed?",
+      "Confirm something that disgusts you to admit but makes you horny.",
+      "Does it turn you on when people comment on how much of a faggot and submissive you are?",
+      "How do you feel right now knowing everyone will read your answer and comment on you?"
+    ];
+    var wallConfessionComposerMode='free';
+    var wallConfessionQuestionQueue=[];
+    var wallConfessionQuestionPos=0;
+    var wallConfessionActiveQuestion='';
+    window.WALL_CONFESSION_CYCLE_QUESTIONS=WALL_CONFESSION_CYCLE_QUESTIONS;
+
+    function resetWallConfessionQuestionQueue(opts){
+      opts=opts||{};
+      var list=WALL_CONFESSION_CYCLE_QUESTIONS.filter(function(q){return !!String(q||'').trim()});
+      wallConfessionQuestionQueue=list.slice();
+      if(!wallConfessionQuestionQueue.length){
+        wallConfessionQuestionPos=0;
+        wallConfessionActiveQuestion='';
+        return;
+      }
+      var start=0;
+      if(opts.random!==false){
+        start=Math.floor(Math.random()*wallConfessionQuestionQueue.length);
+      }
+      if(start>0){
+        wallConfessionQuestionQueue=wallConfessionQuestionQueue.slice(start).concat(wallConfessionQuestionQueue.slice(0,start));
+      }
+      wallConfessionQuestionPos=0;
+      wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[0]||'');
+    }
+    function currentWallConfessionQuestion(){
+      if(wallConfessionComposerMode!=='question') return '';
+      if(wallConfessionActiveQuestion) return wallConfessionActiveQuestion;
+      if(wallConfessionQuestionQueue.length){
+        wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[wallConfessionQuestionPos]||wallConfessionQuestionQueue[0]||'');
+        return wallConfessionActiveQuestion;
+      }
+      return '';
+    }
+    function clearWallConfessionDraft(){
+      var ta=document.getElementById('wall-confession-status');
+      if(ta){
+        ta.value='';
+        ta.style.height='';
+      }
+      var count=document.getElementById('wall-confession-count');
+      if(count) count.textContent='0 / 4000';
+    }
+    function syncWallConfessionComposerModeUI(){
+      var root=document.getElementById('wall-confessions-composer');
+      var prompt=document.getElementById('wall-confessions-prompt');
+      var enterBtn=document.getElementById('btn-wall-confession-enter-q');
+      var nextBtn=document.getElementById('btn-wall-confession-next-q');
+      var skipBtn=document.getElementById('btn-wall-confession-skip');
+      var freeBtn=document.getElementById('btn-wall-confession-free');
+      var ta=document.getElementById('wall-confession-status');
+      var onQuestion=wallConfessionComposerMode==='question';
+      if(root){
+        root.classList.toggle('is-question', onQuestion);
+        root.setAttribute('data-mode', onQuestion?'question':'free');
+      }
+      if(prompt){
+        if(onQuestion){
+          var q=currentWallConfessionQuestion()||'Answer this confession prompt.';
+          prompt.textContent=q;
+        }else{
+          prompt.textContent='What’s on your mind?';
+        }
+      }
+      if(enterBtn) enterBtn.hidden=!!onQuestion;
+      if(nextBtn) nextBtn.hidden=!onQuestion;
+      if(skipBtn) skipBtn.hidden=!onQuestion;
+      if(freeBtn) freeBtn.hidden=!onQuestion;
+      if(ta){
+        ta.placeholder=onQuestion?'Write your answer…':'Write something…';
+      }
+    }
+    function setWallConfessionComposerMode(mode, opts){
+      opts=opts||{};
+      mode=mode==='question'?'question':'free';
+      wallConfessionComposerMode=mode;
+      if(mode==='question'){
+        if(!wallConfessionQuestionQueue.length || opts.resetQueue){
+          resetWallConfessionQuestionQueue({random:opts.random!==false});
+        }else if(opts.advance){
+          advanceWallConfessionQuestion({skip:false,silent:true});
+        }
+        if(!wallConfessionActiveQuestion && wallConfessionQuestionQueue.length){
+          wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[wallConfessionQuestionPos]||'');
+        }
+        if(opts.clearDraft!==false) clearWallConfessionDraft();
+        try{expandWallConfessionComposer({keepMode:true})}catch(e){}
+      }else{
+        wallConfessionActiveQuestion='';
+        wallConfessionQuestionQueue=[];
+        wallConfessionQuestionPos=0;
+        if(opts.clearDraft) clearWallConfessionDraft();
+      }
+      syncWallConfessionComposerModeUI();
+      if(mode==='question'){
+        var ta=document.getElementById('wall-confession-status');
+        if(ta){try{ta.focus()}catch(eF){}}
+      }
+    }
+    function advanceWallConfessionQuestion(opts){
+      opts=opts||{};
+      if(!wallConfessionQuestionQueue.length){
+        resetWallConfessionQuestionQueue({random:true});
+      }
+      if(!wallConfessionQuestionQueue.length){
+        setWallConfessionComposerMode('free',{clearDraft:true});
+        return;
+      }
+      if(opts.skip){
+        // Remove the current prompt from this session's cycle.
+        wallConfessionQuestionQueue.splice(wallConfessionQuestionPos,1);
+        if(!wallConfessionQuestionQueue.length){
+          if(!opts.silent){try{toast('No more questions — back to free text')}catch(eT){}}
+          setWallConfessionComposerMode('free',{clearDraft:true});
+          return;
+        }
+        if(wallConfessionQuestionPos>=wallConfessionQuestionQueue.length) wallConfessionQuestionPos=0;
+      }else{
+        wallConfessionQuestionPos=(wallConfessionQuestionPos+1)%wallConfessionQuestionQueue.length;
+      }
+      wallConfessionActiveQuestion=String(wallConfessionQuestionQueue[wallConfessionQuestionPos]||'');
+      if(opts.clearDraft!==false) clearWallConfessionDraft();
+      syncWallConfessionComposerModeUI();
+      var ta=document.getElementById('wall-confession-status');
+      if(ta){try{ta.focus()}catch(e){}}
+    }
+    function collapseWallConfessionComposer(){
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      if(expanded) expanded.hidden=true;
+      if(collapsed) collapsed.hidden=false;
+      clearWallConfessionDraft();
+      try{setWallConfessionComposerMode('free',{clearDraft:false})}catch(eM){
+        wallConfessionComposerMode='free';
+        wallConfessionActiveQuestion='';
+        wallConfessionQuestionQueue=[];
+        wallConfessionQuestionPos=0;
+        syncWallConfessionComposerModeUI();
+      }
+      try{setWallConfessionTier('deletable')}catch(e){}
+    }
+    function expandWallConfessionComposer(opts){
+      opts=opts||{};
+      var expanded=document.getElementById('wall-confessions-expanded');
+      var collapsed=document.getElementById('wall-confessions-collapsed');
+      if(collapsed) collapsed.hidden=true;
+      if(expanded) expanded.hidden=false;
+      if(!opts.keepMode && wallConfessionComposerMode!=='question'){
+        syncWallConfessionComposerModeUI();
+      }
+      var ta=document.getElementById('wall-confession-status');
+      if(ta){
+        try{ta.focus()}catch(e){}
+        autoGrowWallConfessionTextarea();
+      }
+    }
+    function setWallConfessionTier(tier){
+      tier=normalizeDeletionTier(tier)||'deletable';
+      try{selectedDeletionTier=tier}catch(e){}
+      try{if(typeof setSelectedDeletionTier==='function') setSelectedDeletionTier(tier)}catch(e2){}
+      document.querySelectorAll('#wall-confessions-composer .wall-conf-tier').forEach(function(b){
+        var on=b.getAttribute('data-tier')===tier;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on?'true':'false');
+      });
+    }
+    function autoGrowWallConfessionTextarea(){
+      var ta=document.getElementById('wall-confession-status');
+      if(!ta) return;
+      ta.style.height='auto';
+      var h=Math.max(88, Math.min(320, ta.scrollHeight||88));
+      ta.style.height=h+'px';
+      var count=document.getElementById('wall-confession-count');
+      if(count) count.textContent=String((ta.value||'').length)+' / 4000';
+    }
+    function setupWallConfessionsComposer(){
+      var root=document.getElementById('wall-confessions-composer');
+      if(!root||root.__wired) return;
+      root.__wired=1;
+      var start=document.getElementById('btn-wall-confession-start');
+      var cancel=document.getElementById('btn-wall-confession-cancel');
+      var pub=document.getElementById('btn-wall-confession-publish');
+      var ta=document.getElementById('wall-confession-status');
+      var enterQ=document.getElementById('btn-wall-confession-enter-q');
+      var nextQ=document.getElementById('btn-wall-confession-next-q');
+      var skipQ=document.getElementById('btn-wall-confession-skip');
+      var freeBtn=document.getElementById('btn-wall-confession-free');
+      if(start) start.addEventListener('click', function(ev){ev.preventDefault();expandWallConfessionComposer()});
+      if(cancel) cancel.addEventListener('click', function(ev){ev.preventDefault();collapseWallConfessionComposer()});
+      if(pub) pub.addEventListener('click', function(ev){ev.preventDefault();publishConfessionStatus()});
+      if(enterQ) enterQ.addEventListener('click', function(ev){
+        ev.preventDefault();
+        setWallConfessionComposerMode('question',{resetQueue:true,random:true,clearDraft:true});
+      });
+      if(nextQ) nextQ.addEventListener('click', function(ev){
+        ev.preventDefault();
+        advanceWallConfessionQuestion({skip:false,clearDraft:true});
+      });
+      if(skipQ) skipQ.addEventListener('click', function(ev){
+        ev.preventDefault();
+        advanceWallConfessionQuestion({skip:true,clearDraft:true});
+      });
+      if(freeBtn) freeBtn.addEventListener('click', function(ev){
+        ev.preventDefault();
+        setWallConfessionComposerMode('free',{clearDraft:true});
+        try{expandWallConfessionComposer({keepMode:true})}catch(e){}
+        syncWallConfessionComposerModeUI();
+      });
+      if(ta){
+        ta.addEventListener('input', autoGrowWallConfessionTextarea);
+        ta.addEventListener('focus', autoGrowWallConfessionTextarea);
+      }
+      root.querySelectorAll('.wall-conf-tier').forEach(function(b){
+        b.addEventListener('click', function(ev){
+          ev.preventDefault();
+          setWallConfessionTier(b.getAttribute('data-tier'));
+        });
+      });
+      setWallConfessionTier('deletable');
+      syncWallConfessionComposerModeUI();
+      syncWallConfessionsComposer(wallFilter==='text');
+      try{syncWallPrintsPublic(wallFilter==='prints')}catch(e){}
+    }
+    window.setupWallConfessionsComposer=setupWallConfessionsComposer;
+    window.setWallConfessionComposerMode=setWallConfessionComposerMode;
+    window.advanceWallConfessionQuestion=advanceWallConfessionQuestion;
+    function setupWallFilters(){
+      var bar=document.getElementById('wall-filter-bar');
+      if(bar&&!bar.__wired){
+        bar.__wired=1;
+        bar.addEventListener('click',function(ev){
+          var b=ev.target&&ev.target.closest?ev.target.closest('[data-wall-filter]'):null;
+          if(!b)return;
+          ev.preventDefault();
+          setWallFilter(b.getAttribute('data-wall-filter'));
+        });
+      }
+      var sbar=document.getElementById('wall-sort-bar');
+      if(sbar&&!sbar.__wired){
+        sbar.__wired=1;
+        sbar.addEventListener('click',function(ev){
+          var b=ev.target&&ev.target.closest?ev.target.closest('[data-wall-sort]'):null;
+          if(!b)return;
+          ev.preventDefault();
+          setWallSort(b.getAttribute('data-wall-sort'));
+        });
+      }
+      syncWallFilterChips();
+      syncWallSortChips();
+      try{setupWallConfessionsComposer()}catch(e){}
+    }
+    function wallPostHasMedia(p){
+      if(!p)return false;
+      if(p.media_url&&typeof isVideoUrl==='function'&&isVideoUrl(p.media_url))return true;
+      if(typeof isVideoPost==='function'&&isVideoPost(p))return true;
+      var imgs=p.images&&p.images.length?p.images:null;
+      if(!imgs){try{imgs=parseImages(p.image||'')}catch(e){imgs=[]}}
+      return !!(imgs&&imgs.length);
+    }
+    function isWallTimedPost(p){
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
+      if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
+      // GoonTok / Videos clips stay out of Wall Timed to avoid cross-section duplicates.
+      if(typeof isVideoPost==='function'&&isVideoPost(p))return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(Array.isArray(tg)){
+        tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+        if(tg.indexOf('__story__')>=0||tg.indexOf('story_deleted')>=0) return false;
+        if(tg.indexOf('video')>=0||tg.indexOf('goontok')>=0) return false;
+      }
+      var exp=Number(p.expires||0);
+      if(!exp||!isFinite(exp))return false;
+      var now=Date.now();
+      return exp>now && exp<=now+60*24*3600*1000;
+    }
+    function wallPostTagList(p){
+      var tg=p&&p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      return tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+    }
+    function isConfessionTaggedPost(p){
+      if(!p)return false;
+      var tg=wallPostTagList(p);
+      return tg.indexOf('confession')>=0||tg.indexOf('confessions')>=0||tg.indexOf('wall_text')>=0||tg.indexOf('confession_post')>=0;
+    }
+    function isWallTextPost(p){
+      // WALL → CONFESSIONS (former TEXTS). Text-only / confession-tagged timeless posts.
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
+      if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
+      if(isConfessionTaggedPost(p)){
+        // Explicit confession publications always belong here (even if tagged from a task).
+        return true;
+      }
+      if(isWallTimedPost(p))return false;
+      // Legacy text posts: timeless, no media, and not a game/media proof.
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
+      if(!isTimelessWallPost(p))return false;
+      return !wallPostHasMedia(p);
+    }
+    function isWallCatalogVideoPost(p){
+      // GoonTok / Videos catalog clips — permanent, but not Wall → POSTS feed items.
+      if(!p)return false;
+      try{
+        if(p._kind==='video') return true;
+        var tg=wallPostTagList(p);
+        if(tg.indexOf('goontok')>=0) return true;
+        if(tg.indexOf('video')>=0){
+          // Wall-composed uploads keep normal_feed / profile_* — those stay in POSTS.
+          if(tg.indexOf('normal_feed')>=0||tg.indexOf('profile_gallery')>=0||tg.indexOf('profile_only')>=0) return false;
+          return true;
+        }
+      }catch(e){}
+      return false;
+    }
+    window.isWallCatalogVideoPost=isWallCatalogVideoPost;
+    function isWallVideoPublication(p){
+      // Permanent posts that contain playable video (Wall-native or catalog).
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
+      if(isWallTimedPost(p))return false;
+      if(!isTimelessWallPost(p))return false;
+      if(typeof isVideoPost==='function') return !!isVideoPost(p);
+      return false;
+    }
+    window.isWallVideoPublication=isWallVideoPublication;
+    function isWallNormalPost(p){
+      // POSTS (permanent): timeless photo/video community posts — not games / ID·PEA / confessions / timed / GoonTok catalog.
+      if(!p)return false;
+      if(typeof isStoryPost==='function'&&isStoryPost(p))return false;
+      if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p))return false;
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p))return false;
+      if(typeof isRouletteWallPost==='function'&&isRouletteWallPost(p))return false;
+      if(isWallTimedPost(p))return false;
+      if(isConfessionTaggedPost(p))return false;
+      if(isWallCatalogVideoPost(p))return false;
+      if(!isTimelessWallPost(p))return false;
+      // Text-only / confession posts live under CONFESSIONS, not POSTS.
+      if(!wallPostHasMedia(p))return false;
+      return true;
+    }
+    window.isWallTextPost=isWallTextPost;
+    window.isConfessionTaggedPost=isConfessionTaggedPost;
+    function isWallMomentPost(p){
+      if(!p)return false;
+      // Moment is permanent Wall only — timed exposures live under Timed / Extend.
+      if(isWallTimedPost(p)) return false;
+      var age=Date.now()-Number(p.created||0);
+      if(age>=0 && age<48*3600*1000) return true;
+      var hot=(typeof postHotCount==='function'?postHotCount(p):0)||0;
+      if(hot>0 && age<7*24*3600*1000) return true;
+      var score=(Number(p.likes)||0)*8+(Number(p.views)||0)+(Number(p.commentCount||p.comments)||0)*5+(Number(p.extensions)||0)*6;
+      if(score>=18 && age<5*24*3600*1000) return true;
+      return false;
+    }
+    function wallTrendingScore(p){
+      var ageH=Math.max(0.5,(Date.now()-Number(p&&p.created||0))/3600000);
+      var score=(Number(p.likes)||0)*10+(Number(p.views)||0)*0.4+(Number(p.commentCount||p.comments)||0)*8+(Number(p.extensions)||0)*6;
+      try{score+=(typeof postHotCount==='function'?postHotCount(p):0)*18}catch(e){}
+      return score/ageH;
+    }
+    function isWallTrendingPost(p){
+      if(!p)return false;
+      var age=Date.now()-Number(p.created||0);
+      if(age>5*24*3600*1000)return false;
+      return wallTrendingScore(p)>=1.2 || isWallMomentPost(p);
+    }
+    function isWallFollowingPost(p){
+      if(!p||!p.user)return false;
+      try{
+        var fol={};
+        (typeof loadFollowingLocal==='function'?loadFollowingLocal():[]).forEach(function(u){fol[String(u).toLowerCase()]=1});
+        return !!fol[String(p.user).toLowerCase()];
+      }catch(e){return false}
+    }
+    function isWallNewPost(p){
+      if(!p)return false;
+      return (Date.now()-Number(p.created||0))<72*3600*1000;
+    }
+    function isWallForYouPost(p){
+      if(!p)return false;
+      if(isWallFollowingPost(p))return true;
+      try{
+        var authors=JSON.parse(localStorage.getItem('rs_eng_authors')||'{}')||{};
+        if(authors[String(p.user||'').toLowerCase()]>=2) return true;
+      }catch(e){}
+      try{
+        var tags=JSON.parse(localStorage.getItem('rs_eng_tags')||'{}')||{};
+        var pt=p.tags||[];
+        if(typeof pt==='string'){try{pt=JSON.parse(pt)}catch(e){pt=[]}}
+        for(var i=0;i<(pt||[]).length;i++){
+          var t=String(pt[i]||'').toLowerCase().replace(/^#/,'');
+          if(tags[t]>=2) return true;
+        }
+      }catch(e){}
+      return isWallMomentPost(p)||isWallTrendingPost(p);
+    }
+    function isWallNativePost(p){
+      // Wall-composed posts (status/photos/game proofs) vs GoonTok catalog clips.
+      if(!p)return false;
+      if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)) return true;
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return true;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('normal_feed')>=0||tg.indexOf('profile_gallery')>=0||tg.indexOf('profile_only')>=0) return true;
+      if(tg.indexOf('roulette')>=0||tg.indexOf('roulette_task')>=0) return true;
+      if(tg.indexOf('dice')>=0||tg.indexOf('exposure_dice')>=0||tg.indexOf('tic_tac_toe')>=0||tg.indexOf('ttt_challenge')>=0) return true;
+      // Catalog video clips belong in GoonTok / Videos only.
+      if(typeof isVideoPost==='function'&&isVideoPost(p)) return false;
+      if(tg.indexOf('video')>=0||tg.indexOf('goontok')>=0) return false;
+      return true;
+    }
+    function matchesWallFilter(p, filter){
+      filter=filter||wallFilter||'all';
+      if(filter==='roulette'||filter==='games') filter='tasks';
+      if(filter==='posts'||filter==='post'||filter==='regular'||filter==='regular_posts') filter='normal';
+      // Legacy TIMED / Extended chip → All Posts discover (still excludes timed rows via isWallUnifiedPost).
+      if(filter==='extended'||filter==='extend'||filter==='extend_post'||filter==='timed_posts'||filter==='timed') filter='all';
+      // Dominants coming-soon — not a live filter.
+      if(filter==='dominants') return false;
+      // All Posts = discover feed (no Extended/timed exposures — those stay on EXTENDED).
+      if(filter==='all') return !!(typeof isWallUnifiedPost==='function'?isWallUnifiedPost(p):true);
+      // Games = Roulette / Dice / Tic-Tac-Toe / Challenges proofs.
+      if(filter==='tasks') return !!(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p));
+      // ID / PEA — unified filter; posts keep original ID vs PEA tags/badges.
+      if(filter==='id_pea'||filter==='id'||filter==='pea'||filter==='generated'){
+        return !!(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p));
+      }
+      // CONFESSIONS = former TEXTS subsection (text-only / confession posts).
+      if(filter==='text'||filter==='confessions'||filter==='confession') return isWallTextPost(p);
+      // PRINTS = MasterSan completed print videos live only in #wall-prints-public (stacked), never the card feed / ALL / CONFESSIONS.
+      if(filter==='prints'||filter==='print'||filter==='print_public') return false;
+      // VIDEOS = permanent publications that contain video (opened from POSTS banner).
+      if(filter==='videos'||filter==='video'||filter==='wall_videos'){
+        return !!(typeof isWallVideoPublication==='function'&&isWallVideoPublication(p));
+      }
+      // Regular posts = community posts that are not timed / games / ID / PEA / confessions / catalog clips.
+      if(typeof isGameTaskWallPost==='function'&&isGameTaskWallPost(p)) return false;
+      if(isWallTimedPost(p)) return false;
+      if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
+        if(filter==='generated') return true;
+        return false;
+      }
+      if(filter==='generated') return false;
+      if(isWallTextPost(p)) return false;
+      if(isWallCatalogVideoPost(p) && filter!=='videos') return false;
+      if(!isWallNativePost(p) && filter!=='generated' && filter!=='videos') return false;
+      if(filter==='normal') return isWallNormalPost(p);
+      if(filter==='following') return isWallFollowingPost(p);
+      if(filter==='new') return isWallNewPost(p);
+      if(filter==='foryou') return isWallForYouPost(p);
+      if(filter==='trending') return isWallTrendingPost(p);
+      return isWallNormalPost(p);
+    }
+    function wallInteractionScore(p){
+      // Recent engagement window (~7d) for Most Interaction sort.
+      var ageH=Math.max(0.25,(Date.now()-Number(p&&p.created||0))/3600000);
+      var hot=(typeof postHotCount==='function'?postHotCount(p):0)||0;
+      var likes=Number(p&&p.likes||0)||0;
+      var comments=Number(p&&(p.commentCount||p.comments)||0)||0;
+      var views=Number(p&&p.views||0)||0;
+      var reacts=0;
+      try{
+        var r=p&&p.reactions;
+        if(r&&typeof r==='object') Object.keys(r).forEach(function(k){reacts+=Number(r[k])||0});
+      }catch(e){}
+      var raw=likes*10 + comments*12 + reacts*8 + hot*18 + views*0.35;
+      // Prefer recent activity — decay older posts.
+      return raw / Math.pow(Math.max(1, ageH/12), 0.85);
+    }
+    function wallSortNormalFirst(a,b,withinNormal,withinRest){
+      var na=isWallNormalPost(a)?1:0;
+      var nb=isWallNormalPost(b)?1:0;
+      if(na!==nb) return nb-na;
+      if(na) return withinNormal(a,b);
+      return withinRest(a,b);
+    }
+    function isAllPostsConfessionPost(p){
+      if(!p) return false;
+      try{
+        if(typeof isConfessionTaggedPost==='function'&&isConfessionTaggedPost(p)) return true;
+        if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return true;
+      }catch(e){}
+      return false;
+    }
+    function interleaveWallConfessions(list){
+      // ALL feed only: fill a full photo row, then 1 full-width confession → repeat.
+      // Mobile keeps 2-col pairs; desktop (900px+) matches the 3-col WALL grid like GAMES.
+      // Never duplicate; never leave a partial photo row above a confession;
+      // if confessions run out, keep regulars; never hide ID/PEA/Games/Wall types.
+      list=Array.isArray(list)?list.slice():[];
+      if(list.length<2) return list;
+      var groupSize=2;
+      try{
+        if(window.matchMedia && window.matchMedia('(min-width:900px)').matches) groupSize=3;
+      }catch(eGroup){}
+      var conf=[], rest=[];
+      list.forEach(function(p){
+        if(isAllPostsConfessionPost(p)) conf.push(p);
+        else rest.push(p);
+      });
+      if(!conf.length || !rest.length) return list;
+      var out=[], ci=0, ri=0, seen={};
+      function pushUnique(p){
+        if(!p||p.id==null)return;
+        var k=String(p.id);
+        if(seen[k])return;
+        seen[k]=1;
+        out.push(p);
+      }
+      while(ri<rest.length || ci<conf.length){
+        var remainingRest=rest.length-ri;
+        if(remainingRest>=groupSize){
+          for(var g=0;g<groupSize;g++) pushUnique(rest[ri++]);
+          if(ci<conf.length) pushUnique(conf[ci++]);
+        }else if(remainingRest>0){
+          // Do not place a partial photo row above a confession — flush confessions first.
+          while(ci<conf.length) pushUnique(conf[ci++]);
+          while(ri<rest.length) pushUnique(rest[ri++]);
+        }else{
+          while(ci<conf.length) pushUnique(conf[ci++]);
+        }
+      }
+      return out;
+    }
+    window.isAllPostsConfessionPost=isAllPostsConfessionPost;
+    window.interleaveWallConfessions=interleaveWallConfessions;
+    function wallFeedGroupedHtml(list){
+      // Publication-type-aware rows: photo pairs side-by-side, confessions full-width.
+      list=Array.isArray(list)?list:[];
+      var html='', i=0;
+      while(i<list.length){
+        var p=list[i];
+        if(!p){i++;continue}
+        try{window.__wallCardIdx=i}catch(eIdx){}
+        if(isAllPostsConfessionPost(p)){
+          var confHtml='';
+          try{confHtml=normalFeedPostHtml(p)}catch(eC){confHtml=''}
+          if(confHtml) html+='<div class="nf-confession-row">'+confHtml+'</div>';
+          i+=1;
+          continue;
+        }
+        var aHtml='';
+        try{aHtml=normalFeedPostHtml(p)}catch(eA){aHtml=''}
+        var next=list[i+1];
+        var canPair=!!(next && !isAllPostsConfessionPost(next));
+        if(canPair){
+          try{window.__wallCardIdx=i+1}catch(eIdx2){}
+          var bHtml='';
+          try{bHtml=normalFeedPostHtml(next)}catch(eB){bHtml=''}
+          if(aHtml||bHtml){
+            html+='<div class="nf-photo-pair">'+(aHtml||'')+(bHtml||'')+'</div>';
+          }
+          i+=2;
+        }else{
+          if(aHtml) html+='<div class="nf-photo-pair nf-photo-pair-solo">'+aHtml+'</div>';
+          i+=1;
+        }
+      }
+      try{window.__wallCardIdx=99}catch(eIdx3){}
+      return html;
+    }
+    window.wallFeedGroupedHtml=wallFeedGroupedHtml;
+    function buildWallFilteredList(){
+      var q=(normalFeedQuery||'').trim().toLowerCase();
+      // Do NOT merge the full GoonTok __videoCache into Wall → POSTS / ALL.
+      // That flooded permanent posts with older catalog clips and broke Most Recent.
+      // VIDEOS view may include catalog clips that are already in normalFeedPosts or posts.
+      var mixed=(normalFeedPosts||[]).concat(posts||[]);
+      if((wallFilter||'')==='videos'){
+        try{mixed=mixed.concat(window.__videoCache||[])}catch(eVid){}
+      }
+      var list=dedupePostList(mixed.slice()).filter(function(p){
+        if(!p||p.id==null)return false;
+        if(typeof isDeletedId==='function'&&isDeletedId(p.id))return false;
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return false;
+        if(typeof isStoryPost==='function'&&isStoryPost(p)) return false;
+        var exp=Number(p.expires||0);
+        // Expired timed exposures leave Wall — permanent (null/0/far-future) stay.
+        // Do not treat far-future permanent expiry as "gone after 24h".
+        if(exp>0 && exp<=Date.now() && exp<Date.now()+60*24*3600*1000) return false;
+        var media=String((p.image||p.media_url||'')+(p.images||[]).join(' '));
+        if(media.indexOf('1792566465151')>=0) return false;
+        try{
+          var tags=p.tags||[];
+          if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+          if(Array.isArray(tags) && (tags.indexOf('__story__')>=0||tags.indexOf('story_deleted')>=0||tags.indexOf('pin_request')>=0||tags.indexOf('print_request')>=0||tags.indexOf('admin_hidden')>=0)) return false;
+          var title=String(p.title||'').toUpperCase();
+          if(title.indexOf('PIN REQUEST')===0||title.indexOf('PRINT REQUEST')===0) return false;
+        }catch(e){}
+        if(!matchesWallFilter(p, wallFilter)) return false;
+        try{
+          var topicId=window.__wallTopicFilter||'';
+          if(topicId && typeof postMatchesTopic==='function' && !postMatchesTopic(p, topicId)) return false;
+        }catch(e){}
+        return true;
+      });
+      // Most Recent = actual created_at descending (no wallRankScore / age penalty here).
+      var sortByCreated=function(a,b){
+        var cb=Number(b&&b.created||0)||0, ca=Number(a&&a.created||0)||0;
+        if(cb!==ca) return cb-ca;
+        return String(b&&b.id||'').localeCompare(String(a&&a.id||''));
+      };
+      var sortByInteraction=function(a,b){
+        var ib=wallInteractionScore(b), ia=wallInteractionScore(a);
+        if(ib!==ia) return ib-ia;
+        return sortByCreated(a,b);
+      };
+      if(wallSortMode==='interaction') list.sort(sortByInteraction);
+      else list.sort(sortByCreated);
+      if(q){
+        list=list.filter(function(p){
+          var u=String(p.user||'').toLowerCase();
+          var d=String(p.desc||'').toLowerCase();
+          var t=String(p.title||'').toLowerCase();
+          var tags=(Array.isArray(p.tags)?p.tags:[]).join(' ').toLowerCase();
+          if(q.charAt(0)==='@')return u.indexOf(q.slice(1))>=0;
+          if(q.charAt(0)==='#')return tags.indexOf(q.slice(1))>=0;
+          return u.indexOf(q)>=0||d.indexOf(q)>=0||t.indexOf(q)>=0||tags.indexOf(q)>=0;
+        });
+      }else if((wallFilter||'all')==='all' && typeof interleaveWallConfessions==='function'){
+        // Distribute confessions through ALL without dropping other publication types.
+        try{list=interleaveWallConfessions(list)}catch(eInt){}
+      }
+      return list;
+    }
+    function wallMoreHtml(vis, listLen){
+      if(vis<listLen){
+        return '<div id="wall-more-sentinel" style="padding:16px 0 28px;text-align:center;color:var(--muted);font-size:12px">Loading more…</div>';
+      }
+      if(!window.__wallDone){
+        return '<div style="padding:12px 0 20px;text-align:center"><button class="btn btn-primary" type="button" onclick="loadNormalFeed(true)">Load more</button></div>';
+      }
+      return '';
+    }
+    function wallActiveBox(){
+      var explore=document.getElementById('explore-normal-posts');
+      var normal=document.getElementById('normal-feed-posts');
+      try{
+        var act=document.querySelector('.panel.active');
+        // explore-normal-posts lives inside panel-wall (All Posts), not the Explore hub.
+        if(act&&act.id==='panel-wall'&&explore) return explore;
+      }catch(e){}
+      return explore||normal;
+    }
+    function softPatchWallCards(box, list){
+      if(!list)return;
+      var boxes=box?[box]:['explore-normal-posts','normal-feed-posts'].map(function(id){return document.getElementById(id)}).filter(Boolean);
+      boxes.forEach(function(el){
+        list.forEach(function(p){
+          if(!p||p.id==null)return;
+          var art=el.querySelector('article.normal-feed-post[data-pid="'+String(p.id).replace(/"/g,'')+'"],article.normal-feed-post[data-normal-post-id="'+String(p.id).replace(/"/g,'')+'"]');
+          if(!art)return;
+          try{
+            var label=typeof displayViews==='function'?displayViews(p.views||0):String(p.views||0);
+            var viewBadge=art.querySelector('.normal-feed-view-badge');
+            if(viewBadge){
+              viewBadge.innerHTML='<span class="eye">👁</span><span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+esc(String(label))+'</span>';
+            }
+            var likesEl=art.querySelector('[data-likes-id="'+String(p.id).replace(/"/g,'')+'"]');
+            if(likesEl) likesEl.textContent=String(Number(p.likes||0)||0);
+            var viewsEl=art.querySelector('[data-views-id="'+String(p.id).replace(/"/g,'')+'"]');
+            if(viewsEl) viewsEl.textContent=String(label);
+            var foot=art.querySelector('.nf-compact-foot .nf-stat-views');
+            if(foot) foot.innerHTML='👁 '+esc(String(label));
+          }catch(e){}
+        });
+      });
+    }
+    function appendWallPage(){
+      if(window.__wallInfBusy)return;
+      var now=Date.now();
+      if(window.__wallInfAt && now-window.__wallInfAt<220)return;
+      if(!isWallFeedActive())return;
+      var list=window.__wallRest||buildWallFilteredList();
+      window.__wallRest=list;
+      var shown=Number(window.__wallVisible)||12;
+      if(shown>=list.length){
+        // Category corpus may still be paging in — refresh once before treating as end.
+        if(wallFilter==='id_pea' && typeof ensureIdPeaWallCorpus==='function' && !window.__idPeaCorpusAt){
+          ensureIdPeaWallCorpus({force:true,keepVisible:true}).then(function(){
+            try{
+              window.__wallRest=null;
+              var nextList=buildWallFilteredList();
+              if(nextList.length>shown) appendWallPage();
+            }catch(e){}
+          });
+          return;
+        }
+        if((wallFilter==='tasks'||wallFilter==='text'||wallFilter==='normal'||wallFilter==='videos') && typeof ensureWallCategoryCorpus==='function'){
+          var corpusKind=wallFilter==='videos'?'normal':wallFilter;
+          var catAt=corpusKind==='tasks'?window.__gamesCorpusAt:(corpusKind==='normal'?window.__postsCorpusAt:window.__confessCorpusAt);
+          if(!catAt){
+            ensureWallCategoryCorpus(corpusKind,{force:true,keepVisible:true}).then(function(){
+              try{
+                window.__wallRest=null;
+                var nextCat=buildWallFilteredList();
+                if(nextCat.length>shown) appendWallPage();
+              }catch(e){}
+            });
+            return;
+          }
+        }
+        if(!window.__wallDone && !window.__wallLoading) loadNormalFeed(true);
+        return;
+      }
+      window.__wallInfBusy=true;
+      window.__wallInfAt=now;
+      try{
+        if(window.__wallIO){try{window.__wallIO.disconnect()}catch(e){}}
+        var next=Math.min(list.length, shown+8);
+        var boxes=['explore-normal-posts','normal-feed-posts'].map(function(id){return document.getElementById(id)}).filter(Boolean);
+        if(!boxes.length)return;
+        // Rebuild grouped rows for the full visible slice so photo pairs stay intact
+        // across infinite-scroll page boundaries (never leave a lone photo before a confession).
+        var slice=list.slice(0, next);
+        var grouped=typeof wallFeedGroupedHtml==='function'?wallFeedGroupedHtml(slice):slice.map(function(p){
+          try{return normalFeedPostHtml(p)}catch(err){return ''}
+        }).filter(Boolean).join('');
+        var more=wallMoreHtml(next, list.length);
+        boxes.forEach(function(box){
+          box.innerHTML=(grouped||'')+more;
+        });
+        window.__wallVisible=next;
+        try{
+          var wallSig=[String(wallFilter||'all'), String(wallSortMode||'recent'), String(normalFeedQuery||''), String(window.__wallTopicFilter||'')].join('|');
+          var paintIds=list.slice(0,next).map(function(p){return String(p&&p.id)}).join(',');
+          window.__wallPaintIds=paintIds;
+          window.__wallPaintSig=wallSig+'#'+paintIds+'#'+next;
+          window.__wallSig=wallSig;
+        }catch(e){}
+        try{bindImpressions('wall')}catch(e){}
+        try{warmVisibleLazyVideos(wallActiveBox())}catch(e){}
+        setTimeout(function(){try{observeWallSentinel()}catch(e){}},120);
+      }finally{
+        window.__wallInfBusy=false;
+      }
+    }
+    function observeWallSentinel(){
+      var sent=document.getElementById('wall-more-sentinel');
+      if(!sent)return;
+      if(window.__wallIO){try{window.__wallIO.disconnect()}catch(e){}}
+      if(!window.IntersectionObserver){
+        sent.onclick=function(){appendWallPage()};
+        return;
+      }
+      window.__wallIO=new IntersectionObserver(function(entries){
+        entries.forEach(function(en){
+          if(en.isIntersecting) appendWallPage();
+        });
+      },{root:null,rootMargin:'420px 0px',threshold:0.01});
+      window.__wallIO.observe(sent);
+    }
+    function bindWallInfiniteScroll(){
+      try{observeWallSentinel()}catch(e){}
+    }
+    function renderNormalFeed(opts){
+      opts=opts||{};
+      var forcePaint=!!opts.force;
+      try{setupWallFilters()}catch(e){}
+      if(wallFilter==='dominants'){
+        try{syncWallDominantsMode()}catch(e){}
+        window.__lastWallListLen=0;
+        window.__wallRest=[];
+        return;
+      }
+      var list=buildWallFilteredList();
+      window.__wallRest=list;
+      window.__lastWallListLen=list.length;
+      var wallSig=[String(wallFilter||'all'), String(wallSortMode||'recent'), String(normalFeedQuery||''), String(window.__wallTopicFilter||'')].join('|');
+      var sigChanged=window.__wallSig!==wallSig;
+      if(sigChanged){
+        window.__wallSig=wallSig;
+        window.__wallPaintSig='';
+        window.__wallPaintIds='';
+        if(!opts.keepVisible) window.__wallVisible=12;
+      }
+      var vis=Math.max(8, Number(window.__wallVisible)||12);
+      if(!list.length){
+        vis=0;
+      }else{
+        // Keep scrolled depth on quiet refreshes; never exceed list length.
+        if(!forcePaint && !sigChanged){
+          vis=Math.max(vis, Number(window.__wallVisible)||12);
+        }
+        vis=Math.min(vis, list.length);
+      }
+      window.__wallVisible=vis;
+      var first=list.slice(0,vis);
+      var paintIds=first.map(function(p){return String(p&&p.id)}).join(',');
+      var paintSig=wallSig+'#'+paintIds+'#'+vis;
+      var emptyLabels={
+        trending:'Nothing trending yet. Interact and check back soon.',
+        following:'Follow creators to fill this feed.',
+        new:'No new posts in the last 72h.',
+        moment:'Nothing on the wall yet. Post something.',
+        all:'Nothing in All Posts yet. Publish a post, confession, or game proof.',
+        normal:'No permanent posts yet.',
+        videos:'No video publications yet.',
+        id:'No ID publications yet.',
+        pea:'No PEA publications yet.',
+        generated:'No generated IDs / PEAs yet.',
+        tasks:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
+        roulette:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
+        text:'No confessions yet. Complete a Confessions task to publish here.',
+        prints:''
+      };
+      var emptyLabel=Object.prototype.hasOwnProperty.call(emptyLabels, wallFilter)
+        ? emptyLabels[wallFilter]
+        : 'Nothing in All Posts yet.';
+      var empty=emptyLabel
+        ? ('<div class="normal-feed-empty">'+emptyLabel+'</div>')
+        : '';
+      var box=wallActiveBox();
+      var hasCards=!!(box&&box.querySelector('article.normal-feed-post'));
+      // Soft paint: same filter/sort + same painted ids → patch in place, never remount.
+      if(!forcePaint && !sigChanged && hasCards && window.__wallPaintSig===paintSig){
+        try{softPatchWallCards(box, first)}catch(e){}
+        try{bindWallInfiniteScroll()}catch(e){}
+        return;
+      }
+      // Prefix-stable growth: append new cards only (infinite scroll / quiet merge).
+      if(!forcePaint && !sigChanged && hasCards && window.__wallPaintIds && paintIds.indexOf(window.__wallPaintIds)===0 && paintIds.length>=String(window.__wallPaintIds).length){
+        var paintedCount=String(window.__wallPaintIds).split(',').filter(Boolean).length;
+        window.__wallVisible=Math.max(paintedCount, Number(window.__wallVisible)||0);
+        try{
+          window.__wallInfAt=0;
+          var guard=0;
+          while((Number(window.__wallVisible)||0)<vis && guard++<3){
+            var before=Number(window.__wallVisible)||0;
+            appendWallPage();
+            if((Number(window.__wallVisible)||0)<=before) break;
+          }
+        }catch(e){}
+        window.__wallPaintIds=paintIds;
+        window.__wallPaintSig=paintSig;
+        try{softPatchWallCards(box, first)}catch(e){}
+        try{bindWallInfiniteScroll()}catch(e){}
+        return;
+      }
+      var html=typeof wallFeedGroupedHtml==='function'
+        ? wallFeedGroupedHtml(first)
+        : first.map(function(p, idx){
+            try{window.__wallCardIdx=idx; return normalFeedPostHtml(p)}catch(e){return ''}
+          }).filter(Boolean).join('');
+      try{window.__wallCardIdx=99}catch(e){}
+      var more=wallMoreHtml(vis, list.length);
+      ['normal-feed-posts','explore-normal-posts'].forEach(function(id){
+        var el=document.getElementById(id);
+        if(el) el.innerHTML=(html||empty)+more;
+      });
+      window.__wallPaintIds=paintIds;
+      window.__wallPaintSig=paintSig;
+      if(sigChanged){
+        try{cancelFeedScrollRestore()}catch(e){}
+      }
+      try{renderWallHot()}catch(e){}
+      try{renderWallStories()}catch(e){}
+      try{bindImpressions('wall')}catch(e){}
+      try{prefetchAvatars(first).then(function(){try{paintAvatarsInDom()}catch(e){}})}catch(e){}
+      try{bindWallInfiniteScroll()}catch(e){}
+      try{warmVisibleLazyVideos(document.getElementById('explore-normal-posts')||document.getElementById('normal-feed-posts')||document.getElementById('panel-wall'))}catch(e){}
+    }
+    window.appendWallPage=appendWallPage;
+    window.renderNormalFeed=renderNormalFeed;
+
+    /* —— Stories (24h) — server-backed via /api/game-play —— */
+    var __storiesCache=[];
+    var __storiesCacheAt=0;
+    var __storiesFetchInflight=null;
+    var __storyOwnerTokens={};
+    try{__storyOwnerTokens=JSON.parse(localStorage.getItem('rs_story_owner_tokens')||'{}')||{}}catch(e){__storyOwnerTokens={}}
+    function saveStoryOwnerTokens(){
+      try{localStorage.setItem('rs_story_owner_tokens',JSON.stringify(__storyOwnerTokens||{}))}catch(e){}
+    }
+    function rememberStoryOwnerToken(id, token){
+      if(!id||!token)return;
+      __storyOwnerTokens[String(id)]=String(token);
+      saveStoryOwnerTokens();
+    }
+    function storyOwnerTokenFor(id){
+      return String((__storyOwnerTokens&&__storyOwnerTokens[String(id)])||'');
+    }
+    function storyViewerSessionKey(){
+      try{
+        var k=String(localStorage.getItem('rs_story_viewer_key')||'');
+        if(k&&k.length>=12)return k;
+        k='sv'+Date.now().toString(36)+Math.random().toString(36).slice(2,14);
+        localStorage.setItem('rs_story_viewer_key',k);
+        return k;
+      }catch(e){return 'sv'+Date.now().toString(36)}
+    }
+    function storyApiPayload(extra){
+      extra=extra||{};
+      var anon='';
+      try{anon=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'')}catch(e){}
+      try{if((!anon||anon.length<8)&&typeof getStableAnonId==='function') anon=String(getStableAnonId()||'')}catch(e){}
+      var user='';
+      try{
+        if(currentUser&&currentUser.name&&typeof isAnonymousAccountName==='function'&&!isAnonymousAccountName(currentUser.name)){
+          user=String(currentUser.name);
+        }else if(currentUser&&currentUser.name&&typeof isRegistered==='function'&&isRegistered()){
+          user=String(currentUser.name);
+        }
+      }catch(e){}
+      var out={
+        username:user||'',
+        anon_id:anon||'',
+        session_key:storyViewerSessionKey(),
+        viewer_key:storyViewerSessionKey()
+      };
+      Object.keys(extra).forEach(function(k){out[k]=extra[k]});
+      return out;
+    }
+    async function storyApi(action, body){
+      body=Object.assign(storyApiPayload({action:action}), body||{});
+      var headers={'Content-Type':'application/json'};
+      try{
+        var tok=sessionStorage.getItem('rs_cf_admin_token');
+        if(tok) headers.Authorization='Bearer '+tok;
+      }catch(e){}
+      var r=await fetch('/api/game-play',{method:'POST',headers:headers,body:JSON.stringify(body),cache:'no-store',credentials:'include'});
+      var j=await r.json().catch(function(){return{}});
+      if(!r.ok||j.ok===false){
+        var err=new Error((j&&j.error)||('story_api_'+r.status));
+        err.status=r.status;err.payload=j;
+        throw err;
+      }
+      return j;
+    }
+    async function storyApiGet(action, qs){
+      var p=storyApiPayload({});
+      var q=Object.assign({action:action},p,qs||{});
+      var url='/api/game-play?'+Object.keys(q).filter(function(k){return q[k]!=null&&q[k]!==''}).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(String(q[k]))}).join('&');
+      var headers={};
+      try{
+        var tok=sessionStorage.getItem('rs_cf_admin_token');
+        if(tok) headers.Authorization='Bearer '+tok;
+      }catch(e){}
+      var r=await fetch(url,{cache:'no-store',credentials:'include',headers:headers});
+      var j=await r.json().catch(function(){return{}});
+      if(!r.ok||j.ok===false){
+        var err=new Error((j&&j.error)||('story_api_'+r.status));
+        err.status=r.status;err.payload=j;
+        throw err;
+      }
+      return j;
+    }
+    function pruneStories(arr){
+      var now=Date.now();
+      return (arr||[]).filter(function(s){
+        if(!s||!(s.url||s.media_url))return false;
+        if(s.deleted)return false;
+        var exp=Number(s.expires_at||0)||0;
+        if(exp&&exp<=now)return false;
+        var at=Number(s.at||s.created_at||0)||0;
+        if(!exp && at && at<=now-24*60*60*1000)return false;
+        return true;
+      });
+    }
+    function loadStoriesLocal(){
+      return pruneStories(__storiesCache||[]);
+    }
+    function saveStoriesLocal(arr){
+      __storiesCache=pruneStories(arr||[]);
+      __storiesCacheAt=Date.now();
+    }
+    async function pullStoriesRemote(force){
+      if(__storiesFetchInflight) return __storiesFetchInflight;
+      if(!force && __storiesCacheAt && (Date.now()-__storiesCacheAt)<15000){
+        return pruneStories(__storiesCache);
+      }
+      __storiesFetchInflight=storyApiGet('stories_list').then(function(j){
+        var list=pruneStories((j&&j.stories)||[]);
+        saveStoriesLocal(list);
+        return list;
+      }).catch(function(e){
+        console.warn('stories pull',e);
+        return pruneStories(__storiesCache);
+      }).finally(function(){__storiesFetchInflight=null});
+      return __storiesFetchInflight;
+    }
+    function storySeenMap(){
+      try{return JSON.parse(localStorage.getItem('rs_stories_seen')||'{}')||{}}catch(e){return{}}
+    }
+    function markStorySeen(user){
+      var m=storySeenMap();
+      m[String(user||'').toLowerCase()]=Date.now();
+      try{localStorage.setItem('rs_stories_seen',JSON.stringify(m))}catch(e){}
+    }
+    function userHasActiveStory(user){
+      var u=String(user||'').toLowerCase();
+      return loadStoriesLocal().some(function(s){return String(s.user||'').toLowerCase()===u});
+    }
+    function storiesForUser(user){
+      var u=String(user||'').toLowerCase();
+      return loadStoriesLocal().filter(function(s){return String(s.user||'').toLowerCase()===u}).sort(function(a,b){return (a.at||0)-(b.at||0)});
+    }
+    function storyPublisherOrder(){
+      var list=pruneStories(loadStoriesLocal()||[]);
+      var byUser={};
+      list.forEach(function(s){
+        var u=String(s.user||'anon');
+        if(!byUser[u]) byUser[u]=[];
+        byUser[u].push(s);
+      });
+      Object.keys(byUser).forEach(function(u){byUser[u].sort(function(a,b){return (a.at||0)-(b.at||0)})});
+      var me='';
+      try{
+        if(currentUser&&currentUser.name&&typeof isRegistered==='function'&&isRegistered()) me=String(currentUser.name);
+      }catch(e){}
+      var others=Object.keys(byUser).filter(function(u){
+        return !(me && String(u).toLowerCase()===String(me).toLowerCase());
+      }).sort(function(a,b){
+        return (byUser[b][byUser[b].length-1].at||0)-(byUser[a][byUser[a].length-1].at||0);
+      });
+      var order=[];
+      if(me){
+        Object.keys(byUser).forEach(function(u){
+          if(String(u).toLowerCase()===String(me).toLowerCase()) order.push(u);
+        });
+      }
+      return order.concat(others);
+    }
+    function paintProfileStoryRing(wrapId, user, isSelf){
+      var wrap=document.getElementById(wrapId);
+      if(!wrap)return;
+      var has=userHasActiveStory(user);
+      wrap.classList.toggle('has-story',!!has);
+      var seen=storySeenMap();
+      var list=storiesForUser(user);
+      var last=list.length?list[list.length-1]:null;
+      var isSeen=last && Number(seen[String(user||'').toLowerCase()]||0)>=Number(last.at||0);
+      wrap.classList.toggle('seen',!!(has&&isSeen&&!isSelf));
+      function openFromRing(ev){
+        if(ev&&ev.target&&ev.target.closest&&ev.target.closest('.av-pen'))return;
+        if(ev){ev.preventDefault();ev.stopPropagation()}
+        if(has){openStoryUser(user);return}
+        if(isSelf) openAddStory();
+      }
+      wrap.onclick=openFromRing;
+      var av=wrap.querySelector('.av');
+      if(av){
+        av.style.cursor=(has||isSelf)?'pointer':'';
+        av.onclick=openFromRing;
+      }
+      wrap.title=has?'View story':(isSelf?'Add story':'');
+      wrap.setAttribute('role', has||isSelf?'button':'presentation');
+    }
+    function storyAvatarLetter(username){
+      var s=String(username||'').trim();
+      if(!s) return '?';
+      // Skip leading @ / punctuation; first alphanumeric → capital letter.
+      var m=s.match(/[A-Za-z0-9]/);
+      return m?String(m[0]).toUpperCase():'?';
+    }
+    function storyProfileAvatarSrc(username, fallbackAvatar){
+      var avatar='';
+      try{
+        if(typeof avatarUrlFor==='function' && username) avatar=String(avatarUrlFor(username)||'').trim();
+      }catch(e){}
+      if(!avatar) avatar=String(fallbackAvatar||'').trim();
+      if(!avatar) return '';
+      if(typeof publicMediaUrl==='function') return publicMediaUrl(avatar)||avatar;
+      return avatar;
+    }
+    // Carousel rings use profile pictures (or initials) — never per-story content thumbs.
+    function storyThumbSrc(story, fallbackAvatar){
+      story=story||{};
+      var user=String(story.user||'');
+      var fromProfile=storyProfileAvatarSrc(user, story.avatar_url||fallbackAvatar||'');
+      if(fromProfile) return fromProfile;
+      return '';
+    }
+    function storyThumbImgHtml(src, fallbackAvatar, letter){
+      var initial=storyAvatarLetter(letter||'?');
+      var primary=String(src||'').trim();
+      var fb=String(fallbackAvatar||'').trim();
+      if(fb && typeof publicMediaUrl==='function') fb=publicMediaUrl(fb)||fb;
+      if(!primary && !fb){
+        return '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(initial)+'</div></div>';
+      }
+      var onerr="this.onerror=null;var fb=this.getAttribute('data-fallback')||'';if(fb&&this.src!==fb){this.src=fb;return}this.style.display='none';var ph=this.nextElementSibling;if(ph)ph.style.display='flex'";
+      return '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" decoding="async" src="'+esc(primary||fb)+'"'
+        +(fb?' data-fallback="'+esc(fb)+'"':'')
+        +' alt="" onerror="'+onerr+'"/>'
+        +'<div class="ws-av-ph" style="display:none">'+esc(initial)+'</div></div>';
+    }
+    function storiesCarouselHtml(list){
+      list=pruneStories(list||[]);
+      var byUser={};
+      list.forEach(function(s){
+        var u=String(s.user||'anon');
+        if(!byUser[u]) byUser[u]=[];
+        byUser[u].push(s);
+      });
+      Object.keys(byUser).forEach(function(u){byUser[u].sort(function(a,b){return (a.at||0)-(b.at||0)})});
+      var me='';
+      var meAvatar='';
+      try{
+        if(currentUser&&currentUser.name&&typeof isRegistered==='function'&&isRegistered()){
+          me=String(currentUser.name);
+          meAvatar=String(currentUser.avatar||'');
+        }
+      }catch(e){}
+      var seen=storySeenMap();
+      var users=Object.keys(byUser).filter(function(u){
+        return !(me && String(u).toLowerCase()===String(me).toLowerCase());
+      }).sort(function(a,b){
+        return (byUser[b][byUser[b].length-1].at||0)-(byUser[a][byUser[a].length-1].at||0);
+      });
+      var myItems=me? (byUser[me]||byUser[Object.keys(byUser).find(function(k){return String(k).toLowerCase()===String(me).toLowerCase()})]||[]) : [];
+      // Prefer exact key match for own stories
+      if(me){
+        Object.keys(byUser).forEach(function(u){
+          if(String(u).toLowerCase()===String(me).toLowerCase()) myItems=byUser[u];
+        });
+      }
+      var html='';
+      if(myItems.length){
+        var lastMe=myItems[myItems.length-1];
+        var thumbMe=storyProfileAvatarSrc(me, meAvatar||(lastMe&&lastMe.avatar_url)||'');
+        html+='<button type="button" class="ws-item home-story-self" onclick="openStoryUser(\''+String(me).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
+          +'<div class="ws-ring">'
+          +storyThumbImgHtml(thumbMe, meAvatar, me)
+          +'<span class="ws-plus-badge" onclick="event.stopPropagation();openAddStory()" title="Add story">+</span>'
+          +'</div><div class="ws-name">Your story</div></button>';
+      }else{
+        var meAvSrc=storyProfileAvatarSrc(me, meAvatar);
+        html+='<button type="button" class="ws-item home-story-add" onclick="openAddStory()"><div class="ws-ring add">'
+          +(meAvSrc
+            ? '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" decoding="async" src="'+esc(meAvSrc)+'" alt=""/><div class="ws-av-ph" style="display:none">'+esc(storyAvatarLetter(me||'?'))+'</div></div><span class="ws-plus-badge">+</span>'
+            : (me
+              ? '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(storyAvatarLetter(me))+'</div></div><span class="ws-plus-badge">+</span>'
+              : '<div class="ws-ring-inner"><div class="ws-add-ico">+</div></div>'))
+          +'</div><div class="ws-name">Your story</div></button>';
+      }
+      html+=users.map(function(u){
+        var items=byUser[u];
+        var last=items[items.length-1];
+        var isSeen=Number(seen[String(u).toLowerCase()]||0)>=Number(last.at||0);
+        var avatar=storyProfileAvatarSrc(u, last.avatar_url||'');
+        var imgSrc=avatar;
+        var label=String(u||'anon');
+        if(label.length>11) label=label.slice(0,10)+'…';
+        return '<button type="button" class="ws-item" onclick="openStoryUser(\''+String(u).replace(/\\/g,'\\\\').replace(/'/g,'\\\'')+'\')">'
+          +'<div class="ws-ring'+(isSeen?' seen':'')+'">'
+          +storyThumbImgHtml(imgSrc, avatar, u)
+          +'</div><div class="ws-name">'+esc(label)+'</div></button>';
+      }).join('');
+      return html;
+    }
+    function hydrateStoryVideoThumbs(box, list){
+      // Repair legacy video stories whose thumb_url is still an MP4/MOV (e.g. Nudefyou).
+      if(!box||!list||!list.length) return;
+      if(typeof grabVideoPosterFromUrl!=='function') return;
+      var byUser={};
+      list.forEach(function(s){
+        var u=String(s.user||'anon');
+        if(!byUser[u]) byUser[u]=[];
+        byUser[u].push(s);
+      });
+      Object.keys(byUser).forEach(function(u){
+        byUser[u].sort(function(a,b){return (a.at||0)-(b.at||0)});
+        var last=byUser[u][byUser[u].length-1];
+        if(!last) return;
+        var already=storyThumbSrc(last, last.avatar_url||'');
+        if(already) return;
+        var media=String(last.url||last.media_url||last.thumb||last.thumb_url||'');
+        if(!media) return;
+        if(!(typeof isVideoUrl==='function' && isVideoUrl(media))) return;
+        var cacheKey='rs_story_vthumb_'+String(last.id||media).slice(0,80);
+        try{
+          var cached=localStorage.getItem(cacheKey)||'';
+          if(cached && cached.indexOf('http')===0){
+            var imgs0=box.querySelectorAll('.ws-item');
+            Array.prototype.forEach.call(imgs0,function(btn){
+              var nameEl=btn.querySelector('.ws-name');
+              if(!nameEl) return;
+              var label=String(nameEl.textContent||'').replace(/…$/,'').toLowerCase();
+              var uname=String(u).toLowerCase();
+              if(uname.indexOf(label)!==0 && label.indexOf(uname.slice(0,10))!==0 && !(label==='your story')) return;
+              var img=btn.querySelector('img.ws-av');
+              var ph=btn.querySelector('.ws-av-ph');
+              if(img){img.src=cached;img.style.display='block'}
+              else if(ph){
+                var neu=document.createElement('img');
+                neu.className='ws-av';neu.loading='lazy';neu.decoding='async';neu.src=cached;neu.alt='';
+                ph.parentNode.insertBefore(neu, ph);
+                ph.style.display='none';
+              }
+            });
+            return;
+          }
+        }catch(eC){}
+        grabVideoPosterFromUrl(media).then(function(blob){
+          if(!blob||!blob.size) return null;
+          if(typeof uploadCfFile!=='function'){
+            return new Promise(function(resolve){
+              var fr=new FileReader();
+              fr.onload=function(){resolve(fr.result||null)};
+              fr.onerror=function(){resolve(null)};
+              fr.readAsDataURL(blob);
+            });
+          }
+          return uploadCfFile(new File([blob],'story-vthumb.jpg',{type:'image/jpeg'}));
+        }).then(function(thumbUrl){
+          if(!thumbUrl) return;
+          try{localStorage.setItem(cacheKey, String(thumbUrl))}catch(eS){}
+          try{
+            last.thumb=thumbUrl; last.thumb_url=thumbUrl;
+            // Persist into local story cache so refresh keeps the thumb.
+            if(typeof loadStoriesLocal==='function' && typeof saveStoriesLocal==='function'){
+              var local=loadStoriesLocal()||[];
+              var found=false;
+              local.forEach(function(s){
+                if(s && String(s.id)===String(last.id)){s.thumb=thumbUrl;s.thumb_url=thumbUrl;found=true}
+              });
+              if(!found) local.unshift(Object.assign({}, last, {thumb:thumbUrl,thumb_url:thumbUrl}));
+              saveStoriesLocal(local);
+            }
+          }catch(eM){}
+          if(!box.isConnected) return;
+          var btns=box.querySelectorAll('.ws-item');
+          Array.prototype.forEach.call(btns,function(btn){
+            var nameEl=btn.querySelector('.ws-name');
+            if(!nameEl) return;
+            var label=String(nameEl.textContent||'').replace(/…$/,'').toLowerCase();
+            var uname=String(u).toLowerCase();
+            var match=uname.indexOf(label)===0 || label.indexOf(uname.slice(0,Math.min(10,uname.length)))===0;
+            if(!match && label!=='your story') return;
+            if(label==='your story'){
+              var meN='';
+              try{meN=String(currentUser&&currentUser.name||'').toLowerCase()}catch(e){}
+              if(meN!==uname) return;
+            }
+            var img=btn.querySelector('img.ws-av');
+            var ph=btn.querySelector('.ws-av-ph');
+            if(img){img.src=thumbUrl;img.style.display='block';if(ph)ph.style.display='none'}
+            else if(ph){
+              var neu=document.createElement('img');
+              neu.className='ws-av';neu.loading='lazy';neu.decoding='async';neu.src=thumbUrl;neu.alt='';
+              ph.parentNode.insertBefore(neu, ph);
+              ph.style.display='none';
+            }
+          });
+        }).catch(function(){});
+      });
+    }
+    function paintStoriesInto(box, list){
+      if(!box)return;
+      var pruned=pruneStories(list||[]);
+      if(!pruned.length){
+        var meA='';
+        try{if(currentUser&&currentUser.avatar) meA=String(currentUser.avatar)}catch(e){}
+        var meName='';
+        try{if(currentUser&&currentUser.name) meName=String(currentUser.name)}catch(eN){}
+        var meAv=storyProfileAvatarSrc(meName, meA);
+        box.innerHTML='<button type="button" class="ws-item home-story-add" onclick="openAddStory()"><div class="ws-ring add">'
+          +(meAv
+            ? '<div class="ws-ring-inner"><img class="ws-av" loading="lazy" src="'+esc(meAv)+'" alt=""/></div><span class="ws-plus-badge">+</span>'
+            : (meName
+              ? '<div class="ws-ring-inner"><div class="ws-av-ph">'+esc(storyAvatarLetter(meName))+'</div></div><span class="ws-plus-badge">+</span>'
+              : '<div class="ws-ring-inner"><div class="ws-add-ico">+</div></div>'))
+          +'</div><div class="ws-name">Your story</div></button>';
+        box.classList.add('wall-stories');
+        return;
+      }
+      box.classList.add('wall-stories');
+      box.innerHTML=storiesCarouselHtml(pruned);
+      // Rings use profile pics / initials only — do not hydrate story-content thumbs into the strip.
+      try{
+        if(currentUser&&currentUser.name) paintProfileStoryRing('profile-av-wrap', currentUser.name, true);
+        if(viewingUser) paintProfileStoryRing('user-av-wrap', viewingUser, false);
+      }catch(e){}
+    }
+    function renderWallStories(){
+      // Stories belong only on EXTENDED (#home-random-strip) — never on All Posts.
+      var boxes=[document.getElementById('home-random-strip')].filter(Boolean);
+      var local=loadStoriesLocal();
+      boxes.forEach(function(box){paintStoriesInto(box, local)});
+      pullStoriesRemote(false).then(function(remote){
+        boxes.forEach(function(box){paintStoriesInto(box, remote)});
+      }).catch(function(){});
+    }
+    function renderWallStoriesRefreshOnly(remote){
+      paintStoriesInto(document.getElementById('home-random-strip'), remote);
+    }
+    function fillHomeRandomStrip(){
+      // Replaced: five random photos → live Stories carousel under the logo.
+      try{
+        if(window.__homeStripTimer){clearInterval(window.__homeStripTimer);window.__homeStripTimer=null}
+      }catch(e){}
+      renderWallStories();
+    }
+    function ensureStoryViewer(){
+      var ov=document.getElementById('story-viewer');
+      if(!ov){
+        ov=document.createElement('div');
+        ov.id='story-viewer';
+        ov.innerHTML='<div class="sv-progress" id="sv-progress"></div>'
+          +'<div class="sv-head"><button type="button" class="sv-av" id="sv-av" aria-label="Open profile"></button><button type="button" class="sv-head-text sv-profile-link" id="sv-profile-btn"><strong id="sv-user"></strong><span id="sv-ago" style="opacity:.7;font-size:12px"></span></button><button type="button" class="sv-close" id="sv-close-btn" aria-label="Close">×</button></div>'
+          +'<button type="button" class="sv-nav sv-nav-prev" id="sv-nav-prev" aria-label="Previous story">‹</button>'
+          +'<button type="button" class="sv-nav sv-nav-next" id="sv-nav-next" aria-label="Next story">›</button>'
+          +'<div class="sv-tap sv-tap-left" id="sv-tap-left" aria-hidden="true"></div>'
+          +'<div class="sv-tap sv-tap-right" id="sv-tap-right" aria-hidden="true"></div>'
+          +'<div class="sv-media" id="sv-media"></div>'
+          +'<div class="sv-actions" id="sv-actions"></div>'
+          +'<div class="sv-confirm" id="sv-confirm" hidden><div class="sv-confirm-card"><p id="sv-confirm-msg">Delete this story permanently?</p><div class="sv-confirm-actions"><button type="button" class="sv-confirm-cancel" id="sv-confirm-cancel">Cancel</button><button type="button" class="sv-confirm-ok" id="sv-confirm-ok">Delete</button></div></div></div>';
+        document.body.appendChild(ov);
+      }else if(!document.getElementById('sv-nav-prev')){
+        // Upgrade older DOM shells without remounting.
+        var head=ov.querySelector('.sv-head');
+        if(head && !document.getElementById('sv-profile-btn')){
+          head.innerHTML='<button type="button" class="sv-av" id="sv-av" aria-label="Open profile"></button><button type="button" class="sv-head-text sv-profile-link" id="sv-profile-btn"><strong id="sv-user"></strong><span id="sv-ago" style="opacity:.7;font-size:12px"></span></button><button type="button" class="sv-close" id="sv-close-btn" aria-label="Close">×</button>';
+        }
+        if(!document.getElementById('sv-nav-prev')){
+          var navL=document.createElement('button');
+          navL.type='button';navL.className='sv-nav sv-nav-prev';navL.id='sv-nav-prev';navL.setAttribute('aria-label','Previous story');navL.textContent='‹';
+          var navR=document.createElement('button');
+          navR.type='button';navR.className='sv-nav sv-nav-next';navR.id='sv-nav-next';navR.setAttribute('aria-label','Next story');navR.textContent='›';
+          var tapL=document.createElement('div');tapL.className='sv-tap sv-tap-left';tapL.id='sv-tap-left';
+          var tapR=document.createElement('div');tapR.className='sv-tap sv-tap-right';tapR.id='sv-tap-right';
+          ov.appendChild(navL);ov.appendChild(navR);ov.appendChild(tapL);ov.appendChild(tapR);
+        }
+        if(!document.getElementById('sv-confirm')){
+          var conf=document.createElement('div');
+          conf.className='sv-confirm';conf.id='sv-confirm';conf.hidden=true;
+          conf.innerHTML='<div class="sv-confirm-card"><p id="sv-confirm-msg">Delete this story permanently?</p><div class="sv-confirm-actions"><button type="button" class="sv-confirm-cancel" id="sv-confirm-cancel">Cancel</button><button type="button" class="sv-confirm-ok" id="sv-confirm-ok">Delete</button></div></div>';
+          ov.appendChild(conf);
+        }
+      }
+      if(!ov.__storyGesturesBound){
+        ov.__storyGesturesBound=1;
+        var touchX=0, touchY=0, holdTimer=null, holding=false, moved=false;
+        function pauseStory(){
+          window.__storyPaused=true;
+          clearTimeout(window.__storyTimer);
+          var prog=document.getElementById('sv-progress');
+          var bars=prog?prog.querySelectorAll('.sv-bar > i'):[];
+          var cur=bars[window.__storyIdx];
+          if(cur){
+            var w=cur.getBoundingClientRect().width;
+            var total=cur.parentNode?cur.parentNode.getBoundingClientRect().width:1;
+            var pct=total?Math.max(0,Math.min(100,(w/total)*100)):0;
+            cur.style.transition='none';
+            cur.style.width=pct+'%';
+            window.__storyPausePct=pct;
+          }
+          var media=document.getElementById('sv-media');
+          if(media) media.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}});
+        }
+        function resumeStory(){
+          if(!window.__storyPaused)return;
+          window.__storyPaused=false;
+          var s=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+          if(!s)return;
+          var media=document.getElementById('sv-media');
+          var vid=media&&media.querySelector('video');
+          var remain=Math.max(800, Number(window.__storyRemainMs||4000));
+          if(vid){
+            try{vid.play().catch(function(){})}catch(e){}
+            remain=Math.max(800, ((vid.duration||0)- (vid.currentTime||0))*1000 || remain);
+          }
+          var prog=document.getElementById('sv-progress');
+          var bars=prog?prog.querySelectorAll('.sv-bar > i'):[];
+          var cur=bars[window.__storyIdx];
+          var from=Number(window.__storyPausePct||0);
+          if(cur){
+            cur.style.transition='none';
+            cur.style.width=from+'%';
+            requestAnimationFrame(function(){
+              cur.style.transition='width '+remain+'ms linear';
+              cur.style.width='100%';
+            });
+          }
+          window.__storyTimer=setTimeout(function(){storyStep(1)}, remain);
+        }
+        function uiBlockSelector(){
+          return '.sv-close,.sv-actions,#story-views-sheet,.sv-head,.sv-overlay-text,.sv-nav,.sv-confirm,.sv-profile-link,.sv-av';
+        }
+        ov.addEventListener('click',function(e){
+          if(holding||moved||ov.__skipNextClick){ov.__skipNextClick=0;return}
+          if(e.target&&e.target.closest&&e.target.closest(uiBlockSelector()))return;
+          var mid=ov.clientWidth/2;
+          if(e.clientX<mid) storyStep(-1); else storyStep(1);
+        });
+        ov.addEventListener('pointerdown',function(e){
+          if(e.target&&e.target.closest&&e.target.closest(uiBlockSelector()))return;
+          touchX=e.clientX; touchY=e.clientY; moved=false; holding=false;
+          holdTimer=setTimeout(function(){holding=true;pauseStory()}, 180);
+        });
+        ov.addEventListener('pointermove',function(e){
+          var dx=e.clientX-touchX, dy=e.clientY-touchY;
+          if(Math.abs(dx)>12||Math.abs(dy)>12){
+            moved=true;
+            clearTimeout(holdTimer);
+          }
+        });
+        ov.addEventListener('pointerup',function(e){
+          clearTimeout(holdTimer);
+          if(e.target&&e.target.closest&&e.target.closest(uiBlockSelector()))return;
+          var dx=e.clientX-touchX, dy=e.clientY-touchY;
+          if(holding){holding=false;ov.__skipNextClick=1;resumeStory();return}
+          if(dy>90 && Math.abs(dy)>Math.abs(dx)*1.2){ov.__skipNextClick=1;closeStoryViewer();return}
+          if(Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)){
+            ov.__skipNextClick=1;
+            if(dx>0) storyStep(-1); else storyStep(1);
+          }
+        });
+        ov.addEventListener('pointercancel',function(){
+          clearTimeout(holdTimer);
+          if(holding){holding=false;resumeStory()}
+        });
+        var closeBtn=document.getElementById('sv-close-btn');
+        if(closeBtn&&!closeBtn.__bound){
+          closeBtn.__bound=1;
+          closeBtn.addEventListener('click',function(e){
+            e.preventDefault();e.stopPropagation();
+            if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+            closeStoryViewer();
+          });
+        }
+        var cancelBtn=document.getElementById('sv-confirm-cancel');
+        var okBtn=document.getElementById('sv-confirm-ok');
+        if(cancelBtn&&!cancelBtn.__bound){
+          cancelBtn.__bound=1;
+          cancelBtn.addEventListener('click',function(e){
+            e.preventDefault();e.stopPropagation();
+            hideStoryDeleteConfirm();
+          });
+        }
+        if(okBtn&&!okBtn.__bound){
+          okBtn.__bound=1;
+          okBtn.addEventListener('click',function(e){
+            e.preventDefault();e.stopPropagation();
+            if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+            var id=String(window.__storyPendingDeleteId||'');
+            hideStoryDeleteConfirm();
+            if(id) performStoryDelete(id);
+          });
+        }
+      }
+      if(!document.getElementById('sv-actions')){
+        var act=document.createElement('div');
+        act.className='sv-actions';act.id='sv-actions';
+        ov.appendChild(act);
+      }
+      // Always (re)bind nav controls so upgraded shells get handlers.
+      [['sv-nav-prev',-1],['sv-nav-next',1],['sv-tap-left',-1],['sv-tap-right',1]].forEach(function(pair){
+        var el=document.getElementById(pair[0]);
+        if(!el||el.__storyNavBound)return;
+        el.__storyNavBound=1;
+        el.addEventListener('click',function(e){
+          e.preventDefault();e.stopPropagation();
+          if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+          ov.__skipNextClick=1;
+          storyStep(pair[1]);
+        });
+      });
+      return ov;
+    }
+    function ensureStoryViewsSheet(){
+      var sh=document.getElementById('story-views-sheet');
+      if(sh)return sh;
+      sh=document.createElement('div');
+      sh.id='story-views-sheet';
+      sh.innerHTML='<div class="svs-head"><strong>👁 Visualizaciones</strong><button type="button" class="btn btn-ghost btn-sm" onclick="closeStoryViews()">Close</button></div><div class="svs-list" id="svs-list"></div>';
+      document.body.appendChild(sh);
+      return sh;
+    }
+    function resetStoryComposerState(){
+      window.__storyPendingFile=null;
+      window.__storyPendingUrl=null;
+      window.__storyOverlay={text:'',x:0.5,y:0.55,scale:1};
+      window.__storyPublishing=false;
+      var inp=document.getElementById('story-file-input');
+      if(inp) inp.value='';
+      var btn=document.getElementById('sc-publish');
+      if(btn){btn.disabled=true;btn.textContent='Publish Story'}
+      var prev=document.getElementById('sc-preview');
+      if(prev) prev.innerHTML='<div class="sc-empty">Tap to choose a photo or video</div>';
+      var st=document.getElementById('sc-status');
+      if(st) st.textContent='';
+      var prog=document.getElementById('sc-progress');
+      if(prog){prog.classList.remove('on');var i=prog.querySelector('i');if(i)i.style.width='0%'}
+      var tx=document.getElementById('sc-text');
+      if(tx) tx.value='';
+      var sz=document.getElementById('sc-text-size');
+      if(sz) sz.value='1';
+    }
+    function paintStoryComposerPreview(){
+      var prev=document.getElementById('sc-preview');
+      if(!prev)return;
+      var file=window.__storyPendingFile;
+      var url=window.__storyPendingUrl||'';
+      if(!file&&!url){
+        prev.innerHTML='<div class="sc-empty">Tap to choose a photo or video</div>';
+        return;
+      }
+      if(!url && file){
+        try{url=URL.createObjectURL(file);window.__storyPendingUrl=url}catch(e){}
+      }
+      var isVid=file && /^video\//i.test(file.type||'');
+      var mediaHtml=isVid
+        ? '<video src="'+esc(url)+'" muted playsinline controls></video>'
+        : '<img src="'+esc(url)+'" alt="Preview"/>';
+      var ov=window.__storyOverlay||{text:'',x:0.5,y:0.55,scale:1};
+      var textHtml=ov.text
+        ? '<div class="sc-overlay-text" id="sc-drag-text" style="left:'+(ov.x*100)+'%;top:'+(ov.y*100)+'%;font-size:'+(22*ov.scale)+'px">'+esc(ov.text)+'</div>'
+        : '';
+      prev.innerHTML=mediaHtml+textHtml;
+      var drag=document.getElementById('sc-drag-text');
+      if(drag){
+        var dragging=false, sx=0, sy=0, ox=0, oy=0;
+        drag.addEventListener('pointerdown',function(e){
+          e.preventDefault();e.stopPropagation();
+          dragging=true;sx=e.clientX;sy=e.clientY;ox=ov.x;oy=ov.y;
+          try{drag.setPointerCapture(e.pointerId)}catch(err){}
+        });
+        drag.addEventListener('pointermove',function(e){
+          if(!dragging)return;
+          var rect=prev.getBoundingClientRect();
+          var dx=(e.clientX-sx)/Math.max(1,rect.width);
+          var dy=(e.clientY-sy)/Math.max(1,rect.height);
+          ov.x=Math.max(0.08,Math.min(0.92,ox+dx));
+          ov.y=Math.max(0.08,Math.min(0.92,oy+dy));
+          drag.style.left=(ov.x*100)+'%';
+          drag.style.top=(ov.y*100)+'%';
+        });
+        drag.addEventListener('pointerup',function(){dragging=false});
+      }
+    }
+    function ensureStoryComposer(){
+      var ov=document.getElementById('story-composer');
+      if(ov){
+        if(!ov.__storyComposerBound) bindStoryComposer(ov);
+        return ov;
+      }
+      ov=document.createElement('div');
+      ov.id='story-composer';
+      ov.innerHTML='<div class="sc-card">'
+        +'<div class="sc-head"><strong>New Story</strong><button type="button" class="sv-close" onclick="closeStoryComposer()">×</button></div>'
+        +'<p class="sc-sub">Live for 24 hours · free to publish · free to delete</p>'
+        +'<div class="sc-preview" id="sc-preview"><div class="sc-empty">Tap to choose a photo or video</div></div>'
+        +'<input type="file" id="story-file-input" accept="image/*,video/*,.mp4,.mov,video/mp4,video/quicktime" style="display:none"/>'
+        +'<div class="sc-tools">'
+        +'<div class="sc-row">'
+        +'<button type="button" class="btn btn-secondary btn-sm" id="sc-pick">Choose media</button>'
+        +'<button type="button" class="btn btn-ghost btn-sm" id="sc-clear" disabled>Remove</button>'
+        +'</div>'
+        +'<input type="text" id="sc-text" maxlength="180" placeholder="Add text (optional)"/>'
+        +'<div class="sc-row"><label for="sc-text-size">Text size</label><input type="range" id="sc-text-size" min="0.7" max="2.2" step="0.05" value="1" style="flex:1"/></div>'
+        +'</div>'
+        +'<div class="sc-progress" id="sc-progress"><i></i></div>'
+        +'<div class="sc-status" id="sc-status"></div>'
+        +'<div class="sc-actions">'
+        +'<button type="button" class="btn btn-primary" id="sc-publish" disabled onclick="confirmPublishStory()">Publish Story</button>'
+        +'</div></div>';
+      document.body.appendChild(ov);
+      bindStoryComposer(ov);
+      return ov;
+    }
+    function bindStoryComposer(ov){
+      if(!ov||ov.__storyComposerBound)return;
+      ov.__storyComposerBound=1;
+      var inp=document.getElementById('story-file-input');
+      var pick=document.getElementById('sc-pick');
+      var clear=document.getElementById('sc-clear');
+      var prev=document.getElementById('sc-preview');
+      var tx=document.getElementById('sc-text');
+      var sz=document.getElementById('sc-text-size');
+      function openPicker(){if(inp) inp.click()}
+      if(pick) pick.onclick=function(e){e.preventDefault();openPicker()};
+      if(prev) prev.addEventListener('click',function(e){
+        if(e.target&&e.target.closest&&e.target.closest('.sc-overlay-text'))return;
+        if(!window.__storyPendingFile) openPicker();
+      });
+      if(clear) clear.onclick=function(){
+        if(window.__storyPendingUrl){try{URL.revokeObjectURL(window.__storyPendingUrl)}catch(e){}}
+        resetStoryComposerState();
+        if(clear) clear.disabled=true;
+      };
+      if(inp) inp.addEventListener('change',function(){
+        var f=inp.files&&inp.files[0];
+        if(!f)return;
+        var okImg=/^image\//i.test(f.type||'');
+        var okVid=/^video\//i.test(f.type||'') || /\.(mp4|mov|webm|m4v)$/i.test(f.name||'');
+        if(!okImg && !okVid){toast('Choose a photo or video');return}
+        if(f.size && f.size>40*1024*1024){toast('Max 40MB for Stories');return}
+        if(window.__storyPendingUrl){try{URL.revokeObjectURL(window.__storyPendingUrl)}catch(e){}}
+        window.__storyPendingFile=f;
+        window.__storyPendingUrl=null;
+        window.__storyOverlay=window.__storyOverlay||{text:'',x:0.5,y:0.55,scale:1};
+        paintStoryComposerPreview();
+        var btn=document.getElementById('sc-publish');
+        if(btn) btn.disabled=false;
+        if(clear) clear.disabled=false;
+        var st=document.getElementById('sc-status');
+        if(st) st.textContent=(okVid?'Video':'Photo')+' ready · review before publishing';
+      });
+      if(tx) tx.addEventListener('input',function(){
+        window.__storyOverlay=window.__storyOverlay||{text:'',x:0.5,y:0.55,scale:1};
+        window.__storyOverlay.text=String(tx.value||'').slice(0,180);
+        paintStoryComposerPreview();
+      });
+      if(sz) sz.addEventListener('input',function(){
+        window.__storyOverlay=window.__storyOverlay||{text:'',x:0.5,y:0.55,scale:1};
+        window.__storyOverlay.scale=Number(sz.value)||1;
+        paintStoryComposerPreview();
+      });
+    }
+    function closeStoryComposer(){
+      if(window.__storyPublishing){toast('Publishing… please wait');return}
+      var ov=document.getElementById('story-composer');
+      if(ov) ov.classList.remove('on');
+      if(window.__storyPendingUrl){try{URL.revokeObjectURL(window.__storyPendingUrl)}catch(e){}}
+      resetStoryComposerState();
+    }
+    window.__storyQueue=[];
+    window.__storyIdx=0;
+    window.__storyUserOrder=[];
+    window.__storyUserIdx=0;
+    window.__storyTimer=null;
+    window.__storyViewsSent={};
+    window.__storyOverlay={text:'',x:0.5,y:0.55,scale:1};
+    window.__storyPendingDeleteId='';
+    function setStoryViewerChrome(on){
+      try{document.body.classList.toggle('story-viewer-open',!!on)}catch(e){}
+    }
+    function closeStoryViewer(){
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=false;
+      window.__storyPendingDeleteId='';
+      hideStoryDeleteConfirm();
+      closeStoryViews();
+      setStoryViewerChrome(false);
+      var ov=document.getElementById('story-viewer');
+      if(ov){
+        ov.classList.remove('on');
+        var m=document.getElementById('sv-media');
+        if(m){m.querySelectorAll('video').forEach(function(v){try{v.pause();v.removeAttribute('src');v.load()}catch(e){}});m.innerHTML='';}
+      }
+    }
+    function closeStoryViews(){
+      var sh=document.getElementById('story-views-sheet');
+      if(sh)sh.classList.remove('on');
+    }
+    function hideStoryDeleteConfirm(){
+      var c=document.getElementById('sv-confirm');
+      if(c){c.hidden=true;c.classList.remove('on')}
+      window.__storyPendingDeleteId='';
+      try{
+        if(window.__storyPaused){
+          var sh=document.getElementById('story-views-sheet');
+          var sheetOpen=!!(sh && sh.classList.contains('on'));
+          var s=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+          if(s && !sheetOpen){
+            window.__storyPaused=false;
+            window.__storyTimer=setTimeout(function(){if(!window.__storyPaused) storyStep(1)}, Math.max(800,Number(window.__storyRemainMs||4000)));
+          }
+        }
+      }catch(e){}
+    }
+    function showStoryDeleteConfirm(id){
+      ensureStoryViewer();
+      window.__storyPendingDeleteId=String(id||'');
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=true;
+      var media=document.getElementById('sv-media');
+      if(media) media.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}});
+      var c=document.getElementById('sv-confirm');
+      var msg=document.getElementById('sv-confirm-msg');
+      if(msg) msg.textContent='Delete this story permanently? This cannot be undone.';
+      if(c){c.hidden=false;c.classList.add('on')}
+    }
+    function storyStep(dir){
+      dir=dir||1;
+      window.__storyIdx+=dir;
+      var users=window.__storyUserOrder||[];
+      if(window.__storyIdx<0){
+        var prevUi=Number(window.__storyUserIdx||0)-1;
+        if(prevUi<0 || !users.length){window.__storyIdx=0;return}
+        var prevUser=users[prevUi];
+        var prevList=storiesForUser(prevUser);
+        if(!prevList.length){window.__storyIdx=0;return}
+        window.__storyUserIdx=prevUi;
+        window.__storyQueue=prevList;
+        window.__storyIdx=prevList.length-1;
+        paintStoryFrame();
+        return;
+      }
+      if(window.__storyIdx>=(window.__storyQueue||[]).length){
+        var nextUi=Number(window.__storyUserIdx||0)+1;
+        if(nextUi>=users.length){closeStoryViewer();return}
+        var nextUser=users[nextUi];
+        var nextList=storiesForUser(nextUser);
+        if(!nextList.length){closeStoryViewer();return}
+        window.__storyUserIdx=nextUi;
+        window.__storyQueue=nextList;
+        window.__storyIdx=0;
+        paintStoryFrame();
+        return;
+      }
+      paintStoryFrame();
+    }
+    async function recordStoryView(story){
+      if(!story||!story.id)return;
+      // Skip true self-views only (admins may still count when viewing others).
+      try{
+        var meSelf=(currentUser&&currentUser.name)||'';
+        if(
+          meSelf &&
+          typeof isAnonymousAccountName==='function' &&
+          !isAnonymousAccountName(meSelf) &&
+          String(story.user||'').toLowerCase()===String(meSelf).toLowerCase()
+        ) return;
+      }catch(e){}
+      if(window.__storyViewsSent && window.__storyViewsSent[String(story.id)]) return;
+      try{
+        var j=await storyApi('stories_view',{id:String(story.id),story_id:String(story.id)});
+        if(j&&(j.counted || j.ok)){
+          if(!window.__storyViewsSent) window.__storyViewsSent={};
+          window.__storyViewsSent[String(story.id)]=1;
+        }
+        if(j && j.views!=null){
+          story.views=Number(j.views)||0;
+          (__storiesCache||[]).forEach(function(x){
+            if(String(x.id)===String(story.id)) x.views=story.views;
+          });
+          var cur=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+          if(cur && String(cur.id)===String(story.id)) paintStoryActions(cur);
+        }
+      }catch(e){}
+    }
+    function iOwnStory(story){
+      if(!story)return false;
+      if(story.is_owner||story.can_delete)return true;
+      if(storyOwnerTokenFor(story.id))return true;
+      try{
+        if(typeof isSiteAdmin==='function'&&isSiteAdmin())return true;
+      }catch(e){}
+      try{
+        var me=(currentUser&&currentUser.name)||'';
+        if(me&&typeof isAnonymousAccountName==='function'&&!isAnonymousAccountName(me)&&String(story.user||'').toLowerCase()===String(me).toLowerCase())return true;
+        var anon=String(localStorage.getItem('rs_anon_id')||'');
+        if(anon&&story.anon_id&&String(story.anon_id).toLowerCase()===anon.toLowerCase())return true;
+      }catch(e){}
+      return false;
+    }
+    function openStoryPublisherProfile(ev){
+      if(ev){ev.preventDefault();ev.stopPropagation();if(ev.stopImmediatePropagation)ev.stopImmediatePropagation()}
+      var s=window.__storyQueue&&window.__storyQueue[window.__storyIdx];
+      var user=s&&(s.user||s.username);
+      if(!user){toast('No profile');return}
+      // Keep viewer open underneath; openUser switches panel. Close only after navigation starts.
+      try{
+        var ov=document.getElementById('story-viewer');
+        if(ov) ov.__skipNextClick=1;
+      }catch(e){}
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=true;
+      try{
+        if(typeof openUser==='function'){
+          closeStoryViewer();
+          openUser(String(user));
+          return;
+        }
+      }catch(e){}
+      toast('Could not open profile');
+    }
+    function paintStoryActions(story){
+      var box=document.getElementById('sv-actions');
+      if(!box||!story)return;
+      var liked=!!story.liked;
+      var likeN=Number(story.likes||0)||0;
+      var viewN=Number(story.views||0)||0;
+      var owner=iOwnStory(story);
+      var sid=String(story.id).replace(/'/g,'');
+      var html='';
+      html+='<button type="button" class="sv-like '+(liked?'on':'')+'" data-story-act="like" data-story-id="'+sid+'">'+(liked?'♥':'♡')+' '+(likeN||'')+'</button>';
+      // Public view total — same counter for every visitor.
+      html+='<button type="button" class="sv-views" data-story-act="views" data-story-id="'+sid+'">👁 '+viewN+'</button>';
+      if(owner){
+        html+='<button type="button" class="sv-likers" data-story-act="likers" data-story-id="'+sid+'">Likes · who</button>';
+        html+='<button type="button" class="sv-del" data-story-act="delete" data-story-id="'+sid+'">Delete</button>';
+      }else{
+        html+='<button type="button" class="sv-report" data-story-act="report" data-story-id="'+sid+'">Report</button>';
+      }
+      box.innerHTML=html;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-story-act]'), function(btn){
+        btn.addEventListener('click', function(e){
+          e.preventDefault();
+          e.stopPropagation();
+          if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+          var act=btn.getAttribute('data-story-act');
+          var id=btn.getAttribute('data-story-id');
+          if(act==='like') toggleStoryLike(id);
+          else if(act==='views') openStoryViews(id);
+          else if(act==='likers') openStoryLikers(id);
+          else if(act==='delete') deleteStoryNow(id);
+          else if(act==='report') reportStoryNow(id);
+        });
+      });
+    }
+    function paintStoryFrame(){
+      clearTimeout(window.__storyTimer);
+      window.__storyPaused=false;
+      hideStoryDeleteConfirm();
+      closeStoryViews();
+      var s=window.__storyQueue[window.__storyIdx];
+      if(!s){closeStoryViewer();return}
+      markStorySeen(s.user);
+      recordStoryView(s);
+      var ov=ensureStoryViewer();
+      ov.classList.add('on');
+      setStoryViewerChrome(true);
+      var prog=document.getElementById('sv-progress');
+      if(prog){
+        prog.innerHTML=window.__storyQueue.map(function(_,i){
+          return '<div class="sv-bar"><i style="width:'+(i<window.__storyIdx?'100%':'0%')+'"></i></div>';
+        }).join('');
+      }
+      var u=document.getElementById('sv-user');
+      var a=document.getElementById('sv-ago');
+      if(u)u.textContent='@'+(typeof shortDisplayUser==='function'?shortDisplayUser(s.user||'anon'):(s.user||'anon'));
+      if(a)a.textContent=typeof ago==='function'?ago(s.at):'';
+      var av=document.getElementById('sv-av');
+      if(av){
+        var avu=s.avatar_url||'';
+        if(avu) av.innerHTML='<img src="'+esc(avu)+'" alt=""/>';
+        else av.innerHTML='<span>'+esc(String(s.user||'?').charAt(0).toUpperCase())+'</span>';
+        av.onclick=openStoryPublisherProfile;
+      }
+      var pbtn=document.getElementById('sv-profile-btn');
+      if(pbtn) pbtn.onclick=openStoryPublisherProfile;
+      paintStoryActions(s);
+      var media=document.getElementById('sv-media');
+      if(!media)return;
+      media.innerHTML='';
+      var mediaUrl=s.url||s.media_url||'';
+      var dur=5000;
+      if(typeof isVideoUrl==='function' && isVideoUrl(mediaUrl)){
+        var v=document.createElement('video');
+        v.src=mediaUrl;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');
+        v.autoplay=true;v.controls=false;v.muted=false;v.preload='auto';
+        v.onloadedmetadata=function(){
+          dur=Math.min(20000,Math.max(4000,(v.duration||5)*1000));
+          window.__storyRemainMs=dur;
+        };
+        v.onended=function(){if(!window.__storyPaused) storyStep(1)};
+        media.appendChild(v);
+        v.play().catch(function(){v.muted=true;v.play().catch(function(){})});
+      }else{
+        var img=document.createElement('img');
+        img.src=mediaUrl;img.alt='';img.decoding='async';
+        media.appendChild(img);
+      }
+      if(s.overlay&&s.overlay.text){
+        var ot=document.createElement('div');
+        ot.className='sv-overlay-text';
+        ot.textContent=String(s.overlay.text);
+        ot.style.left=(Number(s.overlay.x||0.5)*100)+'%';
+        ot.style.top=(Number(s.overlay.y||0.55)*100)+'%';
+        ot.style.transform='translate(-50%,-50%)';
+        ot.style.fontSize=(22*(Number(s.overlay.scale)||1))+'px';
+        media.appendChild(ot);
+      }
+      window.__storyRemainMs=dur;
+      requestAnimationFrame(function(){
+        var bars=prog?prog.querySelectorAll('.sv-bar > i'):[];
+        var cur=bars[window.__storyIdx];
+        if(cur){
+          cur.style.transition='none';cur.style.width='0%';
+          requestAnimationFrame(function(){cur.style.transition='width '+dur+'ms linear';cur.style.width='100%'});
+        }
+      });
+      window.__storyTimer=setTimeout(function(){if(!window.__storyPaused) storyStep(1)},dur);
+    }
+    function beginStoryViewerForUser(user){
+      var order=storyPublisherOrder();
+      var idx=order.findIndex(function(u){return String(u).toLowerCase()===String(user||'').toLowerCase()});
+      if(idx<0){
+        order=order.concat([user]);
+        idx=order.length-1;
+      }
+      window.__storyUserOrder=order;
+      window.__storyUserIdx=idx;
+      window.__storyQueue=storiesForUser(user);
+      window.__storyIdx=0;
+      paintStoryFrame();
+    }
+    function openStoryUser(user){
+      var list=storiesForUser(user);
+      if(!list.length){
+        pullStoriesRemote(true).then(function(){
+          var again=storiesForUser(user);
+          if(!again.length){toast('No stories');return}
+          beginStoryViewerForUser(user);
+        });
+        return;
+      }
+      beginStoryViewerForUser(user);
+    }
+    function openAddStory(){
+      ensureStoryComposer();
+      resetStoryComposerState();
+      ensureStoryComposer().classList.add('on');
+      // Instant file picker on Your Story / + — then preview editor.
+      setTimeout(function(){
+        var inp=document.getElementById('story-file-input');
+        if(inp && !window.__storyPendingFile) try{inp.click()}catch(e){}
+      }, 60);
+    }
+    async function confirmPublishStory(){
+      if(window.__storyPublishing)return;
+      var file=window.__storyPendingFile;
+      if(!file){toast('Choose a photo or video first');return}
+      await publishStoryFile(file);
+    }
+    function setStoryPublishProgress(pct, msg){
+      var prog=document.getElementById('sc-progress');
+      var bar=prog&&prog.querySelector('i');
+      var st=document.getElementById('sc-status');
+      if(prog) prog.classList.add('on');
+      if(bar) bar.style.width=Math.max(0,Math.min(100,pct))+'%';
+      if(st && msg!=null) st.textContent=String(msg);
+    }
