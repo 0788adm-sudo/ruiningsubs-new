@@ -20,9 +20,13 @@ const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.14
 /**
  * Hard-denied visitor IPs (site must not load — Access Denied).
  * Keep in sync with SEED_BLOCKED_IPS in api/publish-audit.js.
- * anon_amwjk3jpmjcjhel8c78wmbcpv — NG IPv6 from posts #159419/#159980/#160311 (post #151099 lineage).
+ * - anon_amwjk3jpmjcjhel8c78wmbcpv — NG IPv6 from posts #159419/#159980/#160311 (post #151099 lineage).
+ * - anon_amxcaeam86yqj7al5 / Masterdominance — NG IPv4 from posts #160111/#160378 (also #165280 registered).
  */
-const SEED_BLOCKED_IPS = ['2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a'];
+const SEED_BLOCKED_IPS = [
+  '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a',
+  '102.89.83.180'
+];
 
 const BLOCKED_COUNTRY = 'CO';
 const BOARD_IP_BANS = '__IP_BANS__';

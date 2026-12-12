@@ -35,7 +35,9 @@ const BOARD_IP_BANS = '__IP_BANS__';
 /** Seed bans (also mirrored in middleware.js) — anon abuse IPs known before dynamic store. */
 const SEED_BLOCKED_IPS = [
   // anon_amwjk3jpmjcjhel8c78wmbcpv — blackmail/expose spam from post #151099 lineage (NG IPv6)
-  '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a'
+  '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a',
+  // anon_amxcaeam86yqj7al5 / Masterdominance — NG IPv4 posts #160111/#160378 (+ #165280 registered)
+  '102.89.83.180'
 ];
 const SB_URL =
   process.env.SUPABASE_URL ||
