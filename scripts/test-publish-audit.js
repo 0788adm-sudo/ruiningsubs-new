@@ -54,6 +54,10 @@ assert(mig.includes('ip_address') && mig.includes('country'), 'migration has ip 
 
 assert(app.includes('function stampAnonPublishMeta'), 'client stamp helper');
 assert(app.includes('/api/publish-audit'), 'client calls publish-audit');
+assert(app.includes("account_type:isAnon?'anonymous':'registered'") || app.includes('account_type:isAnon?"anonymous":"registered"'), 'client stamps registered + anonymous');
+assert(!/if\(!isAnon\) return;/.test(app.match(/function stampAnonPublishMeta[\s\S]*?window\.stampAnonPublishMeta/)[0]), 'client no longer skips registered stamps');
+assert(api.includes('persistRegisteredProfileIp') || api.includes('profiles?username=eq.'), 'API updates profiles.ip_address for registered');
+assert(!api.includes("reason: 'registered_no_anon'"), 'API no longer skips registered stamps');
 assert(p0.includes('function stampAnonPublishMeta'), 'chunk p0 has stamp helper');
 assert(/if\(r\.ok && cfSavedId!=null\)\{\s*try\{stampAnonPublishMeta/.test(app.replace(/\s+/g, ' ')) || app.includes('stampAnonPublishMeta({id:cfSavedId'), 'createCfPost stamps on CF success');
 assert(app.includes('try{stampAnonPublishMeta(saved'), 'createCfPost SB fallback stamps');

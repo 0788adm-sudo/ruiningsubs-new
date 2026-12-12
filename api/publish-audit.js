@@ -1,10 +1,11 @@
 /**
- * Publish audit: stamp IP + country on each anonymous publication.
+ * Publish audit: stamp IP + country on each publication (anonymous + registered).
  *
  * POST /api/publish-audit
  *   { action: 'stamp', post_id, username?, anon_id?, account_type? }
  *   Server reads real client IP/country from CF/Vercel headers (ignores body.ip).
  *   Rejects with 403 ip_banned when the client IP is on the deny list.
+ *   Registered stamps also best-effort update profiles.ip_address.
  *
  * GET/POST lookup (admin Bearer required):
  *   ?action=lookup&q=<post URL | post id | @Sub#### | anon_id | IP>
@@ -729,11 +730,10 @@ async function stampPublish(req, body) {
     .trim()
     .toLowerCase()
     .slice(0, 24);
-  if (!accountType) accountType = isAnonUsername(username) || anonId ? 'anonymous' : 'registered';
-
-  // Only stamp anonymous publishes by default (registered already have profiles.ip_address).
-  if (accountType !== 'anonymous' && !isAnonUsername(username) && !anonId) {
-    return { status: 200, body: { ok: true, skipped: true, reason: 'registered_no_anon' } };
+  if (!accountType) accountType = isAnonUsername(username) || (!username && anonId) ? 'anonymous' : 'registered';
+  // Keep a stable label even if the client omits account_type.
+  if (accountType !== 'anonymous' && accountType !== 'registered') {
+    accountType = isAnonUsername(username) ? 'anonymous' : 'registered';
   }
 
   var ip = clientIp(req);
@@ -770,9 +770,20 @@ async function stampPublish(req, body) {
     ip_address: ip,
     country: country,
     user_agent: ua,
-    account_type: 'anonymous',
+    account_type: accountType,
     created_at: new Date().toISOString()
   };
+
+  async function persistRegisteredProfileIp() {
+    if (accountType !== 'registered' || !username || !ip) return;
+    try {
+      await sb('/rest/v1/profiles?username=eq.' + encodeURIComponent(username), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip_address: ip })
+      });
+    } catch (_) {}
+  }
 
   // Upsert on post_id — first stamp wins for IP (re-stamps refresh country/ua lightly).
   var up = await sb('/rest/v1/publish_audit?on_conflict=post_id', {
@@ -794,6 +805,7 @@ async function stampPublish(req, body) {
       cfOk = false;
     }
     if (cfOk) {
+      await persistRegisteredProfileIp();
       return {
         status: 200,
         body: {
@@ -802,6 +814,7 @@ async function stampPublish(req, body) {
           country: country || null,
           ip_recorded: !!ip,
           stamped: true,
+          account_type: accountType,
           store: 'cf_board',
           supabase: 'table_missing'
         }
@@ -828,10 +841,12 @@ async function stampPublish(req, body) {
           country: country || undefined,
           user_agent: ua || undefined,
           username: row.username || undefined,
-          anon_id: anonId || undefined
+          anon_id: anonId || undefined,
+          account_type: accountType || undefined
         })
       });
       if (patch.ok) {
+        await persistRegisteredProfileIp();
         return {
           status: 200,
           body: {
@@ -840,6 +855,7 @@ async function stampPublish(req, body) {
             post_id: postId,
             country: country || null,
             ip_recorded: !!ip,
+            account_type: accountType,
             store: 'supabase'
           }
         };
@@ -848,6 +864,7 @@ async function stampPublish(req, body) {
     // Soft-fallback to CF if Supabase write failed for another reason.
     try {
       if (await stampToCfBoard(row)) {
+        await persistRegisteredProfileIp();
         return {
           status: 200,
           body: {
@@ -856,6 +873,7 @@ async function stampPublish(req, body) {
             country: country || null,
             ip_recorded: !!ip,
             stamped: true,
+            account_type: accountType,
             store: 'cf_board',
             supabase: 'write_failed'
           }
@@ -868,6 +886,7 @@ async function stampPublish(req, body) {
     };
   }
 
+  await persistRegisteredProfileIp();
   return {
     status: 200,
     body: {
@@ -875,8 +894,9 @@ async function stampPublish(req, body) {
       post_id: postId,
       country: country || null,
       ip_recorded: !!ip,
-      // Never echo full IP back to the anonymous client.
+      // Never echo full IP back to the client.
       stamped: true,
+      account_type: accountType,
       store: 'supabase'
     }
   };

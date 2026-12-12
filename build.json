@@ -1,6 +1,6 @@
 {
-  "build": "202612120520",
+  "build": "202612121355",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Deny banned abuse IPs site-wide (Access Denied) + Ban IP from anon Lookup"
+  "note": "Stamp publisher IP on anonymous + registered publishes for Lookup/Ban"
 }
