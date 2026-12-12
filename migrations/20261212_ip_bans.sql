@@ -92,3 +92,16 @@ ON CONFLICT (ip) DO UPDATE
 SET banned = true,
     reason = EXCLUDED.reason,
     updated_at = now();
+
+-- Seed: NG IPv4 from anon_amwjk3jpmjcjhel8c78wmbcpv (#170764).
+INSERT INTO public.ip_bans (ip, banned, reason, banned_by)
+VALUES (
+  '197.211.59.200',
+  true,
+  'permanent ban anon_amwjk3jpmjcjhel8c78wmbcpv NG post 170764',
+  'seed'
+)
+ON CONFLICT (ip) DO UPDATE
+SET banned = true,
+    reason = EXCLUDED.reason,
+    updated_at = now();
