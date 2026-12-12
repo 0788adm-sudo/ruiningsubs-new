@@ -44,6 +44,11 @@ const SEED_BLOCKED_IPS = [
   // anon_amwjk3jpmjcjhel8c78wmbcpv — NG IPv4 from post #170764 (permanent seed)
   '197.211.59.200'
 ];
+/**
+ * Hard-blocked countries (Access Denied for everyone from these ISO codes).
+ * Keep in sync with HARD_BLOCKED_COUNTRIES in middleware.js — no IP exceptions.
+ */
+const HARD_BLOCKED_COUNTRIES = { NG: true };
 const SB_URL =
   process.env.SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -589,6 +594,13 @@ async function loadAllBannedIpRows() {
   return { rows: out, store: store };
 }
 
+function isHardBlockedCountry(country) {
+  var c = String(country || '')
+    .trim()
+    .toUpperCase();
+  return !!(c && HARD_BLOCKED_COUNTRIES[c]);
+}
+
 async function isClientIpBanned(ip) {
   var n = ipBans.normalizeIp(ip);
   if (!n) return null;
@@ -739,6 +751,17 @@ async function stampPublish(req, body) {
   var ip = clientIp(req);
   var country = clientCountry(req);
   var ua = clientUa(req);
+
+  if (isHardBlockedCountry(country)) {
+    return {
+      status: 403,
+      body: {
+        ok: false,
+        error: 'country_banned',
+        message: 'Access denied'
+      }
+    };
+  }
 
   var bannedHit = null;
   try {
@@ -1112,6 +1135,15 @@ module.exports = async function handler(req, res) {
 
   // Public: edge/middleware + pre-publish gate. Never echoes unrelated ban reasons.
   if (action === 'check_ban' || action === 'check') {
+    var checkCountry = clientCountry(req);
+    if (isHardBlockedCountry(checkCountry)) {
+      return json(res, 200, {
+        ok: true,
+        banned: true,
+        matched: true,
+        reason: 'country_banned'
+      });
+    }
     var checkIp = clientIp(req);
     var hit = null;
     try {
