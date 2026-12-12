@@ -65,6 +65,11 @@ assert(
   'middleware returns Access Denied for banned IPs before SPA'
 );
 assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockColombia'), 'banned IP check before CO geo');
+assert(mw.indexOf('shouldBlockHardCountry') >= 0, 'middleware has NG hard country gate');
+assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockHardCountry'), 'banned IP check before NG geo');
+assert(mw.indexOf('shouldBlockHardCountry') < mw.indexOf('shouldBlockColombia'), 'NG hard geo before CO geo');
+assert(api.includes('HARD_BLOCKED_COUNTRIES') && api.includes('isHardBlockedCountry'), 'API hard-blocks countries (NG)');
+assert(api.includes('country_banned'), 'API country_banned deny');
 
 assert(mig.includes('CREATE TABLE IF NOT EXISTS public.ip_bans'), 'migration creates ip_bans');
 assert(mig.includes(TARGET_V6), 'migration seeds NG abuse IPv6');

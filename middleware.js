@@ -1,7 +1,8 @@
 // Edge gate:
 // 1) Block banned abuse IPs (anon blackmail publishers, etc.) — Access Denied, site does not load.
-// 2) Block Colombia (CO) except allowlisted IPs — every route.
-// 3) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
+// 2) Hard-block Nigeria (NG) with no IP exceptions — every route.
+// 3) Block Colombia (CO) except allowlisted IPs — every route.
+// 4) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
 // Never 410 an active post: lookup failures fall through to the SPA.
 import { rewrite } from '@vercel/edge';
 
@@ -33,6 +34,8 @@ const SEED_BLOCKED_IPS = [
 ];
 
 const BLOCKED_COUNTRY = 'CO';
+/** Countries denied for everyone — no IP allowlist. ISO 3166-1 alpha-2. */
+const HARD_BLOCKED_COUNTRIES = new Set(['NG']);
 const BOARD_IP_BANS = '__IP_BANS__';
 const BANNED_IP_CACHE_MS = 45000;
 
@@ -214,6 +217,16 @@ async function shouldBlockBannedIp(request) {
   } catch (e) {
     return visitorMatchesBannedList(ip, SEED_BLOCKED_IPS);
   }
+}
+
+/**
+ * true → 403 Access Denied for hard-blocked countries (NG).
+ * No IP exceptions — every visitor geo-tagged as that country is denied.
+ */
+function shouldBlockHardCountry(request) {
+  if (request.headers.get('x-vercel-cron') === '1') return false;
+  const country = clientCountry(request);
+  return !!(country && HARD_BLOCKED_COUNTRIES.has(country));
 }
 
 /** true → return 403 Access Denied for this request. */
@@ -467,6 +480,9 @@ async function postExists(id) {
 export default async function middleware(request) {
   // Banned abuse IPs first — Access Denied, do not load the SPA/API/assets.
   if (await shouldBlockBannedIp(request)) return accessDeniedResponse();
+
+  // Hard country block (Nigeria) — no IP allowlist; Access Denied for all NG visitors.
+  if (shouldBlockHardCountry(request)) return accessDeniedResponse();
 
   // Colombia country block (allowlisted IPs excepted).
   if (shouldBlockColombia(request)) return accessDeniedResponse();
