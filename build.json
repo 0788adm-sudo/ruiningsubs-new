@@ -1,6 +1,6 @@
 {
-  "build": "202612120500",
+  "build": "202612120520",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Lookup falls back to later anon stamps when a post has no direct publish_audit row"
+  "note": "Deny banned abuse IPs site-wide (Access Denied) + Ban IP from anon Lookup"
 }
