@@ -20,6 +20,7 @@ var html = read('index.html');
 var app = read('app.js');
 var TARGET_V6 = '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a';
 var TARGET_V4 = '102.89.83.180';
+var TARGET_V6_170763 = '2c0f:f5c0:b24:35d1:1cbd:26ff:fe9a:c37d';
 
 assert(ipBans.normalizeIp(TARGET_V6) === TARGET_V6, 'normalize keeps NG IPv6');
 assert(ipBans.ipMatchesBan(TARGET_V6, TARGET_V6), 'exact IPv6 match');
@@ -32,12 +33,18 @@ assert(
   'different /64 does not match'
 );
 assert(ipBans.ipMatchesBan(TARGET_V4, TARGET_V4), 'NG IPv4 exact match');
+assert(ipBans.ipMatchesBan(TARGET_V6_170763, TARGET_V6_170763), 'post 170763 IPv6 exact match');
+assert(
+  ipBans.ipMatchesBan('2c0f:f5c0:b24:35d1:aaaa:bbbb:cccc:dddd', TARGET_V6_170763),
+  'post 170763 same /64 matches'
+);
 assert(ipBans.ipMatchesBan('1.2.3.4', '1.2.3.4'), 'IPv4 exact match');
 assert(!ipBans.ipMatchesBan('1.2.3.4', '1.2.3.5'), 'IPv4 different no match');
 
 assert(api.includes('SEED_BLOCKED_IPS'), 'API seeds blocked IPs');
 assert(api.includes(TARGET_V6), 'API seeds the NG abuse IPv6');
 assert(api.includes(TARGET_V4), 'API seeds the NG abuse IPv4');
+assert(api.includes(TARGET_V6_170763), 'API seeds post 170763 NG IPv6');
 assert(api.includes("action === 'ban_ip'") || api.includes("'ban_ip'"), 'API ban_ip action');
 assert(api.includes("action === 'unban_ip'") || api.includes("'unban_ip'"), 'API unban_ip action');
 assert(api.includes('check_ban') || api.includes("'check_ban'"), 'API check_ban action');
@@ -47,6 +54,7 @@ assert(api.includes("error: 'ip_banned'") || api.includes("error: \"ip_banned\""
 assert(mw.includes('SEED_BLOCKED_IPS'), 'middleware seeds blocked IPs');
 assert(mw.includes(TARGET_V6), 'middleware seeds the NG abuse IPv6');
 assert(mw.includes(TARGET_V4), 'middleware seeds the NG abuse IPv4');
+assert(mw.includes(TARGET_V6_170763), 'middleware seeds post 170763 NG IPv6');
 assert(mw.includes('shouldBlockBannedIp'), 'middleware has banned-IP gate');
 assert(
   /if\s*\(\s*await\s+shouldBlockBannedIp\s*\(\s*request\s*\)\s*\)\s*return\s+accessDeniedResponse\s*\(\s*\)/.test(mw),
@@ -57,6 +65,7 @@ assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockColombia'), 'b
 assert(mig.includes('CREATE TABLE IF NOT EXISTS public.ip_bans'), 'migration creates ip_bans');
 assert(mig.includes(TARGET_V6), 'migration seeds NG abuse IPv6');
 assert(mig.includes(TARGET_V4), 'migration seeds NG abuse IPv4');
+assert(mig.includes(TARGET_V6_170763), 'migration seeds post 170763 NG IPv6');
 
 assert(html.includes('adminBanPublishIp'), 'inline Lookup has Ban IP');
 assert(html.includes('Ban IP · Access Denied'), 'Ban IP button copy');
