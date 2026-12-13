@@ -5762,7 +5762,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <div id="panel-randomcam" class="panel">
         <div class="rc-head">
           <button class="back" type="button" onclick="closeRandomCam();showPanel('explore')">←</button>
-          <div><h2>Random Video Chat</h2><div class="rc-status" id="rc-status">18+ · login required</div></div>
+          <div><h2>Random Video Chat</h2><div class="rc-status" id="rc-status">18+ · guest OK while testing</div></div>
           <button class="btn btn-ghost btn-sm" type="button" onclick="closeRandomCam();showPanel('explore')">Close</button>
         </div>
         <div class="rc-body" id="rc-main-body">
@@ -5775,7 +5775,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <button class="rc-btn" type="button" style="margin-top:8px;width:100%" onclick="closeRandomCam();showPanel('explore')">Leave</button>
             </div>
           </div>
-          <div class="rc-coming-soon" id="rc-login-gate" hidden>
+          <div class="rc-coming-soon" id="rc-login-gate" hidden style="display:none">
             <div class="rc-coming-soon-box">
               <div class="rc-coming-soon-kicker">ACCOUNT</div>
               <h3 class="rc-coming-soon-title">Sign in required</h3>
@@ -7506,6 +7506,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 (function(){
   // RandomCam — Supabase RPC matching + WebRTC + Cloudflare TURN
   var RC_AGE_KEY='rs_rc_age_ok';
+  var RC_ALLOW_GUESTS=true; // testing: no login required
   var rc={
     pc:null,dc:null,local:null,match:null,uid:null,username:'',
     started:false,closed:false,facing:'user',muted:false,
@@ -7565,6 +7566,17 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     return window.sb||null;
   }
 
+  function guestId(){
+    var id='';
+    try{id=localStorage.getItem('rs_rc_guest')||''}catch(e){}
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)){
+      if(window.crypto&&crypto.randomUUID) id=crypto.randomUUID();
+      else id='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16)});
+      try{localStorage.setItem('rs_rc_guest',id)}catch(e){}
+    }
+    return id;
+  }
+
   async function getSession(){
     var sb=getSb();
     if(!sb||!sb.auth) return null;
@@ -7581,26 +7593,75 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     var meta=(session&&session.user&&session.user.user_metadata)||{};
     if(meta.username) return String(meta.username).replace(/^@/,'');
     if(session&&session.user&&session.user.email) return String(session.user.email).split('@')[0];
+    if(rc.guest) return 'guest_'+String(rc.uid||'').slice(0,8);
     return 'user';
   }
 
-  async function loadIceServers(accessToken){
+  async function apiCall(action, extra){
+    var body=Object.assign({action:action,username:rc.username||'guest',guestId:rc.guest?rc.uid:undefined},extra||{});
+    var headers={'Content-Type':'application/json'};
+    if(rc.accessToken) headers.Authorization='Bearer '+rc.accessToken;
+    var r=await fetch('/api/randomcam',{method:'POST',headers:headers,body:JSON.stringify(body),cache:'no-store'});
+    var j=await r.json().catch(function(){return{}});
+    if(!r.ok||(j&&j.ok===false&&!j.matched&&j.error)){
+      var err=new Error((j&&j.error)||('http_'+r.status));
+      err.payload=j;
+      throw err;
+    }
+    return j;
+  }
+
+  async function loadIceServers(){
     try{
-      var r=await fetch('/api/randomcam-turn',{
-        method:'GET',
-        headers:{Authorization:'Bearer '+accessToken},
-        cache:'no-store'
-      });
-      var j=await r.json().catch(function(){return{}});
-      if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){
-        rc.iceServers=j.iceServers;
-        return j.provider||'ok';
+      if(rc.guest||!rc.accessToken){
+        var j=await apiCall('turn');
+        if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){
+          rc.iceServers=j.iceServers;
+          return j.provider||'ok';
+        }
+      }else{
+        var r=await fetch('/api/randomcam-turn',{
+          method:'GET',
+          headers:{Authorization:'Bearer '+rc.accessToken},
+          cache:'no-store'
+        });
+        var t=await r.json().catch(function(){return{}});
+        if(t&&Array.isArray(t.iceServers)&&t.iceServers.length){
+          rc.iceServers=t.iceServers;
+          return t.provider||'ok';
+        }
       }
     }catch(e){}
     return 'stun-fallback';
   }
 
   async function rpc(name, args){
+    if(rc.guest){
+      var map={
+        randomcam_join:'join',
+        randomcam_next:'next',
+        randomcam_leave:'leave',
+        randomcam_heartbeat:'heartbeat',
+        randomcam_status:'status',
+        randomcam_set_sdp:'set_sdp',
+        randomcam_add_ice:'add_ice',
+        randomcam_report:'report'
+      };
+      var action=map[name];
+      if(!action) throw new Error('unknown_rpc');
+      var extra={};
+      if(args){
+        if(args.p_username!=null) extra.username=args.p_username;
+        if(args.p_match_id!=null) extra.matchId=args.p_match_id;
+        if(args.p_kind!=null) extra.kind=args.p_kind;
+        if(args.p_sdp!=null) extra.sdp=args.p_sdp;
+        if(args.p_candidate!=null) extra.candidate=args.p_candidate;
+        if(args.p_reported_user!=null) extra.reportedUser=args.p_reported_user;
+        if(args.p_reason!=null) extra.reason=args.p_reason;
+        if(args.p_end_match!=null) extra.endMatch=args.p_end_match;
+      }
+      return apiCall(action, extra);
+    }
     var sb=getSb();
     if(!sb) throw new Error('supabase_unavailable');
     var res=await sb.rpc(name, args||{});
@@ -7857,7 +7918,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   async function connect(){
     if(!ageOk()){showGate('age');status('Confirm you are 18+');return}
     var session=await getSession();
-    if(!session||!session.access_token||!session.user){
+    if((!session||!session.access_token||!session.user)&&!RC_ALLOW_GUESTS){
       showGate('login');
       status('Login required');
       return;
@@ -7869,13 +7930,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     }
     rc.closed=false;
     rc.started=true;
-    rc.uid=session.user.id;
+    rc.guest=!(session&&session.user&&session.user.id);
+    rc.accessToken=(session&&session.access_token)||'';
+    rc.uid=rc.guest?guestId():session.user.id;
     rc.username=resolveUsername(session);
     rc.match=null;
     setButtons(true,false);
     status('Starting camera…');
 
-    var provider=await loadIceServers(session.access_token);
+    var provider=await loadIceServers();
     if(provider==='stun-fallback') status('STUN only · set CF TURN for NAT');
 
     var mediaPromise=rc.local
@@ -7928,14 +7991,14 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       return;
     }
     getSession().then(function(session){
-      if(!session){
+      if(!session&&!RC_ALLOW_GUESTS){
         showGate('login');
         status('Login required');
         setButtons(false,false);
         return;
       }
       showGate('');
-      status('Ready · tap Start');
+      status(session?'Ready · tap Start':'Guest mode · tap Start');
       setButtons(false,false);
       clearChat('Tap Start to find a stranger.');
     });

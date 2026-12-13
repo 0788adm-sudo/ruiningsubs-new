@@ -18,8 +18,11 @@ assert(html.includes("rpc('randomcam_join'"), 'join RPC wired');
 assert(html.includes("rpc('randomcam_next'"), 'next RPC wired');
 assert(html.includes("rpc('randomcam_report'"), 'report RPC wired');
 assert(html.includes('/api/randomcam-turn'), 'TURN API client call');
+assert(html.includes('RC_ALLOW_GUESTS=true'), 'guest mode enabled for testing');
+assert(html.includes('/api/randomcam'), 'guest matching API client call');
 assert(html.includes('RTCPeerConnection'), 'native WebRTC');
 assert(!html.includes('RC_COMING_SOON=true'), 'coming-soon gate removed');
+assert(fs.existsSync(path.join(root, 'api/randomcam.js')), 'randomcam guest API exists');
 assert(!/openrelay\.metered\.ca/.test(html.match(/<script id="randomcam-client">[\s\S]*?<\/script>/)[0]), 'no metered openrelay TURN');
 
 assert(migration.includes('CREATE TABLE IF NOT EXISTS public.waiting_queue'), 'waiting_queue');
