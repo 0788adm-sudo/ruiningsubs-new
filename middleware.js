@@ -48,7 +48,8 @@ const BLOCKED_COUNTRY = 'CO';
 /** Countries denied for everyone — no IP allowlist. ISO 3166-1 alpha-2. */
 const HARD_BLOCKED_COUNTRIES = new Set(['NG']);
 const BOARD_IP_BANS = '__IP_BANS__';
-const BANNED_IP_CACHE_MS = 45000;
+/** Longer TTL — bans change rarely; avoids D1 __IP_BANS__ on every edge request. */
+const BANNED_IP_CACHE_MS = 120000;
 
 /** @type {{ at: number, ips: string[] }} */
 let bannedIpCache = { at: 0, ips: SEED_BLOCKED_IPS.slice() };
@@ -157,7 +158,7 @@ function accessDeniedResponse() {
   );
 }
 
-/** Merge seed + CF __IP_BANS__ board (latest wins; banned:false removes). Cached ~45s. */
+/** Merge seed + Supabase ip_bans (preferred) + CF __IP_BANS__ fallback. Cached ~120s. */
 async function loadBannedIps() {
   const now = Date.now();
   if (now - bannedIpCache.at < BANNED_IP_CACHE_MS && bannedIpCache.ips && bannedIpCache.ips.length) {
@@ -168,39 +169,65 @@ async function loadBannedIps() {
     var seed = normalizeIp(SEED_BLOCKED_IPS[i]);
     if (seed) merged[seed] = true;
   }
+  var gotRemote = false;
+  // Primary: durable Supabase ip_bans — no Worker D1 read on every site request.
   try {
-    const j = await fetchJson(
-      CF_API + '/notifs?to=' + encodeURIComponent(BOARD_IP_BANS),
-      { Accept: 'application/json', Origin: SITE, 'User-Agent': 'Mozilla/5.0 RuiningSubsEdge/1.0' },
-      1200
+    const sbUrl =
+      SUPABASE_URL +
+      '/rest/v1/ip_bans?select=ip&banned=eq.true&order=updated_at.desc&limit=500';
+    const rows = await fetchJson(
+      sbUrl,
+      {
+        apikey: SUPABASE_ANON,
+        Authorization: 'Bearer ' + SUPABASE_ANON,
+        Accept: 'application/json'
+      },
+      1500
     );
-    const notifs = (j && j.notifs) || [];
-    const byIp = Object.create(null);
-    for (var n = 0; n < notifs.length; n++) {
-      var row = notifs[n] || {};
-      var msg = row.message;
-      try {
-        if (typeof msg === 'string') msg = JSON.parse(msg);
-      } catch (e) {
-        msg = null;
-      }
-      if (!msg || typeof msg !== 'object') continue;
-      var ip = normalizeIp(msg.ip || msg.ip_address || '');
-      if (!ip) continue;
-      var created = String(msg.created_at || row.created_at || '');
-      var prev = byIp[ip];
-      if (!prev || created >= String(prev.created || '')) {
-        byIp[ip] = {
-          created: created,
-          banned: msg.banned !== false && msg.banned !== 'false' && msg.banned !== 0
-        };
+    if (Array.isArray(rows)) {
+      gotRemote = true;
+      for (var ri = 0; ri < rows.length; ri++) {
+        var sip = normalizeIp(rows[ri] && rows[ri].ip);
+        if (sip) merged[sip] = true;
       }
     }
-    Object.keys(byIp).forEach(function (ip) {
-      if (byIp[ip].banned) merged[ip] = true;
-      else delete merged[ip];
-    });
   } catch (e) {}
+  // Fallback only when Supabase is unreachable — keeps bans working pre-migration.
+  if (!gotRemote) {
+    try {
+      const j = await fetchJson(
+        CF_API + '/notifs?to=' + encodeURIComponent(BOARD_IP_BANS),
+        { Accept: 'application/json', Origin: SITE, 'User-Agent': 'Mozilla/5.0 RuiningSubsEdge/1.0' },
+        1200
+      );
+      const notifs = (j && j.notifs) || [];
+      const byIp = Object.create(null);
+      for (var n = 0; n < notifs.length; n++) {
+        var row = notifs[n] || {};
+        var msg = row.message;
+        try {
+          if (typeof msg === 'string') msg = JSON.parse(msg);
+        } catch (e) {
+          msg = null;
+        }
+        if (!msg || typeof msg !== 'object') continue;
+        var ip = normalizeIp(msg.ip || msg.ip_address || '');
+        if (!ip) continue;
+        var created = String(msg.created_at || row.created_at || '');
+        var prev = byIp[ip];
+        if (!prev || created >= String(prev.created || '')) {
+          byIp[ip] = {
+            created: created,
+            banned: msg.banned !== false && msg.banned !== 'false' && msg.banned !== 0
+          };
+        }
+      }
+      Object.keys(byIp).forEach(function (ipKey) {
+        if (byIp[ipKey].banned) merged[ipKey] = true;
+        else delete merged[ipKey];
+      });
+    } catch (e) {}
+  }
   const list = Object.keys(merged);
   bannedIpCache = { at: now, ips: list.length ? list : SEED_BLOCKED_IPS.slice() };
   return bannedIpCache.ips;

@@ -262,7 +262,42 @@ async function spendSupabaseWallet(user, coins, action, ref) {
   };
 }
 
+async function findLedgerSpendSupabase(user, action, ref, minCoins) {
+  var reuseMs = 30 * 60 * 1000;
+  var now = Date.now();
+  try {
+    var q =
+      '/rest/v1/coin_ledger?select=user_id,kind,action,coins,ref,created_at' +
+      '&user_id=eq.' +
+      encodeURIComponent(user) +
+      '&kind=eq.spend' +
+      '&action=eq.' +
+      encodeURIComponent(String(action || '')) +
+      '&ref=eq.' +
+      encodeURIComponent(String(ref || '')) +
+      '&order=created_at.desc&limit=1';
+    var rest = await sbRest(q, { method: 'GET' });
+    if (!rest.ok || !Array.isArray(rest.data) || !rest.data.length) return null;
+    var row = rest.data[0];
+    if (Number(row.coins || 0) < Number(minCoins || 0)) return null;
+    var at = row.created_at ? new Date(row.created_at).getTime() : 0;
+    if (at && now - at > reuseMs) return null;
+    return {
+      kind: row.kind,
+      action: row.action,
+      ref_id: row.ref,
+      ref: row.ref,
+      coins: row.coins,
+      created_at: at || now
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 async function findLedgerSpend(user, action, ref, minCoins) {
+  var sbHit = await findLedgerSpendSupabase(user, action, ref, minCoins);
+  if (sbHit) return sbHit;
   try {
     var res = await cfFetch('/wallet/ledger?user=' + encodeURIComponent(user));
     if (!res.ok || !res.json) return null;

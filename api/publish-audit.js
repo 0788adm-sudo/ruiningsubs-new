@@ -69,6 +69,12 @@ const cors = {
 };
 
 const __rate = Object.create(null);
+/** Short TTL caches to avoid repeated D1 board reads per admin lookup / Sub#### resolve. */
+var __cfBoardCache = {
+  anonSubs: { at: 0, rows: [] },
+  publishAudit: { at: 0, rows: [] }
+};
+const CF_BOARD_CACHE_MS = 60000;
 
 function json(res, status, body) {
   res.statusCode = status;
@@ -259,12 +265,22 @@ function normalizeLookupQuery(query) {
   return out;
 }
 
+async function loadAnonSubsNotifsCached() {
+  var now = Date.now();
+  if (__cfBoardCache.anonSubs.rows.length && now - __cfBoardCache.anonSubs.at < CF_BOARD_CACHE_MS) {
+    return __cfBoardCache.anonSubs.rows;
+  }
+  var res = await cfFetch('/notifs?to=' + encodeURIComponent('__ANON_SUBS__') + '&limit=800');
+  var rows = (res.json && res.json.notifs) || [];
+  __cfBoardCache.anonSubs = { at: now, rows: rows };
+  return rows;
+}
+
 async function resolveAnonIdFromSubNumber(subNumber) {
   var n = Number(subNumber) || 0;
   if (n < 1) return '';
   try {
-    var res = await cfFetch('/notifs?to=' + encodeURIComponent('__ANON_SUBS__'));
-    var rows = (res.json && res.json.notifs) || [];
+    var rows = await loadAnonSubsNotifsCached();
     var best = '';
     for (var i = 0; i < rows.length; i++) {
       var msg = rows[i] && rows[i].message;
@@ -414,11 +430,17 @@ async function stampToCfBoard(row) {
       })
     })
   });
-  return !!(res.ok && res.json && res.json.ok !== false);
+  var ok = !!(res.ok && res.json && res.json.ok !== false);
+  if (ok) __cfBoardCache.publishAudit = { at: 0, rows: [] };
+  return ok;
 }
 
 async function loadCfAuditRows() {
-  var res = await cfFetch('/notifs?to=' + encodeURIComponent(BOARD_PUBLISH_AUDIT));
+  var now = Date.now();
+  if (__cfBoardCache.publishAudit.rows.length && now - __cfBoardCache.publishAudit.at < CF_BOARD_CACHE_MS) {
+    return __cfBoardCache.publishAudit.rows.slice();
+  }
+  var res = await cfFetch('/notifs?to=' + encodeURIComponent(BOARD_PUBLISH_AUDIT) + '&limit=200');
   var notifs = (res.json && res.json.notifs) || [];
   var byPost = Object.create(null);
   for (var i = 0; i < notifs.length; i++) {
@@ -444,13 +466,15 @@ async function loadCfAuditRows() {
       byPost[postId] = row;
     }
   }
-  return Object.keys(byPost)
+  var out = Object.keys(byPost)
     .map(function (k) {
       return byPost[k];
     })
     .sort(function (a, b) {
       return String(b.created_at || '').localeCompare(String(a.created_at || ''));
     });
+  __cfBoardCache.publishAudit = { at: now, rows: out };
+  return out;
 }
 
 function filterAuditRows(rows, opts) {
