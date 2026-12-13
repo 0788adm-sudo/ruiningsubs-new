@@ -6,11 +6,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-title" content="RuiningSubs"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-  <meta name="theme-color" content="#ff6a00"/>
+  <meta name="theme-color" content="#AE05F8"/>
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
+  <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png"/>
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"/>
+  <link rel="shortcut icon" href="/favicon.ico"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
   <meta name="rs-app-build" content="202612130445"/>
@@ -27,15 +29,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Barlow:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'"/>
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Barlow:wght@500;600;700;800&display=swap"/></noscript>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050506'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='16' font-family='Impact,Arial Black,sans-serif' fill='%23ff6a00'%3ERS%3C/text%3E%3C/svg%3E"/>
+  <link rel="icon" type="image/svg+xml" href="/logo-mark.svg"/>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='12.2' fill='none' stroke='%23AE05F8' stroke-width='2'/%3E%3Ctext x='16' y='21.5' text-anchor='middle' font-size='15' font-family='Arial Black,Impact,sans-serif' font-weight='900' fill='%23fff'%3ER%3C/text%3E%3C/svg%3E"/>
   <meta property="og:site_name" content="Ruining Subs"/>
   <meta property="og:title" content="RuiningSubs — they're public. Open it."/>
   <meta property="og:description" content="Live exposure board. Photos, videos, IDs. Share before they pay to delete."/>
   <meta property="og:url" content="https://www.ruinexpose.com/"/>
   <meta property="og:type" content="website"/>
-  <meta property="og:image" content="https://www.ruinexpose.com/icon-192.png"/>
+  <meta property="og:image" content="https://www.ruinexpose.com/icon-512.png"/>
   <meta name="twitter:card" content="summary_large_image"/>
-  <meta name="twitter:image" content="https://www.ruinexpose.com/icon-192.png"/>
+  <meta name="twitter:image" content="https://www.ruinexpose.com/icon-512.png"/>
   <meta name="twitter:title" content="Ruining Subs (ruinexpose.com)"/>
   <meta name="twitter:description" content="Public exposure board at ruinexpose.com"/>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Ruining Subs","url":"https://www.ruinexpose.com/","alternateName":["ruinexpose","ruinexpose.com","ruiningsubs","ruiningsubs.com","RuiningSubs"],"description":"Public exposure board. Post photos, ID cards, printed exposure, Ruin Roulette.","potentialAction":{"@type":"SearchAction","target":"https://www.ruinexpose.com/wall","query-input":"required name=search_term_string"}}</script>
@@ -45,7 +48,8 @@
     html,body{background:#0c0b0a!important;color:#f4f1ea;margin:0;min-height:100%;}
     #age-gate{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0c0b0a;color:#f4f1ea;font-family:Inter,system-ui,-apple-system,sans-serif;}
     #age-gate.hidden{display:none!important}
-    #age-gate .logo{font-size:2rem;margin-bottom:16px;font-weight:900;letter-spacing:-0.5px}
+    #age-gate .logo{font-size:2rem;margin-bottom:16px;font-weight:900;letter-spacing:-0.5px;display:inline-flex;align-items:center;gap:10px}
+    #age-gate .logo .site-mark{width:42px;height:42px;border-radius:50%;display:block}
     #age-gate .logo span{color:#ff6a00}
     #age-gate p{color:#9c9890;margin:0 0 28px;max-width:300px;line-height:1.4}
     #age-gate .btn{border:none;border-radius:999px;padding:14px 24px;font-weight:600;font-size:15px;cursor:pointer;font-family:inherit}
@@ -486,6 +490,12 @@
       font-family:Impact,"Arial Narrow",Oswald,system-ui,sans-serif;
       font-style:italic;font-weight:900;font-size:1.28rem;letter-spacing:-0.5px;
       line-height:1;color:#fff;text-transform:none;
+      display:inline-flex;align-items:center;gap:8px;
+    }
+    .logo .site-mark{
+      width:28px;height:28px;border-radius:50%;flex:0 0 auto;
+      display:block;object-fit:cover;background:#000;
+      box-shadow:0 0 0 1px rgba(174,5,248,.45);
     }
     .logo span{
       color:#ff6a00;
@@ -3460,11 +3470,15 @@ body.feed-float-on #btn-scroll-top{
       background:#000;color:#fff;padding:4px 8px 5px;border-radius:6px;
       font-family:Impact,"Arial Narrow",Oswald,system-ui,sans-serif;
       font-style:italic;font-weight:900;font-size:1.15rem;letter-spacing:-0.4px;
+      display:inline-flex;align-items:center;gap:7px;
     }
+    header .logo .site-mark{width:26px;height:26px}
     header .logo span{
       color:#fff;background:#ff6a00;padding:1px 6px 2px;margin-left:3px;border-radius:3px;
     }
     header .logo span:after{display:none}
+    #age-gate .logo .site-mark{width:42px;height:42px}
+    .sm-head .logo .site-mark{width:24px;height:24px}
 
 
     .gender-grid,.gender-filter{display:flex;gap:8px;flex-wrap:wrap}
@@ -5146,7 +5160,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     <p>Public exposure feed at https://www.ruiningsubs.com — post photos, generate ID, get printed, Ruin Roulette.</p>
   </noscript>
   <div id="age-gate" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#000;color:#ececef;font-family:system-ui,-apple-system,sans-serif">
-    <div class="logo" style="font-size:2rem;margin-bottom:16px;font-weight:900">RUINING<span style="color:#ff6a00">SUB$</span></div>
+    <div class="logo" style="font-size:2rem;margin-bottom:16px;font-weight:900"><img class="site-mark" src="/logo-mark.png" width="42" height="42" alt=""/>RUINING<span style="color:#ff6a00">SUB$</span></div>
     <p style="color:#9a9aa3;margin:0 0 28px;max-width:300px;line-height:1.4">This site contains adult exposure content. You must be 18+ to enter.</p>
     <button class="btn btn-primary" id="btn-enter" type="button" style="background:#ff6a00;color:#111;border:none;border-radius:999px;padding:14px 24px;font-weight:700;font-size:15px">I am 18 or older</button>
     <button class="btn btn-secondary" id="btn-exit" type="button" style="margin-top:8px;background:#101014;color:#ececef;border:1px solid #1c1c22;border-radius:999px;padding:14px 24px;font-weight:700">Exit</button>
@@ -5157,7 +5171,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <button class="icon-btn menu-btn" id="btn-side-menu" type="button" aria-label="Menu">
         <span class="hdr-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
       </button>
-      <div class="logo" id="btn-home-logo" role="button">RUINING<span>SUB$</span></div>
+      <div class="logo" id="btn-home-logo" role="button" aria-label="Home"><img class="site-mark" src="/logo-mark.png" width="26" height="26" alt=""/>RUINING<span>SUB$</span></div>
       <div class="hdr-btns">
         <button type="button" id="hdr-fc" onclick="openCoinShop()" style="border:1px solid rgba(255,106,0,.45);background:rgba(255,106,0,.12);color:#ffb35c;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#ff6a00"/><circle cx="12" cy="12" r="7.2" stroke="#fff" stroke-width="1.4"/><path d="M12 7.2v9.6M9.4 9.4c.7-1 2.8-1.2 3.6 0 .7 1-.2 1.8-1.8 2.2-1.7.4-2.6 1.2-1.9 2.2.8 1.1 2.9.9 3.6-.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg><span id="hdr-fc-n">0 Coins</span></button>
         <script>
@@ -7498,7 +7512,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   <div id="side-menu-bg"></div>
   <div id="side-menu" aria-hidden="true">
     <div class="sm-head">
-      <div class="logo" onclick="goHome()">Ruining<span>Subs</span></div>
+      <div class="logo" onclick="goHome()" role="button"><img class="site-mark" src="/logo-mark.png" width="24" height="24" alt=""/>Ruining<span>Subs</span></div>
       <button type="button" class="sm-close" id="btn-side-close" aria-label="Close">✕</button>
     </div>
     <button type="button" class="sm-item" data-sm="profile">
