@@ -17,8 +17,9 @@ Live random video chat at `/randomcam` — Supabase matching + native WebRTC + C
 ### Flow
 
 1. Site age gate (`rs_age_ok`) + RandomCam 18+ gate (`rs_rc_age_ok`)
-2. Login optional while testing (`RC_ALLOW_GUESTS=true`): guests use `/api/randomcam` + `SUPABASE_SERVICE_ROLE_KEY`
-3. `GET /api/randomcam-turn` (authed) or `POST /api/randomcam` `{action:"turn"}` (guest) → Cloudflare ICE servers
+2. Supabase Auth required (`RC_ALLOW_GUESTS=false`) — registered accounts only
+3. `GET /api/randomcam-turn` → Cloudflare temporary ICE servers (STUN fallback if env missing)
+4. Chat uses WebRTC DataChannel + Supabase Realtime broadcast fallback (mobile-safe local render)
 4. `randomcam_join` RPC → atomic match via `waiting_queue` / `active_matches`
 5. WebRTC offer/answer/ICE via match row + Realtime; chat via RTCDataChannel
 6. **Next** ends match (`randomcam_next`), tears down `RTCPeerConnection`, rejoins queue
