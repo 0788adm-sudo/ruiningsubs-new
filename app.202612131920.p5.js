@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 6/9 build 202612131845 */
+/* Ruinexpose app chunk 6/9 build 202612131920 */
     function bindStoryComposer(ov){
       if(!ov||ov.__storyComposerBound)return;
       ov.__storyComposerBound=1;
@@ -3188,24 +3188,9 @@ function profileStatsHtml(userPosts, extra){
       function cell(iconCls, val, label, key){
         return '<div class="ps neon-stat" data-ps="'+esc(key||label.toLowerCase())+'"><div class="neon-ico '+iconCls+'"></div><strong>'+val+'</strong><span>'+label+'</span></div>';
       }
-      var lv=typeof levelForXp==='function'?levelForXp(xp):null;
-      var st=isOwn&&typeof getStreakState==='function'?getStreakState(extra.username||(currentUser&&currentUser.name)):{current:0,best:0};
-      // Own profile: XP/level/streak live ONLY in #profile-level-card (paintProfileRetention).
-      var levelLine='';
-      if(!isOwn){
-        levelLine=lv
-          ?('<div class="xp-banner" style="flex-direction:column;align-items:stretch;gap:6px;margin:0 4px 8px">'
-            +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
-            +'<div><strong style="font-size:15px">'+(lv.current.icon||'⭐')+' '+esc(lv.current.name)+'</strong>'
-            +'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+xp.toLocaleString()+' / '+lv.ceil.toLocaleString()+' XP'
-            +(lv.next?(' · '+lv.need.toLocaleString()+' to '+lv.next.name):'')
-            +'</div></div>'
-            +'<div class="rs-streak-chip" style="margin:0">🔥 '+(Number(st.current)||0)+'d</div></div>'
-            +'<div class="rs-xp-bar"><i style="width:'+lv.pct+'%"></i></div></div>')
-          :('<div class="xp-banner" style="margin:0 4px 8px"><div class="neon-ico ico-xp"></div><div><strong>'+xp.toLocaleString()+'</strong><span>XP</span></div></div>');
-      }
-      return levelLine
-        +'<div class="profile-stats-grid">'
+      // Own profile: games/tasks XP + streak live in #profile-level-card (paintProfileRetention).
+      // Cosmetic Rookie/Regular ranks are not shown — Score already lists XP.
+      return '<div class="profile-stats-grid">'
         +cell('ico-xp',xp.toLocaleString(),'Score','score')
         +cell('ico-views',v,'Views','views')
         +cell('ico-likes',l,'Likes','likes')
@@ -3856,10 +3841,9 @@ function profileStatsHtml(userPosts, extra){
       return out;
     }
     function retentionCardHtml(xp, streak, badges){
-      // PROGRESS only — achievements render once in #profile-badges-row (root-cause of badge dupe).
-      var lv=levelForXp(xp);
+      // Games/tasks XP progress only — no cosmetic Rookie/Regular ranks.
+      // Achievements render once in #profile-badges-row.
       var st=streak||{current:0,best:0,days:[]};
-      var nextLabel=lv.next?(lv.next.icon+' '+lv.next.name):'MAX';
       var dayBucket=null;
       try{
         var led=loadXpLedger();
@@ -3874,12 +3858,7 @@ function profileStatsHtml(userPosts, extra){
         : ('Next XP reward: '+nextRw.name+' · '+nextRw.need.toLocaleString()+' XP left ('+Number(xp||0).toLocaleString()+' / '+nextRw.cost.toLocaleString()+')');
       var streakCur=Number(st.current)||0;
       var streakBest=Number(st.best)||0;
-      return '<div class="rs-level-title">'+(lv.current.icon||'⭐')+' '+esc(lv.current.name.toUpperCase())+'</div>'
-        +'<div class="rs-level-meta">Level '+numericLevelForXp(xp)+' · '+esc(lv.current.name)
-        +' · '+Number(xp||0).toLocaleString()+' / '+Number(lv.ceil||0).toLocaleString()+' XP'
-        +(lv.next?(' · '+lv.need.toLocaleString()+' to '+nextLabel):' · Legend')
-        +'</div>'
-        +'<div class="rs-xp-bar"><i style="width:'+lv.pct+'%"></i></div>'
+      return '<div class="rs-g2-top-xp" style="font-size:22px;margin:0 0 2px">'+Number(xp||0).toLocaleString()+' XP</div>'
         +'<div style="font-size:11px;color:#9a9aa3;margin:6px 0 0">Today '+earnedToday.toLocaleString()+' / '+RS_DAILY_XP_CAP.toLocaleString()+' XP'
         +(remain<=0?' · daily cap reached':' · '+remain.toLocaleString()+' left')+'</div>'
         +'<div style="font-size:12px;color:#cfcfd6;margin:8px 0 0">'+esc(nextRwLine)+'</div>'
@@ -5224,3 +5203,16 @@ function profileStatsHtml(userPosts, extra){
     var CONFESSION_HOURLY_LIMIT=6;
     var CONFESSION_DAILY_LIMIT=20;
 
+    function confessionPublisherKey(){
+      var aid='';
+      try{aid=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(e){}
+      var uid='';
+      try{uid=String((currentUser&&currentUser.name)||localStorage.getItem('rs_uid')||'guest').replace(/^@/,'').toLowerCase().slice(0,64)}catch(e2){}
+      return (aid||uid||'guest').slice(0,64);
+    }
+    function loadConfessionRateState(){
+      try{return JSON.parse(localStorage.getItem('rs_confession_rate_v1')||'{}')||{}}catch(e){return{}}
+    }
+    function saveConfessionRateState(st){
+      try{localStorage.setItem('rs_confession_rate_v1',JSON.stringify(st||{}))}catch(e){}
+    }

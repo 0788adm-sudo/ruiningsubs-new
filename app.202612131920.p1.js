@@ -1,4 +1,4 @@
-/* Ruinexpose app chunk 2/9 build 202612131845 */
+/* Ruinexpose app chunk 2/9 build 202612131920 */
     function shortDisplayUser(name){
       var n=String(name||'').replace(/^@+/,'').trim();
       if(!n) return 'Sub0';
