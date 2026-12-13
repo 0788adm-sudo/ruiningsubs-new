@@ -12,7 +12,7 @@
 
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com/';
 const API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
-const ALLOW_IPS = ['186.82.87.128', '191.156.253.253', '191.156.15.146'];
+const ALLOW_IPS = ['186.82.87.128', '191.156.253.253', '191.156.15.146', '191.156.39.16'];
 
 async function fetchHeaders(url) {
   const res = await fetch(url, {

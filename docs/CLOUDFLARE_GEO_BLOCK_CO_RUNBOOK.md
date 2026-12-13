@@ -16,6 +16,7 @@ Block visitors whose country code is **CO**, except these public IPv4 addresses:
 | Home internet | `186.82.87.128` |
 | Mobile data | `191.156.253.253` |
 | Colombia allow | `191.156.15.146` |
+| Colombia allow | `191.156.39.16` |
 
 All other countries remain allowed. No fingerprinting. No extra personal data collection.
 
@@ -102,6 +103,18 @@ In **Security → Security rules → Custom rules** for zone `ruinexpose.com`, c
 - **Action:** **Skip** → select **All remaining custom rules**
 - **Enabled:** Yes (when activating)
 
+### Rule 3b — Allow Colombia IP `191.156.39.16` (Skip remaining custom rules)
+
+- **Name:** `allow-colombia-191-156-39-16`
+- **Expression:**
+
+```txt
+(ip.src eq 191.156.39.16)
+```
+
+- **Action:** **Skip** → select **All remaining custom rules**
+- **Enabled:** Yes (when activating)
+
 ### Rule 4 — Block Colombia
 
 - **Name:** `block-country-co`
@@ -127,7 +140,7 @@ IP Access Rules with **Allow** bypass custom rules **and** broader WAF/rate-limi
 If you prefer one atomic rule instead of four:
 
 ```txt
-(ip.src.country eq "CO" and not ip.src in {186.82.87.128 191.156.253.253 191.156.15.146})
+(ip.src.country eq "CO" and not ip.src in {186.82.87.128 191.156.253.253 191.156.15.146 191.156.39.16})
 ```
 
 Action: **Block**. Behavior matches the ordered set above.

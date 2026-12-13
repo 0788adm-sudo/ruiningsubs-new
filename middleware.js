@@ -16,7 +16,12 @@ const SUPABASE_ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 
 /** Colombian IPs allowed through the CO country block. Edit this Set to add/remove. */
-const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
+const CO_ALLOW_IPS = new Set([
+  '191.156.253.253',
+  '186.82.87.128',
+  '191.156.15.146',
+  '191.156.39.16',
+]);
 
 /**
  * Hard-denied visitor IPs (site must not load — Access Denied).
