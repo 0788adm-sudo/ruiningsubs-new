@@ -40,8 +40,8 @@ ok(/game_xp_ledger/.test(mig), 'migration ensures ledger table');
 ok(/America\/Bogota/.test(app) && /rsDayKey/.test(app), 'client day key uses Bogota');
 ok(/applyServerLoginToStreak/.test(app), 'client applies server login state');
 ok(/ping_login/.test(app), 'client pings login on retention tick');
-ok(/Total login days:/.test(app) || /login days/.test(app), 'UI shows login day progress');
-ok(/Día /.test(app) || /Día'/.test(app) || /Login Día/.test(app), 'UI shows Día X progress');
+ok(/day streak/.test(app) && /Print streak|Print needs 20-day streak|Print \d+\/20/.test(app), 'UI shows streak + Print progress');
+ok(/Día /.test(app) || /day streak/.test(app) || /Print \d+\/20/.test(app), 'UI shows Día X / streak progress');
 ok(/resets at midnight America\/Bogota/.test(app), 'claim UI mentions Bogota midnight');
 ok(/Balance synced from profile/.test(app), 'history explains profile-only balance');
 

@@ -103,10 +103,13 @@ function balanceFromLedger(events) {
 function missingPrintRequirements(elig, reqs) {
   reqs = reqs || {};
   var missing = [];
-  var haveDays = Math.max(Number(elig.total_login_days) || 0, Number(elig.active_days) || 0);
-  if ((elig.account_age_days || 0) < (reqs.min_account_age_days || 30)) missing.push('age');
-  if (haveDays < (reqs.min_active_days || reqs.min_login_days || 20)) missing.push('active');
-  if ((elig.extensions_count || 0) < (reqs.min_extensions || 5)) missing.push('ext');
+  var haveStreak = Math.max(0, Number(elig.login_days) || 0);
+  var needAge = Number(reqs.min_account_age_days != null ? reqs.min_account_age_days : 0);
+  var needExt = Number(reqs.min_extensions != null ? reqs.min_extensions : 0);
+  var needStreak = Number(reqs.min_streak_days != null ? reqs.min_streak_days : (reqs.min_login_days || reqs.min_active_days || 20));
+  if (needAge > 0 && (elig.account_age_days || 0) < needAge) missing.push('age');
+  if (haveStreak < needStreak) missing.push('active');
+  if (needExt > 0 && (elig.extensions_count || 0) < needExt) missing.push('ext');
   if (reqs.no_fraud !== false && elig.fraud_flag) missing.push('fraud');
   return missing;
 }
@@ -119,16 +122,17 @@ ok(balanceFromLedger([
 ]) === 60, 'ledger dedupe + debit');
 ok(balanceFromLedger([{ event_id: 'x', amount: 500, status: 'pending' }]) === 0, 'pending not counted');
 
-var missAge = missingPrintRequirements({ account_age_days: 10, active_days: 25, extensions_count: 5 }, {});
-ok(missAge.indexOf('age') >= 0, 'PRINT requires 30 days age');
-var missActive = missingPrintRequirements({ account_age_days: 40, active_days: 5, extensions_count: 5 }, {});
-ok(missActive.indexOf('active') >= 0, 'PRINT requires 20 active days');
-var missExt = missingPrintRequirements({ account_age_days: 40, active_days: 25, extensions_count: 2 }, {});
-ok(missExt.indexOf('ext') >= 0, 'PRINT requires 5 extensions');
-var okElig = missingPrintRequirements({ account_age_days: 40, active_days: 25, extensions_count: 5, fraud_flag: false }, {});
-ok(okElig.length === 0, 'PRINT elig complete');
-var okLoginTotal = missingPrintRequirements({ account_age_days: 40, active_days: 2, total_login_days: 20, extensions_count: 5 }, {});
-ok(okLoginTotal.length === 0, 'PRINT accepts total_login_days for 20-day gate');
+var missAge = missingPrintRequirements({ account_age_days: 10, login_days: 25 }, { min_account_age_days: 30 });
+ok(missAge.indexOf('age') >= 0, 'PRINT optional age gate when configured');
+var missActive = missingPrintRequirements({ account_age_days: 40, login_days: 5, extensions_count: 5 }, {});
+ok(missActive.indexOf('active') >= 0, 'PRINT requires 20-day streak');
+var missExt = missingPrintRequirements({ account_age_days: 40, login_days: 25, extensions_count: 2 }, { min_extensions: 5 });
+ok(missExt.indexOf('ext') >= 0, 'PRINT optional extensions gate when configured');
+var okElig = missingPrintRequirements({ account_age_days: 40, login_days: 25, extensions_count: 5, fraud_flag: false }, {});
+ok(okElig.length === 0, 'PRINT elig complete with 20-day streak');
+var missTotalOnly = missingPrintRequirements({ account_age_days: 40, login_days: 2, total_login_days: 20, extensions_count: 5 }, {});
+ok(missTotalOnly.indexOf('active') >= 0, 'PRINT requires consecutive streak not lifetime totals');
+ok(/xp_cost: 200/.test(api), 'verified badge defaults to 200 XP');
 
 // Daily task completion simulation (unique refs, one award)
 function simulateTask(target, refs) {

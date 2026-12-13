@@ -60,8 +60,8 @@ var DEFAULT_REWARDS = [
   {
     id: 'verified_badge',
     name: 'VERIFIED BADGE',
-    description: 'Redeem 300 XP once for a verified badge on your profile. Permanent · one-time.',
-    xp_cost: 300,
+    description: 'Redeem 200 XP once for a verified badge on your profile. Permanent · one-time.',
+    xp_cost: 200,
     kind: 'verified_badge',
     enabled: true,
     requirements: { one_time: true }
@@ -78,15 +78,14 @@ var DEFAULT_REWARDS = [
   {
     id: 'print_in_public',
     name: 'PRINT IN PUBLIC',
-    description: 'Redeem 3,000 XP (+ min 20 login days America/Bogota) to feature one eligible post in the Public section.',
+    description: 'Redeem 3,000 XP + min 20-day login streak (America/Bogota) to feature one eligible post in the Public section.',
     xp_cost: 3000,
     kind: 'print_in_public',
     enabled: true,
     requirements: {
-      min_account_age_days: 30,
-      min_active_days: 20,
+      min_streak_days: 20,
       min_login_days: 20,
-      min_extensions: 5,
+      min_active_days: 20,
       no_fraud: true
     }
   }
@@ -1447,7 +1446,8 @@ async function loadUserEligibility(user, loginState) {
     // active_days / total_login_days = unique Bogota login (or activity) days for Print gate.
     out.active_days = Math.max(derivedDays, Number(out.total_login_days) || 0);
     out.total_login_days = Math.max(Number(out.total_login_days) || 0, derivedDays);
-    out.print_login_progress = Math.min(out.total_login_days, PRINT_MIN_LOGIN_DAYS) + '/' + PRINT_MIN_LOGIN_DAYS;
+    // Print gate progress uses consecutive streak (login_days), not lifetime totals.
+    out.print_login_progress = Math.min(Number(out.login_days) || 0, PRINT_MIN_LOGIN_DAYS) + '/' + PRINT_MIN_LOGIN_DAYS;
   } catch (e2) {}
   // Fraud heuristic: many blocked/suspicious rows
   try {
@@ -1466,21 +1466,24 @@ async function loadUserEligibility(user, loginState) {
 function missingPrintRequirements(elig, reqs) {
   reqs = reqs || {};
   var missing = [];
-  var needAge = Number(reqs.min_account_age_days != null ? reqs.min_account_age_days : 30);
-  var needActive = Number(
-    reqs.min_active_days != null
-      ? reqs.min_active_days
-      : (reqs.min_login_days != null ? reqs.min_login_days : PRINT_MIN_LOGIN_DAYS)
+  // Print gate: 3,000 XP (checked separately) + consecutive login streak (America/Bogota).
+  var needStreak = Number(
+    reqs.min_streak_days != null
+      ? reqs.min_streak_days
+      : (reqs.min_login_days != null
+        ? reqs.min_login_days
+        : (reqs.min_active_days != null ? reqs.min_active_days : PRINT_MIN_LOGIN_DAYS))
   );
-  var needExt = Number(reqs.min_extensions != null ? reqs.min_extensions : 5);
-  var haveDays = Math.max(Number(elig.total_login_days) || 0, Number(elig.active_days) || 0);
-  if ((elig.account_age_days || 0) < needAge) {
+  var haveStreak = Math.max(0, Number(elig.login_days) || 0);
+  var needAge = Number(reqs.min_account_age_days != null ? reqs.min_account_age_days : 0);
+  var needExt = Number(reqs.min_extensions != null ? reqs.min_extensions : 0);
+  if (needAge > 0 && (elig.account_age_days || 0) < needAge) {
     missing.push('Account age: ' + (elig.account_age_days || 0) + '/' + needAge + ' days');
   }
-  if (haveDays < needActive) {
-    missing.push('Login days: ' + haveDays + '/' + needActive);
+  if (haveStreak < needStreak) {
+    missing.push('Streak: ' + haveStreak + '/' + needStreak + ' days');
   }
-  if ((elig.extensions_count || 0) < needExt) {
+  if (needExt > 0 && (elig.extensions_count || 0) < needExt) {
     missing.push('Valid extensions: ' + (elig.extensions_count || 0) + '/' + needExt);
   }
   if (reqs.no_fraud !== false && elig.fraud_flag) {
@@ -1733,7 +1736,7 @@ async function applyActivity(user, activity, refId, meta, boards) {
           var alreadyV = false;
           try { alreadyV = await userHasVerifiedBadge(user); } catch (eV) {}
           if (!alreadyV) {
-            await pushUserNotif(user, 'reward_available_verified', 'Reward available · VERIFIED BADGE', 'You reached 300 XP. Redeem once for a verified badge.', { reward_id: 'verified_badge', cta: 'redeem_verified_badge' });
+            await pushUserNotif(user, 'reward_available_verified', 'Reward available · VERIFIED BADGE', 'You reached 200 XP. Redeem once for a verified badge.', { reward_id: 'verified_badge', cta: 'redeem_verified_badge' });
           }
         }
         if (rw.kind === 'pin') {
@@ -1819,10 +1822,11 @@ module.exports = async function handler(req, res) {
         var canAfford = balance >= r.xp_cost;
         var loginNeed = PRINT_MIN_LOGIN_DAYS;
         if (r.kind === 'print_in_public' && r.requirements) {
-          if (r.requirements.min_login_days != null) loginNeed = Number(r.requirements.min_login_days) || PRINT_MIN_LOGIN_DAYS;
+          if (r.requirements.min_streak_days != null) loginNeed = Number(r.requirements.min_streak_days) || PRINT_MIN_LOGIN_DAYS;
+          else if (r.requirements.min_login_days != null) loginNeed = Number(r.requirements.min_login_days) || PRINT_MIN_LOGIN_DAYS;
           else if (r.requirements.min_active_days != null) loginNeed = Number(r.requirements.min_active_days) || PRINT_MIN_LOGIN_DAYS;
         }
-        var haveLoginDays = Math.max(Number(elig.total_login_days) || 0, Number(elig.active_days) || 0);
+        var haveStreakDays = Math.max(0, Number(elig.login_days) || 0);
         rewardCards.push({
           id: r.id,
           name: r.name,
@@ -1839,7 +1843,7 @@ module.exports = async function handler(req, res) {
           login_days: elig.login_days,
           total_login_days: elig.total_login_days,
           login_progress: r.kind === 'print_in_public'
-            ? (Math.min(haveLoginDays, loginNeed) + '/' + loginNeed)
+            ? (Math.min(haveStreakDays, loginNeed) + '/' + loginNeed)
             : null
         });
       }
