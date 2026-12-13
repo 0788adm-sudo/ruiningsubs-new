@@ -32,6 +32,9 @@
     },
     "api/stories-purge.js": {
       "maxDuration": 60
+    },
+    "api/randomcam-turn.js": {
+      "maxDuration": 10
     }
   },
   "crons": [
