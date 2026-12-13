@@ -7738,7 +7738,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     rc.remoteStream=stream;
     var v=el('rc-remote');
     var a=el('rc-remote-audio');
-    if(v){v.muted=false;v.volume=1;v.srcObject=stream;v.playsInline=true;v.play().catch(function(){})}
+    if(v){
+      v.srcObject=stream;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('autoplay','');
+      // iOS often blocks unmuted autoplay — start muted then unmute.
+      v.muted=true;v.volume=1;
+      v.play().then(function(){v.muted=false}).catch(function(){
+        v.muted=true;v.play().catch(function(){});
+        status('Tap Sound if video is black');
+      });
+    }
     if(a){a.muted=false;a.volume=1;a.srcObject=stream;a.play().catch(function(){status('Tap Sound if you cannot hear')})}
     var q=el('rc-remote-empty');if(q)q.style.display='none';
     status('Live · stranger connected');
@@ -7826,7 +7834,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       if(live)return;
       status('No video · trying next…');
       randomCamNext();
-    },20000);
+    },28000);
   }
 
   async function applyRemoteIce(list){
@@ -7864,6 +7872,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           await rc.pc.setLocalDescription(o);
           rc.offerAt=Date.now();
           await rpc('randomcam_set_sdp',{p_match_id:m.id,p_kind:'offer',p_sdp:o.sdp});
+          try{if(rc.channel) rc.channel.send({type:'broadcast',event:'sdp',payload:{from:rc.uid,kind:'offer',sdp:o.sdp}})}catch(e2){}
+          status('Matched · offer sent…');
         }catch(e){status('Could not create offer')}
       }
       if(m.answer_sdp&&!rc.appliedAnswer){
@@ -7883,6 +7893,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           var a=await rc.pc.createAnswer();
           await rc.pc.setLocalDescription(a);
           await rpc('randomcam_set_sdp',{p_match_id:m.id,p_kind:'answer',p_sdp:a.sdp});
+          try{if(rc.channel) rc.channel.send({type:'broadcast',event:'sdp',payload:{from:rc.uid,kind:'answer',sdp:a.sdp}})}catch(e2){}
+          status('Matched · answer sent…');
         }catch(e){status('Could not answer')}
       }
       await applyRemoteIce(m.ice_a||[]);
@@ -7907,6 +7919,14 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       var p=msg&&msg.payload;
       if(!p||p.from===rc.uid)return;
       if(p.type==='chat'||p.text) log(String(p.text||''),false,p.id||null);
+    });
+    ch.on('broadcast',{event:'sdp'},function(msg){
+      var p=msg&&msg.payload;
+      if(!p||p.from===rc.uid||!p.sdp||!rc.match)return;
+      var row=Object.assign({},rc.match);
+      if(p.kind==='offer') row.offer_sdp=p.sdp;
+      if(p.kind==='answer') row.answer_sdp=p.sdp;
+      handleMatchRow(row);
     });
     ch.subscribe(function(state){
       if(state==='SUBSCRIBED'){
@@ -7964,6 +7984,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 
   async function connect(){
     if(!ageOk()){showGate('age');status('Confirm you are 18+');return}
+    try{if(typeof ensureSb==='function') await ensureSb()}catch(e){}
     var session=await getSession();
     if((!session||!session.access_token||!session.user)&&!RC_ALLOW_GUESTS){
       showGate('login');
@@ -7984,6 +8005,9 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     rc.match=null;
     setButtons(true,false);
     status('Starting camera…');
+
+    // Drop zombie match from a previous tab/crash before joining again.
+    try{await rpc('randomcam_leave',{p_end_match:true})}catch(e){}
 
     var provider=await loadIceServers();
     if(provider==='stun-fallback') status('STUN only · set CF TURN for NAT');
@@ -8016,8 +8040,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         return;
       }
       stopTimers();
-      rc.poll=setInterval(pollStatus,1200);
-      rc.hb=setInterval(function(){rpc('randomcam_heartbeat').catch(function(){})},10000);
+      rc.poll=setInterval(pollStatus,700);
+      rc.hb=setInterval(function(){rpc('randomcam_heartbeat').catch(function(){})},8000);
       pollStatus();
     }).catch(function(){
       status('Camera permission required');
