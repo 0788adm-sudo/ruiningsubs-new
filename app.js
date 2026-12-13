@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612122130 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612122130';
+/* Ruinexpose app bundle build 202612130445 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -21,8 +21,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612122130';
         var g=document.getElementById('age-gate'); if(g){ g.classList.add('hidden'); g.style.display='none'; }
         var a=document.getElementById('app'); if(a){ a.classList.add('show'); a.style.display='block'; }
         var feed=document.getElementById('posts-container');
-        if(feed && !feed.querySelector('article.post') && !String(feed.textContent||'').trim()){
-          feed.innerHTML='<div class="empty" style="padding:28px;text-align:center;color:#9a9aa3">Loading…</div>';
+        if(feed && !feed.querySelector('article.post') && !/wall-skel|feed-skel|early-media/.test(feed.innerHTML||'')){
+          var sk='';
+          for(var si=0;si<6;si++){
+            sk+='<div class="wall-skel-card nf-compact-skel"><div class="wall-skel-media"><span class="nf-media-shimmer"></span></div><div class="wall-skel-line"></div><div class="wall-skel-line short"></div></div>';
+          }
+          feed.innerHTML='<div class="wall-skel wall-skel-compact feed-skel-grid" aria-hidden="true">'+sk+'</div>';
         }
         var act=document.querySelector('.panel.active');
         if(!act){
@@ -30449,7 +30453,13 @@ function pendingRouletteTasks(){
         });
         if(!viewingSaved)renderPosts();
       }catch(e){}
-      if(box&&!(posts&&posts.length))box.innerHTML='<div class="empty">Loading feed…</div>';
+      if(box&&!(posts&&posts.length) && !/wall-skel|feed-skel|early-media/.test(box.innerHTML||'')){
+        var skLoad='';
+        for(var ski=0;ski<6;ski++){
+          skLoad+='<div class="wall-skel-card nf-compact-skel"><div class="wall-skel-media"><span class="nf-media-shimmer"></span></div><div class="wall-skel-line"></div><div class="wall-skel-line short"></div></div>';
+        }
+        box.innerHTML='<div class="wall-skel wall-skel-compact feed-skel-grid" aria-hidden="true">'+skLoad+'</div>';
+      }
       function withTimeout(promise, ms){
         return Promise.race([
           promise,
@@ -35527,7 +35537,13 @@ function postCardHtml(p, compact){
       var headEnd=(gameBadge||timerHtml)
         ? ('<div class="post-h-end">'+(gameBadge||'')+(timerHtml||'')+'</div>')
         : '';
-      return '<article class="'+cls+'" data-pid="'+String(p.id).replace(/"/g,'')+'"'+(isPin?' data-pin-until="'+pinUntil+'"':'')+'><div class="post-h" onclick="openDetail('+jsId(p.id)+')"><div class="av">'+avatarHtml(p.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+displayName+typeBadge+'</div><div class="post-time">'+ago(p.created)+'</div></div>'+headEnd+'</div><div class="post-b" onclick="openDetail('+jsId(p.id)+')"><div class="post-title">'+titleLink+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">'+esc(safeCardDesc)+'</div><div class="tags">'+publicTags(p.tags).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div></div>'+pinRow+'<div class="post-media" onclick="openDetail('+jsId(p.id)+')">'+rankHtml+media+'</div>'+dyingBar+'<div class="post-stats">'+neonChip('views','<span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+displayViews(p.views)+'</span>')+neonChip('likes','<span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+(p.likes||0)+'</span>')+neonChip('extends',p.extensions||0)+neonChip('saves',postSaveCount(p))+neonChip('downloads',postDlCount(p))+'</div>'+reactBarHtml(p)+'<div class="post-actions"><button class="btn btn-like'+(myR?' liked':'')+'" type="button" onclick="event.stopPropagation();quickLike('+jsId(p.id)+',event)">'+(myR||'❤️')+' Like</button>'+postCardActionButtons(p, permanent && !isPin, already, alreadyCd)+'</div></article>';
+      // Compact Feed: media first so progressive paint shows thumbs/shimmer, not a text wall.
+      var headHtml='<div class="post-h" onclick="openDetail('+jsId(p.id)+')"><div class="av">'+avatarHtml(p.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+displayName+typeBadge+'</div><div class="post-time">'+ago(p.created)+'</div></div>'+headEnd+'</div>';
+      var bodyHtml='<div class="post-b" onclick="openDetail('+jsId(p.id)+')"><div class="post-title">'+titleLink+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div>'+(compact?'':'<div class="post-desc">'+esc(safeCardDesc)+'</div><div class="tags">'+publicTags(p.tags).map(function(t){return '<span class="tag">#'+t+'</span>'}).join('')+'</div>')+'</div>';
+      var mediaHtmlBlock=pinRow+'<div class="post-media" onclick="openDetail('+jsId(p.id)+')">'+rankHtml+media+'</div>';
+      var footHtml=dyingBar+'<div class="post-stats">'+neonChip('views','<span data-views-id="'+String(p.id).replace(/"/g,'')+'">'+displayViews(p.views)+'</span>')+neonChip('likes','<span data-likes-id="'+String(p.id).replace(/"/g,'')+'">'+(p.likes||0)+'</span>')+neonChip('extends',p.extensions||0)+neonChip('saves',postSaveCount(p))+neonChip('downloads',postDlCount(p))+'</div>'+reactBarHtml(p)+'<div class="post-actions"><button class="btn btn-like'+(myR?' liked':'')+'" type="button" onclick="event.stopPropagation();quickLike('+jsId(p.id)+',event)">'+(myR||'❤️')+' Like</button>'+postCardActionButtons(p, permanent && !isPin, already, alreadyCd)+'</div>';
+      var mid=compact ? (mediaHtmlBlock+bodyHtml) : (bodyHtml+mediaHtmlBlock);
+      return '<article class="'+cls+'" data-pid="'+String(p.id).replace(/"/g,'')+'"'+(isPin?' data-pin-until="'+pinUntil+'"':'')+'>'+headHtml+mid+footHtml+'</article>';
     }
     
     function featCarouselGo(to, smooth){
