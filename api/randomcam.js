@@ -286,6 +286,32 @@ async function endMatch(uid) {
   return m;
 }
 
+async function lobbyCounts() {
+  var cutoff = new Date(Date.now() - 35000).toISOString();
+  var waiting = await sb(
+    '/rest/v1/waiting_queue?status=eq.waiting&heartbeat_at=gt.' +
+      encodeURIComponent(cutoff) +
+      '&select=user_id'
+  );
+  var searching =
+    waiting.ok && Array.isArray(waiting.data) ? waiting.data.length : 0;
+  var matches = await sb(
+    '/rest/v1/active_matches?status=eq.active&select=id,offer_sdp,answer_sdp,created_at'
+  );
+  var live = 0;
+  if (matches.ok && Array.isArray(matches.data)) {
+    for (var i = 0; i < matches.data.length; i++) {
+      if (matchLooksAlive(matches.data[i])) live += 2;
+    }
+  }
+  return {
+    ok: true,
+    searching: searching,
+    live: live,
+    online: searching + live,
+  };
+}
+
 async function cloudflareIceServers(ttl) {
   var keyId = String(process.env.CF_TURN_TOKEN_ID || process.env.CLOUDFLARE_TURN_KEY_ID || '').trim();
   var apiToken = String(
@@ -336,6 +362,21 @@ module.exports = async function handler(req, res) {
   }
 
   var action = String(body.action || (req.query && req.query.action) || 'status').toLowerCase();
+
+  // Public lobby counter — no auth required (service role preferred for accurate counts).
+  if (action === 'lobby') {
+    if (!SUPABASE_SERVICE) {
+      json(res, 200, { ok: true, searching: 0, live: 0, online: 0, limited: true });
+      return;
+    }
+    try {
+      json(res, 200, await lobbyCounts());
+    } catch (e) {
+      json(res, 500, { ok: false, error: String((e && e.message) || e || 'error') });
+    }
+    return;
+  }
+
   var token = bearer(req);
   var user = await authUser(token);
   var guestId = String(body.guestId || body.guest_id || '').trim();
@@ -404,7 +445,13 @@ module.exports = async function handler(req, res) {
         method: 'PATCH',
         body: { heartbeat_at: new Date().toISOString() },
       });
-      json(res, 200, { ok: true });
+      var lobbyHb = await lobbyCounts();
+      json(res, 200, {
+        ok: true,
+        searching: lobbyHb.searching,
+        live: lobbyHb.live,
+        online: lobbyHb.online,
+      });
       return;
     }
 
@@ -430,21 +477,45 @@ module.exports = async function handler(req, res) {
 
     if (action === 'status') {
       await purgeStale();
+      var lobbySt = await lobbyCounts();
       var m = await activeFor(uid);
       if (m) {
         if (!matchLooksAlive(m)) {
           await endMatch(uid);
-          json(res, 200, { ok: true, matched: false, waiting: false, expired: true });
+          json(res, 200, {
+            ok: true,
+            matched: false,
+            waiting: false,
+            expired: true,
+            searching: lobbySt.searching,
+            live: lobbySt.live,
+            online: lobbySt.online,
+          });
           return;
         }
-        json(res, 200, { ok: true, matched: true, waiting: false, match: m });
+        json(res, 200, {
+          ok: true,
+          matched: true,
+          waiting: false,
+          match: m,
+          searching: lobbySt.searching,
+          live: lobbySt.live,
+          online: lobbySt.online,
+        });
         return;
       }
       var w = await sb(
         '/rest/v1/waiting_queue?user_id=eq.' + encodeURIComponent(uid) + '&status=eq.waiting&select=user_id'
       );
       var waiting = !!(w.ok && Array.isArray(w.data) && w.data.length);
-      json(res, 200, { ok: true, matched: false, waiting: waiting });
+      json(res, 200, {
+        ok: true,
+        matched: false,
+        waiting: waiting,
+        searching: lobbySt.searching,
+        live: lobbySt.live,
+        online: lobbySt.online,
+      });
       return;
     }
 
