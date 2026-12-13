@@ -5791,11 +5791,11 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <h2>Random Video Chat</h2>
             <div class="rc-status" id="rc-status">18+ · guests allowed</div>
           </div>
-          <div class="rc-lobby" id="rc-lobby" title="People searching or in a live match right now">
+          <div class="rc-lobby" id="rc-lobby" title="Total people connected (searching + in a call)">
             <span class="rc-lobby-dot idle" id="rc-lobby-dot" aria-hidden="true"></span>
             <div class="rc-lobby-meta">
               <div class="rc-lobby-count" id="rc-lobby-count">—</div>
-              <div class="rc-lobby-label" id="rc-lobby-label">online</div>
+              <div class="rc-lobby-label" id="rc-lobby-label">connected</div>
             </div>
           </div>
         </div>
@@ -7580,23 +7580,25 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     if(!data)return;
     var searching=Number(data.searching||0)||0;
     var live=Number(data.live||0)||0;
-    var online=Number(data.online!=null?data.online:(searching+live))||0;
+    // Total = searching/waiting + people already in a call.
+    var online=Number(
+      data.connected!=null?data.connected:
+      (data.online!=null?data.online:(searching+live))
+    );
+    if(!isFinite(online)||online<0) online=searching+live;
     rc.lobby={searching:searching,live:live,online:online};
     var countEl=el('rc-lobby-count');
     var labelEl=el('rc-lobby-label');
     var dot=el('rc-lobby-dot');
     var box=el('rc-lobby');
     if(countEl) countEl.textContent=String(online);
-    if(labelEl){
-      if(searching&&live) labelEl.textContent=searching+' waiting · '+live+' live';
-      else if(searching) labelEl.textContent=searching===1?'1 searching':'searching';
-      else if(live) labelEl.textContent=live===1?'1 in call':live+' in calls';
-      else labelEl.textContent='online';
-    }
+    if(labelEl) labelEl.textContent='connected';
     if(dot) dot.classList.toggle('idle', online<=0);
-    if(box) box.title=online
-      ? (searching+' searching / waiting · '+live+' in live matches')
-      : 'No one searching right now — tap Start';
+    if(box){
+      box.title=online
+        ? ('Total connected: '+online+' (searching '+searching+' · in call '+live+')')
+        : 'Nobody connected right now — tap Start';
+    }
   }
 
   async function refreshLobby(){
