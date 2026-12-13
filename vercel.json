@@ -35,6 +35,9 @@
     },
     "api/randomcam-turn.js": {
       "maxDuration": 10
+    },
+    "api/randomcam.js": {
+      "maxDuration": 15
     }
   },
   "crons": [
