@@ -103,8 +103,9 @@ function balanceFromLedger(events) {
 function missingPrintRequirements(elig, reqs) {
   reqs = reqs || {};
   var missing = [];
+  var haveDays = Math.max(Number(elig.total_login_days) || 0, Number(elig.active_days) || 0);
   if ((elig.account_age_days || 0) < (reqs.min_account_age_days || 30)) missing.push('age');
-  if ((elig.active_days || 0) < (reqs.min_active_days || 20)) missing.push('active');
+  if (haveDays < (reqs.min_active_days || reqs.min_login_days || 20)) missing.push('active');
   if ((elig.extensions_count || 0) < (reqs.min_extensions || 5)) missing.push('ext');
   if (reqs.no_fraud !== false && elig.fraud_flag) missing.push('fraud');
   return missing;
@@ -126,6 +127,8 @@ var missExt = missingPrintRequirements({ account_age_days: 40, active_days: 25, 
 ok(missExt.indexOf('ext') >= 0, 'PRINT requires 5 extensions');
 var okElig = missingPrintRequirements({ account_age_days: 40, active_days: 25, extensions_count: 5, fraud_flag: false }, {});
 ok(okElig.length === 0, 'PRINT elig complete');
+var okLoginTotal = missingPrintRequirements({ account_age_days: 40, active_days: 2, total_login_days: 20, extensions_count: 5 }, {});
+ok(okLoginTotal.length === 0, 'PRINT accepts total_login_days for 20-day gate');
 
 // Daily task completion simulation (unique refs, one award)
 function simulateTask(target, refs) {

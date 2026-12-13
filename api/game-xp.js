@@ -32,12 +32,15 @@ const BOARD_PRINT_PUBLIC = '__PRINT_IN_PUBLIC__';
 const BOARD_PIN = '__PIN_BOARD__';
 const BOARD_PIN_REWARDS = '__PIN_REWARDS__';
 const BOARD_VERIFIED = '__XP_VERIFIED__';
+const BOARD_LOGIN = '__GAME_LOGIN_DAYS__';
 
 const PIN_HOURS = Number(process.env.XP_PIN_HOURS || 48);
 const PRINT_PUBLIC_HOURS = Number(process.env.XP_PRINT_PUBLIC_HOURS || 72);
+// Legacy alias — daily claim now resets at America/Bogota midnight (calendar day).
 const DAILY_CLAIM_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DAILY_CLAIM_XP = Number(process.env.XP_DAILY_CLAIM_XP || 10);
 const TZ = 'America/Bogota';
+const PRINT_MIN_LOGIN_DAYS = 20;
 
 /** Default daily task definitions — XP amounts admin-overridable via BOARD_CONFIG. */
 var DEFAULT_TASKS = [
@@ -75,13 +78,14 @@ var DEFAULT_REWARDS = [
   {
     id: 'print_in_public',
     name: 'PRINT IN PUBLIC',
-    description: 'Redeem 3,000 XP to feature one eligible post in the Public section.',
+    description: 'Redeem 3,000 XP (+ min 20 login days America/Bogota) to feature one eligible post in the Public section.',
     xp_cost: 3000,
     kind: 'print_in_public',
     enabled: true,
     requirements: {
       min_account_age_days: 30,
       min_active_days: 20,
+      min_login_days: 20,
       min_extensions: 5,
       no_fraud: true
     }
@@ -168,10 +172,23 @@ function dayKeyBogota(ts) {
   }
 }
 
+/** Shift a Bogota YYYY-MM-DD key by deltaDays (calendar arithmetic in TZ). */
+function shiftBogotaDayKey(dayKey, deltaDays) {
+  var parts = String(dayKey || '').split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return '';
+  // 17:00 UTC ≈ noon America/Bogota on that calendar date (no DST in Colombia).
+  var utc = Date.UTC(parts[0], parts[1] - 1, parts[2], 17, 0, 0);
+  return dayKeyBogota(utc + (Number(deltaDays) || 0) * 86400000);
+}
+
+function prevDayKeyBogota(dayKey) {
+  return shiftBogotaDayKey(dayKey, -1);
+}
+
 function msUntilNextBogotaMidnight(now) {
   now = Number(now) || Date.now();
   var today = dayKeyBogota(now);
-  // Probe forward hour-by-hour until day flips (cheap + timezone-safe).
+  // Probe forward minute-by-minute until day flips (cheap + timezone-safe).
   for (var add = 60 * 1000; add <= 36 * 60 * 60 * 1000; add += 60 * 1000) {
     if (dayKeyBogota(now + add) !== today) return add;
   }
@@ -335,7 +352,7 @@ function configFromBoard(rows) {
 
 function isDailyClaimAction(action) {
   action = String(action || '');
-  // Only explicit daily claim / devotion events gate the 24h window.
+  // Only explicit daily claim / devotion events gate the Bogota calendar-day window.
   // Legacy silent daily_login must NOT block claim_daily (and is no longer auto-granted).
   return action === 'daily_claim' || action === 'daily_reward';
 }
@@ -350,37 +367,416 @@ function lastDailyClaimEvent(events) {
   return last;
 }
 
+/** Today's claim row if already claimed on this Bogota calendar day. */
+function todayDailyClaimEvent(events, now) {
+  var today = dayKeyBogota(now);
+  var last = null;
+  (events || []).forEach(function (e) {
+    if (!e || !isDailyClaimAction(e.action)) return;
+    if (String(e.status || 'applied') !== 'applied') return;
+    var dk = String(e.day_key || dayKeyBogota(e.at));
+    if (dk !== today) return;
+    if (!last || Number(e.at || 0) >= Number(last.at || 0)) last = e;
+  });
+  return last;
+}
+
 function dailyClaimStatusFromEvents(events, now) {
   now = Number(now) || Date.now();
-  var last = lastDailyClaimEvent(events);
-  if (!last) {
+  var today = dayKeyBogota(now);
+  var todayClaim = todayDailyClaimEvent(events, now);
+  if (!todayClaim) {
     return {
       can_claim: true,
       claimed_at: null,
       next_claim_at: null,
       next_claim_in_ms: 0,
-      last_event_id: null
+      last_event_id: null,
+      day_key: today,
+      reset: 'bogota_midnight'
     };
   }
-  var claimedAt = Number(last.at || 0) || 0;
-  var nextAt = claimedAt + DAILY_CLAIM_MS;
-  var remaining = Math.max(0, nextAt - now);
+  var claimedAt = Number(todayClaim.at || 0) || 0;
+  var remaining = msUntilNextBogotaMidnight(now);
   return {
-    can_claim: remaining <= 0,
+    can_claim: false,
     claimed_at: claimedAt || null,
-    next_claim_at: nextAt,
+    next_claim_at: now + remaining,
     next_claim_in_ms: remaining,
-    last_event_id: String(last.event_id || last.id || '') || null
+    last_event_id: String(todayClaim.event_id || todayClaim.id || '') || null,
+    day_key: today,
+    reset: 'bogota_midnight'
   };
 }
 
-function dailyClaimEventId(user, lastClaim) {
-  // Stable window id: first claim uses "genesis"; later claims key off prior window end.
-  // Concurrent duplicates reuse the same event_id → grantXpServer returns reused:true.
-  var windowKey = lastClaim && Number(lastClaim.at)
-    ? String(Number(lastClaim.at) + DAILY_CLAIM_MS)
-    : 'genesis';
-  return ('daily_claim:' + user + ':' + windowKey).slice(0, 160);
+function dailyClaimEventId(user, dayKey) {
+  // One claim per Bogota calendar day — stable id → concurrent duplicates reuse.
+  return ('daily_claim:' + user + ':' + String(dayKey || dayKeyBogota())).slice(0, 160);
+}
+
+function emptyLoginState(user) {
+  return {
+    username: normUser(user),
+    login_days: 0,
+    total_login_days: 0,
+    best_login_days: 0,
+    last_login_date: '',
+    days: [],
+    already_counted: false,
+    incremented: false
+  };
+}
+
+function loginStateFromMsg(msg, user) {
+  if (!msg || (msg.kind !== 'login_day_state' && msg.kind !== 'login_days')) return null;
+  var u = normUser(msg.username || msg.user);
+  if (user && u !== user) return null;
+  var days = Array.isArray(msg.days) ? msg.days.map(String).filter(Boolean) : [];
+  return {
+    username: u,
+    login_days: Math.max(0, Number(msg.login_days) || 0),
+    total_login_days: Math.max(0, Number(msg.total_login_days) || 0),
+    best_login_days: Math.max(0, Number(msg.best_login_days) || 0),
+    last_login_date: String(msg.last_login_date || msg.last_day || '') || '',
+    days: days.slice(-60),
+    at: Number(msg.at || msg.updated_at || 0) || 0
+  };
+}
+
+async function loadLoginStateFromBoard(user, rows) {
+  user = normUser(user);
+  var best = null;
+  (rows != null ? rows : await fetchBoard(BOARD_LOGIN)).forEach(function (n) {
+    var st = loginStateFromMsg(parseMsg(n && n.message), user);
+    if (!st) return;
+    if (!best || Number(st.at || 0) >= Number(best.at || 0)) best = st;
+  });
+  return best;
+}
+
+async function loadLoginStateFromProfile(user) {
+  user = normUser(user);
+  try {
+    var row = await loadProfileXpRow(user);
+    if (!row) return null;
+    var canon = row.username || user;
+    // Re-select login columns (loadProfileXpRow may not include them yet).
+    var sel = await sbRest(
+      '/rest/v1/profiles?username=eq.' +
+        encodeURIComponent(canon) +
+        '&select=username,login_days,total_login_days,best_login_days,last_login_date&limit=1'
+    );
+    if (!sel.ok || !Array.isArray(sel.data) || !sel.data[0]) {
+      // Columns may not exist yet — ignore.
+      return null;
+    }
+    var p = sel.data[0];
+    if (p.login_days == null && p.total_login_days == null && !p.last_login_date) return null;
+    return {
+      username: normUser(p.username || user),
+      login_days: Math.max(0, Number(p.login_days) || 0),
+      total_login_days: Math.max(0, Number(p.total_login_days) || 0),
+      best_login_days: Math.max(0, Number(p.best_login_days) || 0),
+      last_login_date: String(p.last_login_date || '') || '',
+      days: [],
+      at: 0,
+      source: 'profiles'
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function mergeLoginStates(a, b) {
+  a = a || emptyLoginState('');
+  b = b || emptyLoginState('');
+  var lastA = String(a.last_login_date || '');
+  var lastB = String(b.last_login_date || '');
+  // Prefer the state with the later last_login_date; tie-break on totals.
+  var pick = a;
+  if (lastB && (!lastA || lastB > lastA)) pick = b;
+  else if (lastA && lastB && lastA === lastB) {
+    if ((Number(b.total_login_days) || 0) > (Number(a.total_login_days) || 0)) pick = b;
+    else if ((Number(b.login_days) || 0) > (Number(a.login_days) || 0)) pick = b;
+  } else if (!lastA && (Number(b.total_login_days) || 0) > (Number(a.total_login_days) || 0)) {
+    pick = b;
+  }
+  var days = [];
+  var seen = {};
+  (a.days || []).concat(b.days || []).forEach(function (d) {
+    d = String(d || '');
+    if (!d || seen[d]) return;
+    seen[d] = 1;
+    days.push(d);
+  });
+  days.sort();
+  return {
+    username: pick.username || a.username || b.username,
+    login_days: Math.max(0, Number(pick.login_days) || 0),
+    total_login_days: Math.max(
+      Number(a.total_login_days) || 0,
+      Number(b.total_login_days) || 0,
+      days.length
+    ),
+    best_login_days: Math.max(Number(a.best_login_days) || 0, Number(b.best_login_days) || 0, Number(pick.login_days) || 0),
+    last_login_date: pick.last_login_date || '',
+    days: days.slice(-60),
+    at: Math.max(Number(a.at) || 0, Number(b.at) || 0)
+  };
+}
+
+async function persistLoginState(user, state) {
+  user = normUser(user);
+  state = state || emptyLoginState(user);
+  var payload = {
+    kind: 'login_day_state',
+    username: user,
+    user: user,
+    login_days: Math.max(0, Number(state.login_days) || 0),
+    total_login_days: Math.max(0, Number(state.total_login_days) || 0),
+    best_login_days: Math.max(0, Number(state.best_login_days) || 0),
+    last_login_date: String(state.last_login_date || '') || '',
+    days: Array.isArray(state.days) ? state.days.slice(-60) : [],
+    at: Date.now(),
+    updated_at: Date.now()
+  };
+  try {
+    await postBoard(BOARD_LOGIN, user, 'login_day_state', user, payload);
+  } catch (eBoard) {}
+  try {
+    var row = await loadProfileXpRow(user);
+    var canon = (row && row.username) || user;
+    await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(canon), {
+      method: 'PATCH',
+      body: JSON.stringify({
+        login_days: payload.login_days,
+        total_login_days: payload.total_login_days,
+        best_login_days: payload.best_login_days,
+        last_login_date: payload.last_login_date || null,
+        updated_at: new Date().toISOString()
+      })
+    });
+  } catch (eProf) {}
+  return payload;
+}
+
+/**
+ * Count today's login once (America/Bogota). Idempotent per day.
+ * Increments streak when yesterday was counted; otherwise resets streak to 1.
+ * Always bumps total_login_days on a new unique day.
+ */
+async function recordLoginDay(user, opts) {
+  opts = opts || {};
+  user = normUser(user);
+  if (!user || isAnonymousUsername(user)) {
+    return Object.assign(emptyLoginState(user), { ok: false, error: 'registered_only' });
+  }
+  var today = dayKeyBogota(opts.now);
+  var lockKey = 'login|' + user + '|' + today;
+  if (!withLock(lockKey, 8000)) {
+    var busy = mergeLoginStates(
+      await loadLoginStateFromProfile(user),
+      await loadLoginStateFromBoard(user)
+    );
+    return Object.assign(busy, { ok: true, already_counted: busy.last_login_date === today, incremented: false, busy: true });
+  }
+  try {
+    var fromProf = await loadLoginStateFromProfile(user);
+    var fromBoard = await loadLoginStateFromBoard(user);
+    var cur = mergeLoginStates(fromProf, fromBoard);
+    if (cur.last_login_date === today) {
+      return Object.assign(cur, {
+        ok: true,
+        already_counted: true,
+        incremented: false,
+        day_key: today
+      });
+    }
+    var yest = prevDayKeyBogota(today);
+    var streak = cur.last_login_date === yest ? (Number(cur.login_days) || 0) + 1 : 1;
+    var days = Array.isArray(cur.days) ? cur.days.slice() : [];
+    if (days.indexOf(today) < 0) days.push(today);
+    days = days.slice(-60);
+    // Unique login days: +1 when last_login_date advances to a new Bogota day.
+    var total = cur.last_login_date
+      ? Math.max(0, Number(cur.total_login_days) || 0) + 1
+      : Math.max(1, Number(cur.total_login_days) || 0, days.length);
+    var best = Math.max(Number(cur.best_login_days) || 0, streak);
+    var next = {
+      username: user,
+      login_days: streak,
+      total_login_days: total,
+      best_login_days: best,
+      last_login_date: today,
+      days: days,
+      at: Date.now()
+    };
+    await persistLoginState(user, next);
+    return Object.assign(next, {
+      ok: true,
+      already_counted: false,
+      incremented: true,
+      day_key: today
+    });
+  } finally {
+    unlock(lockKey);
+  }
+}
+
+async function mirrorLedgerToSupabase(ev) {
+  if (!ev || !ev.event_id) return;
+  try {
+    await sbRest('/rest/v1/game_xp_ledger', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: JSON.stringify({
+        event_id: String(ev.event_id).slice(0, 160),
+        username: normUser(ev.username || ev.user),
+        action: String(ev.action || 'xp').slice(0, 80),
+        amount: Number(ev.amount) || 0,
+        balance_after: ev.balance_after != null ? Number(ev.balance_after) : null,
+        day_key: String(ev.day_key || dayKeyBogota(ev.at)),
+        ref_id: ev.ref_id ? String(ev.ref_id).slice(0, 120) : null,
+        status: String(ev.status || 'applied'),
+        meta: ev.meta && typeof ev.meta === 'object' ? ev.meta : {},
+        created_at: ev.at ? new Date(Number(ev.at)).toISOString() : new Date().toISOString()
+      })
+    });
+  } catch (e) {}
+}
+
+async function loadLedgerFromSupabase(user, limit) {
+  user = normUser(user);
+  limit = Math.max(1, Math.min(200, Number(limit) || 100));
+  try {
+    var res = await sbRest(
+      '/rest/v1/game_xp_ledger?username=eq.' +
+        encodeURIComponent(user) +
+        '&select=event_id,username,action,amount,balance_after,day_key,ref_id,status,meta,created_at&order=created_at.desc&limit=' +
+        limit
+    );
+    if (!res.ok || !Array.isArray(res.data)) return [];
+    return res.data.map(function (row) {
+      var at = row.created_at ? new Date(row.created_at).getTime() : 0;
+      return {
+        kind: 'xp_event',
+        event_id: row.event_id,
+        id: row.event_id,
+        username: normUser(row.username),
+        user: normUser(row.username),
+        action: row.action,
+        amount: Number(row.amount) || 0,
+        balance_after: row.balance_after != null ? Number(row.balance_after) : null,
+        day_key: row.day_key,
+        ref_id: row.ref_id || null,
+        status: row.status || 'applied',
+        meta: row.meta || {},
+        at: at,
+        source: 'supabase'
+      };
+    }).filter(function (e) { return e.event_id; });
+  } catch (e) {
+    return [];
+  }
+}
+
+function mergeLedgerEvents(primary, secondary) {
+  var byId = {};
+  (primary || []).concat(secondary || []).forEach(function (e) {
+    if (!e) return;
+    var id = String(e.event_id || e.id || '');
+    if (!id) return;
+    var prev = byId[id];
+    if (!prev || Number(e.at || 0) >= Number(prev.at || 0)) byId[id] = e;
+  });
+  return Object.keys(byId).map(function (k) { return byId[k]; })
+    .sort(function (a, b) { return Number(a.at || 0) - Number(b.at || 0); });
+}
+
+async function mirrorDailyProgressToSupabase(progress) {
+  if (!progress || !progress.id || !progress.task_id) return;
+  try {
+    await sbRest('/rest/v1/game_daily_task_progress', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: JSON.stringify({
+        id: String(progress.id).slice(0, 160),
+        username: normUser(progress.username || progress.user),
+        task_id: String(progress.task_id),
+        day_key: String(progress.day_key || dayKeyBogota()),
+        progress_count: Math.max(0, Number(progress.progress_count) || 0),
+        unique_refs: Array.isArray(progress.unique_refs) ? progress.unique_refs : [],
+        completed: !!progress.completed,
+        xp_awarded: Math.max(0, Number(progress.xp_awarded) || 0),
+        completed_at: progress.completed_at ? new Date(Number(progress.completed_at)).toISOString() : null,
+        updated_at: new Date().toISOString()
+      })
+    });
+  } catch (e) {}
+}
+
+async function loadDailyProgressFromSupabase(user, day) {
+  user = normUser(user);
+  day = String(day || dayKeyBogota());
+  try {
+    var res = await sbRest(
+      '/rest/v1/game_daily_task_progress?username=eq.' +
+        encodeURIComponent(user) +
+        '&day_key=eq.' +
+        encodeURIComponent(day) +
+        '&select=id,username,task_id,day_key,progress_count,unique_refs,completed,xp_awarded,completed_at,updated_at'
+    );
+    if (!res.ok || !Array.isArray(res.data)) return {};
+    var map = {};
+    res.data.forEach(function (row) {
+      if (!row || !row.task_id) return;
+      map[row.task_id] = {
+        kind: 'daily_progress',
+        id: row.id,
+        username: normUser(row.username),
+        user: normUser(row.username),
+        task_id: row.task_id,
+        day_key: row.day_key,
+        progress_count: Number(row.progress_count) || 0,
+        unique_refs: Array.isArray(row.unique_refs) ? row.unique_refs : [],
+        completed: !!row.completed,
+        xp_awarded: Number(row.xp_awarded) || 0,
+        completed_at: row.completed_at ? new Date(row.completed_at).getTime() : null,
+        updated_at: row.updated_at ? new Date(row.updated_at).getTime() : 0,
+        source: 'supabase'
+      };
+    });
+    return map;
+  } catch (e) {
+    return {};
+  }
+}
+
+function mergeProgressMaps(a, b) {
+  var out = Object.assign({}, a || {});
+  Object.keys(b || {}).forEach(function (tid) {
+    var x = out[tid];
+    var y = b[tid];
+    if (!x) {
+      out[tid] = y;
+      return;
+    }
+    var refs = [];
+    var seen = {};
+    (Array.isArray(x.unique_refs) ? x.unique_refs : []).concat(Array.isArray(y.unique_refs) ? y.unique_refs : []).forEach(function (r) {
+      r = String(r || '');
+      if (!r || seen[r]) return;
+      seen[r] = 1;
+      refs.push(r);
+    });
+    out[tid] = Object.assign({}, Number(y.updated_at || 0) >= Number(x.updated_at || 0) ? y : x, {
+      unique_refs: refs,
+      progress_count: Math.max(Number(x.progress_count) || 0, Number(y.progress_count) || 0, refs.length),
+      completed: !!(x.completed || y.completed),
+      xp_awarded: Math.max(Number(x.xp_awarded) || 0, Number(y.xp_awarded) || 0)
+    });
+  });
+  return out;
 }
 
 async function loadVerifiedMap(rows) {
@@ -732,6 +1128,8 @@ async function ensureLedgerMatchesProfile(rowsLedger, user) {
 
 async function writeLedgerEvent(ev) {
   await postBoard(BOARD_LEDGER, ev.username, 'xp_event', ev.event_id, ev);
+  // Durable per-user mirror (survives shared CF board truncation).
+  try { await mirrorLedgerToSupabase(ev); } catch (eMirror) {}
   // Sync profiles.xp by DELTA — never overwrite with ledger-only balance_after.
   // Overwriting previously wiped lifetime XP (e.g. 1461 → 70) whenever casing matched.
   try {
@@ -957,13 +1355,18 @@ async function activatePrintInPublic(user, postId) {
   };
 }
 
-async function loadUserEligibility(user) {
+async function loadUserEligibility(user, loginState) {
   var out = {
     account_age_days: 0,
     active_days: 0,
+    login_days: 0,
+    total_login_days: 0,
+    best_login_days: 0,
+    last_login_date: '',
     extensions_count: 0,
     fraud_flag: false,
-    created_at: null
+    created_at: null,
+    print_login_progress: '0/' + PRINT_MIN_LOGIN_DAYS
   };
   try {
     var profRow = await loadProfileXpRow(user);
@@ -984,10 +1387,32 @@ async function loadUserEligibility(user) {
       }
     }
   } catch (e) {}
-  // Active days ≈ distinct days with XP ledger activity + posts created.
+  // Prefer durable login-day tracker (profiles + board); fall back to ledger/posts days.
+  try {
+    if (!loginState) {
+      loginState = mergeLoginStates(
+        await loadLoginStateFromProfile(user),
+        await loadLoginStateFromBoard(user)
+      );
+    }
+    out.login_days = Math.max(0, Number(loginState.login_days) || 0);
+    out.total_login_days = Math.max(0, Number(loginState.total_login_days) || 0);
+    out.best_login_days = Math.max(0, Number(loginState.best_login_days) || 0);
+    out.last_login_date = String(loginState.last_login_date || '') || '';
+  } catch (eLogin) {}
   try {
     var days = {};
+    if (loginState && Array.isArray(loginState.days)) {
+      loginState.days.forEach(function (dk) {
+        if (dk) days[String(dk)] = 1;
+      });
+    }
+    if (out.last_login_date) days[out.last_login_date] = 1;
     var led = ledgerEvents(await fetchBoard(BOARD_LEDGER), user);
+    try {
+      var sbLed = await loadLedgerFromSupabase(user, 200);
+      led = mergeLedgerEvents(led, sbLed);
+    } catch (eSbLed) {}
     led.forEach(function (e) {
       var dk = String(e.day_key || dayKeyBogota(e.at));
       if (dk) days[dk] = 1;
@@ -1018,7 +1443,11 @@ async function loadUserEligibility(user) {
         out.extensions_count += 1;
       }
     });
-    out.active_days = Object.keys(days).length;
+    var derivedDays = Object.keys(days).length;
+    // active_days / total_login_days = unique Bogota login (or activity) days for Print gate.
+    out.active_days = Math.max(derivedDays, Number(out.total_login_days) || 0);
+    out.total_login_days = Math.max(Number(out.total_login_days) || 0, derivedDays);
+    out.print_login_progress = Math.min(out.total_login_days, PRINT_MIN_LOGIN_DAYS) + '/' + PRINT_MIN_LOGIN_DAYS;
   } catch (e2) {}
   // Fraud heuristic: many blocked/suspicious rows
   try {
@@ -1038,13 +1467,18 @@ function missingPrintRequirements(elig, reqs) {
   reqs = reqs || {};
   var missing = [];
   var needAge = Number(reqs.min_account_age_days != null ? reqs.min_account_age_days : 30);
-  var needActive = Number(reqs.min_active_days != null ? reqs.min_active_days : 20);
+  var needActive = Number(
+    reqs.min_active_days != null
+      ? reqs.min_active_days
+      : (reqs.min_login_days != null ? reqs.min_login_days : PRINT_MIN_LOGIN_DAYS)
+  );
   var needExt = Number(reqs.min_extensions != null ? reqs.min_extensions : 5);
+  var haveDays = Math.max(Number(elig.total_login_days) || 0, Number(elig.active_days) || 0);
   if ((elig.account_age_days || 0) < needAge) {
     missing.push('Account age: ' + (elig.account_age_days || 0) + '/' + needAge + ' days');
   }
-  if ((elig.active_days || 0) < needActive) {
-    missing.push('Active days: ' + (elig.active_days || 0) + '/' + needActive);
+  if (haveDays < needActive) {
+    missing.push('Login days: ' + haveDays + '/' + needActive);
   }
   if ((elig.extensions_count || 0) < needExt) {
     missing.push('Valid extensions: ' + (elig.extensions_count || 0) + '/' + needExt);
@@ -1189,6 +1623,9 @@ async function applyActivity(user, activity, refId, meta, boards) {
   var cfg = configFromBoard(boards.configRows);
   var taskIds = ACTIVITY_TO_TASKS[activity] || [];
   var progressMap = progressRows(boards.dailyRows, user, day);
+  try {
+    progressMap = mergeProgressMaps(progressMap, await loadDailyProgressFromSupabase(user, day));
+  } catch (eProgSb) {}
   var awarded = [];
   var updated = [];
 
@@ -1244,6 +1681,7 @@ async function applyActivity(user, activity, refId, meta, boards) {
       var healedDup = await maybeCompleteAndGrant();
       if (healedDup) {
         await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
+        try { await mirrorDailyProgressToSupabase(cur); } catch (eMirHeal) {}
         progressMap[taskId] = cur;
         boards.dailyRows.push({ message: JSON.stringify(cur), from_username: user });
       }
@@ -1272,6 +1710,7 @@ async function applyActivity(user, activity, refId, meta, boards) {
       await maybeCompleteAndGrant();
     }
     await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
+    try { await mirrorDailyProgressToSupabase(cur); } catch (eMirDp) {}
     progressMap[taskId] = cur;
     boards.dailyRows.push({ message: JSON.stringify(cur), from_username: user });
     updated.push({
@@ -1342,24 +1781,33 @@ module.exports = async function handler(req, res) {
 
   try {
     // —— Status / history (user) ——
-    if (action === 'status' || action === 'sync' || action === 'dashboard') {
+    if (action === 'status' || action === 'sync' || action === 'dashboard' || action === 'ping_login') {
       var regSt = await requireRegisteredXpUser(req, body, { action: action });
       if (!regSt.ok) return json(res, regSt.status || 403, { ok: false, error: regSt.error, message: regSt.message });
       user = regSt.user;
       var day = dayKeyBogota();
+      // Count today's login once (America/Bogota) — drives streak + Print 20-day gate.
+      var loginTick = await recordLoginDay(user);
       var configRows = await fetchBoard(BOARD_CONFIG);
       var cfg = configFromBoard(configRows);
       var ledgerRows = await fetchBoard(BOARD_LEDGER);
       var boot = await ensureLedgerMatchesProfile(ledgerRows, user);
       var events = ledgerEvents(ledgerRows, user);
+      try {
+        var sbEvents = await loadLedgerFromSupabase(user, 100);
+        events = mergeLedgerEvents(events, sbEvents);
+      } catch (eHistSb) {}
       var balance = balanceFromLedger(events);
       if (boot && boot.balance != null) balance = Math.max(balance, Number(boot.balance) || 0);
       var dailyRows = await fetchBoard(BOARD_DAILY);
       var progressMap = progressRows(dailyRows, user, day);
+      try {
+        progressMap = mergeProgressMaps(progressMap, await loadDailyProgressFromSupabase(user, day));
+      } catch (eStProg) {}
       var tasks = buildTaskSnapshot(cfg, progressMap, day);
       var completedCount = tasks.filter(function (t) { return t.completed; }).length;
       var rewards = cfg.rewards.filter(function (r) { return r.enabled !== false; });
-      var elig = await loadUserEligibility(user);
+      var elig = await loadUserEligibility(user, loginTick);
       var verifiedRows = await fetchBoard(BOARD_VERIFIED);
       var hasVerified = await userHasVerifiedBadge(user, ledgerRows, verifiedRows);
       var claimInfo = dailyClaimStatusFromEvents(events);
@@ -1369,6 +1817,12 @@ module.exports = async function handler(req, res) {
         var missing = r.kind === 'print_in_public' ? missingPrintRequirements(elig, r.requirements) : [];
         if (r.kind === 'verified_badge' && hasVerified) missing = ['Verified badge already unlocked'];
         var canAfford = balance >= r.xp_cost;
+        var loginNeed = PRINT_MIN_LOGIN_DAYS;
+        if (r.kind === 'print_in_public' && r.requirements) {
+          if (r.requirements.min_login_days != null) loginNeed = Number(r.requirements.min_login_days) || PRINT_MIN_LOGIN_DAYS;
+          else if (r.requirements.min_active_days != null) loginNeed = Number(r.requirements.min_active_days) || PRINT_MIN_LOGIN_DAYS;
+        }
+        var haveLoginDays = Math.max(Number(elig.total_login_days) || 0, Number(elig.active_days) || 0);
         rewardCards.push({
           id: r.id,
           name: r.name,
@@ -1381,7 +1835,12 @@ module.exports = async function handler(req, res) {
           requirements_missing: missing,
           can_redeem: canAfford && missing.length === 0,
           owned: r.kind === 'verified_badge' ? hasVerified : false,
-          label: r.xp_cost.toLocaleString() + ' XP — ' + r.name
+          label: r.xp_cost.toLocaleString() + ' XP — ' + r.name,
+          login_days: elig.login_days,
+          total_login_days: elig.total_login_days,
+          login_progress: r.kind === 'print_in_public'
+            ? (Math.min(haveLoginDays, loginNeed) + '/' + loginNeed)
+            : null
         });
       }
       var reqRows = await fetchBoard(BOARD_REQS);
@@ -1389,6 +1848,7 @@ module.exports = async function handler(req, res) {
       var notifRows = await fetchBoard(BOARD_NOTIFS);
       var notifs = notifsForUser(notifRows, user);
       var prog = nextRewardProgress(balance, rewards);
+      var histOut = events.slice().reverse().slice(0, 50);
       return json(res, 200, {
         ok: true,
         username: user,
@@ -1398,14 +1858,28 @@ module.exports = async function handler(req, res) {
         ledger_xp_before_bootstrap: boot ? boot.ledger_xp : null,
         xp_bootstrapped: !!(boot && boot.bootstrapped),
         day_key: day,
+        timezone: TZ,
         resets_in_ms: msUntilNextBogotaMidnight(),
+        login: {
+          login_days: Number(loginTick.login_days) || 0,
+          total_login_days: Number(loginTick.total_login_days) || 0,
+          best_login_days: Number(loginTick.best_login_days) || 0,
+          last_login_date: loginTick.last_login_date || '',
+          days: Array.isArray(loginTick.days) ? loginTick.days : [],
+          incremented: !!loginTick.incremented,
+          already_counted: !!loginTick.already_counted,
+          day_key: day,
+          print_progress: elig.print_login_progress
+        },
         daily_claim: {
           amount: cfg.daily_claim_xp,
           can_claim: claimInfo.can_claim,
           claimed_at: claimInfo.claimed_at,
           next_claim_at: claimInfo.next_claim_at,
           next_claim_in_ms: claimInfo.next_claim_in_ms,
-          cooldown_ms: DAILY_CLAIM_MS
+          cooldown_ms: claimInfo.next_claim_in_ms || msUntilNextBogotaMidnight(),
+          day_key: claimInfo.day_key || day,
+          reset: 'bogota_midnight'
         },
         verified_badge: hasVerified,
         tasks_completed: completedCount,
@@ -1416,7 +1890,7 @@ module.exports = async function handler(req, res) {
         requests: myReqs,
         notifications: notifs,
         eligibility: elig,
-        history: events.slice().reverse().slice(0, 50)
+        history: histOut
       });
     }
 
@@ -1426,8 +1900,12 @@ module.exports = async function handler(req, res) {
       user = regH.user;
       var ledH = await fetchBoard(BOARD_LEDGER);
       await ensureLedgerMatchesProfile(ledH, user);
-      var hist = ledgerEvents(ledH, user).slice().reverse().slice(0, 100);
-      return json(res, 200, { ok: true, xp: balanceFromLedger(ledgerEvents(ledH, user)), history: hist });
+      var histMerged = mergeLedgerEvents(
+        ledgerEvents(ledH, user),
+        await loadLedgerFromSupabase(user, 100)
+      );
+      var hist = histMerged.slice().reverse().slice(0, 100);
+      return json(res, 200, { ok: true, xp: balanceFromLedger(histMerged), history: hist });
     }
 
     // —— Daily XP claim (server-authoritative, once every 24h, anti-duplicate) ——
@@ -1446,35 +1924,46 @@ module.exports = async function handler(req, res) {
         if (!amountC) return json(res, 400, { ok: false, error: 'daily_claim_disabled' });
         var ledC = await fetchBoard(BOARD_LEDGER);
         await ensureLedgerMatchesProfile(ledC, user);
-        var eventsC = ledgerEvents(ledC, user);
+        var sbClaimRows = await loadLedgerFromSupabase(user, 50);
+        // Seed CF-shaped rows so grantXpServer idempotency sees Supabase history too.
+        (sbClaimRows || []).forEach(function (ev) {
+          if (!ev || !ev.event_id) return;
+          if (findLedgerEvent(ledC, ev.event_id)) return;
+          ledC.push({ message: JSON.stringify(ev), from_username: user });
+        });
+        var eventsC = mergeLedgerEvents(ledgerEvents(ledC, user), sbClaimRows);
+        var claimDay = dayKeyBogota();
         var claimSt = dailyClaimStatusFromEvents(eventsC);
         if (!claimSt.can_claim) {
           return json(res, 409, {
             ok: false,
             error: 'already_claimed',
-            message: 'Daily XP already claimed. Come back when the 24h cooldown ends.',
+            message: 'Daily XP already claimed today. Resets at midnight America/Bogota.',
             daily_claim: {
               amount: amountC,
               can_claim: false,
               claimed_at: claimSt.claimed_at,
               next_claim_at: claimSt.next_claim_at,
               next_claim_in_ms: claimSt.next_claim_in_ms,
-              cooldown_ms: DAILY_CLAIM_MS
+              cooldown_ms: claimSt.next_claim_in_ms,
+              day_key: claimDay,
+              reset: 'bogota_midnight'
             },
             xp: balanceFromLedger(eventsC)
           });
         }
-        var lastClaim = lastDailyClaimEvent(eventsC);
-        var eventIdC = dailyClaimEventId(user, lastClaim);
+        try { await recordLoginDay(user); } catch (eLoginC) {}
+        var eventIdC = dailyClaimEventId(user, claimDay);
         var grantC = await grantXpServer(ledC, user, 'daily_claim', amountC, eventIdC, {
           ref_id: 'daily_claim',
-          cooldown_ms: DAILY_CLAIM_MS,
-          window: lastClaim ? 'rolling_24h' : 'first'
+          day_key: claimDay,
+          window: 'bogota_calendar_day',
+          reset: 'bogota_midnight'
         });
         if (!grantC.ok) return json(res, 400, grantC);
         var balAfter = grantC.balance;
         var claimedAt = (grantC.event && grantC.event.at) || Date.now();
-        var nextClaimAt = claimedAt + DAILY_CLAIM_MS;
+        var remC = msUntilNextBogotaMidnight();
         return json(res, 200, {
           ok: true,
           reused: !!grantC.reused,
@@ -1485,11 +1974,13 @@ module.exports = async function handler(req, res) {
             amount: amountC,
             can_claim: false,
             claimed_at: claimedAt,
-            next_claim_at: nextClaimAt,
-            next_claim_in_ms: Math.max(0, nextClaimAt - Date.now()),
-            cooldown_ms: DAILY_CLAIM_MS
+            next_claim_at: Date.now() + remC,
+            next_claim_in_ms: remC,
+            cooldown_ms: remC,
+            day_key: claimDay,
+            reset: 'bogota_midnight'
           },
-          message: grantC.reused ? 'Already claimed in this window' : ('+' + amountC + ' XP claimed')
+          message: grantC.reused ? 'Already claimed today' : ('+' + amountC + ' XP claimed')
         });
       } finally {
         unlock(lockC);
