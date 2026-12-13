@@ -31,6 +31,8 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function json(res, code, body) {
+  if (res.__rcSent || res.headersSent) return;
+  res.__rcSent = true;
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -65,48 +67,110 @@ function readBody(req) {
   });
 }
 
+var SB_TIMEOUT_MS = 2500;
+var PURGE_EVERY_MS = 20000;
+var LOBBY_CACHE_MS = 1500;
+var lastPurgeAt = 0;
+var purgeInflight = null;
+var lobbyCache = { at: 0, value: null, inflight: null };
+
 function sbKey() {
   return SUPABASE_SERVICE || SUPABASE_ANON;
 }
 
+function abortAfter(ms) {
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = null;
+  if (ctrl) {
+    timer = setTimeout(function () {
+      try {
+        ctrl.abort();
+      } catch (e) {}
+    }, ms);
+  }
+  return {
+    signal: ctrl ? ctrl.signal : undefined,
+    clear: function () {
+      if (timer) clearTimeout(timer);
+    },
+  };
+}
+
+function headerMap(r) {
+  var out = {};
+  try {
+    if (r && r.headers && typeof r.headers.forEach === 'function') {
+      r.headers.forEach(function (v, k) {
+        out[String(k).toLowerCase()] = v;
+      });
+    }
+  } catch (e) {}
+  return out;
+}
+
 async function sb(path, opts) {
   opts = opts || {};
-  var r = await fetch(SUPABASE_URL + path, {
-    method: opts.method || 'GET',
-    headers: Object.assign(
-      {
-        apikey: sbKey(),
-        Authorization: 'Bearer ' + sbKey(),
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Prefer: opts.prefer || 'return=representation',
-      },
-      opts.headers || {}
-    ),
-    body: opts.body != null ? JSON.stringify(opts.body) : undefined,
-    cache: 'no-store',
-  });
-  var text = await r.text();
-  var data = null;
+  var ms = Number(opts.timeoutMs) || SB_TIMEOUT_MS;
+  var abort = abortAfter(ms);
   try {
-    data = text ? JSON.parse(text) : null;
+    var r = await fetch(SUPABASE_URL + path, {
+      method: opts.method || 'GET',
+      headers: Object.assign(
+        {
+          apikey: sbKey(),
+          Authorization: 'Bearer ' + sbKey(),
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Prefer: opts.prefer || 'return=representation',
+        },
+        opts.headers || {}
+      ),
+      body: opts.body != null ? JSON.stringify(opts.body) : undefined,
+      cache: 'no-store',
+      signal: abort.signal,
+    });
+    var method = String(opts.method || 'GET').toUpperCase();
+    var text = '';
+    if (method !== 'HEAD') {
+      text = await r.text();
+    }
+    var data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (e) {
+      data = { raw: text };
+    }
+    return { ok: r.ok, status: r.status, data: data, headers: headerMap(r) };
   } catch (e) {
-    data = { raw: text };
+    var aborted =
+      (e && e.name === 'AbortError') || /abort/i.test(String((e && e.message) || e || ''));
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      headers: {},
+      error: aborted ? 'timeout' : String((e && e.message) || e || 'fetch_failed'),
+    };
+  } finally {
+    abort.clear();
   }
-  return { ok: r.ok, status: r.status, data: data };
 }
 
 async function authUser(token) {
   if (!token) return null;
+  var abort = abortAfter(2000);
   try {
     var r = await fetch(SUPABASE_URL + '/auth/v1/user', {
       headers: { apikey: SUPABASE_ANON, Authorization: 'Bearer ' + token },
       cache: 'no-store',
+      signal: abort.signal,
     });
     if (!r.ok) return null;
     return await r.json();
   } catch (e) {
     return null;
+  } finally {
+    abort.clear();
   }
 }
 
@@ -139,55 +203,71 @@ async function activeFor(uid) {
   return r.data[0];
 }
 
-async function purgeStale() {
+async function runPurge() {
   var cutoff = new Date(Date.now() - 45000).toISOString();
-  await sb('/rest/v1/waiting_queue?heartbeat_at=lt.' + encodeURIComponent(cutoff), {
-    method: 'DELETE',
-    prefer: 'return=minimal',
-  });
-  // Zombie matches (no SDP / never connected) leave both sides on a black screen.
   var zombieCut = new Date(Date.now() - 20000).toISOString();
-  await sb(
-    '/rest/v1/active_matches?status=eq.active&offer_sdp=is.null&created_at=lt.' +
-      encodeURIComponent(zombieCut),
-    {
-      method: 'PATCH',
-      prefer: 'return=minimal',
-      body: {
-        status: 'ended',
-        ended_at: new Date().toISOString(),
-        ended_by: null,
-      },
-    }
-  );
-  // Offer without answer for too long = dead peer / lost signaling.
   var halfOpenCut = new Date(Date.now() - 30000).toISOString();
-  await sb(
-    '/rest/v1/active_matches?status=eq.active&answer_sdp=is.null&offer_sdp=not.is.null&created_at=lt.' +
-      encodeURIComponent(halfOpenCut),
-    {
-      method: 'PATCH',
-      prefer: 'return=minimal',
-      body: {
-        status: 'ended',
-        ended_at: new Date().toISOString(),
-        ended_by: null,
-      },
-    }
-  );
   var staleCut = new Date(Date.now() - 90000).toISOString();
-  await sb(
-    '/rest/v1/active_matches?status=eq.active&created_at=lt.' + encodeURIComponent(staleCut),
-    {
-      method: 'PATCH',
+  var ended = {
+    status: 'ended',
+    ended_at: new Date().toISOString(),
+    ended_by: null,
+  };
+  await Promise.all([
+    sb('/rest/v1/waiting_queue?heartbeat_at=lt.' + encodeURIComponent(cutoff), {
+      method: 'DELETE',
       prefer: 'return=minimal',
-      body: {
-        status: 'ended',
-        ended_at: new Date().toISOString(),
-        ended_by: null,
-      },
-    }
-  );
+      timeoutMs: 2000,
+    }),
+    // Zombie matches (no SDP / never connected) leave both sides on a black screen.
+    sb(
+      '/rest/v1/active_matches?status=eq.active&offer_sdp=is.null&created_at=lt.' +
+        encodeURIComponent(zombieCut),
+      { method: 'PATCH', prefer: 'return=minimal', body: ended, timeoutMs: 2000 }
+    ),
+    // Offer without answer for too long = dead peer / lost signaling.
+    sb(
+      '/rest/v1/active_matches?status=eq.active&answer_sdp=is.null&offer_sdp=not.is.null&created_at=lt.' +
+        encodeURIComponent(halfOpenCut),
+      { method: 'PATCH', prefer: 'return=minimal', body: ended, timeoutMs: 2000 }
+    ),
+    sb(
+      '/rest/v1/active_matches?status=eq.active&created_at=lt.' + encodeURIComponent(staleCut),
+      { method: 'PATCH', prefer: 'return=minimal', body: ended, timeoutMs: 2000 }
+    ),
+  ]);
+}
+
+function maybePurge() {
+  var now = Date.now();
+  if (now - lastPurgeAt < PURGE_EVERY_MS) return Promise.resolve({ skipped: true });
+  if (purgeInflight) return purgeInflight;
+  lastPurgeAt = now;
+  purgeInflight = runPurge()
+    .catch(function () {})
+    .then(function (r) {
+      purgeInflight = null;
+      return r;
+    });
+  return purgeInflight;
+}
+
+function parseCount(r) {
+  var cr = (r && r.headers && (r.headers['content-range'] || r.headers['contentrange'])) || '';
+  var m = String(cr).match(/\/(\d+)\s*$/);
+  if (m) return Number(m[1]) || 0;
+  if (Array.isArray(r && r.data)) return r.data.length;
+  return 0;
+}
+
+async function countRows(path) {
+  var r = await sb(path, {
+    method: 'GET',
+    prefer: 'count=exact',
+    headers: { Prefer: 'count=exact', Range: '0-0' },
+    timeoutMs: 2000,
+  });
+  return parseCount(r);
 }
 
 function matchLooksAlive(m) {
@@ -200,7 +280,12 @@ function matchLooksAlive(m) {
 }
 
 async function joinQueue(uid, username) {
-  await purgeStale();
+  await Promise.race([
+    maybePurge(),
+    new Promise(function (resolve) {
+      setTimeout(resolve, 800);
+    }),
+  ]);
   var existing = await activeFor(uid);
   if (existing) {
     if (matchLooksAlive(existing)) {
@@ -286,30 +371,18 @@ async function endMatch(uid) {
   return m;
 }
 
-async function lobbyCounts() {
-  // Soft cleanup so zombie rows don't inflate the public counter.
-  try {
-    await purgeStale();
-  } catch (e) {}
-
+async function fetchLobbyCounts() {
   var cutoff = new Date(Date.now() - 45000).toISOString();
-  var waiting = await sb(
+  var waitingPath =
     '/rest/v1/waiting_queue?status=eq.waiting&heartbeat_at=gt.' +
-      encodeURIComponent(cutoff) +
-      '&select=user_id'
-  );
-  var searching =
-    waiting.ok && Array.isArray(waiting.data) ? waiting.data.length : 0;
-
-  // Total connected = people searching OR already in a call.
-  // Count every active match as 2 people (do NOT use matchLooksAlive here —
-  // that filter is for resume/join and was zeroing the counter mid-call).
-  var matches = await sb('/rest/v1/active_matches?status=eq.active&select=id');
-  var pairs =
-    matches.ok && Array.isArray(matches.data) ? matches.data.length : 0;
+    encodeURIComponent(cutoff) +
+    '&select=user_id';
+  var matchesPath = '/rest/v1/active_matches?status=eq.active&select=id';
+  var pair = await Promise.all([countRows(waitingPath), countRows(matchesPath)]);
+  var searching = pair[0] || 0;
+  var pairs = pair[1] || 0;
   var live = pairs * 2;
   var online = searching + live;
-
   return {
     ok: true,
     searching: searching,
@@ -317,6 +390,35 @@ async function lobbyCounts() {
     online: online,
     connected: online,
   };
+}
+
+async function lobbyCounts() {
+  var now = Date.now();
+  if (lobbyCache.value && now - lobbyCache.at < LOBBY_CACHE_MS) return lobbyCache.value;
+  if (lobbyCache.inflight) return lobbyCache.inflight;
+  lobbyCache.inflight = fetchLobbyCounts()
+    .then(function (v) {
+      lobbyCache.value = v;
+      lobbyCache.at = Date.now();
+      return v;
+    })
+    .catch(function () {
+      return (
+        lobbyCache.value || {
+          ok: true,
+          searching: 0,
+          live: 0,
+          online: 0,
+          connected: 0,
+          degraded: true,
+        }
+      );
+    })
+    .then(function (v) {
+      lobbyCache.inflight = null;
+      return v;
+    });
+  return lobbyCache.inflight;
 }
 
 async function cloudflareIceServers(ttl) {
@@ -329,15 +431,22 @@ async function cloudflareIceServers(ttl) {
     'https://rtc.live.cloudflare.com/v1/turn/keys/' +
     encodeURIComponent(keyId) +
     '/credentials/generate-ice-servers';
-  var r = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + apiToken,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ ttl: ttl }),
-    cache: 'no-store',
-  });
+  var abort = abortAfter(3000);
+  var r;
+  try {
+    r = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + apiToken,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ttl: ttl }),
+      cache: 'no-store',
+      signal: abort.signal,
+    });
+  } finally {
+    abort.clear();
+  }
   var data = {};
   try {
     data = await r.json();
@@ -379,7 +488,14 @@ module.exports = async function handler(req, res) {
     try {
       json(res, 200, await lobbyCounts());
     } catch (e) {
-      json(res, 500, { ok: false, error: String((e && e.message) || e || 'error') });
+      json(res, 200, {
+        ok: true,
+        searching: 0,
+        live: 0,
+        online: 0,
+        connected: 0,
+        degraded: true,
+      });
     }
     return;
   }
@@ -483,7 +599,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'status') {
-      await purgeStale();
+      maybePurge();
       var lobbySt = await lobbyCounts();
       var m = await activeFor(uid);
       if (m) {
@@ -623,6 +739,11 @@ module.exports = async function handler(req, res) {
 
     json(res, 400, { ok: false, error: 'unknown_action' });
   } catch (e) {
-    json(res, 500, { ok: false, error: String((e && e.message) || e || 'error') });
+    var msg = String((e && e.message) || e || 'error');
+    if (/timeout|abort/i.test(msg)) {
+      json(res, 200, { ok: false, error: 'timeout', degraded: true });
+      return;
+    }
+    json(res, 500, { ok: false, error: msg });
   }
 };

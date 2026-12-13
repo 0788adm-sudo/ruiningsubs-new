@@ -46,13 +46,27 @@ function bearer(req) {
 async function verifySupabaseJwt(token) {
   if (!token) return false;
   try {
-    var r = await fetch(SUPABASE_URL + '/auth/v1/user', {
-      headers: {
-        apikey: SUPABASE_ANON,
-        Authorization: 'Bearer ' + token,
-      },
-      cache: 'no-store',
-    });
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl
+      ? setTimeout(function () {
+          try {
+            ctrl.abort();
+          } catch (e) {}
+        }, 2000)
+      : null;
+    var r;
+    try {
+      r = await fetch(SUPABASE_URL + '/auth/v1/user', {
+        headers: {
+          apikey: SUPABASE_ANON,
+          Authorization: 'Bearer ' + token,
+        },
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     return r.ok;
   } catch (e) {
     return false;
@@ -71,15 +85,29 @@ async function cloudflareIceServers(ttl) {
     encodeURIComponent(keyId) +
     '/credentials/generate-ice-servers';
 
-  var r = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + apiToken,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ ttl: ttl }),
-    cache: 'no-store',
-  });
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = ctrl
+    ? setTimeout(function () {
+        try {
+          ctrl.abort();
+        } catch (e) {}
+      }, 3000)
+    : null;
+  var r;
+  try {
+    r = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + apiToken,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ttl: ttl }),
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   var data = {};
   try {
     data = await r.json();

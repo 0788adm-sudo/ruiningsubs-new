@@ -7712,22 +7712,31 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   }
 
   async function refreshLobby(){
+    if(rc.lobbyBusy) return;
+    rc.lobbyBusy=true;
+    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    var t=ctrl?setTimeout(function(){try{ctrl.abort()}catch(e){}},8000):null;
     try{
       var r=await fetch('/api/randomcam',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'lobby'}),
-        cache:'no-store'
+        cache:'no-store',
+        signal:ctrl?ctrl.signal:undefined
       });
       var j=await r.json().catch(function(){return{}});
       if(j&&j.ok!==false) updateLobbyUI(j);
     }catch(e){}
+    finally{
+      if(t) clearTimeout(t);
+      rc.lobbyBusy=false;
+    }
   }
 
   function startLobbyPoll(){
     clearInterval(rc.lobbyPoll);
     refreshLobby();
-    rc.lobbyPoll=setInterval(refreshLobby,5000);
+    rc.lobbyPoll=setInterval(refreshLobby,12000);
   }
 
   function stopLobbyPoll(){
@@ -7890,14 +7899,20 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     var body=Object.assign({action:action,username:rc.username||'guest',guestId:rc.guest?rc.uid:undefined},extra||{});
     var headers={'Content-Type':'application/json'};
     if(rc.accessToken) headers.Authorization='Bearer '+rc.accessToken;
-    var r=await fetch('/api/randomcam',{method:'POST',headers:headers,body:JSON.stringify(body),cache:'no-store'});
-    var j=await r.json().catch(function(){return{}});
-    if(!r.ok||(j&&j.ok===false&&!j.matched&&j.error)){
-      var err=new Error((j&&j.error)||('http_'+r.status));
-      err.payload=j;
-      throw err;
+    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    var t=ctrl?setTimeout(function(){try{ctrl.abort()}catch(e){}},12000):null;
+    try{
+      var r=await fetch('/api/randomcam',{method:'POST',headers:headers,body:JSON.stringify(body),cache:'no-store',signal:ctrl?ctrl.signal:undefined});
+      var j=await r.json().catch(function(){return{}});
+      if(!r.ok||(j&&j.ok===false&&!j.matched&&j.error)){
+        var err=new Error((j&&j.error)||('http_'+r.status));
+        err.payload=j;
+        throw err;
+      }
+      return j;
+    }finally{
+      if(t) clearTimeout(t);
     }
-    return j;
   }
 
   function mergeIceServers(list){
@@ -8311,7 +8326,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   }
 
   async function pollStatus(){
-    if(!rc.started||rc.closed)return;
+    if(!rc.started||rc.closed||rc.pollBusy)return;
+    rc.pollBusy=true;
     try{
       var data=await rpc('randomcam_status');
       if(data&&(data.searching!=null||data.online!=null||data.live!=null)) updateLobbyUI(data);
@@ -8326,13 +8342,14 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},200);
       }else{
         status('Searching… keep this tab open');
-        try{await rpc('randomcam_heartbeat')}catch(e){}
       }
     }catch(e){
       var msg=String((e&&e.message)||e||'');
       if(/Could not find the function|schema cache|PGRST202|404/i.test(msg)){
         status('DB migration required — see docs/RANDOM_CAM.md');
       }
+    }finally{
+      rc.pollBusy=false;
     }
   }
 
@@ -8360,7 +8377,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     rc.soundOn=false;
     setButtons(true,false);
     status('Starting camera…');
-    startLobbyPoll();
+    stopLobbyPoll();
 
     // Drop zombie match from a previous tab/crash before joining again.
     try{await rpc('randomcam_leave',{p_end_match:true})}catch(e){}
@@ -8400,14 +8417,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         return;
       }
       stopTimers();
-      rc.poll=setInterval(pollStatus,700);
+      rc.poll=setInterval(pollStatus,2000);
       rc.hb=setInterval(function(){
         rpc('randomcam_heartbeat').then(function(j){
           if(j&&(j.searching!=null||j.online!=null||j.live!=null)) updateLobbyUI(j);
         }).catch(function(){});
-      },8000);
+      },12000);
       pollStatus();
-      refreshLobby();
     }).catch(function(){
       status('Camera permission required');
       toastMsg('Allow camera and microphone');
