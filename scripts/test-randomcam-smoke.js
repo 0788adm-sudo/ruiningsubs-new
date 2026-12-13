@@ -36,6 +36,8 @@ assert(api.includes('offer_sdp=is.null'), 'purge matches with no offer');
 assert(api.includes('answer_sdp=is.null'), 'purge half-open matches');
 assert(api.includes('async function lobbyCounts'), 'lobbyCounts API helper');
 assert(api.includes("action === 'lobby'"), 'lobby action endpoint');
+assert(api.includes('pairs * 2'), 'live count includes people in active calls');
+assert(api.includes('connected: online'), 'lobby returns connected total');
 assert(html.includes('RTCPeerConnection'), 'native WebRTC');
 assert(!html.includes('RC_COMING_SOON=true'), 'coming-soon gate removed');
 assert(fs.existsSync(path.join(root, 'api/randomcam.js')), 'randomcam guest API exists');

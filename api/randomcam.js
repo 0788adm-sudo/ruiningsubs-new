@@ -287,7 +287,12 @@ async function endMatch(uid) {
 }
 
 async function lobbyCounts() {
-  var cutoff = new Date(Date.now() - 35000).toISOString();
+  // Soft cleanup so zombie rows don't inflate the public counter.
+  try {
+    await purgeStale();
+  } catch (e) {}
+
+  var cutoff = new Date(Date.now() - 45000).toISOString();
   var waiting = await sb(
     '/rest/v1/waiting_queue?status=eq.waiting&heartbeat_at=gt.' +
       encodeURIComponent(cutoff) +
@@ -295,20 +300,22 @@ async function lobbyCounts() {
   );
   var searching =
     waiting.ok && Array.isArray(waiting.data) ? waiting.data.length : 0;
-  var matches = await sb(
-    '/rest/v1/active_matches?status=eq.active&select=id,offer_sdp,answer_sdp,created_at'
-  );
-  var live = 0;
-  if (matches.ok && Array.isArray(matches.data)) {
-    for (var i = 0; i < matches.data.length; i++) {
-      if (matchLooksAlive(matches.data[i])) live += 2;
-    }
-  }
+
+  // Total connected = people searching OR already in a call.
+  // Count every active match as 2 people (do NOT use matchLooksAlive here —
+  // that filter is for resume/join and was zeroing the counter mid-call).
+  var matches = await sb('/rest/v1/active_matches?status=eq.active&select=id');
+  var pairs =
+    matches.ok && Array.isArray(matches.data) ? matches.data.length : 0;
+  var live = pairs * 2;
+  var online = searching + live;
+
   return {
     ok: true,
     searching: searching,
     live: live,
-    online: searching + live,
+    online: online,
+    connected: online,
   };
 }
 
