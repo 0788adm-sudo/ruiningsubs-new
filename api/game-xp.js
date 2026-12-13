@@ -184,6 +184,38 @@ function prevDayKeyBogota(dayKey) {
   return shiftBogotaDayKey(dayKey, -1);
 }
 
+function userLoginBoard(user) {
+  return '__GAME_LOGIN_U__' + normUser(user);
+}
+
+function userDailyBoard(user) {
+  return '__GAME_DAILY_U__' + normUser(user);
+}
+
+/** Consecutive Bogota streak ending on `today`, plus unique day count. */
+function streakFromDayKeys(dayKeys, today) {
+  var set = {};
+  (dayKeys || []).forEach(function (d) {
+    d = String(d || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) set[d] = 1;
+  });
+  if (today && /^\d{4}-\d{2}-\d{2}$/.test(String(today))) set[String(today)] = 1;
+  var keys = Object.keys(set).sort();
+  var streak = 0;
+  var cursor = String(today || '');
+  while (cursor && set[cursor]) {
+    streak++;
+    cursor = prevDayKeyBogota(cursor);
+    if (streak > 5000) break;
+  }
+  return {
+    streak: streak,
+    total: keys.length,
+    days: keys.slice(-90),
+    last: today && set[String(today)] ? String(today) : (keys.length ? keys[keys.length - 1] : '')
+  };
+}
+
 function msUntilNextBogotaMidnight(now) {
   now = Number(now) || Date.now();
   var today = dayKeyBogota(now);
@@ -444,8 +476,16 @@ function loginStateFromMsg(msg, user) {
 
 async function loadLoginStateFromBoard(user, rows) {
   user = normUser(user);
+  var list = rows;
+  if (list == null) {
+    var mine = [];
+    var shared = [];
+    try { mine = await fetchBoard(userLoginBoard(user)); } catch (eMine) { mine = []; }
+    try { shared = await fetchBoard(BOARD_LOGIN); } catch (eShared) { shared = []; }
+    list = (mine || []).concat(shared || []);
+  }
   var best = null;
-  (rows != null ? rows : await fetchBoard(BOARD_LOGIN)).forEach(function (n) {
+  (list || []).forEach(function (n) {
     var st = loginStateFromMsg(parseMsg(n && n.message), user);
     if (!st) return;
     if (!best || Number(st.at || 0) >= Number(best.at || 0)) best = st;
@@ -540,6 +580,10 @@ async function persistLoginState(user, state) {
     updated_at: Date.now()
   };
   try {
+    // Per-user inbox so a busy shared board cannot drop this user's streak.
+    await postBoard(userLoginBoard(user), user, 'login_day_state', user, payload);
+  } catch (eUserBoard) {}
+  try {
     await postBoard(BOARD_LOGIN, user, 'login_day_state', user, payload);
   } catch (eBoard) {}
   try {
@@ -559,10 +603,40 @@ async function persistLoginState(user, state) {
   return payload;
 }
 
+async function collectActivityDayKeys(user, ledgerRows) {
+  user = normUser(user);
+  var days = [];
+  try {
+    var events = ledgerEvents(ledgerRows || await fetchBoard(BOARD_LEDGER), user);
+    try {
+      events = mergeLedgerEvents(events, await loadLedgerFromSupabase(user, 200));
+    } catch (eSb) {}
+    events.forEach(function (e) {
+      var dk = String((e && (e.day_key || dayKeyBogota(e.at))) || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) days.push(dk);
+    });
+  } catch (eLed) {}
+  try {
+    var row = await loadProfileXpRow(user);
+    var postUser = (row && row.username) || user;
+    var posts = await sbRest(
+      '/rest/v1/posts?username=eq.' +
+        encodeURIComponent(postUser) +
+        '&select=created_at&order=created_at.desc&limit=200'
+    );
+    if (posts.ok && Array.isArray(posts.data)) {
+      posts.data.forEach(function (p) {
+        if (p && p.created_at) days.push(dayKeyBogota(new Date(p.created_at).getTime()));
+      });
+    }
+  } catch (ePosts) {}
+  return days;
+}
+
 /**
  * Count today's login once (America/Bogota). Idempotent per day.
- * Increments streak when yesterday was counted; otherwise resets streak to 1.
- * Always bumps total_login_days on a new unique day.
+ * Streak is the consecutive run of real days ending today (stored days +
+ * ledger/post activity), so a missed write yesterday does not freeze the user on day 1.
  */
 async function recordLoginDay(user, opts) {
   opts = opts || {};
@@ -583,43 +657,52 @@ async function recordLoginDay(user, opts) {
     var fromProf = await loadLoginStateFromProfile(user);
     var fromBoard = await loadLoginStateFromBoard(user);
     var cur = mergeLoginStates(fromProf, fromBoard);
-    if (cur.last_login_date === today) {
-      return Object.assign(cur, {
-        ok: true,
-        already_counted: true,
-        incremented: false,
-        day_key: today
-      });
-    }
-    var yest = prevDayKeyBogota(today);
-    var streak = cur.last_login_date === yest ? (Number(cur.login_days) || 0) + 1 : 1;
-    var days = Array.isArray(cur.days) ? cur.days.slice() : [];
-    if (days.indexOf(today) < 0) days.push(today);
-    days = days.slice(-60);
-    // Unique login days: +1 when last_login_date advances to a new Bogota day.
-    var total = cur.last_login_date
-      ? Math.max(0, Number(cur.total_login_days) || 0) + 1
-      : Math.max(1, Number(cur.total_login_days) || 0, days.length);
-    var best = Math.max(Number(cur.best_login_days) || 0, streak);
+    var extra = await collectActivityDayKeys(user, opts.ledgerRows);
+    var calc = streakFromDayKeys((cur.days || []).concat(extra || [], [cur.last_login_date || '']), today);
+    var already = cur.last_login_date === today;
     var next = {
       username: user,
-      login_days: streak,
-      total_login_days: total,
-      best_login_days: best,
+      login_days: calc.streak,
+      total_login_days: Math.max(calc.total, Number(cur.total_login_days) || 0),
+      best_login_days: Math.max(Number(cur.best_login_days) || 0, calc.streak),
       last_login_date: today,
-      days: days,
+      days: calc.days,
       at: Date.now()
     };
-    await persistLoginState(user, next);
+    var changed = !already
+      || next.login_days !== (Number(cur.login_days) || 0)
+      || next.total_login_days !== (Number(cur.total_login_days) || 0)
+      || next.best_login_days !== (Number(cur.best_login_days) || 0);
+    if (changed) await persistLoginState(user, next);
     return Object.assign(next, {
       ok: true,
-      already_counted: false,
-      incremented: true,
+      already_counted: already,
+      incremented: !already,
       day_key: today
     });
   } finally {
     unlock(lockKey);
   }
+}
+
+async function fetchDailyRows(user) {
+  user = normUser(user);
+  var mine = [];
+  var shared = [];
+  try { mine = await fetchBoard(userDailyBoard(user)); } catch (eMine) { mine = []; }
+  try { shared = await fetchBoard(BOARD_DAILY); } catch (eShared) { shared = []; }
+  return (mine || []).concat(shared || []);
+}
+
+async function saveDailyProgress(user, cur) {
+  user = normUser(user);
+  try {
+    await postBoard(userDailyBoard(user), user, 'daily_progress', cur.id, cur);
+  } catch (eUser) {}
+  try {
+    await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
+  } catch (eShared) {}
+  try { await mirrorDailyProgressToSupabase(cur); } catch (eSb) {}
 }
 
 async function mirrorLedgerToSupabase(ev) {
@@ -1683,8 +1766,7 @@ async function applyActivity(user, activity, refId, meta, boards) {
     if (refs.indexOf(refId) >= 0) {
       var healedDup = await maybeCompleteAndGrant();
       if (healedDup) {
-        await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
-        try { await mirrorDailyProgressToSupabase(cur); } catch (eMirHeal) {}
+        await saveDailyProgress(user, cur);
         progressMap[taskId] = cur;
         boards.dailyRows.push({ message: JSON.stringify(cur), from_username: user });
       }
@@ -1712,8 +1794,7 @@ async function applyActivity(user, activity, refId, meta, boards) {
     if (justCompleted) {
       await maybeCompleteAndGrant();
     }
-    await postBoard(BOARD_DAILY, user, 'daily_progress', cur.id, cur);
-    try { await mirrorDailyProgressToSupabase(cur); } catch (eMirDp) {}
+    await saveDailyProgress(user, cur);
     progressMap[taskId] = cur;
     boards.dailyRows.push({ message: JSON.stringify(cur), from_username: user });
     updated.push({
@@ -1802,7 +1883,7 @@ module.exports = async function handler(req, res) {
       } catch (eHistSb) {}
       var balance = balanceFromLedger(events);
       if (boot && boot.balance != null) balance = Math.max(balance, Number(boot.balance) || 0);
-      var dailyRows = await fetchBoard(BOARD_DAILY);
+      var dailyRows = await fetchDailyRows(user);
       var progressMap = progressRows(dailyRows, user, day);
       try {
         progressMap = mergeProgressMaps(progressMap, await loadDailyProgressFromSupabase(user, day));
@@ -2007,7 +2088,7 @@ module.exports = async function handler(req, res) {
       try {
         var boards = {
           configRows: await fetchBoard(BOARD_CONFIG),
-          dailyRows: await fetchBoard(BOARD_DAILY),
+          dailyRows: await fetchDailyRows(user),
           ledgerRows: await fetchBoard(BOARD_LEDGER)
         };
         var result = await applyActivity(user, activity, refId, body.meta || body, boards);
@@ -2474,3 +2555,5 @@ module.exports = async function handler(req, res) {
     return json(res, 500, { ok: false, error: 'server_error', message: String((e && e.message) || e) });
   }
 };
+module.exports.streakFromDayKeys = streakFromDayKeys;
+module.exports.prevDayKeyBogota = prevDayKeyBogota;

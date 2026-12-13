@@ -1,6 +1,6 @@
-/* Ruinexpose app chunk 1/9 build 202612130445 */
-/* Ruinexpose app bundle build 202612130445 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
+/* Ruinexpose app chunk 1/9 build 202612131605 */
+/* Ruinexpose app bundle build 202612131605 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131605';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}

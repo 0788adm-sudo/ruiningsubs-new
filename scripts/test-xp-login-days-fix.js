@@ -133,6 +133,13 @@ ok(!dailyClaimStatusFromEvents([{
   event_id: eid, action: 'daily_claim', amount: 10, status: 'applied', at: now, day_key: today
 }], now).can_claim, 'cannot reclaim same Bogota day');
 var yestKey = shiftBogotaDayKey(today, -1);
+var gx = require(path.join(root, 'api/game-xp.js'));
+var back = gx.streakFromDayKeys(['2026-12-11', '2026-12-12'], '2026-12-13');
+ok(back.streak === 3 && back.total === 3, 'activity days plus today continue the streak');
+var gap2 = gx.streakFromDayKeys(['2026-12-01'], '2026-12-13');
+ok(gap2.streak === 1 && gap2.total === 2, 'a gap keeps total days and resets streak');
+ok(/Tasks /.test(app) && /Login day /.test(app), 'games hero labels tasks and login day separately');
+
 ok(dailyClaimStatusFromEvents([{
   event_id: 'daily_claim:alice:' + yestKey,
   action: 'daily_claim',

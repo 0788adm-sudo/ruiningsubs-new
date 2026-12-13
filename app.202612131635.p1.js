@@ -1,4 +1,20 @@
-/* Ruinexpose app chunk 2/9 build 202612130445 */
+/* Ruinexpose app chunk 2/9 build 202612131635 */
+    function saveLocalUsernameAlias(oldName, newName, userId){
+      oldName=String(oldName||'').replace(/^@/,'').trim();
+      newName=String(newName||'').replace(/^@/,'').trim();
+      if(!oldName||!newName) return;
+      var map=loadLocalUsernameAliases();
+      var entry={current:newName,user_id:userId||null,at:Date.now()};
+      map[normUserKey(oldName)]=entry;
+      map[normUserKey(newName)]=entry;
+      try{localStorage.setItem('rs_username_aliases',JSON.stringify(map))}catch(e){}
+      __usernameAliasMap[normUserKey(oldName)]=entry;
+      __usernameAliasMap[normUserKey(newName)]=entry;
+    }
+    // Permanent admin purge (2026-11-24): do not re-seed UkPaki29 → UkPakiUmayr29 aliases.
+    var KNOWN_USERNAME_REPAIRS={};
+    var KNOWN_USERNAME_ACCOUNT_IDS={};
+    var __rsAliasSeedBusy=false;
     function seedKnownUsernameAliases(){
       // Re-entrancy guard: resolveCurrentUsername → seed → isPermanentlyDeleted*
       // used to recurse infinitely once aliases existed in localStorage.
@@ -5170,7 +5186,16 @@
         return apiGameXp({action:'report_activity',activity:activity,ref_id:refId,meta:meta||{}}).then(function(j){
           delete __rsGames2Busy[key];
           if(j&&j.ok){
-            __rsGames2Cache=Object.assign(__rsGames2Cache||{},{xp:j.balance!=null?j.balance:null,tasks:j.tasks,day_key:j.day_key,resets_in_ms:j.resets_in_ms,_at:Date.now()});
+            var doneTasks=(j.tasks||[]).filter(function(t){return t&&t.completed}).length;
+            __rsGames2Cache=Object.assign(__rsGames2Cache||{},{
+              xp:j.balance!=null?j.balance:(__rsGames2Cache&&__rsGames2Cache.xp),
+              tasks:j.tasks,
+              tasks_completed:j.tasks?doneTasks:(__rsGames2Cache&&__rsGames2Cache.tasks_completed),
+              tasks_total:j.tasks?j.tasks.length:(__rsGames2Cache&&__rsGames2Cache.tasks_total),
+              day_key:j.day_key,
+              resets_in_ms:j.resets_in_ms,
+              _at:Date.now()
+            });
             var awarded=j.awarded&&j.awarded.length;
             if(awarded){
               try{
@@ -5212,6 +5237,7 @@
               markXpVerified(currentUser.name, true);
             }
           }catch(eV){}
+          try{if(j.login) applyServerLoginToStreak(j.login)}catch(eLogin){}
           try{if(typeof paintProfileRetention==='function') paintProfileRetention()}catch(eP){}
           return j;
         }
