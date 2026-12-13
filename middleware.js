@@ -1,7 +1,7 @@
 // Edge gate:
 // 1) Block banned abuse IPs (anon blackmail publishers, etc.) — Access Denied, site does not load.
 // 2) Hard-block Nigeria (NG) with no IP exceptions — every route.
-// 3) Block Colombia (CO) except allowlisted IPs — every route.
+// 3) Colombia (CO) country block is OFF — visitors from CO are allowed (keep helper for re-enable).
 // 4) /post/:id — bots get OG HTML; deleted posts get HTTP 410 for everyone.
 // Never 410 an active post: lookup failures fall through to the SPA.
 import { rewrite } from '@vercel/edge';
@@ -15,13 +15,19 @@ const SUPABASE_URL = 'https://snlpdolzhzcbbdyxqlnb.supabase.co';
 const SUPABASE_ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 
-/** Colombian IPs allowed through the CO country block. Edit this Set to add/remove. */
+/**
+ * Colombian IPs that were allowlisted while CO was blocked.
+ * CO country block is currently disabled (shouldBlockColombia → false).
+ * Keep this list so re-enabling CO is one flip away.
+ */
 const CO_ALLOW_IPS = new Set([
   '191.156.253.253',
   '186.82.87.128',
   '191.156.15.146',
   '191.156.39.16',
 ]);
+/** Set true to restore Colombia country block (allowlist still applies). */
+const CO_COUNTRY_BLOCK_ENABLED = false;
 
 /**
  * Hard-denied visitor IPs (site must not load — Access Denied).
@@ -236,6 +242,7 @@ function shouldBlockHardCountry(request) {
 
 /** true → return 403 Access Denied for this request. */
 function shouldBlockColombia(request) {
+  if (!CO_COUNTRY_BLOCK_ENABLED) return false;
   // Vercel Cron (e.g. /api/stories-purge) must always run.
   if (request.headers.get('x-vercel-cron') === '1') return false;
 
@@ -489,7 +496,7 @@ export default async function middleware(request) {
   // Hard country block (Nigeria) — no IP allowlist; Access Denied for all NG visitors.
   if (shouldBlockHardCountry(request)) return accessDeniedResponse();
 
-  // Colombia country block (allowlisted IPs excepted).
+  // Colombia country block (optional; currently disabled — CO visitors allowed).
   if (shouldBlockColombia(request)) return accessDeniedResponse();
 
   const ua = request.headers.get('user-agent') || '';
