@@ -4939,8 +4939,15 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 <style id="randomcam-ui">
 #panel-randomcam{position:fixed;inset:0 0 82px 0;z-index:85;background:#050507;display:none;overflow:hidden}
 #panel-randomcam.active{display:flex!important;flex-direction:column}
-.rc-head{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #202028;background:rgba(5,5,7,.96);flex:0 0 58px}
-.rc-head h2{margin:0;font-size:17px;font-weight:900}.rc-status{font-size:11px;color:#9a9aa3}
+.rc-head{height:58px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;border-bottom:1px solid #202028;background:rgba(5,5,7,.96);flex:0 0 58px}
+.rc-head-main{min-width:0;flex:1}.rc-head h2{margin:0;font-size:17px;font-weight:900}.rc-status{font-size:11px;color:#9a9aa3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-lobby{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(18,18,24,.92)}
+.rc-lobby-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.55);animation:rc-pulse 1.6s ease-out infinite}
+.rc-lobby-dot.idle{background:#6b7280;box-shadow:none;animation:none}
+@keyframes rc-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.5)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.rc-lobby-meta{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.rc-lobby-count{font-size:13px;font-weight:900;color:#fff;letter-spacing:.02em}
+.rc-lobby-label{font-size:10px;font-weight:700;color:#9a9aa3;text-transform:uppercase;letter-spacing:.06em}
 .rc-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;padding:10px;position:relative}
 .rc-coming-soon{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at center,rgba(20,12,40,.94),rgba(5,5,7,.98));text-align:center}
 .rc-coming-soon[hidden]{display:none!important}
@@ -4949,12 +4956,30 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 .rc-coming-soon-title{font-size:26px;font-weight:900;margin:0 0 10px;color:#fff}
 .rc-coming-soon-text{font-size:14px;line-height:1.45;color:#b8b8c2;margin:0}
 .rc-video-wrap{position:relative;min-height:0;background:#000;border-radius:18px;overflow:hidden;border:1px solid #25252e}
-.rc-video-box{position:absolute;inset:0;background:#0b0b0e;overflow:hidden}.rc-video-box.local{inset:auto 12px 72px auto;width:112px;height:156px;border-radius:16px;border:2px solid rgba(255,255,255,.75);z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.rc-video-box{position:absolute;inset:0;background:#0b0b0e;overflow:hidden}.rc-video-box.local{inset:auto 12px 78px auto;width:112px;height:156px;border-radius:16px;border:2px solid rgba(255,255,255,.75);z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .rc-video-box video{width:100%;height:100%;object-fit:cover;display:block;background:#050507}.rc-label{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.68);padding:6px 9px;border-radius:999px;font-size:11px;font-weight:800;z-index:2}.rc-video-box.local .rc-label{left:6px;bottom:6px;font-size:10px}
 .rc-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfcfd6;font-size:14px;text-align:center;padding:24px;pointer-events:none;background:rgba(0,0,0,.35)}
-.rc-controls{position:absolute;left:10px;right:132px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;z-index:5}.rc-btn{height:42px;padding:0 14px;border-radius:999px;border:1px solid #343440;background:rgba(15,15,19,.9);color:#fff;font-weight:800;cursor:pointer}.rc-btn.primary{background:#5b21b6;border-color:#7c3aed}.rc-btn.danger{background:#e11d48;border-color:#fb7185}.rc-btn:disabled{opacity:.45}
+.rc-controls{position:absolute;left:10px;right:132px;bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;z-index:5}
+.rc-btn{height:42px;padding:0 14px;border-radius:999px;border:1px solid #343440;background:rgba(15,15,19,.9);color:#fff;font-weight:800;cursor:pointer}
+.rc-btn.primary{background:#5b21b6;border-color:#7c3aed}.rc-btn.danger{background:#e11d48;border-color:#fb7185}.rc-btn:disabled{opacity:.45}
+.rc-icon-btn{position:relative;width:46px;height:46px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(12,12,16,.82);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .14s ease,background .14s ease,border-color .14s ease,box-shadow .14s ease;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.rc-icon-btn svg{width:20px;height:20px;pointer-events:none}
+.rc-icon-btn:hover:not(:disabled){transform:translateY(-1px);border-color:rgba(255,255,255,.28);background:rgba(24,24,32,.95)}
+.rc-icon-btn:active:not(:disabled){transform:scale(.92)}
+.rc-icon-btn:disabled{opacity:.38;cursor:not-allowed}
+.rc-icon-btn.primary{width:54px;height:54px;background:linear-gradient(145deg,#6d28d9,#4c1d95);border-color:rgba(167,139,250,.55);box-shadow:0 8px 22px rgba(91,33,182,.35)}
+.rc-icon-btn.primary svg{width:24px;height:24px}
+.rc-icon-btn.primary.is-busy{animation:rc-spin-soft 1.2s linear infinite}
+.rc-icon-btn.danger{background:rgba(190,18,60,.88);border-color:rgba(251,113,133,.55)}
+.rc-icon-btn.is-active{border-color:rgba(74,222,128,.55);background:rgba(20,83,45,.55);box-shadow:0 0 0 2px rgba(34,197,94,.18)}
+.rc-icon-btn.is-warn{border-color:rgba(251,191,36,.5);background:rgba(120,53,15,.45)}
+.rc-icon-btn.is-off{border-color:rgba(248,113,113,.45);background:rgba(127,29,29,.45)}
+.rc-icon-btn.needs-tap{animation:rc-nudge 1.4s ease-in-out infinite}
+@keyframes rc-spin-soft{to{transform:rotate(360deg)}}
+@keyframes rc-nudge{0%,100%{box-shadow:0 0 0 0 rgba(96,165,250,.25)}50%{box-shadow:0 0 0 6px rgba(96,165,250,0)}}
+.rc-icon-slot{display:none}.rc-icon-btn .rc-icon-slot.is-shown{display:block}
 .rc-chat{min-height:0;border:1px solid #25252e;border-radius:18px;background:#0b0b0e;display:flex;flex-direction:column;overflow:hidden}.rc-chat-head{padding:13px 14px;border-bottom:1px solid #22222b;font-weight:900}.rc-chat-log{flex:1;overflow:auto;padding:12px}.rc-msg{margin:0 0 8px;padding:8px 10px;border-radius:12px;background:#15151b;font-size:12px;line-height:1.35;word-break:break-word}.rc-msg.me{background:#3b0764;margin-left:24px}.rc-chat-form{display:flex;gap:7px;padding:10px;border-top:1px solid #22222b}.rc-chat-form input{flex:1;min-width:0;border-radius:999px;border:1px solid #30303a;background:#121218;color:#fff;padding:10px 12px}.rc-chat-form button{width:44px;border:0;border-radius:50%;background:#5b21b6;color:#fff;font-weight:900}.rc-login-note{margin:auto;max-width:420px;text-align:center;padding:30px}.rc-counter{font-size:10px;color:#777;margin-top:3px}
-@media(max-width:800px){#panel-randomcam{inset:0 0 70px 0}.rc-body{display:flex;flex-direction:column;padding:6px}.rc-video-wrap{height:calc(100vh - 310px);min-height:220px}.rc-video-box.local{width:96px;height:132px;right:10px;bottom:64px}.rc-controls{right:112px;bottom:8px}.rc-chat{height:190px;flex:0 0 190px;min-height:170px}.rc-chat-log{padding:8px;min-height:72px;-webkit-overflow-scrolling:touch}.rc-chat-form{padding:7px;flex:0 0 auto}.rc-msg{font-size:13px}.rc-head{height:52px;flex-basis:52px}.rc-btn{height:40px;padding:0 12px}}
+@media(max-width:800px){#panel-randomcam{inset:0 0 70px 0}.rc-body{display:flex;flex-direction:column;padding:6px}.rc-video-wrap{height:calc(100vh - 310px);min-height:220px}.rc-video-box.local{width:96px;height:132px;right:10px;bottom:70px}.rc-controls{right:110px;bottom:8px;gap:6px}.rc-icon-btn{width:42px;height:42px}.rc-icon-btn.primary{width:48px;height:48px}.rc-icon-btn svg{width:18px;height:18px}.rc-chat{height:190px;flex:0 0 190px;min-height:170px}.rc-chat-log{padding:8px;min-height:72px;-webkit-overflow-scrolling:touch}.rc-chat-form{padding:7px;flex:0 0 auto}.rc-msg{font-size:13px}.rc-head{height:56px;flex-basis:56px;padding:0 10px}.rc-lobby{padding:5px 8px}.rc-lobby-count{font-size:12px}.rc-btn{height:40px;padding:0 12px}}
 
     /* —— Print Public (panel-print-dirty) —— */
     #panel-print-dirty{color:#fff}
@@ -5761,9 +5786,18 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       
       <div id="panel-randomcam" class="panel">
         <div class="rc-head">
-          <button class="back" type="button" onclick="closeRandomCam();showPanel('explore')">←</button>
-          <div><h2>Random Video Chat</h2><div class="rc-status" id="rc-status">18+ · guests allowed</div></div>
-          <button class="btn btn-ghost btn-sm" type="button" onclick="closeRandomCam();showPanel('explore')">Close</button>
+          <button class="back" type="button" onclick="closeRandomCam();showPanel('explore')" aria-label="Back">←</button>
+          <div class="rc-head-main">
+            <h2>Random Video Chat</h2>
+            <div class="rc-status" id="rc-status">18+ · guests allowed</div>
+          </div>
+          <div class="rc-lobby" id="rc-lobby" title="People searching or in a live match right now">
+            <span class="rc-lobby-dot idle" id="rc-lobby-dot" aria-hidden="true"></span>
+            <div class="rc-lobby-meta">
+              <div class="rc-lobby-count" id="rc-lobby-count">—</div>
+              <div class="rc-lobby-label" id="rc-lobby-label">online</div>
+            </div>
+          </div>
         </div>
         <div class="rc-body" id="rc-main-body">
           <div class="rc-coming-soon" id="rc-age-gate" role="dialog" aria-modal="true" aria-labelledby="rc-age-title">
@@ -5786,20 +5820,38 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           <div class="rc-video-wrap">
             <div class="rc-video-box"><video id="rc-remote" autoplay playsinline webkit-playsinline></video><audio id="rc-remote-audio" autoplay playsinline></audio><div class="rc-empty" id="rc-remote-empty">Tap <b>Start</b> to find someone.</div><div class="rc-label">REMOTE</div></div>
             <div class="rc-video-box local"><video id="rc-local" autoplay muted playsinline webkit-playsinline></video><div class="rc-label">YOU</div></div>
-            <div class="rc-controls">
-              <button class="rc-btn primary" id="rc-start" type="button" onclick="startRandomCam()">Start</button>
-              <button class="rc-btn" id="rc-next" type="button" onclick="randomCamNext()" disabled>Next</button>
-              <button class="rc-btn danger" id="rc-report" type="button" onclick="reportRandomCam()" disabled>Report</button>
-              <button class="rc-btn" id="rc-flip" type="button" onclick="flipRandomCam()" disabled>Flip</button>
-              <button class="rc-btn" id="rc-mute" type="button" onclick="muteRandomCam()" disabled>Mute</button>
-              <button class="rc-btn" id="rc-sound" type="button" onclick="unlockRandomSound()" disabled>Sound</button>
-              <button class="rc-btn danger" id="rc-end" type="button" onclick="closeRandomCam()" disabled>End</button>
+            <div class="rc-controls" role="toolbar" aria-label="Random Cam controls">
+              <button class="rc-icon-btn primary" id="rc-start" type="button" onclick="startRandomCam()" title="Start" aria-label="Start">
+                <span class="rc-icon-slot is-shown" data-slot="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5L8 5.5z"/></svg></span>
+                <span class="rc-icon-slot" data-slot="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16.5 16.5 20 20"/></svg></span>
+                <span class="rc-icon-slot" data-slot="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12a7 7 0 0 1 14 0"/><path d="M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+              </button>
+              <button class="rc-icon-btn" id="rc-next" type="button" onclick="randomCamNext()" disabled title="Next stranger" aria-label="Next">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.5v13l8.5-6.5L5 5.5zm9.5 0v13H17V5.5h-2.5z"/></svg>
+              </button>
+              <button class="rc-icon-btn" id="rc-flip" type="button" onclick="flipRandomCam()" disabled title="Flip camera" aria-label="Flip camera">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4"/><path d="M20 4 14.5 9.5"/><path d="M8 20H4v-4"/><path d="M4 20l5.5-5.5"/><rect x="7" y="8" width="10" height="8" rx="2"/></svg>
+              </button>
+              <button class="rc-icon-btn" id="rc-mute" type="button" onclick="muteRandomCam()" disabled title="Mute mic" aria-label="Mute mic" aria-pressed="false">
+                <span class="rc-icon-slot is-shown" data-slot="mic-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></span>
+                <span class="rc-icon-slot" data-slot="mic-off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 9v3a3 3 0 0 0 5.2 2"/><path d="M12 3a3 3 0 0 1 3 3v2"/><path d="M5 11a7 7 0 0 0 11.5 5.2"/><path d="M12 18v3"/><path d="M4 4l16 16"/></svg></span>
+              </button>
+              <button class="rc-icon-btn" id="rc-sound" type="button" onclick="unlockRandomSound()" disabled title="Unmute remote sound" aria-label="Sound" aria-pressed="false">
+                <span class="rc-icon-slot is-shown" data-slot="speaker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></span>
+                <span class="rc-icon-slot" data-slot="speaker-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M16 9.5v5"/><path d="M19 8v8"/></svg></span>
+              </button>
+              <button class="rc-icon-btn is-warn" id="rc-report" type="button" onclick="reportRandomCam()" disabled title="Report" aria-label="Report">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v18"/><path d="M5 4h11l-1.5 3.5L16 11H5"/></svg>
+              </button>
+              <button class="rc-icon-btn danger" id="rc-end" type="button" onclick="closeRandomCam()" disabled title="End" aria-label="End">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.5 3 3.7 5.2 6.6 6.6l2.2-2.2c.3-.3.7-.4 1.1-.2 1.2.4 2.5.6 3.8.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.4 21 3 13.6 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.6.6 3.8.1.4 0 .8-.3 1.1l-2.2 2.2z" transform="rotate(135 12 12)"/></svg>
+              </button>
             </div>
           </div>
           <div class="rc-chat">
             <div class="rc-chat-head">Private chat<div class="rc-counter">1:1 · only this stranger</div></div>
             <div class="rc-chat-log" id="rc-chat-log"><div style="color:#666;font-size:12px;text-align:center;padding:20px">Tap Start to find a stranger.</div></div>
-            <div class="rc-chat-form"><input id="rc-chat-input" maxlength="500" placeholder="Message…" autocomplete="off" disabled/><button type="button" id="rc-chat-send" onclick="sendRandomChat()" disabled>↑</button></div>
+            <div class="rc-chat-form"><input id="rc-chat-input" maxlength="500" placeholder="Message…" autocomplete="off" disabled/><button type="button" id="rc-chat-send" onclick="sendRandomChat()" disabled aria-label="Send">↑</button></div>
           </div>
         </div>
       </div>
@@ -7511,10 +7563,64 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     pc:null,dc:null,local:null,match:null,uid:null,username:'',
     started:false,closed:false,facing:'user',muted:false,
     iceServers:[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}],
-    remoteStream:null,channel:null,seenIce:{},pendingIce:[],poll:null,hb:null,
+    remoteStream:null,channel:null,seenIce:{},pendingIce:[],poll:null,hb:null,lobbyPoll:null,
     connectTimer:null,offerAt:0,appliedOffer:false,appliedAnswer:false,msgs:[],seenChat:{},
-    signalChain:Promise.resolve(),remoteReady:false
+    signalChain:Promise.resolve(),remoteReady:false,soundOn:false,lobby:{searching:0,live:0,online:0}
   };
+
+  function setIconSlot(btn, slot){
+    if(!btn)return;
+    var slots=btn.querySelectorAll('.rc-icon-slot');
+    for(var i=0;i<slots.length;i++){
+      slots[i].classList.toggle('is-shown', slots[i].getAttribute('data-slot')===slot);
+    }
+  }
+
+  function updateLobbyUI(data){
+    if(!data)return;
+    var searching=Number(data.searching||0)||0;
+    var live=Number(data.live||0)||0;
+    var online=Number(data.online!=null?data.online:(searching+live))||0;
+    rc.lobby={searching:searching,live:live,online:online};
+    var countEl=el('rc-lobby-count');
+    var labelEl=el('rc-lobby-label');
+    var dot=el('rc-lobby-dot');
+    var box=el('rc-lobby');
+    if(countEl) countEl.textContent=String(online);
+    if(labelEl){
+      if(searching&&live) labelEl.textContent=searching+' waiting · '+live+' live';
+      else if(searching) labelEl.textContent=searching===1?'1 searching':'searching';
+      else if(live) labelEl.textContent=live===1?'1 in call':live+' in calls';
+      else labelEl.textContent='online';
+    }
+    if(dot) dot.classList.toggle('idle', online<=0);
+    if(box) box.title=online
+      ? (searching+' searching / waiting · '+live+' in live matches')
+      : 'No one searching right now — tap Start';
+  }
+
+  async function refreshLobby(){
+    try{
+      var r=await fetch('/api/randomcam',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'lobby'}),
+        cache:'no-store'
+      });
+      var j=await r.json().catch(function(){return{}});
+      if(j&&j.ok!==false) updateLobbyUI(j);
+    }catch(e){}
+  }
+
+  function startLobbyPoll(){
+    clearInterval(rc.lobbyPoll);
+    refreshLobby();
+    rc.lobbyPoll=setInterval(refreshLobby,5000);
+  }
+
+  function stopLobbyPoll(){
+    clearInterval(rc.lobbyPoll);rc.lobbyPoll=null;
+  }
 
   function el(id){return document.getElementById(id)}
   function status(t){var x=el('rc-status');if(x)x.textContent=t}
@@ -7575,13 +7681,33 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     var a=el('rc-start'),n=el('rc-next'),e=el('rc-end'),r=el('rc-report');
     var flip=el('rc-flip'),mute=el('rc-mute'),sound=el('rc-sound');
     var input=el('rc-chat-input'),send=el('rc-chat-send');
-    if(a){a.disabled=!!on;a.textContent=on?(matched?'Matched':'Searching…'):'Start'}
+    if(a){
+      a.disabled=!!on;
+      a.classList.toggle('is-busy',!!on&&!matched);
+      a.classList.toggle('is-active',!!matched);
+      setIconSlot(a, matched?'live':(on?'search':'play'));
+      a.title=matched?'Matched':(on?'Searching…':'Start');
+      a.setAttribute('aria-label',a.title);
+    }
     if(n)n.disabled=!on;
     if(e)e.disabled=!on;
     if(r)r.disabled=!matched;
     if(flip)flip.disabled=!on;
-    if(mute)mute.disabled=!on;
-    if(sound)sound.disabled=!matched;
+    if(mute){
+      mute.disabled=!on;
+      mute.classList.toggle('is-off',!!rc.muted);
+      mute.setAttribute('aria-pressed',rc.muted?'true':'false');
+      setIconSlot(mute, rc.muted?'mic-off':'mic-on');
+      mute.title=rc.muted?'Unmute mic':'Mute mic';
+    }
+    if(sound){
+      sound.disabled=!matched;
+      sound.classList.toggle('needs-tap',!!matched&&!rc.soundOn);
+      sound.classList.toggle('is-active',!!rc.soundOn);
+      sound.setAttribute('aria-pressed',rc.soundOn?'true':'false');
+      setIconSlot(sound, rc.soundOn?'speaker-on':'speaker');
+      sound.title=rc.soundOn?'Sound on':'Tap for remote sound';
+    }
     if(input)input.disabled=!matched;
     if(send)send.disabled=!matched;
   }
@@ -8053,7 +8179,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   async function enterMatch(m){
     rc.match=m;
     rc.appliedOffer=false;rc.appliedAnswer=false;rc.seenIce={};rc.pendingIce=[];
-    rc.offerAt=0;rc.remoteReady=false;rc.signalChain=Promise.resolve();
+    rc.offerAt=0;rc.remoteReady=false;rc.soundOn=false;rc.signalChain=Promise.resolve();
     var partner=partnerOf(m);
     clearChat('Say hi — private chat with this match.');
     var q=el('rc-remote-empty');
@@ -8076,6 +8202,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     if(!rc.started||rc.closed)return;
     try{
       var data=await rpc('randomcam_status');
+      if(data&&(data.searching!=null||data.online!=null||data.live!=null)) updateLobbyUI(data);
       if(data&&data.matched&&data.match){
         await enqueueSignal(function(){return handleMatchRow(data.match)});
       }else if(rc.match){
@@ -8118,8 +8245,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     rc.uid=rc.guest?guestId():session.user.id;
     rc.username=resolveUsername(session);
     rc.match=null;
+    rc.soundOn=false;
     setButtons(true,false);
     status('Starting camera…');
+    startLobbyPoll();
 
     // Drop zombie match from a previous tab/crash before joining again.
     try{await rpc('randomcam_leave',{p_end_match:true})}catch(e){}
@@ -8160,8 +8289,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       }
       stopTimers();
       rc.poll=setInterval(pollStatus,700);
-      rc.hb=setInterval(function(){rpc('randomcam_heartbeat').catch(function(){})},8000);
+      rc.hb=setInterval(function(){
+        rpc('randomcam_heartbeat').then(function(j){
+          if(j&&(j.searching!=null||j.online!=null||j.live!=null)) updateLobbyUI(j);
+        }).catch(function(){});
+      },8000);
       pollStatus();
+      refreshLobby();
     }).catch(function(){
       status('Camera permission required');
       toastMsg('Allow camera and microphone');
@@ -8174,6 +8308,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 
   window.openRandomCam=function(){
     showPanel('randomcam');
+    startLobbyPoll();
     if(!ageOk()){
       showGate('age');
       status('Confirm you are 18+');
@@ -8259,20 +8394,31 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       return;
     }
     var a=el('rc-remote-audio'),v=el('rc-remote');
+    var ok=false;
     if(v){
       v.muted=false;v.volume=1;
-      v.play().then(function(){toastMsg('Video unmuted')}).catch(function(){toastMsg('Tap again to allow video')});
+      v.play().then(function(){ok=true}).catch(function(){});
     }
     if(a){
       a.muted=false;a.volume=1;
-      a.play().then(function(){toastMsg('Sound on')}).catch(function(){toastMsg('Allow sound for this site')});
+      a.play().then(function(){
+        ok=true;
+        rc.soundOn=true;
+        setButtons(!!rc.started,!!rc.match);
+        toastMsg('Sound on');
+      }).catch(function(){toastMsg('Allow sound for this site')});
+    }else{
+      rc.soundOn=true;
+      setButtons(!!rc.started,!!rc.match);
+      if(ok) toastMsg('Sound on');
     }
   };
 
   window.muteRandomCam=function(){
     rc.muted=!rc.muted;
     if(rc.local) rc.local.getAudioTracks().forEach(function(t){t.enabled=!rc.muted});
-    var b=el('rc-mute');if(b)b.textContent=rc.muted?'Unmute':'Mute';
+    setButtons(!!rc.started,!!rc.match);
+    toastMsg(rc.muted?'Mic muted':'Mic on');
   };
 
   window.sendRandomChat=function(){
@@ -8295,7 +8441,9 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   window.closeRandomCam=function(){
     rc.closed=true;
     rc.started=false;
+    rc.soundOn=false;
     stopTimers();
+    stopLobbyPoll();
     unsubMatch();
     tearPc();
     try{rpc('randomcam_leave',{p_end_match:true})}catch(e){}
