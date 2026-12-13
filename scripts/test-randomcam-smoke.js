@@ -38,6 +38,13 @@ assert(api.includes('async function lobbyCounts'), 'lobbyCounts API helper');
 assert(api.includes("action === 'lobby'"), 'lobby action endpoint');
 assert(api.includes('pairs * 2'), 'live count includes people in active calls');
 assert(api.includes('connected: online'), 'lobby returns connected total');
+assert(api.includes('AbortController'), 'sb fetch abort/timeout');
+assert(api.includes('count=exact'), 'lobby uses exact counts not full table scan');
+assert(api.includes('maybePurge'), 'stale purge is throttled');
+assert(!/async function lobbyCounts\(\)[\s\S]{0,200}maybePurge|async function lobbyCounts\(\)[\s\S]{0,200}purgeStale/.test(api), 'lobby counts skip purge');
+assert(html.includes('setInterval(refreshLobby,12000)'), 'idle lobby poll is 12s');
+assert(html.includes('setInterval(pollStatus,2000)'), 'status poll is 2s not 700ms');
+assert(!html.includes('setInterval(pollStatus,700)'), 'old 700ms status poll removed');
 assert(html.includes('RTCPeerConnection'), 'native WebRTC');
 assert(!html.includes('RC_COMING_SOON=true'), 'coming-soon gate removed');
 assert(fs.existsSync(path.join(root, 'api/randomcam.js')), 'randomcam guest API exists');
@@ -57,6 +64,9 @@ assert(vercel.includes('/randomcam'), 'vercel route');
 assert(vercel.includes('api/randomcam-turn.js'), 'vercel function config');
 
 require('child_process').execFileSync(process.execPath, ['--check', path.join(root, 'api/randomcam-turn.js')], {
+  stdio: 'inherit',
+});
+require('child_process').execFileSync(process.execPath, ['--check', path.join(root, 'api/randomcam.js')], {
   stdio: 'inherit',
 });
 
