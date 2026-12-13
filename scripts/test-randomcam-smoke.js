@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+'use strict';
+
+var fs = require('fs');
+var path = require('path');
+var assert = require('assert');
+
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var migration = fs.readFileSync(path.join(root, 'migrations/20261213_randomcam.sql'), 'utf8');
+var turnApi = fs.readFileSync(path.join(root, 'api/randomcam-turn.js'), 'utf8');
+var vercel = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
+
+assert(html.includes('id="panel-randomcam"'), 'panel-randomcam exists');
+assert(html.includes('id="rc-age-gate"'), 'RandomCam 18+ gate');
+assert(html.includes('id="rc-report"'), 'Report button');
+assert(html.includes("rpc('randomcam_join'"), 'join RPC wired');
+assert(html.includes("rpc('randomcam_next'"), 'next RPC wired');
+assert(html.includes("rpc('randomcam_report'"), 'report RPC wired');
+assert(html.includes('/api/randomcam-turn'), 'TURN API client call');
+assert(html.includes('RTCPeerConnection'), 'native WebRTC');
+assert(!html.includes('RC_COMING_SOON=true'), 'coming-soon gate removed');
+assert(!/openrelay\.metered\.ca/.test(html.match(/<script id="randomcam-client">[\s\S]*?<\/script>/)[0]), 'no metered openrelay TURN');
+
+assert(migration.includes('CREATE TABLE IF NOT EXISTS public.waiting_queue'), 'waiting_queue');
+assert(migration.includes('CREATE TABLE IF NOT EXISTS public.active_matches'), 'active_matches');
+assert(migration.includes('randomcam_join'), 'randomcam_join RPC');
+assert(migration.includes('randomcam_next'), 'randomcam_next RPC');
+assert(migration.includes('ENABLE ROW LEVEL SECURITY'), 'RLS');
+
+assert(turnApi.includes('rtc.live.cloudflare.com'), 'Cloudflare TURN endpoint');
+assert(turnApi.includes('CF_TURN_TOKEN_ID'), 'TURN key env');
+assert(turnApi.includes('stun:stun.cloudflare.com:3478'), 'STUN fallback');
+
+assert(vercel.includes('/randomcam'), 'vercel route');
+assert(vercel.includes('api/randomcam-turn.js'), 'vercel function config');
+
+require('child_process').execFileSync(process.execPath, ['--check', path.join(root, 'api/randomcam-turn.js')], {
+  stdio: 'inherit',
+});
+
+console.log('test-randomcam-smoke: ok');

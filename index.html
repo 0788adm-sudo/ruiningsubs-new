@@ -4952,7 +4952,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 .rc-video-box{position:absolute;inset:0;background:#0b0b0e;overflow:hidden}.rc-video-box.local{inset:auto 12px 72px auto;width:112px;height:156px;border-radius:16px;border:2px solid rgba(255,255,255,.75);z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .rc-video-box video{width:100%;height:100%;object-fit:cover;display:block;background:#050507}.rc-label{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.68);padding:6px 9px;border-radius:999px;font-size:11px;font-weight:800;z-index:2}.rc-video-box.local .rc-label{left:6px;bottom:6px;font-size:10px}
 .rc-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfcfd6;font-size:14px;text-align:center;padding:24px;pointer-events:none;background:rgba(0,0,0,.35)}
-.rc-controls{position:absolute;left:10px;right:132px;bottom:12px;display:flex;gap:8px;z-index:5}.rc-btn{height:42px;padding:0 14px;border-radius:999px;border:1px solid #343440;background:rgba(15,15,19,.9);color:#fff;font-weight:800;cursor:pointer}.rc-btn.primary{background:#5b21b6;border-color:#7c3aed}.rc-btn.danger{background:#e11d48;border-color:#fb7185}.rc-btn:disabled{opacity:.45}
+.rc-controls{position:absolute;left:10px;right:132px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;z-index:5}.rc-btn{height:42px;padding:0 14px;border-radius:999px;border:1px solid #343440;background:rgba(15,15,19,.9);color:#fff;font-weight:800;cursor:pointer}.rc-btn.primary{background:#5b21b6;border-color:#7c3aed}.rc-btn.danger{background:#e11d48;border-color:#fb7185}.rc-btn:disabled{opacity:.45}
 .rc-chat{min-height:0;border:1px solid #25252e;border-radius:18px;background:#0b0b0e;display:flex;flex-direction:column;overflow:hidden}.rc-chat-head{padding:13px 14px;border-bottom:1px solid #22222b;font-weight:900}.rc-chat-log{flex:1;overflow:auto;padding:12px}.rc-msg{margin:0 0 8px;padding:8px 10px;border-radius:12px;background:#15151b;font-size:12px;line-height:1.35;word-break:break-word}.rc-msg.me{background:#3b0764;margin-left:24px}.rc-chat-form{display:flex;gap:7px;padding:10px;border-top:1px solid #22222b}.rc-chat-form input{flex:1;min-width:0;border-radius:999px;border:1px solid #30303a;background:#121218;color:#fff;padding:10px 12px}.rc-chat-form button{width:44px;border:0;border-radius:50%;background:#5b21b6;color:#fff;font-weight:900}.rc-login-note{margin:auto;max-width:420px;text-align:center;padding:30px}.rc-counter{font-size:10px;color:#777;margin-top:3px}
 @media(max-width:800px){#panel-randomcam{inset:0 0 70px 0}.rc-body{display:flex;flex-direction:column;padding:6px}.rc-video-wrap{height:calc(100vh - 250px);min-height:320px}.rc-video-box.local{width:96px;height:132px;right:10px;bottom:64px}.rc-controls{right:112px}.rc-chat{height:132px;flex:0 0 132px}.rc-chat-log{padding:8px}.rc-chat-form{padding:7px}.rc-head{height:52px;flex-basis:52px}.rc-btn{height:40px;padding:0 12px}}
 
@@ -5762,23 +5762,34 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <div id="panel-randomcam" class="panel">
         <div class="rc-head">
           <button class="back" type="button" onclick="closeRandomCam();showPanel('explore')">←</button>
-          <div><h2>Random Video Chat</h2><div class="rc-status" id="rc-status">Coming soon</div></div>
+          <div><h2>Random Video Chat</h2><div class="rc-status" id="rc-status">18+ · login required</div></div>
           <button class="btn btn-ghost btn-sm" type="button" onclick="closeRandomCam();showPanel('explore')">Close</button>
         </div>
         <div class="rc-body" id="rc-main-body">
-          <div class="rc-coming-soon" id="rc-coming-soon" role="status" aria-live="polite">
+          <div class="rc-coming-soon" id="rc-age-gate" role="dialog" aria-modal="true" aria-labelledby="rc-age-title">
             <div class="rc-coming-soon-box">
-              <div class="rc-coming-soon-kicker">RANDOM CAM</div>
-              <h3 class="rc-coming-soon-title">Coming soon</h3>
-              <p class="rc-coming-soon-text">Random video chat will be available soon. The camera and connections are not active yet.</p>
+              <div class="rc-coming-soon-kicker">RANDOM CAM · 18+</div>
+              <h3 class="rc-coming-soon-title" id="rc-age-title">Adults only</h3>
+              <p class="rc-coming-soon-text">Live 1:1 video with strangers. You must be 18 or older. No minors. You can report abuse any time.</p>
+              <button class="rc-btn primary" type="button" id="rc-age-confirm" style="margin-top:16px;width:100%">I am 18+</button>
+              <button class="rc-btn" type="button" style="margin-top:8px;width:100%" onclick="closeRandomCam();showPanel('explore')">Leave</button>
+            </div>
+          </div>
+          <div class="rc-coming-soon" id="rc-login-gate" hidden>
+            <div class="rc-coming-soon-box">
+              <div class="rc-coming-soon-kicker">ACCOUNT</div>
+              <h3 class="rc-coming-soon-title">Sign in required</h3>
+              <p class="rc-coming-soon-text">Random Cam works with your Supabase account so matching and reports stay tied to a real user.</p>
+              <button class="rc-btn primary" type="button" style="margin-top:16px;width:100%" onclick="closeRandomCam();showPanel('login')">Log in</button>
             </div>
           </div>
           <div class="rc-video-wrap">
             <div class="rc-video-box"><video id="rc-remote" autoplay playsinline></video><audio id="rc-remote-audio" autoplay playsinline></audio><div class="rc-empty" id="rc-remote-empty">Tap <b>Start</b> to find someone.</div><div class="rc-label">REMOTE</div></div>
             <div class="rc-video-box local"><video id="rc-local" autoplay muted playsinline></video><div class="rc-label">YOU</div></div>
             <div class="rc-controls">
-              <button class="rc-btn primary" id="rc-start" type="button" onclick="startRandomCam()" disabled aria-disabled="true" title="Coming soon">Start</button>
+              <button class="rc-btn primary" id="rc-start" type="button" onclick="startRandomCam()">Start</button>
               <button class="rc-btn" id="rc-next" type="button" onclick="randomCamNext()" disabled>Next</button>
+              <button class="rc-btn danger" id="rc-report" type="button" onclick="reportRandomCam()" disabled>Report</button>
               <button class="rc-btn" id="rc-flip" type="button" onclick="flipRandomCam()" disabled>Flip</button>
               <button class="rc-btn" id="rc-mute" type="button" onclick="muteRandomCam()" disabled>Mute</button>
               <button class="rc-btn" id="rc-sound" type="button" onclick="unlockRandomSound()" disabled>Sound</button>
@@ -5786,9 +5797,9 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             </div>
           </div>
           <div class="rc-chat">
-            <div class="rc-chat-head">Private chat<div class="rc-counter">Like OmeTV · only this stranger</div></div>
-            <div class="rc-chat-log" id="rc-chat-log"><div style="color:#666;font-size:12px;text-align:center;padding:20px">Coming soon — chat will activate with Random Cam.</div></div>
-            <div class="rc-chat-form"><input id="rc-chat-input" maxlength="500" placeholder="Message…" autocomplete="off" disabled/><button type="button" onclick="sendRandomChat()" disabled>↑</button></div>
+            <div class="rc-chat-head">Private chat<div class="rc-counter">1:1 · only this stranger</div></div>
+            <div class="rc-chat-log" id="rc-chat-log"><div style="color:#666;font-size:12px;text-align:center;padding:20px">Tap Start to find a stranger.</div></div>
+            <div class="rc-chat-form"><input id="rc-chat-input" maxlength="500" placeholder="Message…" autocomplete="off" disabled/><button type="button" id="rc-chat-send" onclick="sendRandomChat()" disabled>↑</button></div>
           </div>
         </div>
       </div>
@@ -7493,13 +7504,22 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 
 <script id="randomcam-client">
 (function(){
-  // Feature gate: keep full WebRTC/matchmaking code below, but do not activate
-  // camera, signaling, or matchmaking until Random Cam is ready.
-  var RC_COMING_SOON=true;
-  var RC_API=window.CF_API||'https://ruiningsubs-api.0788adm.workers.dev';
-  var rc={ws:null,pc:null,dc:null,local:null,partner:null,pendingPeer:null,started:false,initiator:false,ice:[],closed:false,facing:'user',muted:false,skip:{},seen:{},matching:false,remoteStream:null,connectAt:0,offerAt:0};
+  // RandomCam — Supabase RPC matching + WebRTC + Cloudflare TURN
+  var RC_AGE_KEY='rs_rc_age_ok';
+  var rc={
+    pc:null,dc:null,local:null,match:null,uid:null,username:'',
+    started:false,closed:false,facing:'user',muted:false,
+    iceServers:[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}],
+    remoteStream:null,channel:null,seenIce:{},poll:null,hb:null,
+    connectTimer:null,offerAt:0,appliedOffer:false,appliedAnswer:false
+  };
+
   function el(id){return document.getElementById(id)}
   function status(t){var x=el('rc-status');if(x)x.textContent=t}
+  function toastMsg(t){try{if(typeof toast==='function')toast(t)}catch(e){}}
+  function ageOk(){try{return localStorage.getItem(RC_AGE_KEY)==='1'}catch(e){return false}}
+  function setAgeOk(){try{localStorage.setItem(RC_AGE_KEY,'1')}catch(e){}}
+
   function clearChat(placeholder){
     var box=el('rc-chat-log');
     if(!box)return;
@@ -7508,60 +7528,96 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   function log(text,me){
     var box=el('rc-chat-log');
     if(!box)return;
-    if(box.children.length===1 && /Your chat appears|Say hi|Finding next|Tap Start|Coming soon|Próximamente/i.test(box.firstChild.textContent||'')) box.innerHTML='';
+    if(box.children.length===1 && /Tap Start|Finding|Say hi|Your chat|login|18\+/i.test(box.firstChild.textContent||'')) box.innerHTML='';
     var d=document.createElement('div');
     d.className='rc-msg'+(me?' me':'');
     d.textContent=text;
     box.appendChild(d);
     box.scrollTop=box.scrollHeight;
   }
+
   function setButtons(on,matched){
-    var a=el('rc-start'),n=el('rc-next'),e=el('rc-end');
+    var a=el('rc-start'),n=el('rc-next'),e=el('rc-end'),r=el('rc-report');
     var flip=el('rc-flip'),mute=el('rc-mute'),sound=el('rc-sound');
-    if(RC_COMING_SOON){
-      if(a){a.disabled=true;a.setAttribute('aria-disabled','true');a.textContent='Start'}
-      if(n)n.disabled=true;
-      if(e)e.disabled=true;
-      if(flip)flip.disabled=true;
-      if(mute)mute.disabled=true;
-      if(sound)sound.disabled=true;
-      return;
-    }
-    if(a){a.disabled=on;a.textContent=on?(matched?'Matched':'Searching…'):'Start'}
+    var input=el('rc-chat-input'),send=el('rc-chat-send');
+    if(a){a.disabled=!!on;a.textContent=on?(matched?'Matched':'Searching…'):'Start'}
     if(n)n.disabled=!on;
     if(e)e.disabled=!on;
+    if(r)r.disabled=!matched;
+    if(flip)flip.disabled=!on;
+    if(mute)mute.disabled=!on;
+    if(sound)sound.disabled=!matched;
+    if(input)input.disabled=!matched;
+    if(send)send.disabled=!matched;
   }
-  function showComingSoonUi(){
-    var banner=el('rc-coming-soon');
-    if(banner) banner.hidden=false;
-    status('Coming soon');
-    setButtons(false,false);
-    clearChat('Coming soon — chat will activate with Random Cam.');
-    var input=el('rc-chat-input');
-    if(input) input.disabled=true;
+
+  function showGate(which){
+    var age=el('rc-age-gate'),login=el('rc-login-gate');
+    if(age)age.hidden=which!=='age';
+    if(login)login.hidden=which!=='login';
   }
-  function me(){
-    var id='';
-    try{id=sessionStorage.getItem('rs_rc_peer')||''}catch(e){}
-    if(!id){id='p'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36);try{sessionStorage.setItem('rs_rc_peer',id)}catch(e){}}
-    return id;
-  }
-  function box(name){return '__RC__'+String(name||'').replace(/[^a-zA-Z0-9_]/g,'').slice(0,28)}
-  function postSig(to, type, msg){
-    return fetch(RC_API+'/notifs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to_username:to,from_username:rc.me||me(),type:type,post_id:rc.sid||('s'+Date.now()),message:typeof msg==='string'?msg:JSON.stringify(msg||{})})}).catch(function(){});
-  }
-  function icePayload(cand){
-    if(!cand)return null;
+
+  function getSb(){
     try{
-      if(typeof cand.toJSON==='function') return cand.toJSON();
+      if(window.sb&&window.sb.auth) return window.sb;
+      if(typeof ensureSb==='function') return ensureSb();
     }catch(e){}
-    return {
-      candidate:cand.candidate||'',
-      sdpMid:cand.sdpMid==null?null:cand.sdpMid,
-      sdpMLineIndex:cand.sdpMLineIndex==null?null:cand.sdpMLineIndex,
-      usernameFragment:cand.usernameFragment||undefined
-    };
+    return window.sb||null;
   }
+
+  async function getSession(){
+    var sb=getSb();
+    if(!sb||!sb.auth) return null;
+    try{
+      var res=await sb.auth.getSession();
+      return (res&&res.data&&res.data.session)||null;
+    }catch(e){return null}
+  }
+
+  function resolveUsername(session){
+    try{
+      if(window.currentUser&&window.currentUser.name) return String(window.currentUser.name).replace(/^@/,'');
+    }catch(e){}
+    var meta=(session&&session.user&&session.user.user_metadata)||{};
+    if(meta.username) return String(meta.username).replace(/^@/,'');
+    if(session&&session.user&&session.user.email) return String(session.user.email).split('@')[0];
+    return 'user';
+  }
+
+  async function loadIceServers(accessToken){
+    try{
+      var r=await fetch('/api/randomcam-turn',{
+        method:'GET',
+        headers:{Authorization:'Bearer '+accessToken},
+        cache:'no-store'
+      });
+      var j=await r.json().catch(function(){return{}});
+      if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){
+        rc.iceServers=j.iceServers;
+        return j.provider||'ok';
+      }
+    }catch(e){}
+    return 'stun-fallback';
+  }
+
+  async function rpc(name, args){
+    var sb=getSb();
+    if(!sb) throw new Error('supabase_unavailable');
+    var res=await sb.rpc(name, args||{});
+    if(res.error) throw res.error;
+    return res.data;
+  }
+
+  function partnerOf(match){
+    if(!match||!rc.uid) return null;
+    if(match.user_a===rc.uid) return {id:match.user_b,username:match.username_b};
+    return {id:match.user_a,username:match.username_a};
+  }
+
+  function isInitiator(match){
+    return !!(match&&rc.uid&&match.initiator===rc.uid);
+  }
+
   function setupDc(ch){
     if(!ch)return;
     rc.dc=ch;
@@ -7573,6 +7629,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     };
     ch.onclose=function(){if(rc.dc===ch)rc.dc=null};
   }
+
   function attachRemote(stream){
     if(!stream)return;
     rc.remoteStream=stream;
@@ -7584,28 +7641,45 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     status('Live · stranger connected');
     clearTimeout(rc.connectTimer);
   }
+
+  function tearPc(){
+    try{if(rc.dc)rc.dc.close()}catch(e){}
+    try{if(rc.pc)rc.pc.close()}catch(e){}
+    rc.dc=null;rc.pc=null;rc.remoteStream=null;
+    rc.appliedOffer=false;rc.appliedAnswer=false;rc.seenIce={};rc.offerAt=0;
+    var v=el('rc-remote');if(v){try{v.srcObject=null;v.pause()}catch(e){}}
+    var a=el('rc-remote-audio');if(a){try{a.srcObject=null;a.pause()}catch(e){}}
+  }
+
+  async function unsubMatch(){
+    var sb=getSb();
+    if(rc.channel&&sb){
+      try{await sb.removeChannel(rc.channel)}catch(e){}
+    }
+    rc.channel=null;
+  }
+
   async function makePc(){
-    if(rc.pc)try{rc.pc.close()}catch(e){}
-    rc.dc=null;
-    rc.remoteStream=null;
-    rc.pc=new RTCPeerConnection({
-      iceServers:[
-        {urls:'stun:stun.cloudflare.com:3478'},
-        {urls:'stun:stun.l.google.com:19302'},
-        {urls:'stun:stun1.l.google.com:19302'},
-        {urls:'stun:stun2.l.google.com:19302'},
-        {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
-        {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
-        {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'},
-        {urls:'turns:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'}
-      ],
-      iceCandidatePoolSize:4
-    });
+    tearPc();
+    rc.pc=new RTCPeerConnection({iceServers:rc.iceServers,iceCandidatePoolSize:4});
     rc.pc.onicecandidate=function(e){
-      if(!e.candidate||!rc.partner)return;
-      var payload=icePayload(e.candidate);
-      if(!payload||!payload.candidate)return;
-      postSig(box(rc.partner),'ice',{candidate:payload});
+      if(!e.candidate||!rc.match)return;
+      var payload=null;
+      try{payload=typeof e.candidate.toJSON==='function'?e.candidate.toJSON():null}catch(err){}
+      if(!payload){
+        payload={
+          candidate:e.candidate.candidate||'',
+          sdpMid:e.candidate.sdpMid==null?null:e.candidate.sdpMid,
+          sdpMLineIndex:e.candidate.sdpMLineIndex==null?null:e.candidate.sdpMLineIndex
+        };
+      }
+      if(!payload.candidate)return;
+      rpc('randomcam_add_ice',{p_match_id:rc.match.id,p_candidate:payload}).catch(function(){});
+      try{
+        if(rc.channel){
+          rc.channel.send({type:'broadcast',event:'ice',payload:{from:rc.uid,candidate:payload}});
+        }
+      }catch(err){}
     };
     rc.pc.ontrack=function(e){
       try{
@@ -7631,16 +7705,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         },4000);
       }
     };
-    rc.pc.oniceconnectionstatechange=function(){
-      if(!rc.pc)return;
-      var st=rc.pc.iceConnectionState;
-      if(st==='connected'||st==='completed') status('Live · stranger connected');
-      if(st==='failed'){
-        status('ICE failed · next…');
-        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},700);
-      }
-    };
-    if(rc.initiator){
+    if(isInitiator(rc.match)){
       try{setupDc(rc.pc.createDataChannel('chat',{ordered:true}))}catch(e){}
     }
     if(rc.local){
@@ -7649,229 +7714,272 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       });
     }
   }
-  async function flushIce(){
-    if(!rc.pc)return;
-    while(rc.ice.length){
-      var c=rc.ice.shift();
-      try{await rc.pc.addIceCandidate(c)}catch(e){}
-    }
-  }
-  async function offer(){
-    if(!rc.pc||!rc.partner)return;
-    var o=await rc.pc.createOffer({offerToReceiveAudio:true,offerToReceiveVideo:true});
-    await rc.pc.setLocalDescription(o);
-    rc.offerAt=Date.now();
-    postSig(box(rc.partner),'offer',{sdp:o.sdp});
-  }
-  async function answer(sdp){
-    if(!rc.pc||!sdp)return;
-    if(rc.pc.signalingState==='have-local-offer')return;
-    await rc.pc.setRemoteDescription({type:'offer',sdp:sdp});
-    await flushIce();
-    var a=await rc.pc.createAnswer();
-    await rc.pc.setLocalDescription(a);
-    if(rc.partner) postSig(box(rc.partner),'answer',{sdp:a.sdp});
-  }
+
   function armConnectWatch(){
     clearTimeout(rc.connectTimer);
-    rc.connectAt=Date.now();
     rc.connectTimer=setTimeout(function(){
-      if(!rc.started||rc.closed||!rc.partner)return;
+      if(!rc.started||rc.closed||!rc.match)return;
       var live=rc.pc&&(rc.pc.connectionState==='connected'||rc.pc.iceConnectionState==='connected'||rc.pc.iceConnectionState==='completed');
       if(live)return;
       status('No video · trying next…');
       randomCamNext();
-    },18000);
+    },20000);
   }
-  function matched(m){
-    if(rc.partner && rc.partner===m.peer) return;
-    rc.partner=m.peer||'User';
-    rc.pendingPeer=null;
-    rc.initiator=!!m.initiator;
-    rc.matching=false;
-    rc.ice=[];
+
+  async function applyRemoteIce(list){
+    if(!rc.pc||!Array.isArray(list))return;
+    for(var i=0;i<list.length;i++){
+      var c=list[i];
+      if(!c||!c.candidate)continue;
+      var key=String(c.candidate);
+      if(rc.seenIce[key])continue;
+      rc.seenIce[key]=1;
+      try{await rc.pc.addIceCandidate(c)}catch(e){}
+    }
+  }
+
+  async function handleMatchRow(m){
+    if(!m||!rc.started||rc.closed)return;
+    if(m.status==='ended'){
+      if(rc.match&&rc.match.id===m.id){
+        status('Partner left · finding next…');
+        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},200);
+      }
+      return;
+    }
+    if(!rc.match||rc.match.id!==m.id){
+      await enterMatch(m);
+      return;
+    }
+    rc.match=m;
+    if(!rc.pc) await makePc();
+
+    if(isInitiator(m)){
+      if(!m.offer_sdp&&!rc.offerAt){
+        try{
+          var o=await rc.pc.createOffer({offerToReceiveAudio:true,offerToReceiveVideo:true});
+          await rc.pc.setLocalDescription(o);
+          rc.offerAt=Date.now();
+          await rpc('randomcam_set_sdp',{p_match_id:m.id,p_kind:'offer',p_sdp:o.sdp});
+        }catch(e){status('Could not create offer')}
+      }
+      if(m.answer_sdp&&!rc.appliedAnswer){
+        try{
+          if(rc.pc.signalingState==='have-local-offer'){
+            await rc.pc.setRemoteDescription({type:'answer',sdp:m.answer_sdp});
+            rc.appliedAnswer=true;
+          }
+        }catch(e){}
+      }
+      await applyRemoteIce(m.ice_b||[]);
+    }else{
+      if(m.offer_sdp&&!rc.appliedOffer){
+        try{
+          await rc.pc.setRemoteDescription({type:'offer',sdp:m.offer_sdp});
+          rc.appliedOffer=true;
+          var a=await rc.pc.createAnswer();
+          await rc.pc.setLocalDescription(a);
+          await rpc('randomcam_set_sdp',{p_match_id:m.id,p_kind:'answer',p_sdp:a.sdp});
+        }catch(e){status('Could not answer')}
+      }
+      await applyRemoteIce(m.ice_a||[]);
+    }
+  }
+
+  async function subscribeMatch(matchId){
+    await unsubMatch();
+    var sb=getSb();
+    if(!sb||!sb.channel)return;
+    var ch=sb.channel('rc-match-'+matchId,{config:{broadcast:{self:false}}});
+    ch.on('postgres_changes',{event:'*',schema:'public',table:'active_matches',filter:'id=eq.'+matchId},function(payload){
+      var row=(payload&&(payload.new||payload.old))||null;
+      if(row) handleMatchRow(row);
+    });
+    ch.on('broadcast',{event:'ice'},function(msg){
+      var p=msg&&msg.payload;
+      if(!p||p.from===rc.uid||!p.candidate)return;
+      applyRemoteIce([p.candidate]);
+    });
+    ch.subscribe(function(state){
+      if(state==='SUBSCRIBED'){
+        try{ch.track({user:rc.uid})}catch(e){}
+      }
+    });
+    rc.channel=ch;
+  }
+
+  async function enterMatch(m){
+    rc.match=m;
+    rc.appliedOffer=false;rc.appliedAnswer=false;rc.seenIce={};rc.offerAt=0;
+    var partner=partnerOf(m);
     clearChat('Say hi — private chat with this match.');
     var q=el('rc-remote-empty');
     if(q){q.style.display='flex';q.textContent='Connecting video…'}
-    status('Matched · connecting video…');
+    status('Matched · connecting'+(partner&&partner.username?' · '+partner.username:''));
     setButtons(true,true);
     armConnectWatch();
-    clearInterval(rc.poll);
-    rc.poll=setInterval(pollLobby,700);
-    makePc().then(function(){
-      if(rc.initiator) return offer();
-    }).catch(function(){status('Could not start WebRTC')});
+    await subscribeMatch(m.id);
+    await makePc();
+    await handleMatchRow(m);
   }
-  function connect(){
-    if(RC_COMING_SOON){
-      showComingSoonUi();
-      try{if(typeof toast==='function')toast('Random Cam — Coming soon')}catch(e){}
+
+  function stopTimers(){
+    clearInterval(rc.poll);rc.poll=null;
+    clearInterval(rc.hb);rc.hb=null;
+    clearTimeout(rc.connectTimer);rc.connectTimer=null;
+  }
+
+  async function pollStatus(){
+    if(!rc.started||rc.closed)return;
+    try{
+      var data=await rpc('randomcam_status');
+      if(data&&data.matched&&data.match){
+        await handleMatchRow(data.match);
+      }else if(rc.match){
+        // match ended remotely
+        status('Partner left · finding next…');
+        rc.match=null;
+        tearPc();
+        setButtons(true,false);
+        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},200);
+      }else{
+        status('Searching… keep this tab open');
+        try{await rpc('randomcam_heartbeat')}catch(e){}
+      }
+    }catch(e){
+      var msg=String((e&&e.message)||e||'');
+      if(/Could not find the function|schema cache|PGRST202|404/i.test(msg)){
+        status('DB migration required — see docs/RANDOM_CAM.md');
+      }
+    }
+  }
+
+  async function connect(){
+    if(!ageOk()){showGate('age');status('Confirm you are 18+');return}
+    var session=await getSession();
+    if(!session||!session.access_token||!session.user){
+      showGate('login');
+      status('Login required');
       return;
     }
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Camera is not available in this browser');return}
+    showGate('');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+      toastMsg('Camera is not available in this browser');
+      return;
+    }
     rc.closed=false;
     rc.started=true;
-    rc.me=me();
-    rc.sid='s'+Date.now();
-    rc.seen={};
-    rc.partner=null;
-    rc.pendingPeer=null;
-    rc.matching=false;
+    rc.uid=session.user.id;
+    rc.username=resolveUsername(session);
+    rc.match=null;
     setButtons(true,false);
     status('Starting camera…');
+
+    var provider=await loadIceServers(session.access_token);
+    if(provider==='stun-fallback') status('STUN only · set CF TURN for NAT');
+
     var mediaPromise=rc.local
       ? Promise.resolve(rc.local)
-      : navigator.mediaDevices.getUserMedia({video:{facingMode:rc.facing,width:{ideal:640},height:{ideal:480}},audio:{echoCancellation:true,noiseSuppression:true}});
-    mediaPromise.then(function(stream){
+      : navigator.mediaDevices.getUserMedia({
+          video:{facingMode:rc.facing,width:{ideal:640},height:{ideal:480}},
+          audio:{echoCancellation:true,noiseSuppression:true}
+        });
+
+    mediaPromise.then(async function(stream){
       rc.local=stream;
       var lv=el('rc-local');
       if(lv){lv.srcObject=stream;lv.muted=true;lv.playsInline=true;lv.setAttribute('playsinline','');lv.play().catch(function(){})}
       status('Searching for someone…');
       var q0=el('rc-remote-empty');
-      if(q0){q0.style.display='flex';q0.textContent='Searching like OmeTV…'}
+      if(q0){q0.style.display='flex';q0.textContent='Searching…'}
       clearChat('Chat unlocks when you match.');
-      postSig('__RC_LOBBY__','waiting',{user:rc.me,ts:Date.now()});
-      clearInterval(rc.poll);
-      rc.poll=setInterval(pollLobby,900);
-      pollLobby();
+      try{
+        var joined=await rpc('randomcam_join',{p_username:rc.username});
+        if(joined&&joined.matched&&joined.match) await enterMatch(joined.match);
+        else status('Searching… keep this tab open');
+      }catch(e){
+        var msg=String((e&&e.message)||e||'');
+        status(/function|schema|PGRST/i.test(msg)?'Run migrations/20261213_randomcam.sql in Supabase':'Could not join queue');
+        toastMsg('Random Cam join failed');
+        setButtons(false,false);
+        rc.started=false;
+        return;
+      }
+      stopTimers();
+      rc.poll=setInterval(pollStatus,1200);
+      rc.hb=setInterval(function(){rpc('randomcam_heartbeat').catch(function(){})},10000);
+      pollStatus();
     }).catch(function(){
       status('Camera permission required');
-      toast('Allow camera and microphone');
+      toastMsg('Allow camera and microphone');
       setButtons(false,false);
       rc.started=false;
     });
   }
-  async function pollLobby(){
-    if(!rc.started||rc.closed)return;
-    try{
-      var mine=await fetch(RC_API+'/notifs?to='+encodeURIComponent(box(rc.me)),{cache:'no-store'}).then(function(r){return r.json()}).catch(function(){return{}});
-      var list=(mine&&mine.notifs)||[];
-      for(var i=0;i<list.length;i++){await handleSig(list[i])}
-      // Resend offer if still waiting for answer
-      if(rc.partner&&rc.initiator&&rc.pc&&rc.pc.signalingState==='have-local-offer'&&rc.offerAt&&Date.now()-rc.offerAt>4500){
-        try{await offer()}catch(e){}
-      }
-      if(rc.partner) return;
-      var lobby=await fetch(RC_API+'/notifs?to=__RC_LOBBY__',{cache:'no-store'}).then(function(r){return r.json()}).catch(function(){return{}});
-      var now=Date.now();
-      postSig('__RC_LOBBY__','waiting',{user:rc.me,ts:now});
-      var uniq={};
-      var others=((lobby&&lobby.notifs)||[]).map(function(n){
-        var d={};try{d=JSON.parse(n.message||'{}')}catch(e){}
-        return {user:String(d.user||n.from_username||''),ts:Number(d.ts||n.created_at||0)};
-      }).filter(function(x){
-        if(!x.user||x.user===rc.me) return false;
-        if(now-x.ts>45000) return false;
-        if(rc.skip[x.user] && now-rc.skip[x.user]<60000) return false;
-        if(uniq[x.user]) return false;
-        uniq[x.user]=1;
-        return true;
-      });
-      if(!others.length){status('Searching… keep this tab open');return}
-      others.sort(function(a,b){return b.ts-a.ts});
-      var partner=others[0].user;
-      if(String(rc.me)<String(partner)){
-        if(rc.matching||rc.pendingPeer) return;
-        rc.matching=true;
-        rc.pendingPeer=partner;
-        postSig(box(partner),'match',{peer:rc.me,initiator:true,ts:now});
-        status('Found someone · waiting accept…');
-        clearTimeout(rc.matchWait);
-        rc.matchWait=setTimeout(function(){
-          if(rc.partner||rc.pendingPeer!==partner)return;
-          rc.skip[partner]=Date.now();
-          rc.matching=false;
-          rc.pendingPeer=null;
-          status('No response · searching…');
-        },9000);
-      }else{
-        status('Someone nearby · waiting handshake…');
-      }
-    }catch(e){}
-  }
-  async function handleSig(n){
-    if(!n||rc.seen[n.id])return;
-    rc.seen[n.id]=1;
-    var d={};try{d=JSON.parse(n.message||'{}')}catch(e){d={}}
-    var from=String(n.from_username||d.peer||'');
-    if(n.type==='match'){
-      if(rc.partner) return;
-      var peer=String(d.peer||from);
-      if(!peer||peer===rc.me) return;
-      postSig(box(peer),'match-ack',{peer:rc.me,ts:Date.now()});
-      matched({peer:peer,initiator:false});
-      return;
-    }
-    if(n.type==='match-ack'){
-      var ackPeer=String(d.peer||from);
-      if(rc.partner) return;
-      if(rc.pendingPeer && ackPeer && ackPeer!==rc.pendingPeer && from!==rc.pendingPeer) return;
-      matched({peer:ackPeer||rc.pendingPeer,initiator:true});
-      return;
-    }
-    if(n.type==='offer'){
-      if(!rc.partner && from){rc.partner=from;rc.matching=false;rc.pendingPeer=null;setButtons(true,true);armConnectWatch()}
-      if(!rc.pc){rc.initiator=false;await makePc()}
-      await answer(d.sdp);
-      return;
-    }
-    if(n.type==='answer'&&rc.pc){
-      if(rc.pc.signalingState==='have-local-offer'||rc.pc.signalingState==='have-local-pranswer'){
-        await rc.pc.setRemoteDescription({type:'answer',sdp:d.sdp});
-        await flushIce();
-      }
-      return;
-    }
-    if(n.type==='ice'&&d.candidate){
-      var cand=d.candidate;
-      if(typeof cand==='string') cand={candidate:cand,sdpMid:d.sdpMid||'0',sdpMLineIndex:d.sdpMLineIndex||0};
-      if(!cand||(!cand.candidate&&cand.candidate!==''))return;
-      if(rc.pc&&rc.pc.remoteDescription){try{await rc.pc.addIceCandidate(cand)}catch(e){}}
-      else rc.ice.push(cand);
-      return;
-    }
-    if(n.type==='chat'){log(String(d.text||n.message||''),false);return}
-    if(n.type==='peer-left'){
-      status('Partner left · finding next…');
-      if(rc.started) setTimeout(function(){randomCamNext()},250);
-    }
-  }
 
   window.startRandomCam=connect;
+
   window.openRandomCam=function(){
     showPanel('randomcam');
-    if(RC_COMING_SOON){
-      showComingSoonUi();
-      // Never request camera / WebRTC / lobby while gated.
-      try{if(rc.local){rc.local.getTracks().forEach(function(t){try{t.stop()}catch(e){}});rc.local=null}}catch(e){}
+    if(!ageOk()){
+      showGate('age');
+      status('Confirm you are 18+');
+      setButtons(false,false);
       return;
     }
-    status('Ready · tap Start');
-    setButtons(false,false);
-    clearChat('Tap Start to find a stranger.');
+    getSession().then(function(session){
+      if(!session){
+        showGate('login');
+        status('Login required');
+        setButtons(false,false);
+        return;
+      }
+      showGate('');
+      status('Ready · tap Start');
+      setButtons(false,false);
+      clearChat('Tap Start to find a stranger.');
+    });
   };
-  window.randomCamNext=function(){
-    if(RC_COMING_SOON){showComingSoonUi();return}
+
+  window.randomCamNext=async function(){
     if(!rc.started)return;
-    var prev=rc.partner||rc.pendingPeer;
-    try{if(prev) postSig(box(prev),'peer-left',{ts:Date.now()})}catch(e){}
-    if(prev) rc.skip[prev]=Date.now();
-    clearTimeout(rc.connectTimer);clearTimeout(rc.matchWait);
-    try{if(rc.dc)rc.dc.close()}catch(e){}
-    try{if(rc.pc)rc.pc.close()}catch(e){}
-    rc.dc=null;rc.pc=null;rc.partner=null;rc.pendingPeer=null;rc.ice=[];rc.matching=false;rc.remoteStream=null;rc.sid='s'+Date.now();
-    var v=el('rc-remote');if(v){v.srcObject=null;try{v.pause()}catch(e){}}
+    clearTimeout(rc.connectTimer);
+    await unsubMatch();
+    tearPc();
+    rc.match=null;
     var q=el('rc-remote-empty');if(q){q.style.display='flex';q.textContent='Finding someone…'}
     clearChat('Finding next match…');
     status('Finding next match…');
     setButtons(true,false);
-    clearInterval(rc.poll);
-    rc.poll=setInterval(pollLobby,900);
-    postSig('__RC_LOBBY__','waiting',{user:rc.me,ts:Date.now()});
-    pollLobby();
+    try{
+      var data=await rpc('randomcam_next',{p_username:rc.username||'user'});
+      if(data&&data.matched&&data.match) await enterMatch(data.match);
+    }catch(e){
+      status('Next failed · retrying search…');
+      try{await rpc('randomcam_join',{p_username:rc.username||'user'})}catch(e2){}
+    }
   };
+
+  window.reportRandomCam=async function(){
+    if(!rc.match){toastMsg('No active match');return}
+    var partner=partnerOf(rc.match);
+    var reason=window.prompt('Why are you reporting this user?','abuse / harassment');
+    if(reason===null)return;
+    try{
+      await rpc('randomcam_report',{
+        p_match_id:rc.match.id,
+        p_reported_user:(partner&&partner.username)||'',
+        p_reason:String(reason||'abuse').slice(0,500)
+      });
+      toastMsg('Report submitted');
+      randomCamNext();
+    }catch(e){
+      toastMsg('Could not submit report');
+    }
+  };
+
   window.flipRandomCam=async function(){
-    if(RC_COMING_SOON){showComingSoonUi();return}
+    if(!rc.started)return;
     rc.facing=rc.facing==='user'?'environment':'user';
     if(rc.local){rc.local.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}
     rc.local=null;
@@ -7887,59 +7995,62 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
           if(s)s.replaceTrack(t);else rc.pc.addTrack(t,stream);
         });
       }
-    }catch(e){toast('Could not flip camera')}
+    }catch(e){toastMsg('Could not flip camera')}
   };
+
   window.unlockRandomSound=function(){
-    if(RC_COMING_SOON){showComingSoonUi();return}
     var a=el('rc-remote-audio'),v=el('rc-remote');
     if(v){v.muted=false;v.volume=1;v.play().catch(function(){})}
-    if(a){a.muted=false;a.volume=1;a.play().then(function(){toast('Sound on')}).catch(function(){toast('Allow sound for this site')})}
+    if(a){a.muted=false;a.volume=1;a.play().then(function(){toastMsg('Sound on')}).catch(function(){toastMsg('Allow sound for this site')})}
   };
+
   window.muteRandomCam=function(){
-    if(RC_COMING_SOON){showComingSoonUi();return}
     rc.muted=!rc.muted;
     if(rc.local) rc.local.getAudioTracks().forEach(function(t){t.enabled=!rc.muted});
     var b=el('rc-mute');if(b)b.textContent=rc.muted?'Unmute':'Mute';
   };
+
   window.sendRandomChat=function(){
-    if(RC_COMING_SOON){showComingSoonUi();return}
     var i=el('rc-chat-input');
     if(!i||!i.value.trim())return;
-    if(!rc.partner){toast('Wait until you match');return}
+    if(!rc.match){toastMsg('Wait until you match');return}
     var t=i.value.trim().slice(0,500);
     i.value='';
     log(t,true);
-    var sent=false;
     if(rc.dc&&rc.dc.readyState==='open'){
-      try{rc.dc.send(JSON.stringify({type:'chat',text:t}));sent=true}catch(e){}
+      try{rc.dc.send(JSON.stringify({type:'chat',text:t}))}catch(e){}
     }
-    if(!sent) postSig(box(rc.partner),'chat',{text:t});
   };
+
   window.closeRandomCam=function(){
     rc.closed=true;
-    clearInterval(rc.poll);
-    clearTimeout(rc.connectTimer);clearTimeout(rc.matchWait);
-    try{if(rc.partner)postSig(box(rc.partner),'peer-left',{ts:Date.now()})}catch(e){}
-    try{if(rc.dc)rc.dc.close()}catch(e){}
-    try{if(rc.pc)rc.pc.close()}catch(e){}
-    // Always release camera tracks — Random Cam must never leave a live stream
-    // that could be mistaken for an upload/compress source.
+    rc.started=false;
+    stopTimers();
+    unsubMatch();
+    tearPc();
+    try{rpc('randomcam_leave',{p_end_match:true})}catch(e){}
     if(rc.local){rc.local.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}
-    rc.ws=null;rc.dc=null;rc.pc=null;rc.local=null;rc.partner=null;rc.pendingPeer=null;rc.started=false;rc.matching=false;rc.remoteStream=null;
+    rc.local=null;rc.match=null;
     var lv=el('rc-local'),rv=el('rc-remote'),ra=el('rc-remote-audio');
     if(lv){try{lv.srcObject=null;lv.pause()}catch(e){}}
     if(rv){try{rv.srcObject=null;rv.pause()}catch(e){}}
     if(ra){try{ra.srcObject=null;ra.pause()}catch(e){}}
     var q=el('rc-remote-empty');
-    if(q){q.style.display='flex';q.textContent=RC_COMING_SOON?'Coming soon':'Tap Start to find someone.'}
+    if(q){q.style.display='flex';q.textContent='Tap Start to find someone.'}
     setButtons(false,false);
-    if(RC_COMING_SOON){
-      showComingSoonUi();
-      return;
-    }
     clearChat('Tap Start to find a stranger.');
-    status('Ready · tap Start');
+    status(ageOk()?'Ready · tap Start':'Confirm you are 18+');
   };
+
+  var ageBtn=el('rc-age-confirm');
+  if(ageBtn){
+    ageBtn.addEventListener('click',function(){
+      setAgeOk();
+      showGate('');
+      openRandomCam();
+    });
+  }
+
   var oldShow=window.showPanel;
   if(typeof oldShow==='function'&&!oldShow.__rcWrapped){
     var wrap=function(name,opts){
@@ -7949,15 +8060,19 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     wrap.__rcWrapped=true;
     window.showPanel=wrap;
   }
+
   document.addEventListener('keydown',function(e){
     if(e.key==='Enter'&&document.activeElement===el('rc-chat-input')){
       e.preventDefault();
       sendRandomChat();
     }
   });
+
+  window.addEventListener('beforeunload',function(){
+    try{if(rc.started){rpc('randomcam_leave',{p_end_match:true})}}catch(e){}
+  });
 })();
 </script>
-
 
 <script id="exposure-map">
 (function(){

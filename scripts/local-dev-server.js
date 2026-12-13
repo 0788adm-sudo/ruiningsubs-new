@@ -67,6 +67,8 @@ var apiMap = {
   '/api/dm': '../api/dm.js',
   '/api/safety-notice-campaign': '../api/safety-notice-campaign.js',
   '/api/restricted-words': '../api/restricted-words.js',
+  '/api/randomcam-turn': '../api/randomcam-turn.js',
+  '/api/access-health': '../api/access-health.js',
   // Hobby plan ≤12 functions: /api/media is rewritten onto videos.js
   '/api/media': '../api/videos.js'
 };
