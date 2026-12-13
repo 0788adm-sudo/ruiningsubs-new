@@ -11428,7 +11428,6 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
       var rem=Math.max(0,Number(dc.next_claim_in_ms)||0);
       var login=st&&st.login;
       var loginStreak=login?Number(login.login_days)||0:(Number((getStreakState(currentUser&&currentUser.name)||{}).current)||0);
-      var totalLogin=login?Number(login.total_login_days)||0:loginStreak;
       var html='<div id="rs-g2-daily-claim" class="rs-g2-section"><div class="rs-g2-sec-kicker">DAILY XP CLAIM</div>';
       html+='<div class="rs-g2-sec-sub">Once per day · resets at midnight America/Bogota · server-validated</div>';
       html+='<div class="rs-game-card rs-g2-daily-claim">';
