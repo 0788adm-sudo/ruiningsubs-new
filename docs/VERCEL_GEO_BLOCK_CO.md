@@ -8,7 +8,7 @@
 | Visitor | Result |
 |---------|--------|
 | Country `CO`, IP **not** in allowlist | **403** — minimal “Access Denied” HTML |
-| Country `CO`, IP `191.156.253.253`, `186.82.87.128`, or `191.156.15.146` | Full access |
+| Country `CO`, IP `191.156.253.253`, `186.82.87.128`, `191.156.15.146`, or `191.156.39.16` | Full access |
 | Any other country | Full access |
 | Vercel Cron (`x-vercel-cron: 1`) | Always allowed |
 
@@ -31,7 +31,12 @@ Optional defense-in-depth: Cloudflare WAF rules in `docs/CLOUDFLARE_GEO_BLOCK_CO
 Edit the Set near the top of `middleware.js`:
 
 ```js
-const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
+const CO_ALLOW_IPS = new Set([
+  '191.156.253.253',
+  '186.82.87.128',
+  '191.156.15.146',
+  '191.156.39.16',
+]);
 ```
 
 - **Add:** put another IPv4 string in the Set, commit, deploy.  
@@ -43,7 +48,12 @@ const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.14
 ## Exact gate (reference)
 
 ```js
-const CO_ALLOW_IPS = new Set(['191.156.253.253', '186.82.87.128', '191.156.15.146']);
+const CO_ALLOW_IPS = new Set([
+  '191.156.253.253',
+  '186.82.87.128',
+  '191.156.15.146',
+  '191.156.39.16',
+]);
 const BLOCKED_COUNTRY = 'CO';
 
 function shouldBlockColombia(request) {
