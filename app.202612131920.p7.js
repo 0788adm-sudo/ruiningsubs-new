@@ -1,21 +1,4 @@
-/* Ruinexpose app chunk 8/9 build 202612131845 */
-    window.applyAllPostsPublicPhotoCopy=applyAllPostsPublicPhotoCopy;
-    window.syncAllPostsGuestInvite=syncAllPostsGuestInvite;
-    window.markGuestContinueAllPosts=markGuestContinueAllPosts;
-    window.goRegisterFromAllPostsInvite=goRegisterFromAllPostsInvite;
-
-
-
-    function requireConsent(id){
-      var el=document.getElementById(id);
-      if(!el || !el.checked){
-        toast('Check the consent box first — you deserve it.');
-        try{ if(el) el.closest('.consent-box').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
-        return false;
-      }
-      return true;
-    }
-
+/* Ruinexpose app chunk 8/9 build 202612131920 */
     function setPublishProgress(pct, label){
       var wrap=document.getElementById('publish-progress-wrap');
       var bar=document.getElementById('publish-progress-bar');

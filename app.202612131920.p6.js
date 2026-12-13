@@ -1,17 +1,4 @@
-/* Ruinexpose app chunk 7/9 build 202612131845 */
-    function confessionPublisherKey(){
-      var aid='';
-      try{aid=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48)}catch(e){}
-      var uid='';
-      try{uid=String((currentUser&&currentUser.name)||localStorage.getItem('rs_uid')||'guest').replace(/^@/,'').toLowerCase().slice(0,64)}catch(e2){}
-      return (aid||uid||'guest').slice(0,64);
-    }
-    function loadConfessionRateState(){
-      try{return JSON.parse(localStorage.getItem('rs_confession_rate_v1')||'{}')||{}}catch(e){return{}}
-    }
-    function saveConfessionRateState(st){
-      try{localStorage.setItem('rs_confession_rate_v1',JSON.stringify(st||{}))}catch(e){}
-    }
+/* Ruinexpose app chunk 7/9 build 202612131920 */
     function confessionRateGuard(){
       var key=confessionPublisherKey();
       var st=loadConfessionRateState();
@@ -5184,3 +5171,20 @@ async function onIdFace(e){
     window.setExposurePostMode=setExposurePostMode;
     window.openNormalPostComposer=openNormalPostComposer;
     window.openExtendPostComposer=openExtendPostComposer;
+    window.applyAllPostsPublicPhotoCopy=applyAllPostsPublicPhotoCopy;
+    window.syncAllPostsGuestInvite=syncAllPostsGuestInvite;
+    window.markGuestContinueAllPosts=markGuestContinueAllPosts;
+    window.goRegisterFromAllPostsInvite=goRegisterFromAllPostsInvite;
+
+
+
+    function requireConsent(id){
+      var el=document.getElementById(id);
+      if(!el || !el.checked){
+        toast('Check the consent box first — you deserve it.');
+        try{ if(el) el.closest('.consent-box').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+        return false;
+      }
+      return true;
+    }
+
