@@ -26,7 +26,8 @@ assert(app.includes('var FIRST_CF=48') || app.includes('FIRST_TIMED=40'), 'first
 assert(html.includes('earlyFeedFromCache') && html.includes('earlyWallFromCache'), 'early cache paint for Extend + Wall');
 assert(html.includes('early-media') && html.includes('earlyThumbOf'), 'early cache paints media-first thumbs/shimmer');
 assert(!/data-early="1" style="padding:14px 0;border-bottom/.test(html), 'legacy text-only early feed cards removed');
-assert(!html.includes('<div class="brand-mark">RUINING<span>SUB$</span></div>'), 'feed banner wordmark removed');
+assert(html.includes('<div class="brand-mark">RUINING<span>SUB$</span></div>'), 'feed banner RUINING SUB$ kept');
+assert(html.includes('EXPOSURE'), 'feed banner EXPOSURE HARD kept');
 assert(html.includes('feed-skel-grid') || html.includes('wall-skel-compact feed-skel-grid'), 'feed boots with skeleton grid');
 
 console.log('\nFeed loading checks passed');

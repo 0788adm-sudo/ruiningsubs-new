@@ -203,23 +203,11 @@
       animation: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
     }
 
-    .wordmark {
-      font-family: "Oswald", sans-serif;
-      font-weight: 700;
-      font-size: 28px;
-      letter-spacing: 0.02em;
-      line-height: 1;
-      color: #fff;
-      text-transform: none;
-    }
-
-    .wordmark span { color: var(--red-hot); }
-
     .loading-row {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-top: 12px;
+      margin-top: 4px;
       width: min(220px, 70%);
     }
 
@@ -518,8 +506,7 @@
     /* Short phones: compress brand + offers so actions never collide */
     @media (max-height: 720px) {
       .brand-block { padding: 10px 16px 4px; }
-      .wordmark { font-size: 24px; }
-      .loading-row { margin-top: 8px; }
+      .loading-row { margin-top: 4px; }
       .loading-dot { margin-top: 6px; }
       .offers { gap: 7px; padding-top: 4px; }
       .offer { padding: 9px 11px; }
@@ -566,7 +553,6 @@
         </div>
 
         <div class="brand-block">
-          <h1 class="wordmark">Ruining<span>Subs</span></h1>
           <div class="loading-row" aria-live="polite" aria-busy="true">
             <span class="rule" aria-hidden="true"></span>
             <span class="loading-label">Loading...</span>

@@ -17,7 +17,7 @@ Static screenshot reference: `feed-minimal-mockup.jpg`.
 Dark high-contrast loading state shown while the feed boots:
 
 - Top banner: **Random Video Call — New**
-- Brand mark + **RuiningSubs** + loading indicator
+- Loading indicator only (no brand wordmark)
 - Three highlighted offers:
   1. Public Exposure (Prints) — 350 Coins = $40
   2. VIP Print — $50
