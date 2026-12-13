@@ -33,7 +33,7 @@ ok(/already_claimed/.test(api), 'duplicate claim rejected');
 ok(/withLock\(lockC/.test(api) || /claim_daily\|/.test(api), 'claim concurrency lock');
 ok(/daily_claim_xp/.test(api), 'admin-configurable daily claim XP');
 ok(/recordLoginDay/.test(api) && /total_login_days/.test(api), 'server login-day tracker');
-ok(/kind: 'verified_badge'/.test(api) && /xp_cost: 300/.test(api), 'verified badge reward 300 XP');
+ok(/kind: 'verified_badge'/.test(api) && /xp_cost: 200/.test(api), 'verified badge reward 200 XP');
 ok(/activateVerifiedBadge/.test(api) && /BOARD_VERIFIED/.test(api), 'verified badge activation board');
 ok(/already_owned/.test(api), 'verified badge one-time guard');
 ok(/redeem_debit:verified_badge:/.test(api), 'stable verified debit event_id');
@@ -55,7 +55,9 @@ ok(app.indexOf("__rsDailyClaimBusy") >= 0, 'client claim busy guard');
 ok(/do not auto-grant daily_login XP|Daily XP is claimed explicitly via server claim_daily/.test(app), 'silent daily_login XP disabled');
 ok(!/st\.lastDay===today\)\{\s*grantXp\('daily_login'/.test(app), 'no daily_login grant on same-day tick');
 ok(/applyServerLoginToStreak/.test(app) && /America\/Bogota/.test(app), 'client syncs Bogota login streak');
-ok(app.indexOf('verified_badge') >= 0 && app.indexOf('300 XP — VERIFIED') >= 0, 'verified badge in rewards catalog UI');
+ok(app.indexOf('verified_badge') >= 0 && app.indexOf('200 XP — VERIFIED') >= 0, 'verified badge in rewards catalog UI');
+ok(app.indexOf('next reward @') < 0, 'no next reward @ streak day promise in UI');
+ok(/nextXpRewardInfo/.test(app), 'profile shows next XP reward progress');
 ok(app.indexOf('markXpVerified') >= 0 && app.indexOf('rs_xp_verified') >= 0, 'verified persistence local map');
 ok(app.indexOf('isXpVerifiedUser') >= 0 && /function isVerifiedUser\(name\)\{[\s\S]*isXpVerifiedUser/.test(app), 'isVerifiedUser includes XP badge');
 ok(app.indexOf("__rsXpRedeemBusy") >= 0, 'redeem busy guard');
@@ -136,9 +138,9 @@ ok(balanceFromLedger(dupLed) === 10, 'duplicate claim event_id does not double X
 
 // Redeem math
 ok(balanceFromLedger([
-  { event_id: 'g1', amount: 300, status: 'applied' },
-  { event_id: 'redeem_debit:verified_badge:alice', amount: -300, status: 'applied' }
-]) === 0, 'verified badge spends 300');
+  { event_id: 'g1', amount: 200, status: 'applied' },
+  { event_id: 'redeem_debit:verified_badge:alice', amount: -200, status: 'applied' }
+]) === 0, 'verified badge spends 200');
 ok(balanceFromLedger([
   { event_id: 'g2', amount: 500, status: 'applied' },
   { event_id: 'redeem_debit:rr1', amount: -500, status: 'applied' }

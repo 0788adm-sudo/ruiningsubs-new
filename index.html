@@ -6529,7 +6529,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Daily claim amount and reward costs. Server-authoritative · changes apply on next claim/redeem.</p>
               <div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:8px">
                 <label style="font-size:11px;color:var(--muted)">Daily claim XP<input id="admin-xp-daily-claim" type="number" min="0" max="10000" value="10" style="width:100%;margin-top:4px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></label>
-                <label style="font-size:11px;color:var(--muted)">Verified badge cost<input id="admin-xp-cost-verified" type="number" min="0" max="100000" value="300" style="width:100%;margin-top:4px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></label>
+                <label style="font-size:11px;color:var(--muted)">Verified badge cost<input id="admin-xp-cost-verified" type="number" min="0" max="100000" value="200" style="width:100%;margin-top:4px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></label>
                 <label style="font-size:11px;color:var(--muted)">PIN cost<input id="admin-xp-cost-pin" type="number" min="0" max="100000" value="500" style="width:100%;margin-top:4px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></label>
                 <label style="font-size:11px;color:var(--muted)">PRINT IN PUBLIC cost<input id="admin-xp-cost-print" type="number" min="0" max="100000" value="3000" style="width:100%;margin-top:4px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></label>
               </div>
@@ -6549,7 +6549,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             </div>
             <div class="admin-card" style="margin-bottom:10px">
               <strong>REWARD REQUESTS</strong>
-              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">VERIFIED (300, auto), PIN (500, auto-pin), PRINT IN PUBLIC (3,000, admin review). REJECT refunds XP. Dual approve/reject is blocked.</p>
+              <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">VERIFIED (200, auto), PIN (500, auto-pin), PRINT IN PUBLIC (3,000 + 20-day streak, admin review). REJECT refunds XP. Dual approve/reject is blocked.</p>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                 <button class="btn btn-secondary btn-sm" type="button" onclick="renderAdminXpRewardRequests()">↻ Refresh</button>
                 <select id="admin-xpreq-filter" onchange="renderAdminXpRewardRequests()" style="padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px">

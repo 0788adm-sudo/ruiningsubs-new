@@ -11428,13 +11428,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
       var rem=Math.max(0,Number(dc.next_claim_in_ms)||0);
       var login=st&&st.login;
       var loginStreak=login?Number(login.login_days)||0:(Number((getStreakState(currentUser&&currentUser.name)||{}).current)||0);
-      var totalLogin=login?Number(login.total_login_days)||0:loginStreak;
       var html='<div id="rs-g2-daily-claim" class="rs-g2-section"><div class="rs-g2-sec-kicker">DAILY XP CLAIM</div>';
       html+='<div class="rs-g2-sec-sub">Once per day · resets at midnight America/Bogota · server-validated</div>';
       html+='<div class="rs-game-card rs-g2-daily-claim">';
       html+='<div class="rs-game-cat">🎁 DAILY</div>';
       html+='<div class="rs-game-name">Claim +'+amount.toLocaleString()+' XP</div>';
-      html+='<div class="rs-g2-meta">Login streak: Día '+loginStreak+' · Total login days: '+totalLogin+' / 20</div>';
+      html+='<div class="rs-g2-meta">🔥 '+loginStreak+' day streak · best '+(login&&login.best_login_days!=null?Number(login.best_login_days):loginStreak)+' · Print streak '+Math.min(loginStreak,20)+'/20</div>';
       if(can){
         html+='<div class="rs-game-desc">Available now. One claim per Bogotá calendar day — duplicates are blocked.</div>';
         html+='<div class="rs-game-foot"><button type="button" class="btn rs-game-btn" id="rs-g2-claim-daily" data-g2-claim-daily="1">CLAIM DAILY XP</button></div>';
@@ -11451,18 +11450,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
       var registered=!!opts.registered;
       var rewards=(st&&st.rewards)||[];
       var html='<div id="rs-g2-redeem" class="rs-g2-section"><div class="rs-g2-sec-kicker">XP REWARDS</div>';
-      html+='<div class="rs-g2-sec-sub">300 XP — VERIFIED · 500 XP — PIN · 3,000 XP — PRINT IN PUBLIC</div>';
+      html+='<div class="rs-g2-sec-sub">200 XP — VERIFIED · 500 XP — PIN · 3,000 XP + 20-day streak — PRINT IN PUBLIC</div>';
       if(!registered){
-        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">✅ REWARD</div><div class="rs-game-name">300 XP — VERIFIED BADGE</div><div class="rs-game-desc">One-time verified badge. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">REDEEM</button></div></div>';
+        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">✅ REWARD</div><div class="rs-game-name">200 XP — VERIFIED BADGE</div><div class="rs-game-desc">One-time verified badge. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">REDEEM</button></div></div>';
         html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Pin one eligible post. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
-        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Submit one eligible post for Print in Public (admin review). Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div>';
+        html+='<div class="rs-game-card rs-g2-reward"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Needs 3,000 XP + 20-day streak. Registered accounts only.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div>';
         html+='<div class="rs-g2-missing">Sign in with a registered account to redeem XP. Guest / anonymous sessions cannot redeem.</div></div>';
         return html;
       }
       if(!rewards.length){
-        html+='<div class="rs-game-card rs-g2-reward" data-reward="verified_badge"><div class="rs-game-cat">✅ REWARD</div><div class="rs-game-name">300 XP — VERIFIED BADGE</div><div class="rs-game-desc">Redeem 300 XP once for a verified badge on your profile.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">REDEEM</button></div></div>';
+        html+='<div class="rs-game-card rs-g2-reward" data-reward="verified_badge"><div class="rs-game-cat">✅ REWARD</div><div class="rs-game-name">200 XP — VERIFIED BADGE</div><div class="rs-game-desc">Redeem 200 XP once for a verified badge on your profile.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="verified_badge">REDEEM</button></div></div>';
         html+='<div class="rs-game-card rs-g2-reward" data-reward="pin"><div class="rs-game-cat">📌 REWARD</div><div class="rs-game-name">500 XP — PIN</div><div class="rs-game-desc">Redeem 500 XP to pin one eligible post.</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="pin">REDEEM</button></div></div>';
-        html+='<div class="rs-game-card rs-g2-reward" data-reward="print_in_public"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP to submit one eligible post for Print in Public (admin review).</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div></div>';
+        html+='<div class="rs-game-card rs-g2-reward" data-reward="print_in_public"><div class="rs-game-cat">📣 REWARD</div><div class="rs-game-name">3,000 XP — PRINT IN PUBLIC</div><div class="rs-game-desc">Redeem 3,000 XP + 20-day streak to submit one eligible post for Print in Public (admin review).</div><div class="rs-game-foot"><button type="button" class="btn rs-game-btn" data-g2-redeem="print_in_public">REDEEM</button></div></div></div>';
         return html;
       }
       rewards.forEach(function(r){
@@ -11476,7 +11475,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
         html+='<div class="rs-g2-meta">Available XP: '+(Number(r.user_xp)!=null?Number(r.user_xp):0).toLocaleString()+' / '+(Number(r.xp_cost)||0).toLocaleString()+' needed</div>';
         if(r.kind==='print_in_public'){
           var lp=r.login_progress||(st&&st.login&&st.login.print_progress)||((st&&st.eligibility&&st.eligibility.print_login_progress)||'0/20');
-          html+='<div class="rs-g2-meta">Login days: Día '+esc(String(lp))+' (need 20 unique days · America/Bogota)</div>';
+          html+='<div class="rs-g2-meta">Streak: Día '+esc(String(lp))+' (need 20 consecutive days · America/Bogota)</div>';
         }
         if(owned) html+='<div class="rs-g2-missing">Already unlocked · permanent</div>';
         else if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
@@ -11560,7 +11559,7 @@ function games2HistoryHtml(st){
         html+='<div class="rs-g2-top-next">Next: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP left'):'Ready')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
       }
-      html+='<div class="rs-g2-top-meta">Daily '+done+'/'+total+' · Login Día '+streak+' · Total '+totalDays+'/20 · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · America/Bogota</div></div>';
+      html+='<div class="rs-g2-top-meta">Daily '+done+'/'+total+' · 🔥 '+streak+' day streak · Print '+Math.min(streak,20)+'/20 · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · America/Bogota</div></div>';
       return html;
     }
     function games2MainGamesHtml(registered){
@@ -11825,7 +11824,7 @@ window.redeemGames2Reward=redeemGames2Reward;
           admin_token:token,
           daily_claim_xp:isFinite(daily)?daily:10,
           rewards:{
-            verified_badge:{xp_cost:isFinite(costV)?costV:300},
+            verified_badge:{xp_cost:isFinite(costV)?costV:200},
             pin:{xp_cost:isFinite(costP)?costP:500},
             print_in_public:{xp_cost:isFinite(costPr)?costPr:3000}
           }
@@ -31290,10 +31289,11 @@ function profileStatsHtml(userPosts, extra){
       publish:{xp:25,dailyCap:8,dedupe:'post'},
       profile_gallery:{xp:25,dailyCap:8,dedupe:'post'},
       viral:{xp:50,dailyCap:5,dedupe:'post'},
-      streak_3:{xp:10,dailyCap:1,dedupe:'forever'},
-      streak_7:{xp:25,dailyCap:1,dedupe:'forever'},
-      streak_14:{xp:50,dailyCap:1,dedupe:'forever'},
-      streak_30:{xp:100,dailyCap:1,dedupe:'forever'},
+      // Streak day milestones no longer grant XP — streak is informational only.
+      streak_3:{xp:0,dailyCap:0,dedupe:'forever'},
+      streak_7:{xp:0,dailyCap:0,dedupe:'forever'},
+      streak_14:{xp:0,dailyCap:0,dedupe:'forever'},
+      streak_30:{xp:0,dailyCap:0,dedupe:'forever'},
       // Challenges + daily devotion (XP buckets; ref = challengeId:day)
       daily_reward:{xp:10,dailyCap:1,dedupe:'day'},
       daily_reward_bonus:{xp:20,dailyCap:1,dedupe:'day'},
@@ -31694,17 +31694,59 @@ function profileStatsHtml(userPosts, extra){
       return m[username]||{current:0,best:0,lastDay:'',days:[]};
     }
     function streakRewardAction(n){
-      if(n===3)return 'streak_3';
-      if(n===7)return 'streak_7';
-      if(n===14)return 'streak_14';
-      if(n===30)return 'streak_30';
+      // No XP rewards for streak day milestones (info-only streak).
       return '';
     }
     function nextStreakReward(n){
-      var steps=[3,7,14,30];
-      for(var i=0;i<steps.length;i++){if(n<steps[i])return steps[i]}
-      return 30+Math.ceil((n-30+1)/30)*30;
+      // Deprecated — streak no longer promises day-based XP rewards.
+      return 0;
     }
+    /** Next redeemable XP reward (Verified / PIN / Print) for profile progress. */
+    function nextXpRewardInfo(xp, opts){
+      opts=opts||{};
+      xp=Math.max(0,Number(xp)||0);
+      var hasVerified=!!opts.verified;
+      try{
+        if(!hasVerified && currentUser && currentUser.name && typeof isXpVerifiedUser==='function'){
+          hasVerified=!!isXpVerifiedUser(currentUser.name);
+        }
+      }catch(eV){}
+      try{
+        if(!hasVerified && __rsGames2Cache && __rsGames2Cache.verified_badge) hasVerified=true;
+      }catch(eC){}
+      var catalog=[
+        {id:'verified_badge',name:'VERIFIED BADGE',cost:200,skip:hasVerified},
+        {id:'pin',name:'PIN',cost:500,skip:false},
+        {id:'print_in_public',name:'PRINT IN PUBLIC',cost:3000,skip:false}
+      ];
+      for(var i=0;i<catalog.length;i++){
+        var r=catalog[i];
+        if(r.skip) continue;
+        if(xp < r.cost){
+          return {
+            id:r.id,
+            name:r.name,
+            cost:r.cost,
+            have:xp,
+            need:Math.max(0,r.cost-xp),
+            pct:Math.max(0,Math.min(100,Math.round((xp/Math.max(1,r.cost))*100))),
+            ready:false
+          };
+        }
+      }
+      // All XP thresholds met — next gate is Print streak or already maxed.
+      var print=catalog[catalog.length-1];
+      return {
+        id:print.id,
+        name:print.name,
+        cost:print.cost,
+        have:xp,
+        need:0,
+        pct:100,
+        ready:true
+      };
+    }
+    window.nextXpRewardInfo=nextXpRewardInfo;
     function tickDailyRetention(){
       if(!isRegistered()||!currentUser||!currentUser.name)return null;
       // Re-entrancy guard — paintProfileRetention used to call tick which called
@@ -31727,11 +31769,12 @@ function profileStatsHtml(userPosts, extra){
         st.totalLoginDays=Math.max(Number(st.totalLoginDays)||0, (st.days||[]).length);
         map[user]=st;
         saveStreakMap(map);
-        var reward=streakRewardAction(st.current);
-        if(reward){
-          grantXp(reward, 'milestone:'+reward, true);
-          if(st.current>=7) unlockBadge('streak_7');
-          try{pushNotif(user,'system','streak',null,'🔥 '+st.current+' day streak · bonus XP')}catch(e){}
+        // Streak is informational only — no day-milestone XP. Cosmetic 7-day badge still unlocks.
+        if(st.current>=7){
+          try{unlockBadge('streak_7')}catch(eB){}
+        }
+        if(st.current===1||st.current===7||(st.current>0&&st.current%10===0)){
+          try{pushNotif(user,'system','streak',null,'🔥 '+st.current+' day streak')}catch(e){}
         }
       }
       // Server ping (status/ping_login) persists login_days — do not auto-grant daily_login XP.
@@ -31873,19 +31916,25 @@ function profileStatsHtml(userPosts, extra){
       }catch(e){}
       var earnedToday=dayBucket?Number(dayBucket.earned)||dayXpTotal(dayBucket):0;
       var remain=Math.max(0,RS_DAILY_XP_CAP-earnedToday);
+      var nextRw=nextXpRewardInfo(xp);
+      var nextRwLine=nextRw.ready
+        ? ('Next XP reward: '+nextRw.name+' · ready to redeem')
+        : ('Next XP reward: '+nextRw.name+' · '+nextRw.need.toLocaleString()+' XP left ('+Number(xp||0).toLocaleString()+' / '+nextRw.cost.toLocaleString()+')');
+      var streakCur=Number(st.current)||0;
+      var streakBest=Number(st.best)||0;
       return '<div class="rs-level-title">'+(lv.current.icon||'⭐')+' '+esc(lv.current.name.toUpperCase())+'</div>'
-        +'<div class="rs-level-meta">'+Number(xp||0).toLocaleString()+' / '+Number(lv.ceil||0).toLocaleString()+' XP'
+        +'<div class="rs-level-meta">Level '+numericLevelForXp(xp)+' · '+esc(lv.current.name)
+        +' · '+Number(xp||0).toLocaleString()+' / '+Number(lv.ceil||0).toLocaleString()+' XP'
         +(lv.next?(' · '+lv.need.toLocaleString()+' to '+nextLabel):' · Legend')
         +'</div>'
         +'<div class="rs-xp-bar"><i style="width:'+lv.pct+'%"></i></div>'
         +'<div style="font-size:11px;color:#9a9aa3;margin:6px 0 0">Today '+earnedToday.toLocaleString()+' / '+RS_DAILY_XP_CAP.toLocaleString()+' XP'
         +(remain<=0?' · daily cap reached':' · '+remain.toLocaleString()+' left')+'</div>'
-        +'<div style="font-size:12px;color:#cfcfd6;margin:8px 0 0">Level '+numericLevelForXp(xp)
-        +' · Challenges: '+(function(){try{return Number(challengeUserState().stats.completed)||0}catch(e){return 0}})()
+        +'<div style="font-size:12px;color:#cfcfd6;margin:8px 0 0">'+esc(nextRwLine)+'</div>'
+        +'<div class="rs-g2-bar" style="margin-top:6px"><i style="width:'+(nextRw.pct||0)+'%"></i></div>'
+        +'<div class="rs-streak-chip">🔥 '+streakCur+' day streak · best '+streakBest
+        +(streakCur>=20?' · Print streak ready':' · Print needs 20-day streak ('+Math.min(streakCur,20)+'/20)')
         +'</div>'
-        +'<div class="rs-streak-chip">🔥 Día '+(Number(st.current)||0)+' · best '+(Number(st.best)||0)
-        +' · login days '+(Number(st.totalLoginDays)!=null?Number(st.totalLoginDays):(st.days||[]).length)+'/20'
-        +' · next reward @ '+nextStreakReward(Number(st.current)||0)+'d</div>'
         +streakCalendarHtml(st)
         +'<button type="button" class="btn btn-secondary" style="width:100%;margin-top:12px;min-height:44px;font-weight:900" onclick="openChallengesHub()">🎯 Open Challenges</button>';
     }
