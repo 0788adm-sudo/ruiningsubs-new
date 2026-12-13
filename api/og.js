@@ -14,6 +14,9 @@ const SUPABASE_ANON =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 
+/** In-memory cache — OG bots must not hit D1 __ANON_SUBS__ on every preview. */
+var __anonSubsCache = { at: 0, byId: null };
+
 const BLOCK_TAGS = {
   noindex: 1,
   seo_exclude: 1,
@@ -164,9 +167,12 @@ function anonIdFromNameOrTags(user, tags) {
   return '';
 }
 
-async function lookupAnonSubNumber(anonId) {
-  anonId = String(anonId || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
-  if (anonId.length < 8) return null;
+async function loadAnonSubsByIdMap() {
+  var now = Date.now();
+  if (__anonSubsCache.byId && now - __anonSubsCache.at < 5 * 60 * 1000) {
+    return __anonSubsCache.byId;
+  }
+  var byId = Object.create(null);
   try {
     var rows = await fetchJson(CF_API + '/notifs?to=' + encodeURIComponent('__ANON_SUBS__') + '&limit=800', {
       Accept: 'application/json',
@@ -174,20 +180,29 @@ async function lookupAnonSubNumber(anonId) {
       'User-Agent': 'Mozilla/5.0 RuiningSubsOG/1.0'
     });
     var list = (rows && (rows.notifications || rows.notifs || rows.data)) || [];
-    var found = null;
-    var max = 0;
     for (var i = 0; i < list.length; i++) {
       var raw = list[i] && list[i].message;
       var msg = null;
       try { msg = typeof raw === 'object' ? raw : JSON.parse(String(raw || '')); } catch (e) { msg = null; }
       if (!msg) continue;
-      var id = String(msg.anonymous_user_id || msg.anon_id || msg.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+      var id = String(msg.anonymous_user_id || msg.anon_id || msg.id || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '')
+        .slice(0, 48);
       var num = Number(msg.sub_number || msg.n || 0) || 0;
-      if (num > max) max = num;
-      if (id === anonId && num > 0) {
-        if (!found || num < found) found = num;
-      }
+      if (id.length >= 8 && num > 0 && (!byId[id] || num < byId[id])) byId[id] = num;
     }
+  } catch (e) {}
+  __anonSubsCache = { at: now, byId: byId };
+  return byId;
+}
+
+async function lookupAnonSubNumber(anonId) {
+  anonId = String(anonId || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+  if (anonId.length < 8) return null;
+  try {
+    var map = await loadAnonSubsByIdMap();
+    var found = map[anonId];
     if (found) return found;
   } catch (e) {}
   return null;

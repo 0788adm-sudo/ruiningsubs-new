@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612131605 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131605';
+/* Ruinexpose app bundle build 202612131635 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131635';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -876,6 +876,21 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131605';
       var id=String(p.id||'');
       return id.indexOf('-')>=0 && /[a-f]/i.test(id);
     }
+    function cfFeedLikelyEmpty(){
+      return !!(window.__cfFeedEmptyUntil && Date.now()<Number(window.__cfFeedEmptyUntil||0));
+    }
+    function noteCfFeedResult(rows){
+      if(rows&&rows.length){
+        try{window.__cfFeedEmptyStreak=0;window.__cfFeedEmptyUntil=0}catch(e){}
+        return;
+      }
+      try{
+        var n=(Number(window.__cfFeedEmptyStreak)||0)+1;
+        window.__cfFeedEmptyStreak=n;
+        // CF /feed is often [] while Supabase owns the wall — stop polling D1 for 30 min.
+        if(n>=2) window.__cfFeedEmptyUntil=Date.now()+30*60*1000;
+      }catch(e){}
+    }
     async function fetchCfFeed(type, limitOverride){
       var lim=Number(limitOverride)||0;
       if(!lim){
@@ -886,14 +901,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131605';
       // CF can stall 10s+ on some routes — never block Telegram/Safari paint on it.
       // Circuit breaker skips CF entirely while Worker is degraded (feed is SB-backed).
       if(typeof cfLikelyDown==='function' && cfLikelyDown()) return [];
+      if(cfFeedLikelyEmpty()) return [];
       var path='/feed?limit='+lim+(type&&type!=='wall'?('&type='+encodeURIComponent(type)):'');
       try{
         var r=await (typeof cfFetch==='function'
           ? cfFetch(path,{cache:'default'},4500)
           : fetchWithTimeout(CF_API+path,{cache:'default'},4500));
         var j=await r.json().catch(function(){return {}});
-        return (j&&j.posts||[]).map(mapCfPost).filter(Boolean);
+        var out=(j&&j.posts||[]).map(mapCfPost).filter(Boolean);
+        noteCfFeedResult(out);
+        return out;
       }catch(e){
+        noteCfFeedResult([]);
         return [];
       }
     }
@@ -13915,35 +13934,7 @@ async function claimPayPalPack(p){
           bestWallet=String(walletKey);
         }
       }
-      try{
-        var remembered='';
-        try{remembered=localStorage.getItem('rs_fc_wallet_user')||''}catch(e){}
-        if(remembered && remembered!==uid){
-          try{consider(await cfWalletGet(remembered), remembered)}catch(e){}
-        }
-      }catch(e){}
-      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
-      try{consider(await cfWalletGet(uid), uid)}catch(e){}
-      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
-      try{
-        var low=String(uid||'').toLowerCase();
-        // Skip casefold probe when exact wallet already funded — CF miss on
-        // "mastersan" while "MasterSan" hits used to hang ~8s after every login.
-        if(low && low!==String(uid||'') && (!reliable || n<=0)) consider(await cfWalletGet(low), low);
-      }catch(e){}
-      try{
-        var aliases=JSON.parse(localStorage.getItem('rs_wallet_alias')||'{}')||{};
-        var olds=Object.keys(aliases).filter(function(k){return aliases[k]===uid || aliases[k]===String(uid||'').toLowerCase()});
-        // Cap alias probes — never walk a long rename chain on the login path.
-        for(var ai=0;ai<olds.length && ai<4;ai++){
-          try{
-            var ab=await cfWalletGet(olds[ai]);
-            if(ab!=null){consider(ab, olds[ai]); if(ab>0){try{await migrateCoinsOnRename(olds[ai],uid)}catch(e){}}}
-          }catch(e){}
-          if(reliable && n>0) break;
-        }
-      }catch(e){}
-      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
+      // Supabase coin_wallets first — authoritative when present; cuts D1 /wallet storms.
       if(window.sb){
         try{
           var r=await sbQueryTimeout(sb.from('coin_wallets').select('user_id,balance').eq('user_id',uid).maybeSingle(),4000,{data:null,error:null});
@@ -13956,7 +13947,6 @@ async function claimPayPalPack(p){
             if(r2&&r2.data&&r2.data.balance!=null) consider(r2.data.balance, r2.data.user_id||low2);
           }
         }catch(e){}
-        // Case-insensitive DB fallback — source of truth when CF is degraded.
         try{
           if(uid && (!reliable || n<=0) && !(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())){
             var r3=await sbQueryTimeout(sb.from('coin_wallets').select('user_id,balance').ilike('user_id',uid).order('balance',{ascending:false}).limit(5),4000,{data:null,error:null});
@@ -13967,6 +13957,40 @@ async function claimPayPalPack(p){
           }
         }catch(e){}
       }
+      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
+      // At most one CF wallet probe until SB misses — then remembered + capped aliases.
+      if(!reliable || n<=0){
+        try{consider(await cfWalletGet(uid), uid)}catch(e){}
+      }
+      if((!reliable || n<=0) && myGen===__fcBalGen){
+        try{
+          var remembered='';
+          try{remembered=localStorage.getItem('rs_fc_wallet_user')||''}catch(e){}
+          if(remembered && remembered!==uid){
+            try{consider(await cfWalletGet(remembered), remembered)}catch(e){}
+          }
+        }catch(e){}
+      }
+      if((!reliable || n<=0) && myGen===__fcBalGen){
+        try{
+          var low=String(uid||'').toLowerCase();
+          if(low && low!==String(uid||'')) consider(await cfWalletGet(low), low);
+        }catch(e){}
+      }
+      if((!reliable || n<=0) && myGen===__fcBalGen){
+        try{
+          var aliases=JSON.parse(localStorage.getItem('rs_wallet_alias')||'{}')||{};
+          var olds=Object.keys(aliases).filter(function(k){return aliases[k]===uid || aliases[k]===String(uid||'').toLowerCase()});
+          for(var ai=0;ai<olds.length && ai<2;ai++){
+            try{
+              var ab=await cfWalletGet(olds[ai]);
+              if(ab!=null){consider(ab, olds[ai]); if(ab>0){try{await migrateCoinsOnRename(olds[ai],uid)}catch(e){}}}
+            }catch(e){}
+            if(reliable && n>0) break;
+          }
+        }catch(e){}
+      }
+      if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
       if(myGen!==__fcBalGen) return hadReady?prevKnown:null;
       if(!reliable){
         // Keep last known good balance. Empty/failed responses must never become "0 Coins".
@@ -14302,20 +14326,6 @@ async function claimPayPalPack(p){
       box.innerHTML='Loading…';
       var rows=[];
       var balances=[];
-      try{
-        var lgR=await fetchWithTimeout(CF_API+'/ledger',{cache:'no-store'},3500);
-        var lg=lgR&&lgR.ok?await lgR.json().catch(function(){return{}}):{};
-        (lg.rows||[]).forEach(function(r){
-          rows.push({user:r.user_id||'—',kind:r.kind||'',what:(r.action||'')+' · '+(r.coins||'')+' Coins',at:r.created_at,extra:r.ref||''});
-        });
-      }catch(e){}
-      try{
-        var wbR=await fetchWithTimeout(CF_API+'/wallet/list',{cache:'no-store'},3500);
-        var wb=wbR&&wbR.ok?await wbR.json().catch(function(){return{}}):{};
-        (wb.wallets||wb.rows||[]).forEach(function(w){
-          balances.push({user:w.user_id||w.user||w.username||'—',bal:Number(w.balance||w.coins||0)||0});
-        });
-      }catch(e){}
       if(window.sb) try{
         var p=await sb.from('coin_payments').select('*').order('created_at',{ascending:false}).limit(80);
         (p.data||[]).forEach(function(r){
@@ -28796,6 +28806,36 @@ function pendingRouletteTasks(){
       postId=String(postId||'').trim();
       if(!postId) return 0;
       var removed=0;
+      // Fast invalidate — avoids GET __PIN_BOARD__ (120 rows) + N DELETEs on D1.
+      if(!opts.scanBoard && !opts.onlyNotifId){
+        try{
+          var boardsFast=['__PIN_BOARD__','__PIN_REWARDS__'];
+          for(var bi=0;bi<boardsFast.length;bi++){
+            await fetchWithTimeout(CF_API+'/notifs',{
+              method:'POST',
+              headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({
+                to_username:boardsFast[bi],
+                from_username:'system',
+                type:'pin_invalidated',
+                post_id:postId,
+                message:JSON.stringify({post_id:postId,invalidated:true,reason:opts.reason||'retire',at:Date.now()})
+              }),
+              cache:'no-store'
+            },4000);
+          }
+          try{clearFeaturedForPost(postId)}catch(e){}
+          if(!opts.skipDb){
+            try{
+              if(typeof sb!=='undefined' && sb){
+                var key=/^\d+$/.test(postId)?Number(postId):postId;
+                await sb.from('posts').update({featured_until:null}).eq('id', key);
+              }
+            }catch(e){}
+          }
+          return 0;
+        }catch(eFast){}
+      }
       try{
         var r=await fetchWithTimeout(CF_API+'/notifs?to=__PIN_BOARD__',{cache:'no-store'},4500);
         var j=await r.json().catch(function(){return{}});
@@ -28834,8 +28874,14 @@ function pendingRouletteTasks(){
         }).catch(function(){});
       }catch(e){}
     }
-    async function loadPublicPins(){
+    async function loadPublicPins(opts){
+      opts=opts||{};
       try{
+        var PIN_CACHE_MS=90000;
+        if(!opts.force && window.__pinBoardCacheAt && (Date.now()-Number(window.__pinBoardCacheAt||0))<PIN_CACHE_MS && Array.isArray(window.__pinBoard)&&window.__pinBoard.length){
+          try{renderPosts()}catch(e){}
+          return window.__pinBoard;
+        }
         // CF /notifs can take 8s+ even on 200 — never block Spotlight/boot on it.
         var r=await fetchWithTimeout(CF_API+'/notifs?to=__PIN_BOARD__',{cache:'no-store'},4500);
         var j=await r.json().catch(function(){return{}});
@@ -28927,6 +28973,7 @@ function pendingRouletteTasks(){
           }
         }catch(e){}
         window.__pinBoard=out;
+        try{window.__pinBoardCacheAt=Date.now()}catch(e){}
         try{renderPosts()}catch(e){}
       }catch(e){}
     }
@@ -30376,14 +30423,20 @@ function pendingRouletteTasks(){
         // First paint: small pages. CF /feed is often empty — SB is the real source.
         // Do not wait on a 160-row payload before the first visible posts.
         var FIRST_CF=48, FIRST_FEAT=12, FIRST_TIMED=40, FIRST_RECENT=36;
-        var cfP=sbQueryTimeout(Promise.resolve(fetchCfFeed('', FIRST_CF)).catch(function(){return[]}),4500,[]);
-        var featP=sbQueryTimeout(Promise.resolve(fetchCfFeed('featured', FIRST_FEAT)).catch(function(){return[]}),4500,[]);
+        // Single CF feed probe per refresh — featured/timed/recent come from Supabase (D1 /feed is usually empty).
+        var cfP=cfFeedLikelyEmpty()
+          ? Promise.resolve([])
+          : sbQueryTimeout(Promise.resolve(fetchCfFeed('', FIRST_CF)).catch(function(){return[]}),4500,[]);
         // Anon REST — immune to poison user JWT / auth-lock refresh hangs.
         var timedP=fetchPublicSbPosts(
           'expires_at=gt.'+encodeURIComponent(nowIso)+'&order=expires_at.desc',
           FIRST_TIMED
         );
         var recentP=fetchPublicSbPosts('order=created_at.desc', FIRST_RECENT);
+        var featP=fetchPublicSbPosts(
+          'featured_until=gt.'+encodeURIComponent(nowIso)+'&order=featured_until.desc',
+          FIRST_FEAT
+        );
         function paintIncoming(rows){
           try{
             if(!(rows&&rows.length)) return;
@@ -30427,7 +30480,6 @@ function pendingRouletteTasks(){
           window.__feedEnriching=true;
           setTimeout(function(){
             Promise.all([
-              sbQueryTimeout(Promise.resolve(fetchCfFeed('', 120)).catch(function(){return[]}),8000,[]),
               fetchPublicSbPosts('expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=expires_at.desc', 120),
               fetchPublicSbPosts('order=created_at.desc', 80)
             ]).then(function(wide){
@@ -40056,8 +40108,9 @@ async function onIdFace(e){
       postId=String(postId||'');
       var remote=[];
       var errors=[];
-      // Prefer Cloudflare Worker (service role / D1) — works for guests too.
-      if(postId && !(typeof cfLikelyDown==='function' && cfLikelyDown())){
+      // D1 comments for CF UUID posts only — numeric Supabase ids use SB below (major D1 saver).
+      var sbNumericPost=/^\d+$/.test(postId);
+      if(postId && !sbNumericPost && !(typeof cfLikelyDown==='function' && cfLikelyDown())){
         try{
           var r=await fetchWithTimeout(CF_API+'/posts/'+encodeURIComponent(postId)+'/comments',{cache:'no-store'},8000);
           var j=await r.json().catch(function(){return{}});
