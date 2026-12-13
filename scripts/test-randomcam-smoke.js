@@ -18,7 +18,7 @@ assert(html.includes("rpc('randomcam_join'"), 'join RPC wired');
 assert(html.includes("rpc('randomcam_next'"), 'next RPC wired');
 assert(html.includes("rpc('randomcam_report'"), 'report RPC wired');
 assert(html.includes('/api/randomcam-turn'), 'TURN API client call');
-assert(html.includes('RC_ALLOW_GUESTS=false'), 'registered accounts only');
+assert(html.includes('RC_ALLOW_GUESTS=true'), 'guest mode on for cold start');
 assert(html.includes('sendChatPayload'), 'chat DC + realtime broadcast');
 assert(html.includes("event:'chat'"), 'realtime chat listener');
 assert(html.includes('/api/randomcam'), 'randomcam API client call');
