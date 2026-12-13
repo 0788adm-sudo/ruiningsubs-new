@@ -6,8 +6,9 @@
 var assert = require('assert');
 var handler = require('../api/videos.js');
 
-var EXPECTED = [3235, 37602, 4685, 4416, 59996];
+var EXPECTED = [169199, 3235, 37602, 4685, 4416, 59996];
 var EXPECTED_TITLES = [
+  /available for public use/i,
   /Compilation of the biggest/i,
   /got out of your hands/i,
   /destroying the dignity/i,

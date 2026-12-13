@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612131800 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131800';
+/* Ruinexpose app bundle build 202612131845 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131845';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7688,7 +7688,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131800';
     }
     // Exact Print Public completed jobs (MasterSan). Backend /api/videos?print_public=1
     // returns only these IDs — no heuristic expansion of other completed work.
-    var PRINT_PUBLIC_POST_IDS=['3235','37602','4685','4416','59996'];
+    var PRINT_PUBLIC_POST_IDS=['169199','3235','37602','4685','4416','59996'];
     function printPublicRowToItem(row){
       if(!row||row.id==null)return null;
       // Stories must never appear in Print Public completed jobs.
