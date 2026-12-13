@@ -146,7 +146,7 @@ async function purgeStale() {
     prefer: 'return=minimal',
   });
   // Zombie matches (no SDP / never connected) leave both sides on a black screen.
-  var zombieCut = new Date(Date.now() - 25000).toISOString();
+  var zombieCut = new Date(Date.now() - 20000).toISOString();
   await sb(
     '/rest/v1/active_matches?status=eq.active&offer_sdp=is.null&created_at=lt.' +
       encodeURIComponent(zombieCut),
@@ -160,7 +160,22 @@ async function purgeStale() {
       },
     }
   );
-  var staleCut = new Date(Date.now() - 120000).toISOString();
+  // Offer without answer for too long = dead peer / lost signaling.
+  var halfOpenCut = new Date(Date.now() - 30000).toISOString();
+  await sb(
+    '/rest/v1/active_matches?status=eq.active&answer_sdp=is.null&offer_sdp=not.is.null&created_at=lt.' +
+      encodeURIComponent(halfOpenCut),
+    {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: {
+        status: 'ended',
+        ended_at: new Date().toISOString(),
+        ended_by: null,
+      },
+    }
+  );
+  var staleCut = new Date(Date.now() - 90000).toISOString();
   await sb(
     '/rest/v1/active_matches?status=eq.active&created_at=lt.' + encodeURIComponent(staleCut),
     {
@@ -178,9 +193,9 @@ async function purgeStale() {
 function matchLooksAlive(m) {
   if (!m || m.status !== 'active') return false;
   var age = Date.now() - new Date(m.created_at || 0).getTime();
-  if (!m.offer_sdp && age > 20000) return false;
-  if (m.offer_sdp && !m.answer_sdp && age > 35000) return false;
-  if (age > 120000) return false;
+  if (!m.offer_sdp && age > 15000) return false;
+  if (m.offer_sdp && !m.answer_sdp && age > 28000) return false;
+  if (age > 90000) return false;
   return true;
 }
 
@@ -414,8 +429,14 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'status') {
+      await purgeStale();
       var m = await activeFor(uid);
       if (m) {
+        if (!matchLooksAlive(m)) {
+          await endMatch(uid);
+          json(res, 200, { ok: true, matched: false, waiting: false, expired: true });
+          return;
+        }
         json(res, 200, { ok: true, matched: true, waiting: false, match: m });
         return;
       }
