@@ -1,8 +1,9 @@
 # RuinExpose — Cloudflare Colombia geo-block runbook
 
-**Status:** OPTIONAL defense-in-depth — **not required** once Vercel middleware is live  
-**Primary enforcement:** `middleware.js` (see `docs/VERCEL_GEO_BLOCK_CO.md`)  
-**Date:** 2026-12-09 (America/Bogota)  
+**Status:** OPTIONAL — Vercel CO country block is **DISABLED** (`CO_COUNTRY_BLOCK_ENABLED = false`).  
+If this WAF rule is still enabled, it can block Colombia even when Vercel allows CO — **disable `block-country-co` in Cloudflare** if Colombians still see Access Denied.  
+**Primary enforcement (when CO block is on):** `middleware.js` (see `docs/VERCEL_GEO_BLOCK_CO.md`)  
+**Date:** 2026-12-12 (America/Bogota)  
 **Scope:** Cloudflare WAF only. Optional complement to the Vercel Edge gate; no database/payment changes.
 
 ---
