@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612130445 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
+/* Ruinexpose app bundle build 202612131605 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131605';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11245,7 +11245,16 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612130445';
         return apiGameXp({action:'report_activity',activity:activity,ref_id:refId,meta:meta||{}}).then(function(j){
           delete __rsGames2Busy[key];
           if(j&&j.ok){
-            __rsGames2Cache=Object.assign(__rsGames2Cache||{},{xp:j.balance!=null?j.balance:null,tasks:j.tasks,day_key:j.day_key,resets_in_ms:j.resets_in_ms,_at:Date.now()});
+            var doneTasks=(j.tasks||[]).filter(function(t){return t&&t.completed}).length;
+            __rsGames2Cache=Object.assign(__rsGames2Cache||{},{
+              xp:j.balance!=null?j.balance:(__rsGames2Cache&&__rsGames2Cache.xp),
+              tasks:j.tasks,
+              tasks_completed:j.tasks?doneTasks:(__rsGames2Cache&&__rsGames2Cache.tasks_completed),
+              tasks_total:j.tasks?j.tasks.length:(__rsGames2Cache&&__rsGames2Cache.tasks_total),
+              day_key:j.day_key,
+              resets_in_ms:j.resets_in_ms,
+              _at:Date.now()
+            });
             var awarded=j.awarded&&j.awarded.length;
             if(awarded){
               try{
@@ -11559,7 +11568,8 @@ function games2HistoryHtml(st){
         html+='<div class="rs-g2-top-next">Next: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP left'):'Ready')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
       }
-      html+='<div class="rs-g2-top-meta">Daily '+done+'/'+total+' · 🔥 '+streak+' day streak · Print '+Math.min(streak,20)+'/20 · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · America/Bogota</div></div>';
+      var bestLogin=login&&login.best_login_days!=null?Number(login.best_login_days)||0:streak;
+      html+='<div class="rs-g2-top-meta">Tasks '+done+'/'+total+' · Login day '+streak+' · best '+bestLogin+' · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · Bogotá</div></div>';
       return html;
     }
     function games2MainGamesHtml(registered){
@@ -31996,6 +32006,19 @@ function profileStatsHtml(userPosts, extra){
       }
       var xp=getUserXp();
       var st=getStreakState(currentUser.name);
+      try{
+        if(__rsGames2Cache&&__rsGames2Cache.xp!=null) xp=Math.max(0, Number(__rsGames2Cache.xp)||0);
+        if(__rsGames2Cache&&__rsGames2Cache.login){
+          var lg=__rsGames2Cache.login;
+          st={
+            current:Number(lg.login_days)||0,
+            best:Math.max(Number(lg.best_login_days)||0, Number(st.best)||0),
+            lastDay:lg.last_login_date||st.lastDay||'',
+            days:Array.isArray(lg.days)&&lg.days.length?lg.days:(st.days||[]),
+            totalLoginDays:Number(lg.total_login_days)||0
+          };
+        }
+      }catch(eSrv){}
       var badges=userBadges(currentUser.name);
       card.style.display='block';
       card.innerHTML=retentionCardHtml(xp,st,badges);
