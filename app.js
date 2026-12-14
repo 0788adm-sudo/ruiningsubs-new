@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612140530 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140530';
+/* Ruinexpose app bundle build 202612140534 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140534';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -32131,7 +32131,60 @@ function profileStatsHtml(userPosts, extra){
         +(streakCur>=20?' · Print streak ready':' · Print needs 20-day streak ('+Math.min(streakCur,20)+'/20)')
         +'</div>'
         +streakCalendarHtml(st)
-        +'<button type="button" class="btn btn-secondary" style="width:100%;margin-top:12px;min-height:44px;font-weight:900" onclick="openChallengesHub()">🎯 Open Challenges</button>';
+        // Stable id + no inline onclick — wired scroll-safe in bindProfileOpenChallenges().
+        +'<button type="button" id="btn-profile-open-challenges" class="btn btn-secondary" style="width:100%;margin-top:12px;min-height:44px;font-weight:900">🎯 Open Challenges</button>';
+    }
+    function bindProfileOpenChallenges(){
+      // Event delegation on #profile-level-card survives innerHTML rewrites from paintProfileRetention.
+      // Same scroll-vs-tap rules as Explore → Games (tapOpen).
+      var card=document.getElementById('profile-level-card');
+      if(!card||card.__rsOpenChallengesBound)return;
+      card.__rsOpenChallengesBound=1;
+      var sx=0,sy=0,moved=0,lock=0,armed=0;
+      function targetBtn(t){
+        var n=t;
+        while(n&&n!==card){
+          if(n.id==='btn-profile-open-challenges')return n;
+          n=n.parentNode;
+        }
+        return null;
+      }
+      function openHub(){
+        try{openChallengesHub({from:'profile'})}catch(e){
+          try{showPanel('challenges')}catch(e2){}
+        }
+      }
+      card.addEventListener('touchstart',function(e){
+        if(!targetBtn(e.target)){armed=0;return}
+        var t=e.changedTouches&&e.changedTouches[0];
+        if(!t){armed=0;return}
+        armed=1;sx=t.clientX;sy=t.clientY;moved=0;
+      },{passive:true});
+      card.addEventListener('touchmove',function(e){
+        if(!armed)return;
+        var t=e.changedTouches&&e.changedTouches[0];
+        if(!t)return;
+        if(Math.abs(t.clientX-sx)>14||Math.abs(t.clientY-sy)>14) moved=1;
+      },{passive:true});
+      card.addEventListener('touchend',function(ev){
+        if(!armed)return;
+        armed=0;
+        if(moved){try{ev.preventDefault();ev.stopPropagation()}catch(e){} return}
+        var n=Date.now();
+        if(n-lock<550)return;
+        lock=n;
+        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+        openHub();
+      },{passive:false});
+      card.addEventListener('click',function(ev){
+        if(!targetBtn(ev.target))return;
+        if(moved){ev.preventDefault();ev.stopPropagation();return}
+        var n=Date.now();
+        if(n-lock<550){try{ev.preventDefault();ev.stopPropagation()}catch(e){} return}
+        lock=n;
+        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+        openHub();
+      });
     }
     function bumpCommentsGiven(){
       if(!currentUser||!currentUser.name)return;
@@ -32207,6 +32260,7 @@ function profileStatsHtml(userPosts, extra){
       var badges=userBadges(currentUser.name);
       card.style.display='block';
       card.innerHTML=retentionCardHtml(xp,st,badges);
+      try{bindProfileOpenChallenges()}catch(eBind){}
       if(row){
         var ids=dedupeBadgeIds(badges);
         var html=ids.map(function(id){
@@ -32889,6 +32943,10 @@ function profileStatsHtml(userPosts, extra){
       }
       if(ret==='wall'||ret==='all'||ret==='allposts'){
         try{openFeedAllPosts()}catch(e){showPanel('wall')}
+        return;
+      }
+      if(ret==='profile'||ret==='me'){
+        try{showPanel('profile')}catch(e){}
         return;
       }
       try{showPanel('explore')}catch(e){}
