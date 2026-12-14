@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612131920 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131920';
+/* Ruinexpose app bundle build 202612140330 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140330';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2222,8 +2222,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131920';
         // neither column nor ext_N tag carried an amount (old clients).
         // Permanent ID/PEA + confession/text statuses stay at 0 — no auto-expiration.
         var isIdPeaWrite=tags.indexOf('generated_id')>=0||tags.indexOf('generated_pea')>=0||tags.indexOf('idcard')>=0||tags.indexOf('pea')>=0;
+        var isPublicIaWrite=tags.indexOf('public_ia')>=0||tags.indexOf('generated_public_ia')>=0||tags.indexOf('public-ia')>=0;
         var isConfessionWrite=tags.indexOf('confession')>=0||tags.indexOf('confessions')>=0||tags.indexOf('wall_text')>=0||tags.indexOf('confession_post')>=0;
-        if(!(isVideo&&!isTimedGameWrite) && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:360;
+        if(!(isVideo&&!isTimedGameWrite) && !(intendedExt>0)) intendedExt=(isIdPeaWrite||isConfessionWrite)?0:(isPublicIaWrite?1440:360);
         var expiresWrite=((isVideo&&!isTimedGameWrite)||isConfessionWrite)?null:normalizeExpiresAtForDb(row.expires_at);
         if(isConfessionWrite) intendedExt=0;
         var ins={
@@ -3650,6 +3651,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131920';
         if(/^pic\d+:/i.test(t))return false;
         if(/^hot:\d+$/i.test(t))return false;
         if(t==='profile_gallery'||t==='profile_only'||t==='generated_id'||t==='normal_feed')return false;
+        if(t==='public_ia'||t==='generated_public_ia'||t==='public-ia')return false;
         if(/^gender_/.test(t)||/^ext_/.test(t))return false;
         // Game origin is shown via badge, not raw #tags
         if(/^game_badge_/i.test(t)||/^game_origin:/i.test(t)||/^game_task:/i.test(t))return false;
@@ -5220,11 +5222,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131920';
       function tickLiveViews(){}
       function liveWatching(){return 0}
       try{wireIdCard()}catch(e){}
+      try{wirePublicIa()}catch(e){}
     try{
       function routeIdHash(){
         var h=(location.hash||'').toLowerCase();
         if(h==='#pea'||h==='#peagenerator'||h.indexOf('#pea')===0){try{openIdCard('pea')}catch(e){}}
         else if(h==='#idcard'||h==='#id'||h==='#idgenerator'||h.indexOf('#idcard')===0){try{openIdCard('id')}catch(e){}}
+        else if(h==='#public-ia'||h==='#publicia'||h==='#ia'||h.indexOf('#public-ia')===0||h.indexOf('#publicia')===0){try{openPublicIaGenerador()}catch(e){}}
       }
       setTimeout(routeIdHash,300);
       setTimeout(routeIdHash,900);
@@ -9260,6 +9264,27 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612131920';
       if(id==='tic_tac_toe'){ try{openChallengesHub();startTicTacToeMenu()}catch(e){showPanel('challenges')} return; }
       if(id==='challenges'){ try{openChallengesHub()}catch(e){showPanel('challenges')} return; }
     }
+    function isPublicIaPost(p){
+      if(!p)return false;
+      var tg=p.tags||[];
+      if(typeof tg==='string'){try{tg=JSON.parse(tg)}catch(e){tg=[]}}
+      if(!Array.isArray(tg))tg=[];
+      tg=tg.map(function(x){return String(x||'').toLowerCase().replace(/^#/,'')});
+      if(tg.indexOf('public_ia')>=0||tg.indexOf('generated_public_ia')>=0||tg.indexOf('public-ia')>=0) return true;
+      var title=String(p.title||'').toLowerCase();
+      return title.indexOf('public ia')>=0||title==='public ia'||title.indexOf('published public ia')>=0;
+    }
+    window.isPublicIaPost=isPublicIaPost;
+    function publicIaBadgeHtml(p){
+      if(!isPublicIaPost(p)) return '';
+      try{
+        if(typeof postHasExtendSafetyHold==='function'&&postHasExtendSafetyHold(p)) return '';
+        if(typeof isAdminHiddenPost==='function'&&isAdminHiddenPost(p)) return '';
+        if(typeof isDeletedId==='function'&&p.id!=null&&isDeletedId(p.id)) return '';
+      }catch(e){}
+      return '<button type="button" class="public-ia-badge" data-open-public-ia="1" aria-label="Open Public IA Generador">PUBLIC IA</button>';
+    }
+    window.publicIaBadgeHtml=publicIaBadgeHtml;
     // —— Centralized game task store (shared by Roulette / Dice / TTT / Challenges) ——
     function loadGameTasks(){
       try{return JSON.parse(localStorage.getItem('rs_game_tasks')||'{}')||{}}catch(e){return{}}
@@ -13287,6 +13312,12 @@ window.redeemGames2Reward=redeemGames2Reward;
       if(printBtn){
         try{ev.preventDefault();ev.stopPropagation()}catch(e){}
         openPrintPayPanel(ev);
+        return;
+      }
+      var piaBtn=ev.target&&ev.target.closest&&ev.target.closest('[data-open-public-ia]');
+      if(piaBtn){
+        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
+        try{openPublicIaGenerador()}catch(e2){try{showPanel('public-ia')}catch(e3){}}
         return;
       }
       var t=ev.target&&ev.target.closest&&ev.target.closest('[data-open-game-badge]');
@@ -18277,6 +18308,7 @@ function pendingRouletteTasks(){
           else if(a==='print'){try{openPrintDirty();setTimeout(fillPrintVideos,300)}catch(e){}}
           else if(a==='tasks'||a==='dares'){try{openTasks()}catch(e){}}
           else if(a==='gentask'){try{openGenerateTask()}catch(e){}}
+          else if(a==='public-ia'||a==='publicia'||a==='ia'){try{openPublicIaGenerador()}catch(e){showPanel('public-ia')}}
           else if(a==='idcard'){try{openIdCard('id')}catch(e){}}
           else if(a==='pea'){try{openIdCard('pea')}catch(e){}}
           else if(a==='profile'){showPanel('profile')}
@@ -18301,6 +18333,7 @@ function pendingRouletteTasks(){
       if(exC) exC.onclick=function(){var m=document.getElementById('modal-custom-tasks');if(m)m.style.display='flex'};
       if(exT) exT.onclick = function(){ openTasks(); };
       var exGen=document.getElementById('btn-explore-gentask');if(exGen)exGen.onclick=function(){try{openGenerateTask()}catch(e){}};
+      softClick('btn-explore-public-ia', function(){ try{openPublicIaGenerador()}catch(e){} });
       softClick('btn-explore-idcard', function(){ try{openIdCard('id')}catch(e){} });
       softClick('btn-explore-pea', function(){ try{openIdCard('pea')}catch(e){} });
       var exNb=document.getElementById('btn-explore-namebody');
@@ -18563,6 +18596,7 @@ function pendingRouletteTasks(){
       tapOpen(document.getElementById('btn-open-tasks'), function(){openTasks()});
       // Explore + Wall entry rows — same scroll-safe tap (replace fragile inline onclick)
       [
+        ['btn-explore-public-ia', function(){openPublicIaGenerador()}],
         ['btn-explore-idcard', function(){openIdCard('id')}],
         ['btn-explore-pea', function(){openIdCard('pea')}],
         ['btn-explore-print', function(){openPrintDirty()}],
@@ -21407,6 +21441,7 @@ function pendingRouletteTasks(){
       'notifs':'alerts',
       'post':'new',
       'idcard':'idcard',
+      'public-ia':'public-ia',
       'detail':'',
       'auth':'login',
       'doms':'doms',
@@ -21437,6 +21472,7 @@ function pendingRouletteTasks(){
       'alerts':'notifs','notifs':'notifs',
       'new':'post','post':'post','create':'post',
       'idcard':'idcard','id':'idcard','pea':'idcard',
+      'public-ia':'public-ia','publicia':'public-ia','public_ia':'public-ia','ia':'public-ia','generador':'public-ia',
       'login':'profile','register':'profile','auth':'profile',
       'coins':'coins','buy':'coins','fagcoins':'coins','packages':'coins',
       'doms':'doms','dominants':'doms','verified':'doms',
@@ -21452,7 +21488,8 @@ function pendingRouletteTasks(){
       spotlight:'Spotlight',videos:'Videos',print:'Print',games:'Games',challenges:'Games',
       profile:'Profile',messages:'Messages',coins:'Coins',map:'Map',roulette:'Ruin Roulette',
       dice:'Exposure Dice',randomcam:'RandomCam',alerts:'Alerts',notifs:'Alerts',
-      new:'New post',idcard:'ID Card',pea:'PEA',tasks:'Tasks',doms:'Verified Doms',
+      new:'New post',idcard:'ID Card',pea:'PEA','public-ia':'Public IA Generador',
+      tasks:'Tasks',doms:'Verified Doms',
       caged50:'Caged 50',login:'Login','upload-video':'Publish video',admin:'Admin',
       privacy:'Privacy & Security'
     };
@@ -21805,6 +21842,10 @@ function pendingRouletteTasks(){
         }
         if(slug==='pea'){ try{openIdCard('pea')}catch(e){showPanel('idcard')} return true; }
         if(slug==='id'||slug==='idcard'){ try{openIdCard('id')}catch(e){showPanel('idcard')} return true; }
+        if(slug==='public-ia'||slug==='publicia'||slug==='public_ia'||slug==='ia'||slug==='generador'){
+          try{openPublicIaGenerador()}catch(e){showPanel('public-ia')}
+          return true;
+        }
         if(slug==='privacy'||slug==='security'||slug==='legal'){ try{openPrivacyPage({fromRoute:true})}catch(e){showPanel('privacy')} return true; }
         var panel=ROUTE_PANEL[slug];
         if(!panel) return false;
@@ -25174,6 +25215,11 @@ function pendingRouletteTasks(){
     function wallCategoryBadgeHtml(p){
       if(!p)return '';
       try{
+        if(typeof isPublicIaPost==='function'&&isPublicIaPost(p)){
+          return '<button type="button" class="public-ia-badge" data-open-public-ia="1" aria-label="Open Public IA Generador">PUBLIC IA</button>';
+        }
+      }catch(e){}
+      try{
         if(typeof isPeaOrIdPost==='function'&&isPeaOrIdPost(p)){
           var pea=String(p.title||'').toLowerCase().indexOf('pea')>=0;
           try{
@@ -25751,9 +25797,10 @@ function pendingRouletteTasks(){
         ? '<span class="normal-feed-post-user" style="cursor:pointer" onclick="event.preventDefault();event.stopPropagation();openUser(\''+String(p.user).replace(/'/g,'')+'\')">@'+esc(userShown)+'</span>'
         : '<span class="normal-feed-post-user">@'+esc(userShown)+'</span>';
       var pid=esc(String(p.id));
-      // Game badge as its own chip (not nested in username) so compact Wall grids cannot clip it.
+      // Game / Public IA badge as its own chip (not nested in username) so compact Wall grids cannot clip it.
       var gameBadge='';
-      try{gameBadge=typeof gameOriginBadgeHtml==='function'?gameOriginBadgeHtml(p)||'':''}catch(e){gameBadge=''}
+      try{if(typeof publicIaBadgeHtml==='function') gameBadge=publicIaBadgeHtml(p)||''}catch(e){gameBadge=''}
+      try{if(!gameBadge&&typeof gameOriginBadgeHtml==='function') gameBadge=gameOriginBadgeHtml(p)||''}catch(e){gameBadge=''}
       var kindBadge='';
       try{
         if(!gameBadge && typeof wallCategoryBadgeHtml==='function') kindBadge=wallCategoryBadgeHtml(p)||'';
@@ -35837,10 +35884,11 @@ function postCardHtml(p, compact){
       var safeCardTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
       var safeCardDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||'');
       var titleLink='<a class="post-permalink" href="'+esc(perma)+'" onclick="event.preventDefault();event.stopPropagation();openDetail('+jsId(p.id)+')">'+esc(safeCardTitle)+'</a>';
-      // Game badge must NOT live inside .post-user — compact Feed ellipsizes that cell and hides it.
+      // Game / Public IA badge must NOT live inside .post-user — compact Feed ellipsizes that cell and hides it.
       // Place it in the header end (top-right) with the timer so it stays visible on 2-col cards.
       var gameBadge='';
-      try{gameBadge=typeof gameOriginBadgeHtml==='function'?gameOriginBadgeHtml(p)||'':''}catch(e){gameBadge=''}
+      try{if(typeof publicIaBadgeHtml==='function') gameBadge=publicIaBadgeHtml(p)||''}catch(e){gameBadge=''}
+      try{if(!gameBadge&&typeof gameOriginBadgeHtml==='function') gameBadge=gameOriginBadgeHtml(p)||''}catch(e){gameBadge=''}
       var typeBadge='';
       try{
         if(!gameBadge && typeof wallCategoryBadgeHtml==='function') typeBadge=wallCategoryBadgeHtml(p)||'';
@@ -37026,10 +37074,11 @@ function postCardHtml(p, compact){
         +'</div>';
       var detailTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.title||''):(post.title||'');
       var detailDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.desc||''):(post.desc||'');
-      // Same Wall/Feed game identity badge — clickable navigation to the game route.
+      // Same Wall/Feed identity badge — Public IA / game route navigation.
       var detailGameBadge='';
       try{
-        if(typeof gameOriginBadgeHtml==='function') detailGameBadge=gameOriginBadgeHtml(post)||'';
+        if(typeof publicIaBadgeHtml==='function') detailGameBadge=publicIaBadgeHtml(post)||'';
+        if(!detailGameBadge && typeof gameOriginBadgeHtml==='function') detailGameBadge=gameOriginBadgeHtml(post)||'';
       }catch(eBadge){detailGameBadge=''}
       var detailDisplayName=isVerifiedUser(post.user)?nameWithVerified(post.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(post.user):post.user));
       var detailTimerHtml=permanent?'':hourTimerHtml(post.expires,rem);
@@ -38377,7 +38426,587 @@ async function onIdFace(e){
       var bIdLink=document.getElementById('btn-id-share-link');if(bIdLink)bIdLink.onclick=copyIdPageLink;
     }
 
-    
+    /* ─── Public IA Generador ─────────────────────────────────────────────── */
+    // Duration for timed feed posts (minutes). 0 = permanent Wall-style. Overridable via
+    // Supabase app_feature_config.key='public_ia' after migration 20261214_public_ia_generador.sql.
+    var PUBLIC_IA_DURATION_MIN=1440;
+    var PUBLIC_IA_MAX_BYTES=12*1024*1024;
+    var PUBLIC_IA_WATERMARK='www.ruinexpose.com';
+    var PUBLIC_IA_WATERMARK_COLOR='#FF7A00';
+    var PUBLIC_IA_ALLOWED=/^image\/(jpeg|jpg|png|webp)$/i;
+    var piaState={
+      templates:[],
+      templateId:'',
+      userImg:null,
+      userObjectUrl:'',
+      resultDataUrl:'',
+      busy:false,
+      step:'template'
+    };
+    var piaTemplatesLoaded=false;
+
+    function piaRevokeUserUrl(){
+      try{if(piaState.userObjectUrl) URL.revokeObjectURL(piaState.userObjectUrl)}catch(e){}
+      piaState.userObjectUrl='';
+    }
+
+    function piaIsChromaGreen(r,g,b){
+      return g>=140 && g>(r+40) && g>(b+40) && r<130 && b<130;
+    }
+
+    function piaLoadImage(src){
+      return new Promise(function(resolve,reject){
+        var img=new Image();
+        try{img.crossOrigin='anonymous'}catch(e){}
+        img.onload=function(){resolve(img)};
+        img.onerror=function(){reject(new Error('Could not load image'))};
+        img.src=src;
+      });
+    }
+
+    function piaSetStep(step){
+      piaState.step=step||'template';
+      var s1=document.getElementById('pia-step-template');
+      var s2=document.getElementById('pia-step-upload');
+      var s3=document.getElementById('pia-step-result');
+      if(s1)s1.style.display=piaState.step==='template'?'block':'none';
+      if(s2)s2.style.display=piaState.step==='upload'?'block':'none';
+      if(s3)s3.style.display=piaState.step==='result'?'block':'none';
+      var p1=document.getElementById('pia-pill-1');
+      var p2=document.getElementById('pia-pill-2');
+      var p3=document.getElementById('pia-pill-3');
+      function pill(el,mode){
+        if(!el)return;
+        el.classList.remove('on','done');
+        if(mode)el.classList.add(mode);
+      }
+      pill(p1, piaState.step==='template'?'on':'done');
+      pill(p2, piaState.step==='upload'?'on':(piaState.step==='result'?'done':''));
+      pill(p3, piaState.step==='result'?'on':'');
+    }
+
+    function piaSetProgress(on, msg){
+      var el=document.getElementById('pia-progress');
+      if(!el)return;
+      if(on){el.classList.add('on');el.textContent=msg||'Generating…'}
+      else el.classList.remove('on');
+    }
+
+    async function piaFetchTemplates(){
+      var list=[];
+      // Prefer live Supabase catalog when migration is applied; fall back to static JSON.
+      try{
+        if(typeof sb!=='undefined' && sb){
+          var res=await sb.from('public_ia_templates').select('id,name,image_url,width,height,slot_x,slot_y,slot_w,slot_h,aspect,active,sort_order').eq('active',true).order('sort_order',{ascending:true});
+          if(res&&!res.error&&Array.isArray(res.data)&&res.data.length){
+            list=res.data.map(function(r){
+              return {
+                id:String(r.id),
+                name:String(r.name||r.id),
+                image:String(r.image_url||''),
+                width:Number(r.width)||0,
+                height:Number(r.height)||0,
+                slot:{x:Number(r.slot_x)||0,y:Number(r.slot_y)||0,w:Number(r.slot_w)||0,h:Number(r.slot_h)||0},
+                aspect:String(r.aspect||'3:4'),
+                active:r.active!==false,
+                sort:Number(r.sort_order)||0
+              };
+            });
+          }
+        }
+      }catch(e){}
+      if(!list.length){
+        try{
+          var r=await fetch('/assets/public-ia/templates.json',{cache:'no-store'});
+          var j=await r.json();
+          if(j&&Array.isArray(j.templates)){
+            list=j.templates.filter(function(t){return t&&t.active!==false}).slice().sort(function(a,b){return (a.sort||0)-(b.sort||0)});
+          }
+          if(j&&j.defaults&&j.defaults.duration_min!=null){
+            var d=Number(j.defaults.duration_min);
+            if(isFinite(d)&&d>=0) PUBLIC_IA_DURATION_MIN=d;
+          }
+          if(j&&j.watermark&&j.watermark.text) PUBLIC_IA_WATERMARK=String(j.watermark.text);
+          if(j&&j.watermark&&j.watermark.color) PUBLIC_IA_WATERMARK_COLOR=String(j.watermark.color);
+        }catch(e2){}
+      }
+      try{
+        if(typeof sb!=='undefined' && sb){
+          var cfg=await sb.from('app_feature_config').select('value').eq('key','public_ia').maybeSingle();
+          var v=cfg&&cfg.data&&cfg.data.value;
+          if(v&&typeof v==='object'){
+            if(v.duration_min!=null&&isFinite(Number(v.duration_min))) PUBLIC_IA_DURATION_MIN=Number(v.duration_min);
+            if(v.watermark) PUBLIC_IA_WATERMARK=String(v.watermark);
+            if(v.watermark_color) PUBLIC_IA_WATERMARK_COLOR=String(v.watermark_color);
+            if(v.max_upload_bytes!=null&&isFinite(Number(v.max_upload_bytes))) PUBLIC_IA_MAX_BYTES=Number(v.max_upload_bytes);
+          }
+        }
+      }catch(e3){}
+      piaState.templates=list;
+      piaTemplatesLoaded=true;
+      return list;
+    }
+
+    function piaRenderGallery(){
+      var box=document.getElementById('pia-gallery');
+      if(!box)return;
+      var list=piaState.templates||[];
+      if(!list.length){
+        box.innerHTML='<div style="color:var(--muted);font-size:13px;grid-column:1/-1">No templates available</div>';
+        return;
+      }
+      box.innerHTML=list.map(function(t){
+        var on=String(t.id)===String(piaState.templateId)?' on':'';
+        return '<button type="button" class="pia-tpl'+on+'" data-pia-tpl="'+String(t.id).replace(/"/g,'&quot;')+'" aria-label="'+String(t.name||t.id).replace(/"/g,'&quot;')+'">'
+          +'<img src="'+String(t.image||'').replace(/"/g,'&quot;')+'" alt="'+String(t.name||'').replace(/"/g,'&quot;')+'" loading="lazy"/>'
+          +'<span class="pia-tpl-name">'+String(t.name||t.id).replace(/</g,'&lt;')+'</span>'
+          +'</button>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('[data-pia-tpl]'),function(btn){
+        btn.onclick=function(){
+          piaState.templateId=btn.getAttribute('data-pia-tpl')||'';
+          piaRenderGallery();
+          var cont=document.getElementById('btn-pia-to-upload');
+          if(cont)cont.disabled=!piaState.templateId;
+        };
+      });
+      var cont=document.getElementById('btn-pia-to-upload');
+      if(cont)cont.disabled=!piaState.templateId;
+    }
+
+    function piaSelectedTemplate(){
+      var id=String(piaState.templateId||'');
+      for(var i=0;i<(piaState.templates||[]).length;i++){
+        if(String(piaState.templates[i].id)===id) return piaState.templates[i];
+      }
+      return null;
+    }
+
+    function piaApplyWatermark(ctx,w,h){
+      var text=PUBLIC_IA_WATERMARK||'www.ruinexpose.com';
+      var size=Math.max(16, Math.round(w/28));
+      ctx.save();
+      ctx.font='800 '+size+'px Barlow, Oswald, system-ui, sans-serif';
+      ctx.textAlign='right';
+      ctx.textBaseline='bottom';
+      var margin=Math.max(12, Math.round(w/40));
+      var x=w-margin;
+      var y=h-margin;
+      ctx.lineWidth=Math.max(2, Math.round(size/10));
+      ctx.strokeStyle='rgba(0,0,0,.72)';
+      ctx.fillStyle=PUBLIC_IA_WATERMARK_COLOR||'#FF7A00';
+      ctx.shadowColor='rgba(0,0,0,.65)';
+      ctx.shadowBlur=Math.max(2, Math.round(size/6));
+      ctx.shadowOffsetX=1;
+      ctx.shadowOffsetY=1;
+      ctx.strokeText(text,x,y);
+      ctx.fillText(text,x,y);
+      ctx.restore();
+    }
+
+    function piaCompose(templateImg, userImg, slot){
+      var tw=templateImg.naturalWidth||templateImg.width;
+      var th=templateImg.naturalHeight||templateImg.height;
+      var canvas=document.createElement('canvas');
+      canvas.width=tw;
+      canvas.height=th;
+      var ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(templateImg,0,0,tw,th);
+
+      var sx=Math.max(0, Math.min(tw-1, Math.round(Number(slot.x)||0)));
+      var sy=Math.max(0, Math.min(th-1, Math.round(Number(slot.y)||0)));
+      var sw=Math.max(1, Math.min(tw-sx, Math.round(Number(slot.w)||1)));
+      var sh=Math.max(1, Math.min(th-sy, Math.round(Number(slot.h)||1)));
+
+      // Prefer configured slot; if green density is weak, auto-detect bbox inside the template.
+      try{
+        var probe=ctx.getImageData(sx,sy,sw,sh);
+        var greenN=0;
+        for(var i=0;i<probe.data.length;i+=16){
+          if(piaIsChromaGreen(probe.data[i],probe.data[i+1],probe.data[i+2])) greenN++;
+        }
+        if(greenN < (sw*sh)/40){
+          var full=ctx.getImageData(0,0,tw,th);
+          var minX=tw,minY=th,maxX=0,maxY=0,found=0;
+          for(var y=0;y<th;y+=2){
+            for(var x=0;x<tw;x+=2){
+              var o=(y*tw+x)*4;
+              if(piaIsChromaGreen(full.data[o],full.data[o+1],full.data[o+2])){
+                found++;
+                if(x<minX)minX=x; if(x>maxX)maxX=x;
+                if(y<minY)minY=y; if(y>maxY)maxY=y;
+              }
+            }
+          }
+          if(found>80){
+            sx=minX; sy=minY; sw=Math.max(1,maxX-minX+1); sh=Math.max(1,maxY-minY+1);
+          }
+        }
+      }catch(eProbe){}
+
+      // Cover-crop user photo into slot (no stretch). Prefer 3:4 content when slot is close.
+      var uw=userImg.naturalWidth||userImg.width;
+      var uh=userImg.naturalHeight||userImg.height;
+      var targetAspect=sw/sh;
+      var prefer34=3/4;
+      var useAspect=(Math.abs(targetAspect-prefer34)/prefer34 < 0.18) ? prefer34 : targetAspect;
+      var srcAspect=uw/uh;
+      var cropW,cropH,cropX,cropY;
+      if(srcAspect > useAspect){
+        cropH=uh;
+        cropW=uh*useAspect;
+        cropX=(uw-cropW)/2;
+        cropY=0;
+      }else{
+        cropW=uw;
+        cropH=uw/useAspect;
+        cropX=0;
+        cropY=(uh-cropH)/2;
+      }
+      // Then cover the actual slot rect from that 3:4 (or slot) crop.
+      var scale=Math.max(sw/cropW, sh/cropH);
+      var drawW=cropW*scale;
+      var drawH=cropH*scale;
+      var offX=sx+(sw-drawW)/2;
+      var offY=sy+(sh-drawH)/2;
+
+      var layer=document.createElement('canvas');
+      layer.width=sw;
+      layer.height=sh;
+      var lctx=layer.getContext('2d');
+      lctx.drawImage(userImg, cropX, cropY, cropW, cropH, (sw-drawW)/2, (sh-drawH)/2, drawW, drawH);
+
+      // Chroma-key paste: only replace green pixels so overlapping fingers stay intact.
+      var base=ctx.getImageData(sx,sy,sw,sh);
+      var over=lctx.getImageData(0,0,sw,sh);
+      for(var p=0;p<base.data.length;p+=4){
+        if(piaIsChromaGreen(base.data[p],base.data[p+1],base.data[p+2])){
+          base.data[p]=over.data[p];
+          base.data[p+1]=over.data[p+1];
+          base.data[p+2]=over.data[p+2];
+          base.data[p+3]=255;
+        }
+      }
+      ctx.putImageData(base,sx,sy);
+      piaApplyWatermark(ctx,tw,th);
+      return canvas.toDataURL('image/jpeg',0.92);
+    }
+
+    async function piaGenerate(){
+      if(piaState.busy){toast('Already generating…');return}
+      var tpl=piaSelectedTemplate();
+      if(!tpl){toast('Choose a template first');return}
+      if(!piaState.userImg){toast('Upload a photo first');return}
+      piaState.busy=true;
+      piaSetProgress(true,'Composing image…');
+      var btn=document.getElementById('btn-pia-generate');
+      if(btn){btn.disabled=true;btn.textContent='Generating…'}
+      try{
+        piaSetProgress(true,'Loading template…');
+        var templateImg=await piaLoadImage(tpl.image);
+        piaSetProgress(true,'Inserting photo · watermark…');
+        // Yield so the progress label paints on iPhone before heavy pixel work.
+        await new Promise(function(r){setTimeout(r,30)});
+        var dataUrl=piaCompose(templateImg, piaState.userImg, tpl.slot||{});
+        piaState.resultDataUrl=dataUrl;
+        var img=document.getElementById('pia-result-img');
+        if(img)img.src=dataUrl;
+        piaSetStep('result');
+        toast('Image ready');
+      }catch(e){
+        console.warn('public ia generate',e);
+        toast((e&&e.message)||'Could not generate image');
+      }finally{
+        piaState.busy=false;
+        piaSetProgress(false);
+        if(btn){btn.disabled=!piaState.userImg;btn.textContent='GENERAR IMAGEN'}
+      }
+    }
+
+    function piaDownload(){
+      if(!piaState.resultDataUrl){toast('Generate an image first');return}
+      try{
+        var a=document.createElement('a');
+        a.href=piaState.resultDataUrl;
+        a.download='public-ia-'+String(piaState.templateId||'shot')+'-'+Date.now()+'.jpg';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function(){try{a.remove()}catch(e){}},200);
+        toast('Download started');
+      }catch(e){toast('Download failed')}
+    }
+
+    async function piaRecordGeneration(postId, imageUrl){
+      try{
+        if(typeof sb==='undefined'||!sb) return;
+        var uid=null;
+        try{uid=(typeof getPermanentAccountId==='function'?getPermanentAccountId():null)||null}catch(e){}
+        await sb.from('public_ia_generations').insert({
+          user_id:uid||null,
+          username:(currentUser&&currentUser.name)||null,
+          template_id:piaState.templateId||null,
+          post_id:postId||null,
+          image_url:imageUrl||null
+        });
+      }catch(e){}
+    }
+
+    async function piaPublish(){
+      if(!piaState.resultDataUrl){toast('Generate an image first');return}
+      if(typeof requireConsent==='function' && !requireConsent('consent-public-ia')) return;
+      if(piaState.busy){toast('Already publishing…');return}
+      if(!currentUser||!currentUser.name){
+        try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
+        if(!currentUser||!currentUser.name){
+          var aid='';
+          try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)}
+          currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
+          try{localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest')}catch(e){}
+        }
+      }
+      if(typeof isGuestUser==='function' && isGuestUser()){
+        var used=(typeof getGuestPublishCount==='function')?getGuestPublishCount():0;
+        if(used>=(GUEST_DAILY_PUBLISH_LIMIT||1)){
+          toast('Anonymous limit: 1 public post per day. Register for unlimited.');
+          return;
+        }
+      }
+      piaState.busy=true;
+      var pubBtn=document.getElementById('btn-pia-publish');
+      if(pubBtn){pubBtn.disabled=true;pubBtn.textContent='Publishing…'}
+      try{
+        var src=piaState.resultDataUrl;
+        try{
+          if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0 && String(src).length>350000){
+            toast('Compressing…');
+            src=await compressDataUrl(src,1100,220000,0.72);
+          }
+        }catch(e){}
+        var uploaded=[];
+        try{uploaded=await uploadPostPhotos([src])}catch(e){console.warn('pia upload',e);uploaded=[src]}
+        if(!uploaded||!uploaded.length) uploaded=[src];
+        var mins=Number(PUBLIC_IA_DURATION_MIN);
+        if(!isFinite(mins)||mins<0) mins=1440;
+        var expiresAt=null;
+        var extendAmt=0;
+        if(mins>0){
+          expiresAt=new Date(Date.now()+mins*60*1000).toISOString();
+          extendAmt=mins;
+        }
+        var tpl=piaSelectedTemplate();
+        var tags=['public_ia','generated_public_ia','normal_feed'];
+        if(mins>0) tags.push('ext_'+mins);
+        var title='Public IA';
+        var description=(tpl&&tpl.name)?('Public IA · '+tpl.name):'Public IA composition';
+        var payload={
+          username:currentUser.name,
+          title:title,
+          description:description,
+          tags:tags,
+          image_url:uploaded[0],
+          expires_at:expiresAt,
+          extend_amount:extendAmt,
+          views:0,likes_count:0,extensions_count:0
+        };
+        toast('Publishing to feed…');
+        var cfShare=null;
+        try{
+          cfShare=await createCfPost({
+            username:payload.username,
+            title:payload.title,
+            description:payload.description,
+            tags:payload.tags,
+            media_url:payload.image_url,
+            thumb_url:payload.image_url,
+            media_type:'image',
+            expires_at:payload.expires_at,
+            feed: mins>0 ? 'extend' : 'wall',
+            extend_amount:payload.extend_amount
+          });
+        }catch(e){console.warn('pia cf',e);cfShare=null}
+        var row=(cfShare&&(cfShare.post||cfShare.data))||null;
+        if(!row && cfShare && cfShare.id!=null) row=cfShare;
+        if(!row || row.id==null){
+          // Direct Supabase fallback if CF returned no id.
+          if(typeof sb!=='undefined' && sb){
+            var ins={
+              username:payload.username,
+              title:payload.title,
+              description:payload.description,
+              tags:payload.tags,
+              image_url:payload.image_url,
+              expires_at:payload.expires_at,
+              extend_amount:payload.extend_amount
+            };
+            try{
+              var uidIns=typeof getPermanentAccountId==='function'?getPermanentAccountId():'';
+              if(uidIns) ins.user_id=uidIns;
+            }catch(e){}
+            var sbRes=await sb.from('posts').insert(ins).select('*').single();
+            if(sbRes&&!sbRes.error&&sbRes.data) row=sbRes.data;
+          }
+        }
+        if(!row || row.id==null){
+          toast('Could not publish — try again');
+          return;
+        }
+        if(!row.image_url) row.image_url=row.media_url||payload.image_url;
+        if(!row.tags) row.tags=payload.tags;
+        try{await piaRecordGeneration(row.id, row.image_url||payload.image_url)}catch(e){}
+        if(typeof isGuestUser==='function' && isGuestUser()){
+          try{bumpGuestPublishCount()}catch(e){}
+        }
+        // Merge into local feed caches when helpers exist.
+        try{
+          var mapped={
+            id:row.id,
+            user:row.username||payload.username,
+            title:row.title||payload.title,
+            desc:row.description||payload.description,
+            tags:row.tags||payload.tags,
+            image:row.image_url||payload.image_url,
+            images:[row.image_url||payload.image_url],
+            created:new Date(row.created_at||Date.now()).getTime(),
+            expires:row.expires_at?new Date(row.expires_at).getTime():0,
+            views:row.views||0,
+            likes:row.likes_count||0,
+            extensions:0,
+            extendAmount:payload.extend_amount||0,
+            extenders:[],
+            likedBy:[],
+            featuredUntil:0,
+            savesCount:0,
+            downloadsCount:0,
+            reactions:{}
+          };
+          if(typeof posts!=='undefined' && Array.isArray(posts)){
+            posts.unshift(mapped);
+          }
+          if(typeof allPosts!=='undefined' && Array.isArray(allPosts)){
+            allPosts.unshift(mapped);
+          }
+        }catch(eMap){}
+        toast('Published ✓');
+        try{
+          if(mins>0){
+            if(typeof setGlobalFeedMode==='function') setGlobalFeedMode('extended');
+            showPanel('feed');
+            try{if(typeof loadFeed==='function') loadFeed(true)}catch(e){}
+            try{if(typeof renderFeed==='function') renderFeed()}catch(e){}
+          }else{
+            showPanel('wall');
+            try{if(typeof loadNormalFeed==='function') loadNormalFeed(true)}catch(e){}
+          }
+        }catch(eNav){
+          showPanel('feed');
+        }
+        try{if(row&&row.id!=null&&typeof openDetail==='function') setTimeout(function(){openDetail(row.id)},400)}catch(e){}
+      }catch(e){
+        console.warn('pia publish',e);
+        toast((e&&e.message)||'Publish failed');
+      }finally{
+        piaState.busy=false;
+        if(pubBtn){pubBtn.disabled=false;pubBtn.textContent='PUBLICAR'}
+      }
+    }
+
+    function piaOnFileChange(ev){
+      var input=ev&&ev.target;
+      var file=input&&input.files&&input.files[0];
+      if(!file)return;
+      var type=String(file.type||'').toLowerCase();
+      var name=String(file.name||'').toLowerCase();
+      var okType=PUBLIC_IA_ALLOWED.test(type) || /\.(jpe?g|png|webp)$/i.test(name);
+      if(!okType){
+        toast('Use JPG, JPEG, PNG or WEBP');
+        try{input.value=''}catch(e){}
+        return;
+      }
+      if(file.size>PUBLIC_IA_MAX_BYTES){
+        toast('Photo too large (max 12 MB)');
+        try{input.value=''}catch(e){}
+        return;
+      }
+      piaRevokeUserUrl();
+      var url=URL.createObjectURL(file);
+      piaState.userObjectUrl=url;
+      var img=new Image();
+      img.onload=function(){
+        piaState.userImg=img;
+        var thumb=document.getElementById('pia-user-thumb');
+        if(thumb)thumb.src=url;
+        var wrap=document.getElementById('pia-upload-preview');
+        if(wrap)wrap.style.display='flex';
+        var meta=document.getElementById('pia-user-meta');
+        if(meta)meta.textContent=(img.naturalWidth||img.width)+'×'+(img.naturalHeight||img.height)+' · ready';
+        var gen=document.getElementById('btn-pia-generate');
+        if(gen)gen.disabled=false;
+        piaState.resultDataUrl='';
+      };
+      img.onerror=function(){
+        toast('Could not read that photo');
+        piaRevokeUserUrl();
+        piaState.userImg=null;
+      };
+      img.src=url;
+    }
+
+    function openPublicIaGenerador(){
+      showPanel('public-ia');
+      try{
+        setPanelRoute('public-ia',{path:'/public-ia',replace:true});
+      }catch(e){}
+      piaSetStep(piaState.resultDataUrl?'result':(piaState.userImg&&piaState.templateId?'upload':'template'));
+      piaFetchTemplates().then(function(){
+        piaRenderGallery();
+      }).catch(function(){
+        piaRenderGallery();
+      });
+    }
+    window.openPublicIaGenerador=openPublicIaGenerador;
+
+    function wirePublicIa(){
+      var back=document.getElementById('btn-public-ia-back');
+      if(back)back.onclick=function(){try{showPanel('explore')}catch(e){}};
+      var link=document.getElementById('btn-public-ia-share-link');
+      if(link)link.onclick=function(){
+        var url=location.origin+'/public-ia';
+        try{
+          if(navigator.clipboard&&navigator.clipboard.writeText){
+            navigator.clipboard.writeText(url).then(function(){toast('Link copied')}).catch(function(){toast(url)});
+          }else toast(url);
+        }catch(e){toast(url)}
+      };
+      var toUp=document.getElementById('btn-pia-to-upload');
+      if(toUp)toUp.onclick=function(){
+        if(!piaState.templateId){toast('Choose a template');return}
+        piaSetStep('upload');
+      };
+      var backTpl=document.getElementById('btn-pia-back-tpl');
+      if(backTpl)backTpl.onclick=function(){piaSetStep('template')};
+      var file=document.getElementById('pia-file');
+      if(file)file.onchange=piaOnFileChange;
+      var change=document.getElementById('btn-pia-change-photo');
+      if(change)change.onclick=function(){
+        var f=document.getElementById('pia-file');
+        if(f) f.click();
+      };
+      var gen=document.getElementById('btn-pia-generate');
+      if(gen)gen.onclick=function(){piaGenerate()};
+      var dl=document.getElementById('btn-pia-download');
+      if(dl)dl.onclick=function(){piaDownload()};
+      var pub=document.getElementById('btn-pia-publish');
+      if(pub)pub.onclick=function(){piaPublish()};
+      var re=document.getElementById('btn-pia-reedit');
+      if(re)re.onclick=function(){
+        piaState.resultDataUrl='';
+        piaSetStep(piaState.userImg?'upload':'template');
+      };
+      var ex=document.getElementById('btn-explore-public-ia');
+      if(ex&&!ex.__rsTapSafe)ex.onclick=function(){openPublicIaGenerador()};
+    }
+    window.wirePublicIa=wirePublicIa;
+
     function isIdCardPost(p){
       if(!p)return false;
       var tags=p.tags||[];

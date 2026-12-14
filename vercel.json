@@ -131,6 +131,15 @@
       ]
     },
     {
+      "source": "/assets/public-ia/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/api/access-health",
       "headers": [
         {
@@ -1898,6 +1907,64 @@
       ]
     },
     {
+      "source": "/public-ia",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate, max-age=0"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Cloudflare-CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Surrogate-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Pragma",
+          "value": "no-cache"
+        },
+        {
+          "key": "Clear-Site-Data",
+          "value": "\"cache\""
+        }
+      ]
+    },
+    {
+      "source": "/public-ia/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate, max-age=0"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Cloudflare-CDN-Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Surrogate-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Pragma",
+          "value": "no-cache"
+        },
+        {
+          "key": "Clear-Site-Data",
+          "value": "\"cache\""
+        }
+      ]
+    },
+    {
       "source": "/tasks",
       "headers": [
         {
@@ -2439,6 +2506,22 @@
     },
     {
       "source": "/pea/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/public-ia",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/public-ia/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/publicia",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/publicia/",
       "destination": "/index.html"
     },
     {

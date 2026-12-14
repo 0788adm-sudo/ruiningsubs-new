@@ -15,7 +15,7 @@
   <link rel="shortcut icon" href="/favicon.ico"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612131920"/>
+  <meta name="rs-app-build" content="202612140330"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -64,7 +64,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612131920';
+  window.__RS_APP_BUILD='202612140330';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -610,7 +610,7 @@
     }
     @media(min-width:900px){
       #panel-detail{max-width:720px;margin-left:auto;margin-right:auto}
-      #panel-compose,#panel-coins,#panel-print-dirty,#panel-messages{max-width:720px;margin-left:auto;margin-right:auto}
+      #panel-compose,#panel-coins,#panel-print-dirty,#panel-messages,#panel-public-ia{max-width:720px;margin-left:auto;margin-right:auto}
     }
     .banner{background:#0a0a0c;border:1px solid #1c1c24;border-radius:18px;padding:22px 16px 16px;text-align:center;margin:0 0 14px}
     .banner .num{font-size:2rem;font-weight:800;color:var(--orange)}
@@ -1292,6 +1292,73 @@
     .nf-cat-badge.cat-task{background:linear-gradient(135deg,#f5c518,#ff6a00)}
     .nf-cat-badge.cat-video{background:#fbbf24}
     .nf-cat-badge.cat-print{background:#fb7185}
+    .nf-cat-badge.cat-public-ia{background:linear-gradient(135deg,#ff7a00,#ff2d55);color:#fff;letter-spacing:.4px}
+    /* Public IA Generador */
+    .public-ia-badge{
+      display:inline-block;margin-left:6px;font-size:10px;font-weight:800;letter-spacing:.45px;
+      color:#fff;background:linear-gradient(135deg,#ff7a00,#ff4d00);border:1px solid rgba(255,122,0,.55);
+      border-radius:999px;padding:3px 9px;cursor:pointer;min-height:26px;vertical-align:middle;line-height:1.4;
+      max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+      touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+      box-shadow:0 0 10px rgba(255,122,0,.28);
+    }
+    .post-h-end .public-ia-badge,.nf-head-end .public-ia-badge{margin-left:0}
+    .post-compact .post-h-end .public-ia-badge,
+    #explore-normal-posts .nf-head-end .public-ia-badge,
+    #normal-feed-posts .nf-head-end .public-ia-badge{
+      font-size:8px;padding:2px 6px;min-height:20px;letter-spacing:.3px;
+    }
+    #panel-public-ia{padding-bottom:96px}
+    #panel-public-ia .pia-steps{
+      display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap
+    }
+    #panel-public-ia .pia-step-pill{
+      flex:1;min-width:88px;text-align:center;padding:8px 6px;border-radius:12px;
+      border:1px solid var(--border);background:var(--elev);color:var(--muted);
+      font-size:11px;font-weight:800;letter-spacing:.2px
+    }
+    #panel-public-ia .pia-step-pill.on{
+      color:#fff;border-color:rgba(255,122,0,.55);background:linear-gradient(135deg,rgba(255,122,0,.28),rgba(255,77,0,.18))
+    }
+    #panel-public-ia .pia-step-pill.done{color:#ffd8b0;border-color:rgba(255,122,0,.35)}
+    #panel-public-ia .pia-gallery{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px
+    }
+    @media(min-width:720px){
+      #panel-public-ia .pia-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+    }
+    #panel-public-ia .pia-tpl{
+      position:relative;border-radius:14px;overflow:hidden;border:2px solid transparent;
+      background:#111;cursor:pointer;aspect-ratio:3/4;touch-action:manipulation
+    }
+    #panel-public-ia .pia-tpl img{width:100%;height:100%;object-fit:cover;display:block}
+    #panel-public-ia .pia-tpl.on{border-color:#ff7a00;box-shadow:0 0 0 1px rgba(255,122,0,.35),0 0 18px rgba(255,122,0,.25)}
+    #panel-public-ia .pia-tpl .pia-tpl-name{
+      position:absolute;left:0;right:0;bottom:0;padding:8px 8px 7px;
+      background:linear-gradient(transparent,rgba(0,0,0,.82));font-size:11px;font-weight:800
+    }
+    #panel-public-ia .pia-preview-wrap{
+      border-radius:16px;overflow:hidden;border:1px solid var(--border);background:#0a0a0a;margin:0 0 12px
+    }
+    #panel-public-ia .pia-preview-wrap img,
+    #panel-public-ia .pia-preview-wrap canvas{
+      width:100%;display:block;max-height:70vh;object-fit:contain;background:#0a0a0a
+    }
+    #panel-public-ia .pia-progress{
+      display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;
+      border:1px solid rgba(255,122,0,.35);background:rgba(255,122,0,.08);
+      font-size:13px;font-weight:700;color:#ffd8b0
+    }
+    #panel-public-ia .pia-progress.on{display:block}
+    #panel-public-ia .pia-actions{display:grid;gap:8px;margin-top:8px}
+    #panel-public-ia .pia-actions .btn{min-height:48px;font-weight:900;width:100%}
+    #panel-public-ia .pia-upload-row{
+      display:flex;gap:10px;align-items:center;margin:0 0 12px;padding:12px;
+      border-radius:14px;border:1px dashed var(--border);background:var(--elev)
+    }
+    #panel-public-ia .pia-upload-thumb{
+      width:72px;height:96px;border-radius:10px;object-fit:cover;background:#111;flex-shrink:0;border:1px solid var(--border)
+    }
     /* Shared Wall / Feed / Extend / Detail game identity button */
     .game-origin-badge{
       display:inline-block;margin-left:6px;font-size:10px;font-weight:650;letter-spacing:.3px;
@@ -5514,6 +5581,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
             <button class="btn btn-secondary" type="button" id="btn-explore-open-map" onclick="openExposureMap()" style="width:100%;margin-top:10px;min-height:44px;font-weight:800">Open Map · Directory</button>
           </div>
           <div class="explore-tools-grid">
+            <div class="tasks-entry explore-tool-card" id="btn-explore-public-ia" role="button" style="grid-column:1/-1;background:linear-gradient(135deg,rgba(255,122,0,.16),rgba(255,45,85,.1));border:1px solid rgba(255,122,0,.4)">
+              <span class="entry-ico" style="color:#ff7a00;border-color:rgba(255,122,0,.55);box-shadow:0 0 16px rgba(255,122,0,.35)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.8L18.5 9.5l-4.9 1.7L12 16l-1.6-4.8L5.5 9.5l4.9-1.7L12 3z"/><path d="M18 14l.8 2.4L21 17.2l-2.2.8L18 20.5l-.8-2.5L15 17.2l2.2-.8L18 14z"/><path d="M5.5 15.5l.7 2L8.5 18l-1.9.6-.6 2-.7-2L3.5 18l1.9-.5.1-2z"/></svg></span>
+              <div class="entry-body"><strong>Public IA Generador</strong><div style="font-size:11px;color:var(--muted);font-weight:600;margin-top:2px">Template + your photo · publish to feed</div></div>
+            </div>
             <div class="tasks-entry explore-tool-card" id="btn-explore-idcard" role="button">
               <span class="entry-ico idcard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.2"/><path d="M14 10.5h4M14 13.5h3"/><path d="M5 17h14"/></svg></span>
               <div class="entry-body"><strong>ID Generator</strong></div>
@@ -6447,6 +6518,56 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       </div>
 
             
+      <div id="panel-public-ia" class="panel">
+        <div class="panel-h">
+          <button class="back" id="btn-public-ia-back" type="button">←</button>
+          <h2>Public IA Generador</h2>
+          <button class="btn btn-ghost btn-sm" type="button" id="btn-public-ia-share-link">Share</button>
+        </div>
+        <p style="color:var(--muted);font-size:13px;line-height:1.45;margin:0 0 12px">Pick a street template, upload your photo into the green slot (3:4 crop), then download or publish to the feed with a permanent <b style="color:#ff7a00">www.ruinexpose.com</b> watermark.</p>
+        <div class="pia-steps" aria-label="Steps">
+          <div class="pia-step-pill on" id="pia-pill-1">1 · Template</div>
+          <div class="pia-step-pill" id="pia-pill-2">2 · Photo</div>
+          <div class="pia-step-pill" id="pia-pill-3">3 · Result</div>
+        </div>
+
+        <div id="pia-step-template">
+          <div style="font-weight:800;margin:0 0 8px">Choose a template</div>
+          <div id="pia-gallery" class="pia-gallery"><div style="color:var(--muted);font-size:13px;grid-column:1/-1">Loading templates…</div></div>
+          <button class="btn btn-primary" type="button" id="btn-pia-to-upload" style="width:100%;min-height:48px;font-weight:900" disabled>Continue · Upload photo</button>
+        </div>
+
+        <div id="pia-step-upload" style="display:none">
+          <div style="font-weight:800;margin:0 0 8px">Upload your photo</div>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px">JPG, JPEG, PNG or WEBP · max 12 MB. Cropped to 3:4 to fill the green space without stretching.</p>
+          <div class="form-group"><label>Your photograph</label><input type="file" id="pia-file" accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp"/></div>
+          <div class="pia-upload-row" id="pia-upload-preview" style="display:none">
+            <img class="pia-upload-thumb" id="pia-user-thumb" alt="Your photo preview"/>
+            <div style="min-width:0;flex:1">
+              <div style="font-weight:800;font-size:13px" id="pia-user-meta">Ready</div>
+              <button class="btn btn-ghost btn-sm" type="button" id="btn-pia-change-photo" style="margin-top:6px">Change photo</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:10px">
+            <button class="btn btn-secondary" type="button" id="btn-pia-back-tpl" style="flex:1;min-height:48px;font-weight:800">← Templates</button>
+            <button class="btn btn-primary" type="button" id="btn-pia-generate" style="flex:1.4;min-height:48px;font-weight:900" disabled>GENERAR IMAGEN</button>
+          </div>
+          <div class="pia-progress" id="pia-progress" role="status" aria-live="polite">Generating…</div>
+        </div>
+
+        <div id="pia-step-result" style="display:none">
+          <div style="font-weight:800;margin:0 0 8px">Your composition</div>
+          <div class="pia-preview-wrap"><img id="pia-result-img" alt="Generated Public IA composition"/></div>
+          <label class="consent-box"><input type="checkbox" class="consent-check" id="consent-public-ia"/><span>I confirm I have the right to use this photograph. No impersonation and no non-consensual intimate imagery.</span></label>
+          <div class="pia-actions">
+            <button class="btn btn-secondary" type="button" id="btn-pia-download">DESCARGAR</button>
+            <button class="btn btn-primary" type="button" id="btn-pia-publish">PUBLICAR</button>
+            <button class="btn btn-ghost" type="button" id="btn-pia-reedit">VOLVER A EDITAR</button>
+          </div>
+          <p style="font-size:11px;color:var(--muted);margin:10px 0 0;line-height:1.4;text-align:center">Publishes to the timed feed with a <b style="color:#ff7a00">PUBLIC IA</b> badge. Existing report &amp; removal tools still apply.</p>
+        </div>
+      </div>
+
       <div id="panel-idcard" class="panel">
         <div class="panel-h"><button class="back" id="btn-idcard-back" type="button">←</button><h2>ID Card</h2><span></span></div>
         <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -7117,7 +7238,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612131920';
+    window.__RS_APP_BUILD='202612140330';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -7172,8 +7293,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612131920';
-    var CHUNKS=["/dice-modes.js", "/app.202612131920.p0.js", "/app.202612131920.p1.js", "/app.202612131920.p2.js", "/app.202612131920.p3.js", "/app.202612131920.p4.js", "/app.202612131920.p5.js", "/app.202612131920.p6.js", "/app.202612131920.p7.js", "/app.202612131920.p8.js"];
+    var BUILD='202612140330';
+    var CHUNKS=["/dice-modes.js", "/app.202612140330.p0.js", "/app.202612140330.p1.js", "/app.202612140330.p2.js", "/app.202612140330.p3.js", "/app.202612140330.p4.js", "/app.202612140330.p5.js", "/app.202612140330.p6.js", "/app.202612140330.p7.js", "/app.202612140330.p8.js"];
 
     function paintEntered(){
       try{
@@ -7567,6 +7688,10 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     <button type="button" class="sm-item" data-sm="print">
       <span class="entry-ico print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
       <div><strong>Get Printed</strong><span class="sub">$40 cash or 350 Coins</span></div>
+    </button>
+    <button type="button" class="sm-item" data-sm="public-ia">
+      <span class="entry-ico" style="color:#ff7a00;border-color:rgba(255,122,0,.55);box-shadow:0 0 16px rgba(255,122,0,.35)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.8L18.5 9.5l-4.9 1.7L12 16l-1.6-4.8L5.5 9.5l4.9-1.7L12 3z"/><path d="M18 14l.8 2.4L21 17.2l-2.2.8L18 20.5l-.8-2.5L15 17.2l2.2-.8L18 14z"/></svg></span>
+      <div><strong>Public IA Generador</strong><span class="sub">Template + your photo · feed</span></div>
     </button>
     <button type="button" class="sm-item" data-sm="idcard">
       <span class="entry-ico idcard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.2"/><path d="M14 10.5h4M14 13.5h3"/><path d="M5 17h14"/></svg></span>
