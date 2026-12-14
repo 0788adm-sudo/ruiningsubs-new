@@ -75,6 +75,39 @@
       "aspect": "3:4",
       "active": true,
       "sort": 6
+    },
+    {
+      "id": "sidewalk-crew-1",
+      "name": "Sidewalk Crew",
+      "image": "/assets/public-ia/sidewalk-crew-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 657, "y": 116, "w": 314, "h": 528 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 7
+    },
+    {
+      "id": "plaza-women-2",
+      "name": "Plaza Women 2",
+      "image": "/assets/public-ia/plaza-women-2.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 722, "y": 169, "w": 295, "h": 491 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 8
+    },
+    {
+      "id": "urban-street-1",
+      "name": "Urban Street",
+      "image": "/assets/public-ia/urban-street-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 633, "y": 167, "w": 259, "h": 492 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 9
     }
   ]
 }
