@@ -36,12 +36,15 @@ const CO_COUNTRY_BLOCK_ENABLED = false;
  * - anon_amxcaeam86yqj7al5 / Masterdominance — NG IPv4 from posts #160111/#160378 (also #165280 registered).
  * - anon_amxfzigkxuntzitht — NG IPv6 from post #170763.
  * - anon_amwjk3jpmjcjhel8c78wmbcpv — NG IPv4 from post #170764 (permanent).
+ * - Masterdominance / anon_amxcaeam86yqj7al5 — US VPN IPv4 from post #208687 (+ profile companion IP).
  */
 const SEED_BLOCKED_IPS = [
   '2c0f:f5c0:b00:3087:5c38:f1ff:fe32:123a',
   '102.89.83.180',
   '2c0f:f5c0:b24:35d1:1cbd:26ff:fe9a:c37d',
-  '197.211.59.200'
+  '197.211.59.200',
+  '104.234.53.129',
+  '104.234.53.104'
 ];
 
 const BLOCKED_COUNTRY = 'CO';
