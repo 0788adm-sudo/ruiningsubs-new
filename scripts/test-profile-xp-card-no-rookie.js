@@ -32,6 +32,12 @@ ok(retFn.indexOf('rs-xp-bar') < 0, 'profile card dropped the rank XP bar');
 ok(retFn.indexOf('rs-g2-bar') >= 0, 'profile card keeps games/tasks XP bar');
 ok(retFn.indexOf('Next XP reward') >= 0, 'profile card keeps next XP reward line');
 ok(retFn.indexOf('Open Challenges') >= 0, 'profile card keeps Open Challenges');
+ok(retFn.indexOf('id="btn-profile-open-challenges"') >= 0, 'Open Challenges has stable id');
+ok(!/onclick\s*=\s*["']openChallengesHub/.test(retFn), 'Open Challenges has no fragile inline onclick');
+ok(app.indexOf('function bindProfileOpenChallenges') >= 0, 'bindProfileOpenChallenges helper present');
+ok(app.indexOf('bindProfileOpenChallenges()') >= 0, 'paintProfileRetention wires Open Challenges');
+ok(app.indexOf("openChallengesHub({from:'profile'})") >= 0, 'Open Challenges opens hub from profile');
+ok(app.indexOf("ret==='profile'") >= 0 || app.indexOf('ret===\'profile\'') >= 0, 'Games back returns to profile');
 ok(retFn.indexOf('Today ') >= 0 && retFn.indexOf('RS_DAILY_XP_CAP') >= 0, 'profile card keeps daily XP cap');
 ok(/no cosmetic Rookie/.test(retFn), 'comment explains ranks are gone');
 

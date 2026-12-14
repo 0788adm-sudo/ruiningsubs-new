@@ -1,6 +1,6 @@
 {
-  "build": "202612140530",
+  "build": "202612140534",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Remove Rookie rank from profile; keep games/tasks XP bar"
+  "note": "Fix profile Open Challenges tap → Games hub / Daily XP Tasks"
 }
