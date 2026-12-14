@@ -11,6 +11,17 @@
   },
   "templates": [
     {
+      "id": "alley-crew-1",
+      "name": "Alley Crew",
+      "image": "/assets/public-ia/alley-crew-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 606, "y": 69, "w": 358, "h": 605 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 1
+    },
+    {
       "id": "club-night-1",
       "name": "Club Night",
       "image": "/assets/public-ia/club-night-1.jpg",
@@ -19,7 +30,18 @@
       "slot": { "x": 611, "y": 201, "w": 276, "h": 474 },
       "aspect": "3:4",
       "active": true,
-      "sort": 1
+      "sort": 2
+    },
+    {
+      "id": "gym-crew-1",
+      "name": "Gym Crew",
+      "image": "/assets/public-ia/gym-crew-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 686, "y": 141, "w": 334, "h": 517 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 3
     },
     {
       "id": "rooftop-crew-1",
@@ -30,7 +52,18 @@
       "slot": { "x": 428, "y": 571, "w": 308, "h": 452 },
       "aspect": "3:4",
       "active": true,
-      "sort": 2
+      "sort": 4
+    },
+    {
+      "id": "court-crew-1",
+      "name": "Court Crew",
+      "image": "/assets/public-ia/court-crew-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 557, "y": 440, "w": 350, "h": 480 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 5
     },
     {
       "id": "night-street-girls-1",
@@ -41,7 +74,18 @@
       "slot": { "x": 470, "y": 581, "w": 349, "h": 482 },
       "aspect": "3:4",
       "active": true,
-      "sort": 3
+      "sort": 6
+    },
+    {
+      "id": "plaza-crew-1",
+      "name": "Plaza Crew",
+      "image": "/assets/public-ia/plaza-crew-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 470, "y": 376, "w": 396, "h": 541 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 7
     },
     {
       "id": "street-crowd-1",
@@ -52,7 +96,7 @@
       "slot": { "x": 664, "y": 438, "w": 164, "h": 278 },
       "aspect": "3:4",
       "active": true,
-      "sort": 4
+      "sort": 8
     },
     {
       "id": "night-guys-point-1",
@@ -63,7 +107,7 @@
       "slot": { "x": 425, "y": 589, "w": 317, "h": 417 },
       "aspect": "3:4",
       "active": true,
-      "sort": 5
+      "sort": 9
     },
     {
       "id": "street-friends-1",
@@ -74,7 +118,7 @@
       "slot": { "x": 650, "y": 459, "w": 170, "h": 287 },
       "aspect": "3:4",
       "active": true,
-      "sort": 6
+      "sort": 10
     },
     {
       "id": "rooftop-girls-1",
@@ -85,7 +129,7 @@
       "slot": { "x": 431, "y": 619, "w": 285, "h": 373 },
       "aspect": "3:4",
       "active": true,
-      "sort": 7
+      "sort": 11
     },
     {
       "id": "plaza-women-1",
@@ -96,7 +140,7 @@
       "slot": { "x": 492, "y": 335, "w": 130, "h": 282 },
       "aspect": "3:4",
       "active": true,
-      "sort": 8
+      "sort": 12
     },
     {
       "id": "club-entrance-1",
@@ -107,7 +151,7 @@
       "slot": { "x": 280, "y": 610, "w": 403, "h": 514 },
       "aspect": "3:4",
       "active": true,
-      "sort": 9
+      "sort": 13
     },
     {
       "id": "sidewalk-group-1",
@@ -118,7 +162,7 @@
       "slot": { "x": 748, "y": 341, "w": 212, "h": 316 },
       "aspect": "3:4",
       "active": true,
-      "sort": 10
+      "sort": 14
     },
     {
       "id": "disco-party-1",
@@ -129,7 +173,7 @@
       "slot": { "x": 357, "y": 673, "w": 453, "h": 544 },
       "aspect": "3:4",
       "active": true,
-      "sort": 11
+      "sort": 15
     },
     {
       "id": "papeleria-group-1",
@@ -140,7 +184,7 @@
       "slot": { "x": 703, "y": 237, "w": 257, "h": 407 },
       "aspect": "3:4",
       "active": true,
-      "sort": 12
+      "sort": 16
     },
     {
       "id": "club-guys-1",
@@ -151,7 +195,7 @@
       "slot": { "x": 367, "y": 596, "w": 388, "h": 535 },
       "aspect": "3:4",
       "active": true,
-      "sort": 13
+      "sort": 17
     },
     {
       "id": "trees-group-1",
@@ -162,7 +206,7 @@
       "slot": { "x": 730, "y": 218, "w": 276, "h": 446 },
       "aspect": "3:4",
       "active": true,
-      "sort": 14
+      "sort": 18
     },
     {
       "id": "lounge-women-1",
@@ -173,7 +217,7 @@
       "slot": { "x": 547, "y": 215, "w": 296, "h": 468 },
       "aspect": "3:4",
       "active": true,
-      "sort": 15
+      "sort": 19
     },
     {
       "id": "sidewalk-crew-1",
@@ -184,7 +228,7 @@
       "slot": { "x": 657, "y": 116, "w": 314, "h": 528 },
       "aspect": "3:4",
       "active": true,
-      "sort": 16
+      "sort": 20
     },
     {
       "id": "plaza-women-2",
@@ -195,7 +239,7 @@
       "slot": { "x": 722, "y": 169, "w": 295, "h": 491 },
       "aspect": "3:4",
       "active": true,
-      "sort": 17
+      "sort": 21
     },
     {
       "id": "urban-street-1",
@@ -206,7 +250,7 @@
       "slot": { "x": 633, "y": 167, "w": 259, "h": 492 },
       "aspect": "3:4",
       "active": true,
-      "sort": 18
+      "sort": 22
     }
   ]
 }
