@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612140330 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140330';
+/* Ruinexpose app bundle build 202612140400 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140400';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -13182,7 +13182,7 @@ window.redeemGames2Reward=redeemGames2Reward;
           ret=String((window.__pendingGamePublish&&window.__pendingGamePublish.game)||'');
         }catch(e){}
       }
-      var show=!!ret && (ret==='roulette'||ret==='dice'||ret==='tic_tac_toe'||ret==='challenges');
+      var show=!!ret && (ret==='roulette'||ret==='dice'||ret==='tic_tac_toe'||ret==='challenges'||ret==='public-ia'||ret==='publicia');
       btn.style.display=show?'inline-flex':'none';
       if(spacer) spacer.style.display=show?'inline-block':'none';
       if(show && !btn.__rsBackBound){
@@ -13203,6 +13203,10 @@ window.redeemGames2Reward=redeemGames2Reward;
           restorePendingGameComposer();
           ret=String((window.__pendingGamePublish&&window.__pendingGamePublish.game)||'');
         }catch(e){}
+      }
+      if(ret==='public-ia'||ret==='publicia'||ret==='public_ia'){
+        try{openPublicIaGenerador()}catch(e){showPanel('public-ia')}
+        return;
       }
       if(ret==='roulette'){
         returnToRoulette();
@@ -38751,163 +38755,67 @@ async function onIdFace(e){
       }catch(e){}
     }
 
-    async function piaPublish(){
+    function piaOpenPublishComposer(){
       if(!piaState.resultDataUrl){toast('Generate an image first');return}
       if(typeof requireConsent==='function' && !requireConsent('consent-public-ia')) return;
-      if(piaState.busy){toast('Already publishing…');return}
-      if(!currentUser||!currentUser.name){
-        try{if(typeof ensureAnonIdentity==='function') await ensureAnonIdentity(false)}catch(e){}
-        if(!currentUser||!currentUser.name){
-          var aid='';
-          try{aid=getAnonSessionId()}catch(e){aid='a'+Date.now().toString(36)}
-          currentUser={name:'anon_'+aid,role:'guest',account_type:'anonymous',anonymous_user_id:aid};
-          try{localStorage.setItem('rs_uid',currentUser.name);localStorage.setItem('rs_role','guest')}catch(e){}
-        }
-      }
-      if(typeof isGuestUser==='function' && isGuestUser()){
-        var used=(typeof getGuestPublishCount==='function')?getGuestPublishCount():0;
-        if(used>=(GUEST_DAILY_PUBLISH_LIMIT||1)){
-          toast('Anonymous limit: 1 public post per day. Register for unlimited.');
-          return;
-        }
-      }
-      piaState.busy=true;
-      var pubBtn=document.getElementById('btn-pia-publish');
-      if(pubBtn){pubBtn.disabled=true;pubBtn.textContent='Publishing…'}
+      // Same pattern as ID → New Exposure: open the real publish panel so the user
+      // can edit title, initial duration, and extend amount before posting.
+      var src=piaState.resultDataUrl;
+      var tpl=piaSelectedTemplate();
+      var defaultTitle='Public IA';
+      var defaultDesc=(tpl&&tpl.name)?('Public IA · '+tpl.name):'Public IA composition';
+      window.__pendingPublicIaPublish={
+        templateId:piaState.templateId||null,
+        at:Date.now()
+      };
+      window.__pendingComposerPrefill={
+        title:defaultTitle,
+        desc:defaultDesc,
+        tags:'public_ia, generated_public_ia',
+        note:'<b style="color:#ff7a00">PUBLIC IA</b> — Edit the title, choose how long it stays up and the extend amount, then Publish. Appears in <b>Feed → Extend</b> while the timer runs (not in Wall / All Posts, which are permanent).',
+        btn:'Publish Public IA'
+      };
+      try{localStorage.setItem('rs_pending_composer_prefill', JSON.stringify(window.__pendingComposerPrefill))}catch(e){}
+      photos=[src];
+      try{renderPhotoPreviews()}catch(e){}
+      try{setExposurePostMode()}catch(e){}
+      // setExposurePostMode clears composerReturn unless a game is pending — re-apply after.
       try{
-        var src=piaState.resultDataUrl;
-        try{
-          if(typeof compressDataUrl==='function' && String(src).indexOf('data:')===0 && String(src).length>350000){
-            toast('Compressing…');
-            src=await compressDataUrl(src,1100,220000,0.72);
-          }
-        }catch(e){}
-        var uploaded=[];
-        try{uploaded=await uploadPostPhotos([src])}catch(e){console.warn('pia upload',e);uploaded=[src]}
-        if(!uploaded||!uploaded.length) uploaded=[src];
-        var mins=Number(PUBLIC_IA_DURATION_MIN);
-        if(!isFinite(mins)||mins<0) mins=1440;
-        var expiresAt=null;
-        var extendAmt=0;
-        if(mins>0){
-          expiresAt=new Date(Date.now()+mins*60*1000).toISOString();
-          extendAmt=mins;
+        window.__composerReturn='public-ia';
+        localStorage.setItem('rs_composer_return','public-ia');
+      }catch(e){}
+      try{
+        var titleEl=document.getElementById('new-title');
+        if(titleEl) titleEl.value=defaultTitle;
+        var descEl=document.getElementById('new-desc');
+        if(descEl) descEl.value=defaultDesc;
+        var tagsEl=document.getElementById('new-tags');
+        if(tagsEl) tagsEl.value='public_ia, generated_public_ia';
+        var note=document.getElementById('profile-post-note');
+        if(note){
+          note.style.display='block';
+          note.innerHTML=window.__pendingComposerPrefill.note;
         }
-        var tpl=piaSelectedTemplate();
-        var tags=['public_ia','generated_public_ia','normal_feed'];
-        if(mins>0) tags.push('ext_'+mins);
-        var title='Public IA';
-        var description=(tpl&&tpl.name)?('Public IA · '+tpl.name):'Public IA composition';
-        var payload={
-          username:currentUser.name,
-          title:title,
-          description:description,
-          tags:tags,
-          image_url:uploaded[0],
-          expires_at:expiresAt,
-          extend_amount:extendAmt,
-          views:0,likes_count:0,extensions_count:0
-        };
-        toast('Publishing to feed…');
-        var cfShare=null;
-        try{
-          cfShare=await createCfPost({
-            username:payload.username,
-            title:payload.title,
-            description:payload.description,
-            tags:payload.tags,
-            media_url:payload.image_url,
-            thumb_url:payload.image_url,
-            media_type:'image',
-            expires_at:payload.expires_at,
-            feed: mins>0 ? 'extend' : 'wall',
-            extend_amount:payload.extend_amount
-          });
-        }catch(e){console.warn('pia cf',e);cfShare=null}
-        var row=(cfShare&&(cfShare.post||cfShare.data))||null;
-        if(!row && cfShare && cfShare.id!=null) row=cfShare;
-        if(!row || row.id==null){
-          // Direct Supabase fallback if CF returned no id.
-          if(typeof sb!=='undefined' && sb){
-            var ins={
-              username:payload.username,
-              title:payload.title,
-              description:payload.description,
-              tags:payload.tags,
-              image_url:payload.image_url,
-              expires_at:payload.expires_at,
-              extend_amount:payload.extend_amount
-            };
-            try{
-              var uidIns=typeof getPermanentAccountId==='function'?getPermanentAccountId():'';
-              if(uidIns) ins.user_id=uidIns;
-            }catch(e){}
-            var sbRes=await sb.from('posts').insert(ins).select('*').single();
-            if(sbRes&&!sbRes.error&&sbRes.data) row=sbRes.data;
-          }
-        }
-        if(!row || row.id==null){
-          toast('Could not publish — try again');
-          return;
-        }
-        if(!row.image_url) row.image_url=row.media_url||payload.image_url;
-        if(!row.tags) row.tags=payload.tags;
-        try{await piaRecordGeneration(row.id, row.image_url||payload.image_url)}catch(e){}
-        if(typeof isGuestUser==='function' && isGuestUser()){
-          try{bumpGuestPublishCount()}catch(e){}
-        }
-        // Merge into local feed caches when helpers exist.
-        try{
-          var mapped={
-            id:row.id,
-            user:row.username||payload.username,
-            title:row.title||payload.title,
-            desc:row.description||payload.description,
-            tags:row.tags||payload.tags,
-            image:row.image_url||payload.image_url,
-            images:[row.image_url||payload.image_url],
-            created:new Date(row.created_at||Date.now()).getTime(),
-            expires:row.expires_at?new Date(row.expires_at).getTime():0,
-            views:row.views||0,
-            likes:row.likes_count||0,
-            extensions:0,
-            extendAmount:payload.extend_amount||0,
-            extenders:[],
-            likedBy:[],
-            featuredUntil:0,
-            savesCount:0,
-            downloadsCount:0,
-            reactions:{}
-          };
-          if(typeof posts!=='undefined' && Array.isArray(posts)){
-            posts.unshift(mapped);
-          }
-          if(typeof allPosts!=='undefined' && Array.isArray(allPosts)){
-            allPosts.unshift(mapped);
-          }
-        }catch(eMap){}
-        toast('Published ✓');
-        try{
-          if(mins>0){
-            if(typeof setGlobalFeedMode==='function') setGlobalFeedMode('extended');
-            showPanel('feed');
-            try{if(typeof loadFeed==='function') loadFeed(true)}catch(e){}
-            try{if(typeof renderFeed==='function') renderFeed()}catch(e){}
-          }else{
-            showPanel('wall');
-            try{if(typeof loadNormalFeed==='function') loadNormalFeed(true)}catch(e){}
-          }
-        }catch(eNav){
-          showPanel('feed');
-        }
-        try{if(row&&row.id!=null&&typeof openDetail==='function') setTimeout(function(){openDetail(row.id)},400)}catch(e){}
-      }catch(e){
-        console.warn('pia publish',e);
-        toast((e&&e.message)||'Publish failed');
-      }finally{
-        piaState.busy=false;
-        if(pubBtn){pubBtn.disabled=false;pubBtn.textContent='PUBLICAR'}
-      }
+        var btn=document.getElementById('btn-publish');
+        if(btn) btn.textContent='Publish Public IA';
+        var panelTitle=document.getElementById('post-panel-title');
+        if(panelTitle) panelTitle.textContent='Publish Public IA';
+      }catch(e){}
+      try{applyPendingComposerPrefill()}catch(e){}
+      showPanel('post');
+      try{updatePostPanelBackBtn()}catch(e){}
+      try{setPanelRoute('post',{path:'/new',replace:false})}catch(e){}
+      toast('Choose title + duration, then Publish — appears in Feed → Extend');
+      try{
+        setTimeout(function(){
+          var el=document.getElementById('new-title');
+          if(el){el.focus();try{el.select()}catch(e2){}}
+        },280);
+      }catch(e){}
+    }
+    // Keep old name as alias so any leftover onclick/wiring still opens the composer.
+    async function piaPublish(){
+      piaOpenPublishComposer();
     }
 
     function piaOnFileChange(ev){
@@ -38996,7 +38904,8 @@ async function onIdFace(e){
       var dl=document.getElementById('btn-pia-download');
       if(dl)dl.onclick=function(){piaDownload()};
       var pub=document.getElementById('btn-pia-publish');
-      if(pub)pub.onclick=function(){piaPublish()};
+      if(pub)pub.onclick=function(){piaOpenPublishComposer()};
+      window.piaOpenPublishComposer=piaOpenPublishComposer;
       var re=document.getElementById('btn-pia-reedit');
       if(re)re.onclick=function(){
         piaState.resultDataUrl='';
@@ -39203,8 +39112,8 @@ async function onIdFace(e){
       window.__profilePostMode=false;
       window.__fromNormalFeed=false;
       window.__wallComposer=false;
-      // Leaving game-proof mode — hide game back arrow unless a pending game publish remains.
-      if(!(window.__pendingGamePublish||window.__activeGameTaskId||window.__gameTimedPublish)){
+      // Leaving game-proof mode — hide game back arrow unless a pending game / Public IA publish remains.
+      if(!(window.__pendingGamePublish||window.__activeGameTaskId||window.__gameTimedPublish||window.__pendingPublicIaPublish)){
         try{window.__composerReturn=null;localStorage.removeItem('rs_composer_return')}catch(e){}
         try{window.__gameTimedPublish=false}catch(e2){}
       }
@@ -39381,6 +39290,15 @@ async function onIdFace(e){
         // Timed game proofs always get Feed expiry (even with video). Permanent Wall/GoonTok videos stay null.
         var useTimedExpiry=!!isGameTimedPub || !(profileMode || hasUploadedVideo);
         var pubTags=(function(){var g=selectedGender||'man';var base=profileMode?(tags.concat(['profile_gallery','normal_feed'])):((tags.length?tags.slice():['exposed']));if(!profileMode){base=base.filter(function(x){return String(x).indexOf('gender_')!==0 && String(x).indexOf('ext_')!==0 && String(x).indexOf('album:')!==0 && String(x).indexOf('del:')!==0});base.push('gender_'+g);if(base.indexOf(g)<0)base.push(g);base.push('ext_'+(selectedExtendAmount||1440));if(isGameTimedPub&&base.indexOf('normal_feed')<0)base.push('normal_feed');if(isGameTimedPub&&typeof GAME_EXTEND_FEED_TAG==='string'&&GAME_EXTEND_FEED_TAG&&base.indexOf(GAME_EXTEND_FEED_TAG)<0)base.push(GAME_EXTEND_FEED_TAG);}if(albumTag)base.push(albumTag);base=withDeletionTierTag(base,delTier);try{var acct=(typeof isAnonymousAccount==='function'&&isAnonymousAccount())?'account:anonymous':'account:registered';if(base.indexOf(acct)<0)base.push(acct);var aid='';try{aid=String(localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'')}catch(eA){}if(aid&&base.indexOf('anon_id:'+aid.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40))<0)base.push('anon_id:'+aid.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40));try{var perm=(typeof getPermanentAccountId==='function'?getPermanentAccountId():'')||'';if(perm&&base.indexOf('uid:'+perm)<0)base.push('uid:'+String(perm).slice(0,64));}catch(eUid){}}catch(eAc){}try{var gpub=window.__pendingGamePublish;if(gpub&&gpub.badge&&RS_GAME_BADGES[gpub.badge]){var bt=RS_GAME_BADGES[gpub.badge].tag;if(base.indexOf(bt)<0)base.push(bt);}if(gpub&&gpub.game==='roulette'&&base.indexOf('roulette_task')<0)base.push('roulette_task');if(gpub&&gpub.game==='dice'&&base.indexOf('exposure_dice')<0)base.push('exposure_dice');if(gpub&&gpub.game==='tic_tac_toe'&&base.indexOf('ttt_challenge')<0)base.push('ttt_challenge');if(gpub&&(gpub.game==='challenges'||gpub.badge==='challenges')&&base.indexOf('challenge_proof')<0)base.push('challenge_proof');if(gpub&&gpub.game_origin&&base.indexOf('game_origin:'+gpub.game_origin)<0)base.push('game_origin:'+gpub.game_origin);if(gpub&&gpub.taskId&&base.indexOf('game_task:'+String(gpub.taskId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40))<0)base.push('game_task:'+String(gpub.taskId).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40));}catch(eG){}try{if(hasUploadedVideo){if(base.indexOf('video')<0)base.push('video');if(!isGameTimedPub&&base.indexOf('goontok')<0)base.push('goontok');if(uploadPoster&&typeof withVthumbTag==='function')base=withVthumbTag(base,uploadPoster);}}catch(eV){}return base.filter(function(x,i,a){return x&&a.indexOf(x)===i});})();
+        // Stamp Public IA tags even if the user cleared the tags field in the composer.
+        try{
+          var piaPending=!!window.__pendingPublicIaPublish;
+          var piaTagged=Array.isArray(pubTags)&&(pubTags.indexOf('public_ia')>=0||pubTags.indexOf('generated_public_ia')>=0);
+          if(piaPending||piaTagged){
+            if(pubTags.indexOf('public_ia')<0) pubTags.push('public_ia');
+            if(pubTags.indexOf('generated_public_ia')<0) pubTags.push('generated_public_ia');
+          }
+        }catch(ePiaTags){}
         // Video Wall posts are permanent clips (same as GoonTok composer) — no Extend timer.
         // Timed game proofs keep the Feed timer even when media is video.
         if(hasUploadedVideo){
@@ -39733,6 +39651,7 @@ async function onIdFace(e){
           window.__pendingDicePublish=null;
           window.__pendingChallengePublish=null;
           window.__pendingComposerPrefill=null;
+          window.__pendingPublicIaPublish=null;
           window.__activeGameTaskId=null;
           window.__composerReturn=null;
           window.__gameTimedPublish=false;
@@ -39742,14 +39661,27 @@ async function onIdFace(e){
           try{localStorage.removeItem('rs_composer_return')}catch(eL4){}
           try{updatePostPanelBackBtn()}catch(eL5){}
         }catch(e){}
+        try{
+          var piaTagsOk=Array.isArray(payload.tags)&&(payload.tags.indexOf('public_ia')>=0||payload.tags.indexOf('generated_public_ia')>=0);
+          if(piaTagsOk && row && row.id!=null && typeof piaRecordGeneration==='function'){
+            piaRecordGeneration(row.id, row.image_url||payload.image_url||'');
+          }
+          if(piaTagsOk){
+            try{piaState.resultDataUrl=''}catch(eClr){}
+          }
+        }catch(ePiaRec){}
         if(!profileMode){
           if(window.__lastPinPublishOk){
             toast('Published & pinned globally · ID '+(row&&row.id?row.id:''));
             window.__lastPinPublishOk=false;
           }else{
+            var isPublicIaPub=false;
+            try{isPublicIaPub=Array.isArray(payload.tags)&&(payload.tags.indexOf('public_ia')>=0||payload.tags.indexOf('generated_public_ia')>=0)}catch(ePI){}
             toast((isGameTaskPub||isRoulettePub)
               ? ('Published to Feed to Extend + WALL → GAMES · ID '+(row&&row.id?row.id:'')+' · same timer in both')
-              : ('Published in Extended · ID '+(row&&row.id?row.id:'')+' · visible to everyone while the timer runs'));
+              : (isPublicIaPub
+                ? ('Published Public IA · ID '+(row&&row.id?row.id:'')+' · look in Feed → Extend (Newest)')
+                : ('Published in Extended · ID '+(row&&row.id?row.id:'')+' · visible to everyone while the timer runs')));
           }
         }
         try{

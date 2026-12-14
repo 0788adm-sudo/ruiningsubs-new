@@ -29,10 +29,12 @@ var app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   'function wirePublicIa',
   'function piaCompose',
   'function piaApplyWatermark',
+  'function piaOpenPublishComposer',
   'PUBLIC_IA_WATERMARK',
   "data-open-public-ia",
   "'public_ia'",
-  'www.ruinexpose.com'
+  'www.ruinexpose.com',
+  'Feed → Extend'
 ].forEach(function (needle) {
   assert.ok(app.indexOf(needle) >= 0, 'app.js missing ' + needle);
 });
