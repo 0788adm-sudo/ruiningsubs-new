@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "watermark": {
+    "text": "www.ruinexpose.com",
+    "color": "#FF7A00"
+  },
+  "defaults": {
+    "aspect_w": 3,
+    "aspect_h": 4,
+    "duration_min": 1440
+  },
+  "templates": [
+    {
+      "id": "street-crowd-1",
+      "name": "Street Crowd",
+      "image": "/assets/public-ia/street-crowd-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 664, "y": 438, "w": 164, "h": 278 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 1
+    },
+    {
+      "id": "street-friends-1",
+      "name": "Street Friends",
+      "image": "/assets/public-ia/street-friends-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 650, "y": 459, "w": 170, "h": 287 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 2
+    },
+    {
+      "id": "plaza-women-1",
+      "name": "Plaza Laughs",
+      "image": "/assets/public-ia/plaza-women-1.jpg",
+      "width": 864,
+      "height": 1152,
+      "slot": { "x": 492, "y": 335, "w": 130, "h": 282 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 3
+    },
+    {
+      "id": "sidewalk-group-1",
+      "name": "Sidewalk Group",
+      "image": "/assets/public-ia/sidewalk-group-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 748, "y": 341, "w": 212, "h": 316 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 4
+    },
+    {
+      "id": "papeleria-group-1",
+      "name": "Papelería Street",
+      "image": "/assets/public-ia/papeleria-group-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 703, "y": 237, "w": 257, "h": 407 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 5
+    },
+    {
+      "id": "trees-group-1",
+      "name": "Tree Line",
+      "image": "/assets/public-ia/trees-group-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 730, "y": 218, "w": 276, "h": 446 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 6
+    }
+  ]
+}
