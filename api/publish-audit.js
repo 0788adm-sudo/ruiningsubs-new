@@ -42,7 +42,11 @@ const SEED_BLOCKED_IPS = [
   // anon_amxfzigkxuntzitht — NG IPv6 from post #170763
   '2c0f:f5c0:b24:35d1:1cbd:26ff:fe9a:c37d',
   // anon_amwjk3jpmjcjhel8c78wmbcpv — NG IPv4 from post #170764 (permanent seed)
-  '197.211.59.200'
+  '197.211.59.200',
+  // Masterdominance / anon_amxcaeam86yqj7al5 — US VPN IPv4 from post #208687
+  '104.234.53.129',
+  // Masterdominance profiles.ip_address companion to post #208687
+  '104.234.53.104'
 ];
 /**
  * Hard-blocked countries (Access Denied for everyone from these ISO codes).

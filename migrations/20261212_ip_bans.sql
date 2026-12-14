@@ -105,3 +105,29 @@ ON CONFLICT (ip) DO UPDATE
 SET banned = true,
     reason = EXCLUDED.reason,
     updated_at = now();
+
+-- Seed: US VPN IPv4 from Masterdominance / anon_amxcaeam86yqj7al5 (#208687).
+INSERT INTO public.ip_bans (ip, banned, reason, banned_by)
+VALUES (
+  '104.234.53.129',
+  true,
+  'permanent ban Masterdominance/anon_amxcaeam86yqj7al5 post 208687 US VPN',
+  'seed'
+)
+ON CONFLICT (ip) DO UPDATE
+SET banned = true,
+    reason = EXCLUDED.reason,
+    updated_at = now();
+
+-- Seed: Masterdominance profiles.ip_address companion to #208687.
+INSERT INTO public.ip_bans (ip, banned, reason, banned_by)
+VALUES (
+  '104.234.53.104',
+  true,
+  'permanent ban Masterdominance profile IP companion to post 208687',
+  'seed'
+)
+ON CONFLICT (ip) DO UPDATE
+SET banned = true,
+    reason = EXCLUDED.reason,
+    updated_at = now();
