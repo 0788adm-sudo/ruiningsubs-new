@@ -11,6 +11,28 @@
   },
   "templates": [
     {
+      "id": "club-night-1",
+      "name": "Club Night",
+      "image": "/assets/public-ia/club-night-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 611, "y": 201, "w": 276, "h": 474 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 1
+    },
+    {
+      "id": "rooftop-crew-1",
+      "name": "Rooftop Crew",
+      "image": "/assets/public-ia/rooftop-crew-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 428, "y": 571, "w": 308, "h": 452 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 2
+    },
+    {
       "id": "street-crowd-1",
       "name": "Street Crowd",
       "image": "/assets/public-ia/street-crowd-1.jpg",
@@ -19,7 +41,7 @@
       "slot": { "x": 664, "y": 438, "w": 164, "h": 278 },
       "aspect": "3:4",
       "active": true,
-      "sort": 1
+      "sort": 3
     },
     {
       "id": "street-friends-1",
@@ -30,7 +52,7 @@
       "slot": { "x": 650, "y": 459, "w": 170, "h": 287 },
       "aspect": "3:4",
       "active": true,
-      "sort": 2
+      "sort": 4
     },
     {
       "id": "plaza-women-1",
@@ -41,7 +63,7 @@
       "slot": { "x": 492, "y": 335, "w": 130, "h": 282 },
       "aspect": "3:4",
       "active": true,
-      "sort": 3
+      "sort": 5
     },
     {
       "id": "sidewalk-group-1",
@@ -52,7 +74,7 @@
       "slot": { "x": 748, "y": 341, "w": 212, "h": 316 },
       "aspect": "3:4",
       "active": true,
-      "sort": 4
+      "sort": 6
     },
     {
       "id": "papeleria-group-1",
@@ -63,7 +85,7 @@
       "slot": { "x": 703, "y": 237, "w": 257, "h": 407 },
       "aspect": "3:4",
       "active": true,
-      "sort": 5
+      "sort": 7
     },
     {
       "id": "trees-group-1",
@@ -74,7 +96,7 @@
       "slot": { "x": 730, "y": 218, "w": 276, "h": 446 },
       "aspect": "3:4",
       "active": true,
-      "sort": 6
+      "sort": 8
     },
     {
       "id": "sidewalk-crew-1",
@@ -85,7 +107,7 @@
       "slot": { "x": 657, "y": 116, "w": 314, "h": 528 },
       "aspect": "3:4",
       "active": true,
-      "sort": 7
+      "sort": 9
     },
     {
       "id": "plaza-women-2",
@@ -96,7 +118,7 @@
       "slot": { "x": 722, "y": 169, "w": 295, "h": 491 },
       "aspect": "3:4",
       "active": true,
-      "sort": 8
+      "sort": 10
     },
     {
       "id": "urban-street-1",
@@ -107,7 +129,7 @@
       "slot": { "x": 633, "y": 167, "w": 259, "h": 492 },
       "aspect": "3:4",
       "active": true,
-      "sort": 9
+      "sort": 11
     }
   ]
 }
