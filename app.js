@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612140445 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140445';
+/* Ruinexpose app bundle build 202612140500 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140500';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -38468,6 +38468,27 @@ async function onIdFace(e){
       });
     }
 
+    function piaSyncDock(){
+      var dock=document.getElementById('pia-dock');
+      var dTpl=document.getElementById('pia-dock-template');
+      var dUp=document.getElementById('pia-dock-upload');
+      var step=piaState.step||'template';
+      var show=step==='template'||step==='upload';
+      if(dock){
+        if(show)dock.classList.add('on');
+        else dock.classList.remove('on');
+      }
+      if(dTpl)dTpl.style.display=step==='template'?'flex':'none';
+      if(dUp)dUp.style.display=step==='upload'?'flex':'none';
+      var cont=document.getElementById('btn-pia-to-upload');
+      if(cont)cont.disabled=!piaState.templateId;
+      var gen=document.getElementById('btn-pia-generate');
+      if(gen&&!piaState.busy){
+        gen.disabled=!piaState.userImg;
+        if(!piaState.busy) gen.textContent='GENERATE IMAGE';
+      }
+    }
+
     function piaSetStep(step){
       piaState.step=step||'template';
       var s1=document.getElementById('pia-step-template');
@@ -38487,6 +38508,15 @@ async function onIdFace(e){
       pill(p1, piaState.step==='template'?'on':'done');
       pill(p2, piaState.step==='upload'?'on':(piaState.step==='result'?'done':''));
       pill(p3, piaState.step==='result'?'on':'');
+      piaSyncDock();
+      try{
+        var panel=document.getElementById('panel-public-ia');
+        if(panel&&typeof panel.scrollIntoView==='function'){
+          panel.scrollIntoView({block:'start',behavior:'smooth'});
+        }else{
+          window.scrollTo(0, Math.max(0,(window.scrollY||0)-40));
+        }
+      }catch(eScroll){}
     }
 
     function piaSetProgress(on, msg){
@@ -38570,12 +38600,16 @@ async function onIdFace(e){
         btn.onclick=function(){
           piaState.templateId=btn.getAttribute('data-pia-tpl')||'';
           piaRenderGallery();
-          var cont=document.getElementById('btn-pia-to-upload');
-          if(cont)cont.disabled=!piaState.templateId;
+          // Tap template → jump straight to upload; Generate stays pinned in the dock.
+          piaSetStep('upload');
+          if(piaState.userImg){
+            toast('Template ready — tap Generate');
+          }else{
+            toast('Template selected — upload your photo');
+          }
         };
       });
-      var cont=document.getElementById('btn-pia-to-upload');
-      if(cont)cont.disabled=!piaState.templateId;
+      piaSyncDock();
     }
 
     function piaSelectedTemplate(){
@@ -38723,7 +38757,7 @@ async function onIdFace(e){
       }finally{
         piaState.busy=false;
         piaSetProgress(false);
-        if(btn){btn.disabled=!piaState.userImg;btn.textContent='GENERATE IMAGE'}
+        piaSyncDock();
       }
     }
 
@@ -38847,14 +38881,15 @@ async function onIdFace(e){
         if(wrap)wrap.style.display='flex';
         var meta=document.getElementById('pia-user-meta');
         if(meta)meta.textContent=(img.naturalWidth||img.width)+'×'+(img.naturalHeight||img.height)+' · ready';
-        var gen=document.getElementById('btn-pia-generate');
-        if(gen)gen.disabled=false;
+        piaSyncDock();
         piaState.resultDataUrl='';
+        toast('Photo ready — tap Generate below');
       };
       img.onerror=function(){
         toast('Could not read that photo');
         piaRevokeUserUrl();
         piaState.userImg=null;
+        piaSyncDock();
       };
       img.src=url;
     }

@@ -15,7 +15,7 @@
   <link rel="shortcut icon" href="/favicon.ico"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612140445"/>
+  <meta name="rs-app-build" content="202612140500"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -64,7 +64,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612140445';
+  window.__RS_APP_BUILD='202612140500';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -1308,10 +1308,24 @@
     #normal-feed-posts .nf-head-end .public-ia-badge{
       font-size:8px;padding:2px 6px;min-height:20px;letter-spacing:.3px;
     }
-    #panel-public-ia{padding-bottom:96px}
+    #panel-public-ia{padding-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
     #panel-public-ia .pia-steps{
       display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap
     }
+    /* Fixed CTA dock above bottom-nav so Generate/Continue stay tappable while scrolling a long gallery */
+    #panel-public-ia .pia-dock{
+      position:fixed;left:0;right:0;z-index:4200;display:none;
+      bottom:calc(70px + max(12px, env(safe-area-inset-bottom,0px)));
+      padding:10px 14px 8px;pointer-events:none;
+      background:linear-gradient(180deg,rgba(12,11,10,0),rgba(12,11,10,.92) 34%,rgba(12,11,10,.98));
+    }
+    #panel-public-ia .pia-dock.on{display:block}
+    #panel-public-ia .pia-dock-inner{
+      pointer-events:auto;max-width:720px;margin:0 auto;display:flex;gap:8px;
+      filter:drop-shadow(0 -6px 16px rgba(0,0,0,.45));
+    }
+    #panel-public-ia .pia-dock-inner .btn{min-height:48px;font-weight:900;flex:1}
+    #panel-public-ia .pia-dock-inner .btn.pia-dock-primary{flex:1.45}
     #panel-public-ia .pia-step-pill{
       flex:1;min-width:88px;text-align:center;padding:8px 6px;border-radius:12px;
       border:1px solid var(--border);background:var(--elev);color:var(--muted);
@@ -6533,13 +6547,13 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 
         <div id="pia-step-template">
           <div style="font-weight:800;margin:0 0 8px">Choose a template</div>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px">Tap a template to continue — Generate stays pinned at the bottom.</p>
           <div id="pia-gallery" class="pia-gallery"><div style="color:var(--muted);font-size:13px;grid-column:1/-1">Loading templates…</div></div>
-          <button class="btn btn-primary" type="button" id="btn-pia-to-upload" style="width:100%;min-height:48px;font-weight:900" disabled>Continue · Upload photo</button>
         </div>
 
         <div id="pia-step-upload" style="display:none">
           <div style="font-weight:800;margin:0 0 8px">Upload your photo</div>
-          <p style="font-size:12px;color:var(--muted);margin:0 0 10px">JPG, JPEG, PNG or WEBP · max 12 MB. Cropped to 3:4 to fill the green space without stretching.</p>
+          <p style="font-size:12px;color:var(--muted);margin:0 0 10px">JPG, JPEG, PNG or WEBP · max 12 MB. Cropped to 3:4 to fill the green space without stretching. <b style="color:#ffd8b0">Generate</b> stays pinned below.</p>
           <div class="form-group"><label>Your photograph</label><input type="file" id="pia-file" accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp"/></div>
           <div class="pia-upload-row" id="pia-upload-preview" style="display:none">
             <img class="pia-upload-thumb" id="pia-user-thumb" alt="Your photo preview"/>
@@ -6548,11 +6562,17 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
               <button class="btn btn-ghost btn-sm" type="button" id="btn-pia-change-photo" style="margin-top:6px">Change photo</button>
             </div>
           </div>
-          <div style="display:flex;gap:8px;margin-bottom:10px">
-            <button class="btn btn-secondary" type="button" id="btn-pia-back-tpl" style="flex:1;min-height:48px;font-weight:800">← Templates</button>
-            <button class="btn btn-primary" type="button" id="btn-pia-generate" style="flex:1.4;min-height:48px;font-weight:900" disabled>GENERATE IMAGE</button>
-          </div>
           <div class="pia-progress" id="pia-progress" role="status" aria-live="polite">Generating…</div>
+        </div>
+
+        <div class="pia-dock" id="pia-dock" aria-label="Public IA actions">
+          <div class="pia-dock-inner" id="pia-dock-template" style="display:none">
+            <button class="btn btn-primary pia-dock-primary" type="button" id="btn-pia-to-upload" disabled>Continue · Upload photo</button>
+          </div>
+          <div class="pia-dock-inner" id="pia-dock-upload" style="display:none">
+            <button class="btn btn-secondary" type="button" id="btn-pia-back-tpl">← Templates</button>
+            <button class="btn btn-primary pia-dock-primary" type="button" id="btn-pia-generate" disabled>GENERATE IMAGE</button>
+          </div>
         </div>
 
         <div id="pia-step-result" style="display:none">
@@ -7238,7 +7258,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612140445';
+    window.__RS_APP_BUILD='202612140500';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -7293,8 +7313,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      3) App loads as sequential chunks with setTimeout yields between them — a single
         1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
   (function(){
-    var BUILD='202612140445';
-    var CHUNKS=["/dice-modes.js", "/app.202612140445.p0.js", "/app.202612140445.p1.js", "/app.202612140445.p2.js", "/app.202612140445.p3.js", "/app.202612140445.p4.js", "/app.202612140445.p5.js", "/app.202612140445.p6.js", "/app.202612140445.p7.js", "/app.202612140445.p8.js"];
+    var BUILD='202612140500';
+    var CHUNKS=["/dice-modes.js", "/app.202612140500.p0.js", "/app.202612140500.p1.js", "/app.202612140500.p2.js", "/app.202612140500.p3.js", "/app.202612140500.p4.js", "/app.202612140500.p5.js", "/app.202612140500.p6.js", "/app.202612140500.p7.js", "/app.202612140500.p8.js"];
 
     function paintEntered(){
       try{
