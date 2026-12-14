@@ -44,8 +44,8 @@ const ROULETTE_PIN_HOURS = Number(process.env.ROULETTE_PIN_HOURS || 48);
 const DICE_PIN_HOURS = Number(process.env.DICE_PIN_HOURS || 48);
 /** Unified 48h pin duration for PIN A NEW PUBLICATION across Roulette / Dice / Triki. */
 const PIN_PUBLICATION_HOURS = Number(process.env.PIN_PUBLICATION_HOURS || 48) || 48;
-/** Dice rare prize: chance to unlock PIN A NEW PUBLICATION on a completed roll (~same rarity class as roulette pin slot). */
-const DICE_PIN_PRIZE_RATE = Math.max(0, Math.min(0.35, Number(process.env.DICE_PIN_PRIZE_RATE || 0.1) || 0.1));
+/** Dice rare prize: chance to unlock PIN A NEW PUBLICATION on a completed roll (halved vs prior 10% default). */
+const DICE_PIN_PRIZE_RATE = Math.max(0, Math.min(0.35, Number(process.env.DICE_PIN_PRIZE_RATE || 0.05) || 0.05));
 const EXTEND_10D_MS = 10 * 24 * 60 * 60 * 1000;
 const BOARD_PLAYS = '__GAME_PLAYS__';
 const BOARD_FREE = '__GAME_FREE_USES__';

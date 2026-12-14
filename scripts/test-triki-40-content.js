@@ -77,8 +77,8 @@ opts.forEach(function (o, idx) {
 
 assert(coinIdx.length === 3, 'exactly 3 coin prizes (got ' + coinIdx.length + ')');
 assert(coinIdx.join(',') === '3,10,18', 'coin prizes at positions 3,10,18');
-assert(pinIdx.length === 7, 'exactly 7 pinned publication prizes (got ' + pinIdx.length + ')');
-assert(pinIdx.join(',') === '5,8,12,15,20,24,30', 'pin prizes at 5,8,12,15,20,24,30');
+assert(pinIdx.length === 3, 'exactly 3 pinned publication prizes (got ' + pinIdx.length + ')');
+assert(pinIdx.join(',') === '5,12,30', 'pin prizes at 5,12,30');
 assert(confessIdx.length === 10, 'exactly 10 confession positions (got ' + confessIdx.length + ')');
 assert(confessIdx[0] === 31 && confessIdx[9] === 40, 'confessions occupy positions 31–40');
 
