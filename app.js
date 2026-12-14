@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612140400 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140400';
+/* Ruinexpose app bundle build 202612140445 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140445';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -38723,7 +38723,7 @@ async function onIdFace(e){
       }finally{
         piaState.busy=false;
         piaSetProgress(false);
-        if(btn){btn.disabled=!piaState.userImg;btn.textContent='GENERAR IMAGEN'}
+        if(btn){btn.disabled=!piaState.userImg;btn.textContent='GENERATE IMAGE'}
       }
     }
 

@@ -33,6 +33,17 @@
       "sort": 2
     },
     {
+      "id": "night-street-girls-1",
+      "name": "Night Street Girls",
+      "image": "/assets/public-ia/night-street-girls-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 470, "y": 581, "w": 349, "h": 482 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 3
+    },
+    {
       "id": "street-crowd-1",
       "name": "Street Crowd",
       "image": "/assets/public-ia/street-crowd-1.jpg",
@@ -41,7 +52,18 @@
       "slot": { "x": 664, "y": 438, "w": 164, "h": 278 },
       "aspect": "3:4",
       "active": true,
-      "sort": 3
+      "sort": 4
+    },
+    {
+      "id": "night-guys-point-1",
+      "name": "Night Guys Point",
+      "image": "/assets/public-ia/night-guys-point-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 425, "y": 589, "w": 317, "h": 417 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 5
     },
     {
       "id": "street-friends-1",
@@ -52,7 +74,18 @@
       "slot": { "x": 650, "y": 459, "w": 170, "h": 287 },
       "aspect": "3:4",
       "active": true,
-      "sort": 4
+      "sort": 6
+    },
+    {
+      "id": "rooftop-girls-1",
+      "name": "Rooftop Girls",
+      "image": "/assets/public-ia/rooftop-girls-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 431, "y": 619, "w": 285, "h": 373 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 7
     },
     {
       "id": "plaza-women-1",
@@ -63,7 +96,18 @@
       "slot": { "x": 492, "y": 335, "w": 130, "h": 282 },
       "aspect": "3:4",
       "active": true,
-      "sort": 5
+      "sort": 8
+    },
+    {
+      "id": "club-entrance-1",
+      "name": "Club Entrance",
+      "image": "/assets/public-ia/club-entrance-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 280, "y": 610, "w": 403, "h": 514 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 9
     },
     {
       "id": "sidewalk-group-1",
@@ -74,7 +118,18 @@
       "slot": { "x": 748, "y": 341, "w": 212, "h": 316 },
       "aspect": "3:4",
       "active": true,
-      "sort": 6
+      "sort": 10
+    },
+    {
+      "id": "disco-party-1",
+      "name": "Disco Party",
+      "image": "/assets/public-ia/disco-party-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 357, "y": 673, "w": 453, "h": 544 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 11
     },
     {
       "id": "papeleria-group-1",
@@ -85,7 +140,18 @@
       "slot": { "x": 703, "y": 237, "w": 257, "h": 407 },
       "aspect": "3:4",
       "active": true,
-      "sort": 7
+      "sort": 12
+    },
+    {
+      "id": "club-guys-1",
+      "name": "Club Guys",
+      "image": "/assets/public-ia/club-guys-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 367, "y": 596, "w": 388, "h": 535 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 13
     },
     {
       "id": "trees-group-1",
@@ -96,7 +162,18 @@
       "slot": { "x": 730, "y": 218, "w": 276, "h": 446 },
       "aspect": "3:4",
       "active": true,
-      "sort": 8
+      "sort": 14
+    },
+    {
+      "id": "lounge-women-1",
+      "name": "Lounge Women",
+      "image": "/assets/public-ia/lounge-women-1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "slot": { "x": 547, "y": 215, "w": 296, "h": 468 },
+      "aspect": "3:4",
+      "active": true,
+      "sort": 15
     },
     {
       "id": "sidewalk-crew-1",
@@ -107,7 +184,7 @@
       "slot": { "x": 657, "y": 116, "w": 314, "h": 528 },
       "aspect": "3:4",
       "active": true,
-      "sort": 9
+      "sort": 16
     },
     {
       "id": "plaza-women-2",
@@ -118,7 +195,7 @@
       "slot": { "x": 722, "y": 169, "w": 295, "h": 491 },
       "aspect": "3:4",
       "active": true,
-      "sort": 10
+      "sort": 17
     },
     {
       "id": "urban-street-1",
@@ -129,7 +206,7 @@
       "slot": { "x": 633, "y": 167, "w": 259, "h": 492 },
       "aspect": "3:4",
       "active": true,
-      "sort": 11
+      "sort": 18
     }
   ]
 }
