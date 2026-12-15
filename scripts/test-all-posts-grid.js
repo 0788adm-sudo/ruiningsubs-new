@@ -24,6 +24,12 @@ function assert(c, m) {
 
 assert(html.includes('id="explore-normal-posts"'), 'All Posts container present');
 assert(html.includes('.nf-photo-pair') && /nf-photo-pair\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html), 'photo pairs use 2-column grid');
+assert(
+  /#explore-normal-posts:not\(\.wall-text-mode\)\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/.test(html) ||
+  /#explore-normal-posts:not\(\.wall-text-mode\)\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\)!important/.test(html),
+  'All Posts desktop uses 4-column grid'
+);
+assert(app.includes('var groupSize=4') || /groupSize\s*=\s*4/.test(app), 'confession cadence is 4 regulars then 1');
 assert(app.includes('function normalFeedPostHtml'), 'card renderer retained');
 assert(src.includes('nf-compact-card') && src.includes('nf-compact-media'), 'compact preview cards');
 assert(src.includes('normal-feed-post-stats') || src.includes('nf-compact-foot'), 'views/likes stats row');

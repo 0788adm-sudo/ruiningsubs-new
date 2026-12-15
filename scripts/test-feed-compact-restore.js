@@ -93,6 +93,7 @@ var src =
   'function isWallNormalPost(p){if(!p)return false;if(isPeaOrIdPost(p))return false;if(isGameTaskWallPost(p))return false;if(isRouletteWallPost(p))return false;if(isWallTimedPost(p))return false;if(isConfessionTaggedPost(p))return false;if(!isTimelessWallPost(p))return false;return !!wallPostHasMedia(p);}\n' +
   'function isWallNativePost(p){if(!p)return false;if(isPeaOrIdPost(p))return true;if(isGameTaskWallPost(p))return true;var tg=p.tags||[];if(tg.indexOf(\'normal_feed\')>=0||tg.indexOf(\'profile_gallery\')>=0)return true;if(isVideoPost(p))return false;return true;}\n' +
   extractFn('isWallUnifiedPost') +
+  extractFn('isWallCatalogVideoPost') +
   extractFn('matchesWallFilter') +
   extractFn('isAllPostsConfessionPost') +
   extractFn('interleaveWallConfessions');
@@ -134,10 +135,16 @@ assert(ids.length === new Set(ids).size, 'interleave never duplicates');
 assert(ids.indexOf(3) >= 0 && ids.indexOf(4) >= 0, 'interleave keeps ID and PEA');
 assert(ids.indexOf(1) >= 0 && ids.indexOf(7) >= 0, 'interleave keeps wall photos');
 assert(ids.indexOf(5) >= 0 && ids.indexOf(8) >= 0, 'interleave keeps confessions');
-// Pattern: exactly 2 regulars then 1 confession when enough exist
+// Pattern: exactly 4 regulars then 1 confession when enough exist (ALL POSTS 4-col rows)
 var firstConfAt = interleaved.findIndex(function (p) { return sandbox.isConfessionTaggedPost(p); });
-assert(firstConfAt === 2, 'confession appears after exactly 2 regulars when available');
-assert(!sandbox.isConfessionTaggedPost(interleaved[0]) && !sandbox.isConfessionTaggedPost(interleaved[1]), 'row 1 is two photo/regular pubs');
+assert(firstConfAt === 4, 'confession appears after exactly 4 regulars when available');
+assert(
+  !sandbox.isConfessionTaggedPost(interleaved[0]) &&
+  !sandbox.isConfessionTaggedPost(interleaved[1]) &&
+  !sandbox.isConfessionTaggedPost(interleaved[2]) &&
+  !sandbox.isConfessionTaggedPost(interleaved[3]),
+  'first row is four photo/regular pubs'
+);
 
 // Never leave one photo alone followed by a confession
 var odd = [

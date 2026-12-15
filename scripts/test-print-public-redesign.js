@@ -53,7 +53,7 @@ ok('wall prints section present', html.indexOf('id="wall-prints-public"') >= 0 &
 ok('wall prints after confessions in duo', html.indexOf('id="wall-confessions-composer"') < html.indexOf('id="wall-prints-public"'));
 ok('GET PRINTED CTAs present', html.indexOf('btn-wall-get-printed') >= 0 && html.indexOf('btn-pe-get-printed') >= 0);
 ok('PRINTS chip present', html.indexOf('data-wall-filter="prints"') >= 0);
-ok('prints stack/grid CSS', html.indexOf('wall-prints-stack') >= 0 && html.indexOf('grid-template-columns:repeat(2') >= 0);
+ok('prints stack/grid CSS', html.indexOf('wall-prints-stack') >= 0 && /#wall-prints-public \.wall-prints-stack\{[\s\S]*?grid-template-columns:repeat\(4/.test(html));
 ok('prints 3:4 contain media', html.indexOf('aspect-ratio:3/4') >= 0 && /#wall-prints-public \.pe-job-video[\s\S]*?object-fit:contain/.test(html));
 ok('prints mobile carousel CSS', html.indexOf('pe-jobs-rail') >= 0 && html.indexOf('scroll-snap-type:x mandatory') >= 0);
 ok('prints mode hides card feed', html.indexOf('wall-prints-mode') >= 0 && html.indexOf('#explore-normal-posts{display:none') >= 0);
