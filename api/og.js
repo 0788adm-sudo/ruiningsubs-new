@@ -60,8 +60,17 @@ function normalizeTags(tags) {
   });
 }
 
+function isStoryPost(post) {
+  var tags = normalizeTags(post && post.tags);
+  for (var i = 0; i < tags.length; i++) {
+    if (tags[i] === '__story__') return true;
+  }
+  return false;
+}
+
 function isIndexablePost(post) {
   if (!post || post.id == null) return false;
+  if (isStoryPost(post)) return false;
   if (post.expires_at) {
     var exp = new Date(post.expires_at).getTime();
     if (exp && isFinite(exp) && exp < Date.now()) return false;
@@ -233,6 +242,41 @@ function clip(s, n) {
     .trim();
   if (s.length <= n) return s;
   return s.slice(0, n - 1).trim() + '…';
+}
+
+/** Story rows store machine JSON in description — never ship that to OG / Google. */
+function storyOverlayText(raw) {
+  var s = String(raw || '').trim();
+  if (!s || s.charAt(0) !== '{') return '';
+  try {
+    var o = JSON.parse(s);
+    if (!o || typeof o !== 'object') return '';
+    if (String(o.kind || '').toLowerCase() !== 'story') return '';
+    var t = o.overlay && o.overlay.text;
+    return String(t || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+function humanPostCopy(post) {
+  var rawTitle = String((post && post.title) || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  var rawDesc = String((post && (post.description || post.desc)) || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  var overlay = storyOverlayText(rawDesc);
+  if (overlay) {
+    if (!rawTitle || /^story$/i.test(rawTitle)) rawTitle = overlay;
+    rawDesc = overlay;
+  } else if (rawDesc.charAt(0) === '{') {
+    // Unknown JSON payload — fall back to title rather than leaking keys.
+    rawDesc = '';
+  }
+  return { rawTitle: rawTitle, rawDesc: rawDesc };
 }
 
 async function fetchJson(url, headers) {
@@ -476,7 +520,7 @@ function isBot(ua) {
   );
 }
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   try {
     var q = req.query || {};
     var id = String(q.p || q.post || q.id || '').trim();
@@ -513,19 +557,22 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    var story = isStoryPost(post);
     var indexable = isIndexablePost(post);
     var spa = canonical;
     var userRaw = String(post.username || post.user || '').replace(/^@/, '');
     var user = await publicDisplayUser(userRaw, post.tags);
-    var rawTitle = String(post.title || '').trim();
-    var rawDesc = String(post.description || post.desc || '').trim();
+    var copy = humanPostCopy(post);
+    var rawTitle = copy.rawTitle;
+    var rawDesc = copy.rawDesc;
     var title = clip((user ? user + ': ' : '') + (rawTitle || 'Exposure post'), 90);
     var desc = clip(rawDesc || rawTitle || 'Open this exposure on ruinexpose.com', 180);
     var image = pickImage(post);
     var imgAlt = clip((rawTitle || 'Public exposure photo') + (user ? ' by @' + user : ''), 120);
 
     // Expired / explicitly blocked: keep 410 + noindex, strip rich media when not indexable.
-    if (!indexable) {
+    // Stories stay previewable (WhatsApp/Telegram) but are noindex and omitted from sitemap.
+    if (!indexable && !story) {
       res.statusCode = 410;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -543,7 +590,7 @@ module.exports = async function handler(req, res) {
       url: canonical,
       user: user,
       spa: spa,
-      indexable: true,
+      indexable: indexable,
       imgAlt: imgAlt,
       published: post.created_at || ''
     });
@@ -551,10 +598,20 @@ module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     res.setHeader('Vary', 'User-Agent');
+    if (!indexable) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     res.end(body);
   } catch (e) {
     res.statusCode = 500;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.end('OG preview error');
   }
-};
+}
+
+handler.humanPostCopy = humanPostCopy;
+handler.storyOverlayText = storyOverlayText;
+handler.isStoryPost = isStoryPost;
+handler.isIndexablePost = isIndexablePost;
+
+module.exports = handler;

@@ -26,8 +26,7 @@ function assertTrue(cond, msg) {
 
 assertTrue(typeof handler === 'function', 'handler export is function');
 assertTrue(typeof handler.buildSitemapXml === 'function', 'buildSitemapXml exported');
-assertTrue(String(handler.SITE).indexOf('www.') < 0, 'SITE origin has no www');
-assertTrue(handler.SITE === 'https://ruinexpose.com', 'SITE is https://ruinexpose.com');
+assertTrue(handler.SITE === 'https://www.ruinexpose.com', 'SITE is https://www.ruinexpose.com');
 
 var sample = handler.buildSitemapXml(
   [
@@ -51,6 +50,13 @@ var sample = handler.buildSitemapXml(
       expires_at: '2020-01-02T00:00:00.000Z',
       tags: ['exposed'],
       image_url: 'https://example.com/expired.jpg'
+    },
+    {
+      id: 2001,
+      created_at: '2026-11-16T17:18:27.045Z',
+      expires_at: null,
+      tags: ['__story__'],
+      image_url: 'https://example.com/story.jpg'
     }
   ],
   '2026-11-16'
@@ -59,10 +65,14 @@ var sample = handler.buildSitemapXml(
 assertTrue(sample.indexOf('<?xml version="1.0" encoding="UTF-8"?>') === 0, 'XML declaration first');
 assertTrue(sample.indexOf('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"') >= 0, 'urlset sitemap ns');
 assertTrue(sample.indexOf('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"') >= 0, 'image extension when image present');
-assertTrue(sample.indexOf('https://ruinexpose.com/post/3058') >= 0, 'includes public post 3058');
+assertTrue(sample.indexOf('https://www.ruinexpose.com/post/3058') >= 0, 'includes public post 3058 on www');
 assertTrue(sample.indexOf('/post/999') < 0, 'excludes private-tagged post');
 assertTrue(sample.indexOf('/post/1000') < 0, 'excludes expired post');
-assertTrue(sample.indexOf('https://www.ruinexpose.com') < 0, 'no www host in XML');
+assertTrue(sample.indexOf('/post/2001') < 0, 'excludes story-tagged post');
+assertTrue(
+  !/https:\/\/ruinexpose\.com\//.test(sample.replace(/https:\/\/www\.ruinexpose\.com\//g, '')),
+  'no apex host left in XML'
+);
 assertTrue(sample.indexOf('pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/demo-photo.jpg') >= 0, 'rewrites worker media to R2 image');
 
 // Each <loc> must sit inside its own <url>…</url> and not abut another URL string.
@@ -87,8 +97,13 @@ pass('each <url> has a single independent <loc> (' + locs.length + ')');
 
 // Stripped-text view must still separate URLs by newlines (no glue).
 var stripped = sample.replace(/<[^>]+>/g, '');
-assertTrue(stripped.indexOf('https://ruinexpose.com/post/30582026') < 0, 'stripped text does not glue id+date');
-assertTrue(/\n\s*https:\/\/ruinexpose\.com\/post\/3058\s*\n/.test(stripped) || stripped.indexOf('https://ruinexpose.com/post/3058\n') >= 0 || /https:\/\/ruinexpose\.com\/post\/3058/.test(stripped), 'post loc survives as discrete text');
+assertTrue(stripped.indexOf('https://www.ruinexpose.com/post/30582026') < 0, 'stripped text does not glue id+date');
+assertTrue(
+  /\n\s*https:\/\/www\.ruinexpose\.com\/post\/3058\s*\n/.test(stripped) ||
+    stripped.indexOf('https://www.ruinexpose.com/post/3058\n') >= 0 ||
+    /https:\/\/www\.ruinexpose\.com\/post\/3058/.test(stripped),
+  'post loc survives as discrete text'
+);
 
 // Minimal well-formedness with regex + ElementTree via python child if available.
 var outFile = path.join('/tmp', 'ruinexpose-sitemap-test.xml');
@@ -105,9 +120,9 @@ var py = spawnSync(
       "urls=root.findall('sm:url',ns);\n" +
       "assert len(urls)>=8, len(urls);\n" +
       "locs=[u.find('sm:loc',ns).text for u in urls];\n" +
-      "assert all(l and l.startswith('https://ruinexpose.com') for l in locs);\n" +
+      "assert all(l and l.startswith('https://www.ruinexpose.com') for l in locs);\n" +
       "assert any('/post/3058' in l for l in locs);\n" +
-      "assert not any('www.' in l for l in locs);\n" +
+      "assert all('www.ruinexpose.com' in l for l in locs);\n" +
       "imgs=root.findall('.//img:image',ns);\n" +
       "assert len(imgs)>=1;\n" +
       "print('parsed',len(urls),'urls',len(imgs),'images');\n",

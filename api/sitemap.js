@@ -2,8 +2,9 @@
 // Does not mutate the database. Excludes expired and explicitly blocked posts.
 // Emits well-formed XML (one <url> block per location) for Google Search Console.
 
+// Prefer www — matches live apex→www redirect, OG canonicals, and index.html.
 const CANONICAL_HOST = 'ruinexpose.com';
-const CANONICAL_ORIGIN = 'https://' + CANONICAL_HOST;
+const CANONICAL_ORIGIN = 'https://www.' + CANONICAL_HOST;
 
 function resolveSiteOrigin() {
   var raw = String(process.env.SITE_URL || CANONICAL_ORIGIN).trim().replace(/\/+$/, '');
@@ -13,10 +14,10 @@ function resolveSiteOrigin() {
       .toLowerCase()
       .replace(/^www\./, '');
     if (host === CANONICAL_HOST || host.endsWith('.' + CANONICAL_HOST)) {
-      return 'https://' + CANONICAL_HOST;
+      return 'https://www.' + CANONICAL_HOST;
     }
     if (u.protocol === 'http:' || u.protocol === 'https:') {
-      return u.protocol + '//' + host;
+      return u.protocol + '//' + String(u.hostname || host).toLowerCase();
     }
   } catch (e) {}
   return CANONICAL_ORIGIN;
@@ -42,7 +43,9 @@ const BLOCK_TAGS = {
   reported: 1,
   nonconsent: 1,
   'non-consent': 1,
-  non_consensual: 1
+  non_consensual: 1,
+  // Ephemeral stories — keep share previews via /api/og, but do not list for Google.
+  __story__: 1
 };
 
 const STATIC_PAGES = [
