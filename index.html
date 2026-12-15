@@ -610,7 +610,7 @@
     }
     @media(min-width:900px){
       #panel-detail{max-width:720px;margin-left:auto;margin-right:auto}
-      #panel-compose,#panel-coins,#panel-print-dirty,#panel-messages,#panel-public-ia{max-width:720px;margin-left:auto;margin-right:auto}
+      #panel-compose,#panel-print-dirty,#panel-messages,#panel-public-ia{max-width:720px;margin-left:auto;margin-right:auto}
     }
     .banner{background:#0a0a0c;border:1px solid #1c1c24;border-radius:18px;padding:22px 16px 16px;text-align:center;margin:0 0 14px}
     .banner .num{font-size:2rem;font-weight:800;color:var(--orange)}
@@ -4061,7 +4061,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   #featured-slot .post-media > .lazy-video{
     max-height:none!important;aspect-ratio:auto!important;
   }
-  #panel-detail,#panel-compose,#panel-coins,#panel-print-dirty,#panel-messages{
+  #panel-detail,#panel-compose,#panel-print-dirty,#panel-messages{
     max-width:680px;margin-left:auto;margin-right:auto;
   }
 }
@@ -4294,6 +4294,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 @media(prefers-reduced-motion:reduce){
   #panel-coins .coins-lux-vault,
   #panel-coins .coins-lux-pack{animation:none}
+  #panel-coins .coins-lux-pack:hover{transform:none}
 }
 @media(max-width:420px){
   #panel-coins.coins-lux{padding:8px 10px 40px}
@@ -4306,6 +4307,131 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   #panel-coins .coins-lux-pay-row{gap:4px}
   #panel-coins .coins-lux-pack-usd{font-size:1.3rem}
   #panel-coins .coins-lux-pack-coins{font-size:.95rem}
+}
+/* PC: use the wide viewport — stop looking like a phone column */
+@media(min-width:900px){
+  #panel-coins.coins-lux,
+  #panel-coins{
+    max-width:min(1120px,100%);
+    margin-left:auto;
+    margin-right:auto;
+    padding:18px 22px 52px;
+  }
+  #panel-coins .coins-lux-inner{
+    max-width:100%;
+    display:grid;
+    grid-template-columns:minmax(260px,.95fr) minmax(300px,1.15fr);
+    gap:12px 18px;
+    align-items:stretch;
+  }
+  #panel-coins .coins-lux-top{grid-column:1/-1;margin-bottom:2px}
+  #panel-coins .coins-lux-brand{font-size:clamp(1.75rem,2.4vw,2.2rem)}
+  #panel-coins .coins-lux-kicker{font-size:10px;letter-spacing:.24em}
+  #panel-coins .coins-lux-vault{
+    margin:0;
+    min-height:108px;
+    padding:16px 18px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+  #panel-coins .coins-lux-vault-n{font-size:2.45rem}
+  #panel-coins .coins-lux-need{grid-column:1/-1;margin:0}
+  #panel-coins .coins-lux-flow{
+    margin:0;
+    gap:8px;
+    align-self:stretch;
+    place-content:center;
+  }
+  #panel-coins .coins-lux-flow span{
+    padding:14px 10px;
+    font-size:12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:48px;
+  }
+  #panel-coins .coins-lux-rates{
+    grid-column:1/-1;
+    text-align:left;
+    margin:0 0 4px;
+    font-size:12px;
+  }
+  #panel-coins #coin-pending{grid-column:1/-1;margin:0}
+  #panel-coins #coin-packs{
+    grid-column:1/-1;
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+    align-items:stretch;
+  }
+  #panel-coins #coin-packs > :not(.coins-lux-pack){grid-column:1/-1}
+  #panel-coins .coins-lux-section{margin:4px 0 4px;font-size:1.15rem}
+  #panel-coins .coins-lux-section-sub{margin:0 0 2px;font-size:12px}
+  #panel-coins .coins-lux-pack{
+    margin:0;
+    height:100%;
+    min-height:0;
+    padding:14px;
+    display:flex;
+    flex-direction:column;
+    box-sizing:border-box;
+  }
+  #panel-coins .coins-lux-pack:hover{
+    border-color:rgba(124,58,237,.45);
+    transform:translateY(-1px);
+  }
+  #panel-coins .coins-lux-pack-usd{font-size:1.85rem}
+  #panel-coins .coins-lux-pack-coins{font-size:1.2rem}
+  #panel-coins .coins-lux-pay{
+    padding:10px 8px;
+    font-size:12px;
+  }
+  #panel-coins .coins-lux-pay.paid{
+    margin-top:auto;
+    padding:12px 10px;
+    font-size:13px;
+  }
+  #panel-coins .coins-lux-pack-note{margin-top:6px}
+  #panel-coins .coins-lux-print-btn{
+    margin:4px 0 0;
+    padding:14px 16px;
+    font-size:1.1rem;
+  }
+  #panel-coins .coins-lux-custom{
+    margin:0;
+    padding:14px 16px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+  #panel-coins .coins-lux-custom h3{font-size:1.15rem}
+  #panel-coins .coins-lux-custom p{font-size:12px}
+}
+@media(min-width:1280px){
+  #panel-coins.coins-lux,
+  #panel-coins{
+    max-width:min(1280px,100%);
+    padding:22px 28px 56px;
+  }
+  #panel-coins #coin-packs{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:14px;
+  }
+  #panel-coins #coin-packs > .coins-lux-print-btn{
+    grid-column:1 / 2;
+    height:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  #panel-coins #coin-packs > .coins-lux-custom{
+    grid-column:2 / 4;
+  }
+}
+@media(min-width:1600px){
+  #panel-coins.coins-lux,
+  #panel-coins{max-width:min(1360px,100%)}
 }
 
 </style>
