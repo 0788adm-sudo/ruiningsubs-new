@@ -29,6 +29,17 @@ assert(
   /#explore-normal-posts:not\(\.wall-text-mode\)\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\)!important/.test(html),
   'All Posts desktop uses 4-column grid'
 );
+// The late WALL override (after compact-acts CSS) must be 4-col — a leftover 3-col !important here
+// wins over earlier rules and leaves three cards per row with one wrapping below.
+assert(
+  /WALL ALL POSTS: exactly 4 cards per row[\s\S]{0,280}grid-template-columns:repeat\(4,minmax\(0,1fr\)\)!important/.test(html),
+  'late WALL All Posts override is 4-col'
+);
+assert(
+  !/WALL → ALL \/ GAMES \/ POSTS: 3 equal columns/.test(html) &&
+  !/WALL ALL POSTS: exactly 4 cards per row[\s\S]{0,280}repeat\(3,minmax\(0,1fr\)\)!important/.test(html),
+  'late All Posts override is not stuck at 3-col'
+);
 assert(app.includes('var groupSize=4') || /groupSize\s*=\s*4/.test(app), 'confession cadence is 4 regulars then 1');
 assert(app.includes('function normalFeedPostHtml'), 'card renderer retained');
 assert(src.includes('nf-compact-card') && src.includes('nf-compact-media'), 'compact preview cards');

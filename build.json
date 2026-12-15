@@ -1,6 +1,6 @@
 {
-  "build": "202612151724",
+  "build": "202612151735",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "ALL POSTS desktop 4-col grid; ALL feed 1 confession after every 4 posts"
+  "note": "Fix late CSS override so ALL POSTS truly shows 4 cards per desktop row"
 }
