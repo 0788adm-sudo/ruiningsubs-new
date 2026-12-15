@@ -64,7 +64,6 @@ try {
 }
 
 var PORT = 8827;
-var root = path.join(__dirname, '..');
 var server = http.createServer(function (req, res) {
   var u = decodeURIComponent((req.url || '/').split('?')[0]);
   var fp = path.join(root, u === '/' ? 'index.html' : u.replace(/^\//, ''));
