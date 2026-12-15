@@ -7,7 +7,10 @@
 var fs = require('fs');
 var path = require('path');
 var http = require('http');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+var src = html + '\n' + app;
 
 function assert(c, m) {
   if (!c) {
@@ -28,24 +31,24 @@ assert(html.includes('THE OFFICIAL') && html.includes('RUINEXPOSE') && html.incl
 assert(html.includes('Join the community. Participate. Explore different themes.'), 'exact body line 1');
 assert(html.includes('Stop lurking. Get involved. Know your place.'), 'exact body line 2');
 assert(html.includes('👑') || html.includes('tg-group-crown'), 'crown branding');
-assert(html.includes('function setupTgGroupPopup'), 'setupTgGroupPopup exists');
-assert(html.includes('function startTgGroupActiveWatch'), 'active watch starter');
-assert(html.includes('function onTelegramChannelClosed'), 'channel-close hook');
-assert(html.includes('function armTgGroupAfterChannelDecision'), 'arms when channel skipped');
-assert(html.includes("TG_GROUP_HIDE_KEY='rs_tg_group_hide_v1'") || html.includes('rs_tg_group_hide_v1'), 'permanent hide key');
-assert(html.includes('__tgGroupDismissCount'), 'session dismiss counter');
-assert(html.includes('tgGroupPageActive') || html.includes('document.hidden'), 'active browsing / visibility pause');
-assert(html.includes('visibilitychange'), 'visibility listener for pause');
-assert(html.includes('tgGroupChannelVisible'), 'never overlap channel check');
-assert(html.includes('armTgGroupAfterChannelDecision'), 'wired after maybeShowTelegram');
-assert(html.includes('setupTgGroupPopup()'), 'setup called from setupUI');
-assert(html.includes('onTelegramChannelClosed()'), 'channel close notifies group timer');
-assert(html.includes('__TG_GROUP_FIRST_MS') && html.includes('__TG_GROUP_RETRY_MS'), 'testable timing overrides');
-assert(html.includes('60000') && html.includes('300000'), '1 min first / 5 min retry defaults');
+assert(src.includes('function setupTgGroupPopup'), 'setupTgGroupPopup exists');
+assert(src.includes('function startTgGroupActiveWatch'), 'active watch starter');
+assert(src.includes('function onTelegramChannelClosed'), 'channel-close hook');
+assert(src.includes('function armTgGroupAfterChannelDecision'), 'arms when channel skipped');
+assert(src.includes("TG_GROUP_HIDE_KEY='rs_tg_group_hide_v1'") || src.includes('rs_tg_group_hide_v1'), 'permanent hide key');
+assert(src.includes('__tgGroupDismissCount'), 'session dismiss counter');
+assert(src.includes('tgGroupPageActive') || src.includes('document.hidden'), 'active browsing / visibility pause');
+assert(src.includes('visibilitychange'), 'visibility listener for pause');
+assert(src.includes('tgGroupChannelVisible'), 'never overlap channel check');
+assert(src.includes('armTgGroupAfterChannelDecision'), 'wired after maybeShowTelegram');
+assert(src.includes('setupTgGroupPopup()'), 'setup called from setupUI');
+assert(src.includes('onTelegramChannelClosed()'), 'channel close notifies group timer');
+assert(src.includes('__TG_GROUP_FIRST_MS') && src.includes('__TG_GROUP_RETRY_MS'), 'testable timing overrides');
+assert(src.includes('60000') && (src.includes('10800000') || src.includes('3*60*60*1000')), '1 min first / 3 hour retry defaults');
 // Channel invitation must remain unchanged in substance
-assert(html.includes('function maybeShowTelegram'), 'channel maybeShow kept');
-assert(html.includes('function setupTelegramPopup'), 'channel setup kept');
-assert(html.includes("TG_HIDE_KEY='rs_tg_hide_v2'") || html.includes('rs_tg_hide_v2'), 'channel hide key untouched');
+assert(src.includes('function maybeShowTelegram'), 'channel maybeShow kept');
+assert(src.includes('function setupTelegramPopup'), 'channel setup kept');
+assert(src.includes("TG_HIDE_KEY='rs_tg_hide_v2'") || src.includes('rs_tg_hide_v2'), 'channel hide key untouched');
 assert(html.includes('id="tg-join"'), 'channel Join CTA kept');
 assert(html.includes('Join the channel'), 'channel copy kept');
 
@@ -159,36 +162,34 @@ function sleep(ms) {
         dismiss: Number(window.__tgGroupDismissCount || 0) || 0,
       };
     });
-    assert(second.show, 'group reappears after 5-min active delay (accelerated)');
+    assert(second.show, 'group reappears after 3h active delay (accelerated)');
 
-    // Dismiss #2 → must never show again this session
+    // Dismiss #2 → still retries after another delay (no session hard-stop)
     await page.click('#tg-group-close-x');
     await sleep(400);
-    await sleep(2000);
     var afterDismiss2 = await page.evaluate(function () {
       var m = document.getElementById('modal-tg-group');
       return {
         show: !!(m && m.classList.contains('show')),
         dismiss: Number(window.__tgGroupDismissCount || 0) || 0,
         permanent: localStorage.getItem('rs_tg_group_hide_v1'),
+        watching: !!window.__tgGroupTickTimer,
       };
     });
-    assert(!afterDismiss2.show, 'group stays hidden after second dismiss');
+    assert(!afterDismiss2.show, 'group hidden after second dismiss');
     assert(afterDismiss2.dismiss >= 2, 'session dismiss count = 2');
     assert(afterDismiss2.permanent !== '1', 'soft dismiss does not permanent-hide');
+    assert(afterDismiss2.watching, 'watch keeps running after second soft dismiss');
 
-    // Reload resets session counter; permanent still off → can show again
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-    await sleep(2800);
-    var afterReload = await page.evaluate(function () {
+    await sleep(1600);
+    var third = await page.evaluate(function () {
       var m = document.getElementById('modal-tg-group');
       return {
         show: !!(m && m.classList.contains('show')),
         dismiss: Number(window.__tgGroupDismissCount || 0) || 0,
       };
     });
-    assert(afterReload.show, 'after reload, group can appear again');
-    assert(afterReload.dismiss === 0, 'reload resets session dismiss counter');
+    assert(third.show, 'group reappears again after another 3h delay (accelerated)');
 
     // JOIN NOW permanently suppresses
     await page.evaluate(function () {

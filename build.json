@@ -1,6 +1,6 @@
 {
-  "build": "202612151640",
+  "build": "202612151708",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix profile Open Challenges, edit/photos/pencil taps; streak dots without day numbers"
+  "note": "Telegram group invite soft-dismiss retry every 3 hours of active browsing"
 }
