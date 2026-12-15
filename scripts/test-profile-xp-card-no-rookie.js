@@ -37,6 +37,14 @@ ok(!/onclick\s*=\s*["']openChallengesHub/.test(retFn), 'Open Challenges has no f
 ok(app.indexOf('function bindProfileOpenChallenges') >= 0, 'bindProfileOpenChallenges helper present');
 ok(app.indexOf('bindProfileOpenChallenges()') >= 0, 'paintProfileRetention wires Open Challenges');
 ok(app.indexOf("openChallengesHub({from:'profile'})") >= 0, 'Open Challenges opens hub from profile');
+ok(app.indexOf('rsTapOpen(btn') >= 0 || app.indexOf('rsTapOpen(btn,') >= 0, 'Open Challenges uses rsTapOpen on the button');
+ok(app.indexOf('function rsTapOpen') >= 0, 'shared rsTapOpen helper present');
+ok(app.indexOf("rsTapOpen(bep") >= 0 || /rsTapOpen\(\s*bep/.test(app), 'Edit profile uses rsTapOpen');
+ok(app.indexOf("rsTapOpen(pen") >= 0 || /rsTapOpen\(\s*pen/.test(app), 'Avatar pencil uses rsTapOpen');
+ok(app.indexOf("rsTapOpen(bap") >= 0 || /rsTapOpen\(\s*bap/.test(app), 'Add photos uses rsTapOpen');
+ok(app.indexOf('pickNow') >= 0, 'avatar/banner pick keeps user-gesture for file input');
+ok(app.indexOf('no calendar day-of-month numbers') >= 0 || app.indexOf('Dots only') >= 0, 'streak strip omits day-of-month numbers');
+ok(app.indexOf("var lab=String(d.getDate())") < 0, 'streak cells no longer use calendar day labels');
 ok(app.indexOf("ret==='profile'") >= 0 || app.indexOf('ret===\'profile\'') >= 0, 'Games back returns to profile');
 ok(retFn.indexOf('Today ') >= 0 && retFn.indexOf('RS_DAILY_XP_CAP') >= 0, 'profile card keeps daily XP cap');
 ok(/no cosmetic Rookie/.test(retFn), 'comment explains ranks are gone');

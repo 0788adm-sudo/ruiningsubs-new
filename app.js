@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612140534 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140534';
+/* Ruinexpose app bundle build 202612151640 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612151640';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -87,6 +87,37 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140534';
     };
     // Light script owns #btn-enter / #btn-exit — do not rebind to heavy enterSite.
     var bx=document.getElementById('btn-exit');if(bx && !bx.__rsBound){bx.__rsBound=1;bx.onclick=function(){window.location.href='https://google.com'};}
+
+    // Scroll-safe tap for mobile profile/Explore controls (ignore finger-drags).
+    function rsTapOpen(el, fn){
+      if(!el||el.__rsTapSafe)return;
+      el.__rsTapSafe=1;
+      var sx=0,sy=0,moved=0,lock=0;
+      el.addEventListener('touchstart',function(e){
+        var t=e.changedTouches&&e.changedTouches[0];
+        if(!t)return;
+        sx=t.clientX;sy=t.clientY;moved=0;
+      },{passive:true});
+      el.addEventListener('touchmove',function(e){
+        var t=e.changedTouches&&e.changedTouches[0];
+        if(!t)return;
+        if(Math.abs(t.clientX-sx)>14||Math.abs(t.clientY-sy)>14) moved=1;
+      },{passive:true});
+      function fire(ev){
+        if(moved){try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){} return}
+        var n=Date.now();
+        if(n-lock<550)return;
+        lock=n;
+        try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+        try{fn(ev)}catch(eFn){try{console.warn(eFn)}catch(e2){}}
+      }
+      el.addEventListener('touchend',fire,{passive:false});
+      el.addEventListener('click',function(ev){
+        if(moved){ev.preventDefault();ev.stopPropagation();return}
+        fire(ev);
+      });
+    }
+    window.rsTapOpen=rsTapOpen;
 
     function jsId(id){return "'"+String(id==null?'':id).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'";}
     var __viewVisit={feed:1,videos:1,wall:1,idcard:1};
@@ -5237,7 +5268,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612140534';
     try{
       var bap=document.getElementById('btn-add-profile-photo');
       if(bap){
-        bap.onclick=function(){setProfilePostMode();showPanel('post');};
+        try{bap.onclick=null}catch(eClr){}
+        rsTapOpen(bap, function(){
+          try{setProfilePostMode()}catch(e1){}
+          try{showPanel('post')}catch(e2){}
+        });
       }
     }catch(e){}
     setInterval(function(){
@@ -18567,6 +18602,8 @@ function pendingRouletteTasks(){
       var b=document.getElementById('btn-open-tasks');
       if(b)b.onclick=function(){openTasks()};
       function tapOpen(el, fn){
+        // Prefer shared helper (same scroll-vs-tap rules as profile buttons).
+        if(typeof rsTapOpen==='function'){ rsTapOpen(el, fn); return; }
         if(!el||el.__rsTapSafe)return;
         el.__rsTapSafe=1;
         var sx=0,sy=0,moved=0,lock=0;
@@ -19974,23 +20011,31 @@ function pendingRouletteTasks(){
         setRecoverySessionStatus('','ok');
         try{syncAuthShell()}catch(e){}
       };
-      var bep=document.getElementById('btn-edit-profile'); if(bep) bep.onclick=function(){
-        openEditProfileModal();
-      };
+      var bep=document.getElementById('btn-edit-profile');
+      if(bep){
+        try{bep.onclick=null}catch(e){}
+        rsTapOpen(bep, function(){ openEditProfileModal(); });
+      }
       document.getElementById('avatar-upload').onclick=function(){document.getElementById('avatar-input').click()};
       function openBannerPicker(){
         if(!isRegistered()){toast('Login to change cover');try{showAuth('login')}catch(e){}return;}
-        openEditProfileModal({pick:'banner'});
+        // Sync file pick in the same user gesture (iOS blocks setTimeout-delayed input.click).
+        openEditProfileModal({pick:'banner', pickNow:true});
       }
       var buEl=document.getElementById('banner-upload');
       if(buEl) buEl.onclick=openBannerPicker;
       var bEdit=document.getElementById('btn-banner-edit');
-      if(bEdit) bEdit.onclick=openBannerPicker;
+      if(bEdit) rsTapOpen(bEdit, openBannerPicker);
       var pen=document.getElementById('btn-av-pencil');
-      if(pen)pen.onclick=function(){
-        if(!isRegistered()){toast('Login to change photo');try{showAuth('login')}catch(e){}return;}
-        openEditProfileModal({pick:'avatar'});
-      };
+      if(pen){
+        try{pen.onclick=null}catch(e){}
+        rsTapOpen(pen, function(ev){
+          try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
+          if(!isRegistered()){toast('Login to change photo');try{showAuth('login')}catch(e2){}return;}
+          // Open sheet + file picker in the same gesture so mobile browsers allow the picker.
+          openEditProfileModal({pick:'avatar', pickNow:true});
+        });
+      }
       var bCloseEdit=document.getElementById('btn-close-edit-profile');
       if(bCloseEdit) bCloseEdit.onclick=function(){closeEditProfileModal()};
       var editModalBg=document.getElementById('edit-profile-modal');
@@ -32087,12 +32132,12 @@ function profileStatsHtml(userPosts, extra){
         d.setDate(d.getDate()-i);
         var key=rsDayKey(d.getTime());
         var on=!!set[key]||(key===today&&(Number(st.current)||0)>0);
-        var lab=String(d.getDate());
-        parts.push('<span title="'+esc(key)+'" style="display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:8px;font-size:10px;font-weight:800;'
-          +(on?'background:rgba(255,106,0,.35);color:#ffd7a8;border:1px solid rgba(255,106,0,.55)':'background:#14141a;color:#6a6a72;border:1px solid #2a2a32')
-          +'">'+lab+'</span>');
+        // Dots only — no calendar day-of-month numbers (12, 13, 14…).
+        parts.push('<span title="'+esc(key)+'" aria-label="'+(on?'active ':'')+esc(key)+'" style="display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;border-radius:50%;'
+          +(on?'background:rgba(255,106,0,.55);border:1px solid rgba(255,106,0,.75)':'background:#14141a;border:1px solid #2a2a32')
+          +'"></span>');
       }
-      return '<div style="display:flex;gap:4px;margin-top:10px;justify-content:space-between" aria-label="Last 7 days">'+parts.join('')+'</div>';
+      return '<div style="display:flex;gap:6px;margin-top:10px;justify-content:space-between;align-items:center" aria-label="Last 7 days activity">'+parts.join('')+'</div>';
     }
     function dedupeBadgeIds(badges){
       var seen={}, out=[];
@@ -32135,55 +32180,13 @@ function profileStatsHtml(userPosts, extra){
         +'<button type="button" id="btn-profile-open-challenges" class="btn btn-secondary" style="width:100%;margin-top:12px;min-height:44px;font-weight:900">🎯 Open Challenges</button>';
     }
     function bindProfileOpenChallenges(){
-      // Event delegation on #profile-level-card survives innerHTML rewrites from paintProfileRetention.
-      // Same scroll-vs-tap rules as Explore → Games (tapOpen).
-      var card=document.getElementById('profile-level-card');
-      if(!card||card.__rsOpenChallengesBound)return;
-      card.__rsOpenChallengesBound=1;
-      var sx=0,sy=0,moved=0,lock=0,armed=0;
-      function targetBtn(t){
-        var n=t;
-        while(n&&n!==card){
-          if(n.id==='btn-profile-open-challenges')return n;
-          n=n.parentNode;
-        }
-        return null;
-      }
-      function openHub(){
+      // Button is recreated each paintProfileRetention() — bind the fresh node with rsTapOpen.
+      var btn=document.getElementById('btn-profile-open-challenges');
+      if(!btn)return;
+      rsTapOpen(btn, function(){
         try{openChallengesHub({from:'profile'})}catch(e){
           try{showPanel('challenges')}catch(e2){}
         }
-      }
-      card.addEventListener('touchstart',function(e){
-        if(!targetBtn(e.target)){armed=0;return}
-        var t=e.changedTouches&&e.changedTouches[0];
-        if(!t){armed=0;return}
-        armed=1;sx=t.clientX;sy=t.clientY;moved=0;
-      },{passive:true});
-      card.addEventListener('touchmove',function(e){
-        if(!armed)return;
-        var t=e.changedTouches&&e.changedTouches[0];
-        if(!t)return;
-        if(Math.abs(t.clientX-sx)>14||Math.abs(t.clientY-sy)>14) moved=1;
-      },{passive:true});
-      card.addEventListener('touchend',function(ev){
-        if(!armed)return;
-        armed=0;
-        if(moved){try{ev.preventDefault();ev.stopPropagation()}catch(e){} return}
-        var n=Date.now();
-        if(n-lock<550)return;
-        lock=n;
-        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
-        openHub();
-      },{passive:false});
-      card.addEventListener('click',function(ev){
-        if(!targetBtn(ev.target))return;
-        if(moved){ev.preventDefault();ev.stopPropagation();return}
-        var n=Date.now();
-        if(n-lock<550){try{ev.preventDefault();ev.stopPropagation()}catch(e){} return}
-        lock=n;
-        try{ev.preventDefault();ev.stopPropagation()}catch(e){}
-        openHub();
       });
     }
     function bumpCommentsGiven(){
@@ -41729,10 +41732,20 @@ async function onIdFace(e){
       }).catch(function(){});
       modal.classList.add('show');
       try{document.body.style.overflow='hidden'}catch(e){}
+      // pickNow: click file input in the same user gesture (mobile Safari/Chrome).
+      // Without it, delayed input.click() after setTimeout is silently blocked.
       if(opts.pick==='avatar'){
-        setTimeout(function(){var inp=document.getElementById('avatar-input');if(inp)inp.click()},120);
+        var avInp=document.getElementById('avatar-input');
+        if(avInp){
+          if(opts.pickNow){ try{avInp.click()}catch(eAv){} }
+          else { setTimeout(function(){try{avInp.click()}catch(e){}},120); }
+        }
       } else if(opts.pick==='banner'){
-        setTimeout(function(){var inp=document.getElementById('banner-input');if(inp)inp.click()},120);
+        var bnInp=document.getElementById('banner-input');
+        if(bnInp){
+          if(opts.pickNow){ try{bnInp.click()}catch(eBn){} }
+          else { setTimeout(function(){try{bnInp.click()}catch(e){}},120); }
+        }
       }
     }
     function closeEditProfileModal(){

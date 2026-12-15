@@ -1,6 +1,6 @@
 {
-  "build": "202612140534",
+  "build": "202612151640",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix profile Open Challenges tap → Games hub / Daily XP Tasks"
+  "note": "Fix profile Open Challenges, edit/photos/pencil taps; streak dots without day numbers"
 }
