@@ -48,9 +48,9 @@
     html,body{background:#0c0b0a!important;color:#f4f1ea;margin:0;min-height:100%;}
     #age-gate{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#0c0b0a;color:#f4f1ea;font-family:Inter,system-ui,-apple-system,sans-serif;}
     #age-gate.hidden{display:none!important}
-    #age-gate .logo{font-size:2rem;margin-bottom:16px;font-weight:900;letter-spacing:-0.5px;display:inline-flex;align-items:center;gap:10px}
+    #age-gate .logo{font-size:2rem;margin-bottom:16px;font-weight:700;letter-spacing:.03em;display:inline-flex;align-items:center;gap:10px;font-family:Oswald,Impact,"Arial Narrow",system-ui,sans-serif;font-style:italic}
     #age-gate .logo .site-mark{width:42px;height:42px;border-radius:50%;display:block}
-    #age-gate .logo span{color:#ff6a00}
+    #age-gate .logo span{color:#111;background:#ff6a00;padding:2px 8px 3px;border-radius:5px;margin-left:6px}
     #age-gate p{color:#9c9890;margin:0 0 28px;max-width:300px;line-height:1.4}
     #age-gate .btn{border:none;border-radius:999px;padding:14px 24px;font-weight:600;font-size:15px;cursor:pointer;font-family:inherit}
     #age-gate .btn-primary{background:#ff6a00;color:#111}
@@ -487,9 +487,9 @@
     header{position:sticky;top:0;z-index:100;background:rgba(12,11,10,.94);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;height:54px;backdrop-filter:blur(10px)}
     
     .logo{
-      font-family:Impact,"Arial Narrow",Oswald,system-ui,sans-serif;
-      font-style:italic;font-weight:900;font-size:1.28rem;letter-spacing:-0.5px;
-      line-height:1;color:#fff;text-transform:none;
+      font-family:Oswald,Impact,"Arial Narrow",system-ui,sans-serif;
+      font-style:italic;font-weight:700;font-size:1.2rem;letter-spacing:.03em;
+      line-height:1.05;color:#fff;text-transform:none;
       display:inline-flex;align-items:center;gap:8px;
     }
     .logo .site-mark{
@@ -3534,16 +3534,18 @@ body.feed-float-on #btn-scroll-top{
 
 
     .brand-mark{
-      font-family:Impact,"Arial Narrow",Oswald,system-ui,sans-serif;
-      font-style:italic;font-weight:900;font-size:30px;letter-spacing:-1px;
-      color:#fff;line-height:1;margin:0 0 8px;
+      font-family:Oswald,Impact,"Arial Narrow",system-ui,sans-serif;
+      font-style:italic;font-weight:700;font-size:clamp(1.85rem,5.2vw,2.25rem);
+      letter-spacing:.04em;text-transform:none;
+      color:#fff;line-height:1.08;margin:0 0 8px;text-align:center;
     }
     .brand-mark span{
-      color:#111;background:#ff6a00;padding:2px 8px 3px;margin-left:4px;
-      border-radius:4px;
+      color:#111;background:#ff6a00;padding:3px 10px 4px;margin-left:6px;
+      border-radius:5px;letter-spacing:.05em;display:inline-block;
     }
     .brand-sub{
       font-size:10px;letter-spacing:4px;color:#6b7280;font-weight:700;margin-bottom:10px;
+      text-align:center;
     }
     .logo span{color:#ff6a00}
     .logo span:after{background:#ff6a00}
@@ -3551,13 +3553,14 @@ body.feed-float-on #btn-scroll-top{
 
     header .logo{
       background:#000;color:#fff;padding:4px 8px 5px;border-radius:6px;
-      font-family:Impact,"Arial Narrow",Oswald,system-ui,sans-serif;
-      font-style:italic;font-weight:900;font-size:1.15rem;letter-spacing:-0.4px;
+      font-family:Oswald,Impact,"Arial Narrow",system-ui,sans-serif;
+      font-style:italic;font-weight:700;font-size:1.05rem;letter-spacing:.03em;
       display:inline-flex;align-items:center;gap:7px;
     }
     header .logo .site-mark{width:26px;height:26px}
     header .logo span{
-      color:#fff;background:#ff6a00;padding:1px 6px 2px;margin-left:3px;border-radius:3px;
+      color:#111;background:#ff6a00;padding:2px 7px 3px;margin-left:4px;border-radius:4px;
+      letter-spacing:.04em;
     }
     header .logo span:after{display:none}
     #age-gate .logo .site-mark{width:42px;height:42px}
@@ -3836,7 +3839,7 @@ body.rc-on #hdr-fc{display:none!important}
 .gt-timeleft{font-size:11px;font-weight:800;color:#ffd60a;margin-top:6px}
 body.gt-on .bottom-nav{z-index:5000;overflow:visible}
 body.gt-on .nav-row{overflow:visible;padding-top:14px}
-.wall-stories{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain;align-items:flex-start}
+.wall-stories{display:flex;justify-content:safe center;gap:14px;overflow-x:auto;padding:6px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain;align-items:flex-start;width:100%;box-sizing:border-box}
 .wall-stories::-webkit-scrollbar{display:none}
 .ws-item{flex:0 0 auto;width:74px;height:auto;align-self:flex-start;text-align:center;background:none;border:0;color:#fff;padding:0;font-family:inherit;cursor:pointer;scroll-snap-align:start;-webkit-tap-highlight-color:transparent;transition:transform .15s ease}
 .ws-item:active{transform:scale(.94)}
@@ -3890,7 +3893,7 @@ body.gt-on .nav-row{overflow:visible;padding-top:14px}
   .ws-plus-badge{width:18px;height:18px;font-size:13px;line-height:14px}
 }
 .ws-stats{display:none!important}
-#home-random-strip.wall-stories,#home-random-strip{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity}
+#home-random-strip.wall-stories,#home-random-strip{display:flex;justify-content:safe center;gap:12px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;width:100%;box-sizing:border-box}
 #home-random-strip::-webkit-scrollbar{display:none}
 #story-composer{position:fixed;inset:0;z-index:9650;background:rgba(0,0,0,.88);display:none;align-items:stretch;justify-content:center;padding:0}
 #story-composer.on{display:flex}
@@ -4457,10 +4460,16 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   #home-random-strip .home-strip-card{
     flex:1 1 0;min-width:0;max-width:168px;
   }
+  /* Stories: full banner width so rings center on the brand, not a 920px pocket */
+  #home-random-strip.wall-stories{
+    max-width:none;width:100%;margin-left:0;margin-right:0;
+    justify-content:safe center;overflow-x:auto;
+  }
 }
 @media(min-width:1280px){
-  #home-random-strip{gap:16px;max-width:920px;margin-left:auto;margin-right:auto}
+  #home-random-strip:not(.wall-stories){gap:16px;max-width:920px;margin-left:auto;margin-right:auto}
   #home-random-strip .home-strip-card{max-width:176px}
+  #home-random-strip.wall-stories{max-width:none;width:100%;margin-left:0;margin-right:0}
 }
 @media (hover:hover){
   #home-random-strip .home-strip-card:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(124,58,237,.28)}
@@ -5381,7 +5390,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     <p>Public exposure feed at https://www.ruiningsubs.com — post photos, generate ID, get printed, Ruin Roulette.</p>
   </noscript>
   <div id="age-gate" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#000;color:#ececef;font-family:system-ui,-apple-system,sans-serif">
-    <div class="logo" style="font-size:2rem;margin-bottom:16px;font-weight:900"><img class="site-mark" src="/logo-mark.png" width="42" height="42" alt=""/>RUINING<span style="color:#ff6a00">SUB$</span></div>
+    <div class="logo" style="font-size:2rem;margin-bottom:16px;font-weight:700"><img class="site-mark" src="/logo-mark.png" width="42" height="42" alt=""/>Ruin<span style="color:#111;background:#ff6a00;padding:2px 8px 3px;border-radius:5px;margin-left:6px">Expose</span></div>
     <p style="color:#9a9aa3;margin:0 0 28px;max-width:300px;line-height:1.4">This site contains adult exposure content. You must be 18+ to enter.</p>
     <button class="btn btn-primary" id="btn-enter" type="button" style="background:#ff6a00;color:#111;border:none;border-radius:999px;padding:14px 24px;font-weight:700;font-size:15px">I am 18 or older</button>
     <button class="btn btn-secondary" id="btn-exit" type="button" style="margin-top:8px;background:#101014;color:#ececef;border:1px solid #1c1c22;border-radius:999px;padding:14px 24px;font-weight:700">Exit</button>
@@ -5392,7 +5401,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
       <button class="icon-btn menu-btn" id="btn-side-menu" type="button" aria-label="Menu">
         <span class="hdr-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
       </button>
-      <div class="logo" id="btn-home-logo" role="button" aria-label="Home"><img class="site-mark" src="/logo-mark.png" width="26" height="26" alt=""/>RUINING<span>SUB$</span></div>
+      <div class="logo" id="btn-home-logo" role="button" aria-label="Home"><img class="site-mark" src="/logo-mark.png" width="26" height="26" alt=""/>Ruin<span>Expose</span></div>
       <div class="hdr-btns">
         <button type="button" id="hdr-fc" onclick="openCoinShop()" style="border:1px solid rgba(255,106,0,.45);background:rgba(255,106,0,.12);color:#ffb35c;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#ff6a00"/><circle cx="12" cy="12" r="7.2" stroke="#fff" stroke-width="1.4"/><path d="M12 7.2v9.6M9.4 9.4c.7-1 2.8-1.2 3.6 0 .7 1-.2 1.8-1.8 2.2-1.7.4-2.6 1.2-1.9 2.2.8 1.1 2.9.9 3.6-.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg><span id="hdr-fc-n">0 Coins</span></button>
         <script>
@@ -5446,7 +5455,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     <main>
       <div id="panel-feed" class="panel active">
         <div class="banner" style="padding:14px 14px 12px">
-          <div class="brand-mark">RUINING<span>SUB$</span></div>
+          <div class="brand-mark">Ruin<span>Expose</span></div>
           <div class="brand-sub">EXPOSURE <span style="color:#ff6a00">HARD</span></div>
           <div id="home-post-strip" style="display:none"></div>
           <div id="home-random-strip" style="display:flex;gap:6px;overflow-x:auto;margin:10px 0 6px;padding:2px 0"></div>
@@ -7793,7 +7802,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
   <div id="side-menu-bg"></div>
   <div id="side-menu" aria-hidden="true">
     <div class="sm-head">
-      <div class="logo" onclick="goHome()" role="button"><img class="site-mark" src="/logo-mark.png" width="24" height="24" alt=""/>Ruining<span>Subs</span></div>
+      <div class="logo" onclick="goHome()" role="button"><img class="site-mark" src="/logo-mark.png" width="24" height="24" alt=""/>Ruin<span>Expose</span></div>
       <button type="button" class="sm-close" id="btn-side-close" aria-label="Close">✕</button>
     </div>
     <button type="button" class="sm-item" data-sm="profile">
