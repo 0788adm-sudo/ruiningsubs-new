@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612151708 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612151708';
+/* Ruinexpose app bundle build 202612151724 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612151724';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -27222,16 +27222,12 @@ function pendingRouletteTasks(){
       return false;
     }
     function interleaveWallConfessions(list){
-      // ALL feed only: fill a full photo row, then 1 full-width confession → repeat.
-      // Mobile keeps 2-col pairs; desktop (900px+) matches the 3-col WALL grid like GAMES.
-      // Never duplicate; never leave a partial photo row above a confession;
-      // if confessions run out, keep regulars; never hide ID/PEA/Games/Wall types.
+      // ALL feed only: fill a full photo row (4 posts), then 1 full-width confession → repeat.
+      // Matches ALL POSTS desktop 4-col grid; never duplicate; never leave a partial photo
+      // row above a confession; if confessions run out, keep regulars; never hide ID/PEA/Games.
       list=Array.isArray(list)?list.slice():[];
       if(list.length<2) return list;
-      var groupSize=2;
-      try{
-        if(window.matchMedia && window.matchMedia('(min-width:900px)').matches) groupSize=3;
-      }catch(eGroup){}
+      var groupSize=4;
       var conf=[], rest=[];
       list.forEach(function(p){
         if(isAllPostsConfessionPost(p)) conf.push(p);

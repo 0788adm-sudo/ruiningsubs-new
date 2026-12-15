@@ -57,8 +57,15 @@ assert(!wall.includes('>REGULAR POSTS<'), 'REGULAR POSTS renamed to POSTS');
 assert(htmlOnly.includes('Permanent Posts') && htmlOnly.includes('Posts with no time limit.'), 'POSTS permanent intro copy');
 
 
-// ALL POSTS 2-column grid; EXTENDED original 2-column grid
-assert(/#explore-normal-posts\s*\{[^}]*grid-template-columns:\s*repeat\(2/.test(html), 'All Posts 2-column grid');
+// ALL POSTS: mobile photo pairs stay 2-col; desktop unwraps into 4-col parent grid. EXTENDED keeps original 2-col base.
+assert(
+  /#explore-normal-posts\s*>\s*\.nf-photo-pair\{[\s\S]*?grid-template-columns:\s*repeat\(2/.test(html),
+  'All Posts mobile photo pairs stay 2-column'
+);
+assert(
+  /#explore-normal-posts:not\(\.wall-text-mode\)\{[\s\S]*?grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/.test(html),
+  'All Posts desktop uses 4-column grid'
+);
 assert(html.includes('normal-feed-post-title') && html.includes('normal-feed-post-stats'), 'compact title + stats on All Posts cards');
 assert(/#posts-container\{display:grid;grid-template-columns:1fr 1fr/.test(html), 'Extended posts original 2-column');
 assert(html.includes('id="feed-float-switch"') && html.includes('feed-float-switch'), 'floating feed switch retained');
