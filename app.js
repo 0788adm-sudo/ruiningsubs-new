@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612151640 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612151640';
+/* Ruinexpose app bundle build 202612151708 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612151708';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -19232,8 +19232,9 @@ function pendingRouletteTasks(){
 
     /* —— Official RUINEXPOSE Telegram GROUP invitation (separate from channel) —— */
     var TG_GROUP_HIDE_KEY='rs_tg_group_hide_v1';
+    var TG_GROUP_RETRY_DEFAULT_MS=3*60*60*1000; // 3 hours active browsing between soft-dismiss retries
     function tgGroupFirstMs(){return (window.__TG_GROUP_FIRST_MS>0)?Number(window.__TG_GROUP_FIRST_MS):60000}
-    function tgGroupRetryMs(){return (window.__TG_GROUP_RETRY_MS>0)?Number(window.__TG_GROUP_RETRY_MS):300000}
+    function tgGroupRetryMs(){return (window.__TG_GROUP_RETRY_MS>0)?Number(window.__TG_GROUP_RETRY_MS):TG_GROUP_RETRY_DEFAULT_MS}
     function tgGroupPrefHidePermanent(){
       try{return localStorage.getItem(TG_GROUP_HIDE_KEY)==='1'}catch(e){return false}
     }
@@ -19282,27 +19283,19 @@ function pendingRouletteTasks(){
       },240);
       if(opts.permanent){
         tgGroupRememberHidePermanent();
-        window.__tgGroupDismissCount=2;
         stopTgGroupWatch();
         window.__tgGroupWatchStarted=false;
         return;
       }
-      // Soft dismiss: session counter. One retry after 5 min active, then never again this page life.
+      // Soft dismiss: retry after 3 hours of active browsing (until JOIN / don't show again).
       window.__tgGroupDismissCount=(Number(window.__tgGroupDismissCount||0)||0)+1;
       window.__tgGroupActiveMs=0;
       window.__tgGroupLastTick=0;
-      if(window.__tgGroupDismissCount>=2){
-        stopTgGroupWatch();
-        window.__tgGroupWatchStarted=false;
-        return;
-      }
-      // Keep watching for the 5-minute active-browsing retry.
       if(!window.__tgGroupTickTimer) startTgGroupActiveWatch(true);
     }
     function showTgGroupModal(){
       if(window.__rs_recovery || window.__rs_recovery_ui_ready) return;
       if(tgGroupPrefHidePermanent()) return;
-      if((Number(window.__tgGroupDismissCount||0)||0)>=2) return;
       if(tgGroupChannelVisible()) return; // never overlap channel invitation
       if(tgGroupVisible()) return;
       var modal=document.getElementById('modal-tg-group');
@@ -19317,7 +19310,6 @@ function pendingRouletteTasks(){
     }
     function tgGroupTick(){
       if(tgGroupPrefHidePermanent()){stopTgGroupWatch();return}
-      if((Number(window.__tgGroupDismissCount||0)||0)>=2){stopTgGroupWatch();return}
       var now=Date.now();
       var last=Number(window.__tgGroupLastTick||0)||0;
       // Pause while tab inactive, or while either invitation is on screen.
@@ -19334,7 +19326,6 @@ function pendingRouletteTasks(){
     }
     function startTgGroupActiveWatch(resumeOnly){
       if(tgGroupPrefHidePermanent()) return;
-      if((Number(window.__tgGroupDismissCount||0)||0)>=2) return;
       if(!resumeOnly){
         if(window.__tgGroupWatchStarted) return;
         window.__tgGroupWatchStarted=true;
