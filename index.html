@@ -15,7 +15,7 @@
   <link rel="shortcut icon" href="/favicon.ico"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612151735"/>
+  <meta name="rs-app-build" content="202612152247"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -27,6 +27,9 @@
        (cold cache) sometimes raced ahead. Load fonts async after paint. -->
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link rel="preconnect" href="https://snlpdolzhzcbbdyxqlnb.supabase.co" crossorigin/>
+  <link rel="preconnect" href="https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev" crossorigin/>
+  <link rel="dns-prefetch" href="https://ruiningsubs-api.0788adm.workers.dev"/>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Barlow:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'"/>
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&family=Barlow:wght@500;600;700;800&display=swap"/></noscript>
   <link rel="icon" type="image/svg+xml" href="/logo-mark.svg"/>
@@ -64,7 +67,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612151735';
+  window.__RS_APP_BUILD='202612152247';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -7394,7 +7397,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612151735';
+    window.__RS_APP_BUILD='202612152247';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -7447,10 +7450,31 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      1) Click / return visit only toggles CSS + localStorage (never boot on click stack).
      2) Early feed paints from rs_home_cache so returning users see posts immediately.
      3) App loads as sequential chunks with setTimeout yields between them — a single
-        1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up). */
+        1.7MB parse was freezing Chrome on "Loading…" after light entry (#196 follow-up).
+     4) Cold first impression: prefetch Supabase posts + R2 thumbs WHILE chunks download,
+        and preload chunk URLs so sequential execute hits warm cache. */
   (function(){
-    var BUILD='202612151735';
-    var CHUNKS=["/dice-modes.js", "/app.202612151735.p0.js", "/app.202612151735.p1.js", "/app.202612151735.p2.js", "/app.202612151735.p3.js", "/app.202612151735.p4.js", "/app.202612151735.p5.js", "/app.202612151735.p6.js", "/app.202612151735.p7.js", "/app.202612151735.p8.js"];
+    var BUILD='202612152247';
+    var CHUNKS=["/dice-modes.js", "/app.202612152247.p0.js", "/app.202612152247.p1.js", "/app.202612152247.p2.js", "/app.202612152247.p3.js", "/app.202612152247.p4.js", "/app.202612152247.p5.js", "/app.202612152247.p6.js", "/app.202612152247.p7.js", "/app.202612152247.p8.js"];
+    var EARLY_SB='https://snlpdolzhzcbbdyxqlnb.supabase.co';
+    var EARLY_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
+    var EARLY_R2='https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev';
+
+    function preloadAppChunks(urls){
+      try{
+        var head=document.head||document.documentElement;
+        (urls||[]).forEach(function(src){
+          if(!src || document.querySelector('link[rel="preload"][href="'+src+'"]')) return;
+          var l=document.createElement('link');
+          l.rel='preload';
+          l.as='script';
+          l.href=src;
+          head.appendChild(l);
+        });
+      }catch(e){}
+    }
+    // Kick downloads immediately — execute still sequential below.
+    preloadAppChunks(CHUNKS);
 
     function paintEntered(){
       try{
@@ -7473,16 +7497,85 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     function earlyEsc(s){
       return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});
     }
+    function earlyPublicMedia(u){
+      u=String(u||'').trim();
+      if(!u) return '';
+      if(u.charAt(0)==='['){
+        try{
+          var arr=JSON.parse(u);
+          if(Array.isArray(arr)){
+            for(var i=0;i<arr.length;i++){
+              var got=earlyPublicMedia(arr[i]);
+              if(got) return got;
+            }
+          }
+        }catch(e){}
+        return '';
+      }
+      if(/^data:/i.test(u)) return '';
+      var m=u.match(/^https?:\/\/(?:ruiningsubs-api\.0788adm\.workers\.dev\/media\/|pub-b65c88e28c02405ba88db599e7c80d0f\.r2\.dev\/)([^?#]+)/i);
+      if(m&&m[1]){
+        try{return EARLY_R2+'/'+decodeURIComponent(m[1])}catch(e){return EARLY_R2+'/'+m[1]}
+      }
+      if(/^https?:\/\//i.test(u) && !/\.(mp4|webm|mov|m4v)(\?|$)/i.test(u)) return u;
+      return '';
+    }
     function earlyThumbOf(p){
       try{
         if(!p) return '';
-        var t=p.thumb_url||p.poster||'';
-        if(t) return String(t);
-        if(p.image) return String(p.image);
-        if(p.images&&p.images.length) return String(p.images[0]||'');
-        if(p.media_url && !/\.(mp4|webm|mov)(\?|$)/i.test(String(p.media_url))) return String(p.media_url);
+        var candidates=[p.thumb_url,p.poster,p.image,p.image_url,p.media_url];
+        if(p.images&&p.images.length) candidates=candidates.concat(p.images);
+        for(var i=0;i<candidates.length;i++){
+          var u=earlyPublicMedia(candidates[i]);
+          if(u) return u;
+        }
       }catch(e){}
       return '';
+    }
+    function earlyNormalizeRow(row){
+      if(!row||row.id==null) return null;
+      var user=String(row.user||row.username||'').replace(/^@/,'');
+      var title=String(row.title||'Post');
+      var thumb=earlyThumbOf(row);
+      return {
+        id:row.id,
+        user:user,
+        username:user,
+        title:title,
+        image:thumb||row.image||row.image_url||'',
+        images:thumb?[thumb]:(row.images||[]),
+        thumb_url:thumb,
+        created:row.created||(row.created_at?Date.parse(row.created_at):0)||0,
+        expires:row.expires||(row.expires_at?Date.parse(row.expires_at):0)||0,
+        tags:row.tags||[]
+      };
+    }
+    function paintEarlyFeedRows(rows, source){
+      try{
+        var box=document.getElementById('posts-container');
+        if(!box || box.querySelector('article.post:not([data-early])')) return false;
+        rows=(rows||[]).map(earlyNormalizeRow).filter(Boolean);
+        if(!rows.length) return false;
+        var out='';
+        var n=Math.min(rows.length, 12);
+        for(var i=0;i<n;i++){
+          var p=rows[i];
+          var thumb=earlyThumbOf(p);
+          var media=thumb
+            ? ('<div class="early-media"><img src="'+earlyEsc(thumb)+'" alt="" loading="'+(i<4?'eager':'lazy')+'" '+(i<2?'fetchpriority="high" ':'')+'decoding="async" onerror="this.onerror=null;this.remove()"/></div>')
+            : ('<div class="early-media"><span class="nf-media-shimmer" aria-hidden="true"></span></div>');
+          out+='<article class="post post-compact" data-early="1" data-pid="'+earlyEsc(p.id)+'">'
+            +media
+            +'<div class="early-meta"><div class="early-user">@'+earlyEsc(p.user||p.username||'')+'</div>'
+            +'<div class="early-title">'+earlyEsc(p.title||'Post')+'</div></div>'
+            +'</article>';
+        }
+        if(!out) return false;
+        box.innerHTML=out+'<div class="early-updating">Updating feed…</div>';
+        window.__rsEarlyFeed=1;
+        try{window.__rsTrace && window.__rsTrace('early-feed', String(source||'cache')+':'+n)}catch(e){}
+        return true;
+      }catch(e){ return false; }
     }
     function earlyFeedFromCache(){
       try{
@@ -7491,25 +7584,60 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
         var raw=localStorage.getItem('rs_home_cache')||localStorage.getItem('rs_home_cache_v2')||'[]';
         var cached=JSON.parse(raw);
         if(!Array.isArray(cached) || !cached.length) return;
-        var out='';
-        var n=Math.min(cached.length, 12);
-        for(var i=0;i<n;i++){
-          var p=cached[i]; if(!p) continue;
-          var media=earlyThumbOf(p)
-            ? ('<div class="early-media"><img src="'+earlyEsc(earlyThumbOf(p))+'" alt="" loading="'+(i<4?'eager':'lazy')+'" decoding="async" onerror="this.onerror=null;this.remove()"/></div>')
-            : ('<div class="early-media"><span class="nf-media-shimmer" aria-hidden="true"></span></div>');
-          out+='<article class="post post-compact" data-early="1" data-pid="'+earlyEsc(p.id)+'">'
-            +media
-            +'<div class="early-meta"><div class="early-user">@'+earlyEsc(p.user||p.username||'')+'</div>'
-            +'<div class="early-title">'+earlyEsc(p.title||'Post')+'</div></div>'
-            +'</article>';
-        }
-        if(out){
-          box.innerHTML=out+'<div class="early-updating">Updating feed…</div>';
-          window.__rsEarlyFeed=1;
-          try{window.__rsTrace && window.__rsTrace('early-feed', n)}catch(e){}
-        }
+        paintEarlyFeedRows(cached, 'cache');
       }catch(e){}
+    }
+    /** Cold first impression: fetch posts while app chunks download/parse. */
+    function prefetchFeedEarly(){
+      try{
+        if(window.__rsFeedPrefetch) return window.__rsFeedPrefetch;
+        var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+        var timer=null;
+        if(ctrl) timer=setTimeout(function(){try{ctrl.abort()}catch(e){}}, 4500);
+        var url=EARLY_SB+'/rest/v1/posts?select='+encodeURIComponent('id,username,title,image_url,tags,expires_at,created_at')
+          +'&order=created_at.desc&limit=24';
+        window.__rsFeedPrefetch=fetch(url,{
+          headers:{
+            apikey:EARLY_ANON,
+            Authorization:'Bearer '+EARLY_ANON,
+            Accept:'application/json'
+          },
+          cache:'no-store',
+          signal:ctrl?ctrl.signal:undefined
+        }).then(function(r){
+          if(!r||!r.ok) return [];
+          return r.json();
+        }).then(function(rows){
+          if(timer) clearTimeout(timer);
+          rows=Array.isArray(rows)?rows:[];
+          window.__rsFeedPrefetchRows=rows;
+          // Prefer network paint over empty skeleton when cache was cold.
+          try{
+            var box=document.getElementById('posts-container');
+            var hasReal=box&&box.querySelector('article.post:not([data-early])');
+            var hasEarly=box&&box.querySelector('article.post[data-early]');
+            if(!hasReal && (!hasEarly || !window.__rsEarlyFeedFromCache)){
+              paintEarlyFeedRows(rows, 'net');
+            }
+          }catch(e){}
+          try{
+            // Seed cache so next visit is instant.
+            if(rows.length){
+              var slim=rows.slice(0,24).map(earlyNormalizeRow).filter(Boolean);
+              localStorage.setItem('rs_home_cache', JSON.stringify(slim));
+            }
+          }catch(e2){}
+          try{window.__rsTrace && window.__rsTrace('early-feed-net', rows.length)}catch(e3){}
+          return rows;
+        }).catch(function(){
+          if(timer) clearTimeout(timer);
+          window.__rsFeedPrefetchRows=window.__rsFeedPrefetchRows||[];
+          return [];
+        });
+        return window.__rsFeedPrefetch;
+      }catch(e){
+        return Promise.resolve([]);
+      }
     }
     function earlyWallFromCache(){
       try{
@@ -7607,13 +7735,23 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     }
 
     function lightEnter(reason){
-      if(window.__rsLightEntered){ paintEntered(); earlyFeedFromCache(); earlyWallFromCache(); scheduleHeavy(); return; }
+      if(window.__rsLightEntered){
+        paintEntered();
+        earlyFeedFromCache();
+        earlyWallFromCache();
+        prefetchFeedEarly();
+        scheduleHeavy();
+        return;
+      }
       window.__rsLightEntered=1;
       try{ localStorage.setItem('rs_age_ok','1'); }catch(e){}
       try{ window.__rsTrace && window.__rsTrace('light-enter', reason||''); }catch(e2){}
       paintEntered();
       earlyFeedFromCache();
+      try{ if(window.__rsEarlyFeed) window.__rsEarlyFeedFromCache=1; }catch(e3){}
       earlyWallFromCache();
+      // Start network paint immediately for cold visits (no cache).
+      prefetchFeedEarly();
       scheduleHeavy();
     }
     window.__rsLightEnter=lightEnter;
@@ -7945,1995 +8083,64 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 </div>
 
 
-<script id="randomcam-client">
+<script id="randomcam-client-loader">
 (function(){
-  // RandomCam — Supabase RPC matching + WebRTC + Cloudflare TURN
-  var RC_AGE_KEY='rs_rc_age_ok';
-  var RC_ALLOW_GUESTS=true; // cold start: guests can join without login
-  var rc={
-    pc:null,dc:null,local:null,match:null,uid:null,username:'',
-    started:false,closed:false,facing:'user',muted:false,
-    iceServers:[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}],
-    remoteStream:null,channel:null,seenIce:{},pendingIce:[],poll:null,hb:null,lobbyPoll:null,
-    connectTimer:null,offerAt:0,appliedOffer:false,appliedAnswer:false,msgs:[],seenChat:{},
-    signalChain:Promise.resolve(),remoteReady:false,soundOn:false,lobby:{searching:0,live:0,online:0}
-  };
-
-  function setIconSlot(btn, slot){
-    if(!btn)return;
-    var slots=btn.querySelectorAll('.rc-icon-slot');
-    for(var i=0;i<slots.length;i++){
-      slots[i].classList.toggle('is-shown', slots[i].getAttribute('data-slot')===slot);
-    }
+  function ensureRc(cb){
+    if(window.__rsRcReady){ try{cb()}catch(e){} return; }
+    if(window.__rsRcLoading){ window.__rsRcLoading.push(cb); return; }
+    window.__rsRcLoading=[cb];
+    var s=document.createElement('script');
+    s.src='/randomcam.js';
+    s.async=true;
+    s.onload=function(){
+      window.__rsRcReady=1;
+      var q=window.__rsRcLoading||[];
+      window.__rsRcLoading=null;
+      q.forEach(function(fn){try{fn()}catch(e){}});
+    };
+    s.onerror=function(){ window.__rsRcLoading=null; try{toast&&toast('Random Cam failed to load')}catch(e){} };
+    (document.head||document.documentElement).appendChild(s);
   }
-
-  function updateLobbyUI(data){
-    if(!data)return;
-    var searching=Number(data.searching||0)||0;
-    var live=Number(data.live||0)||0;
-    // Total = searching/waiting + people already in a call.
-    var online=Number(
-      data.connected!=null?data.connected:
-      (data.online!=null?data.online:(searching+live))
-    );
-    if(!isFinite(online)||online<0) online=searching+live;
-    rc.lobby={searching:searching,live:live,online:online};
-    var countEl=el('rc-lobby-count');
-    var labelEl=el('rc-lobby-label');
-    var dot=el('rc-lobby-dot');
-    var box=el('rc-lobby');
-    if(countEl) countEl.textContent=String(online);
-    if(labelEl) labelEl.textContent='connected';
-    if(dot) dot.classList.toggle('idle', online<=0);
-    if(box){
-      box.title=online
-        ? ('Total connected: '+online+' (searching '+searching+' · in call '+live+')')
-        : 'Nobody connected right now — tap Start';
-    }
-  }
-
-  async function refreshLobby(){
-    if(rc.lobbyBusy) return;
-    rc.lobbyBusy=true;
-    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
-    var t=ctrl?setTimeout(function(){try{ctrl.abort()}catch(e){}},8000):null;
-    try{
-      var r=await fetch('/api/randomcam',{
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'lobby'}),
-        cache:'no-store',
-        signal:ctrl?ctrl.signal:undefined
+  function wrap(name){
+    var stub=function(){
+      var args=arguments;
+      ensureRc(function(){
+        var fn=window[name];
+        if(typeof fn==='function' && fn!==stub) return fn.apply(window, args);
       });
-      var j=await r.json().catch(function(){return{}});
-      if(j&&j.ok!==false) updateLobbyUI(j);
-    }catch(e){}
-    finally{
-      if(t) clearTimeout(t);
-      rc.lobbyBusy=false;
-    }
-  }
-
-  function startLobbyPoll(){
-    clearInterval(rc.lobbyPoll);
-    refreshLobby();
-    rc.lobbyPoll=setInterval(refreshLobby,12000);
-  }
-
-  function stopLobbyPoll(){
-    clearInterval(rc.lobbyPoll);rc.lobbyPoll=null;
-  }
-
-  function el(id){return document.getElementById(id)}
-  function status(t){var x=el('rc-status');if(x)x.textContent=t}
-  function toastMsg(t){try{if(typeof toast==='function')toast(t)}catch(e){}}
-  function ageOk(){try{return localStorage.getItem(RC_AGE_KEY)==='1'}catch(e){return false}}
-  function setAgeOk(){try{localStorage.setItem(RC_AGE_KEY,'1')}catch(e){}}
-
-  function renderChat(placeholder){
-    var box=el('rc-chat-log');
-    if(!box)return;
-    if(!rc.msgs.length){
-      box.innerHTML='<div class="rc-chat-placeholder" style="color:#666;font-size:12px;text-align:center;padding:20px">'+(placeholder||'Your chat appears here when matched.')+'</div>';
-      return;
-    }
-    box.innerHTML='';
-    rc.msgs.forEach(function(m){
-      var d=document.createElement('div');
-      d.className='rc-msg'+(m.me?' me':'');
-      d.textContent=m.text;
-      if(m.id) d.setAttribute('data-id',m.id);
-      box.appendChild(d);
-    });
-    box.scrollTop=box.scrollHeight;
-    // iOS: force reflow so bubbles paint
-    try{box.offsetHeight}catch(e){}
-  }
-  function clearChat(placeholder){
-    rc.msgs=[];
-    rc.seenChat={};
-    renderChat(placeholder);
-  }
-  function log(text,me,id){
-    text=String(text||'');
-    if(!text)return;
-    id=id||('c'+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36));
-    if(rc.seenChat[id])return;
-    rc.seenChat[id]=1;
-    rc.msgs.push({id:id,text:text,me:!!me});
-    if(rc.msgs.length>80) rc.msgs=rc.msgs.slice(-80);
-    renderChat();
-  }
-  function sendChatPayload(text,id){
-    var payload={type:'chat',id:id,text:text,from:rc.uid,ts:Date.now()};
-    var sent=false;
-    if(rc.dc&&rc.dc.readyState==='open'){
-      try{rc.dc.send(JSON.stringify(payload));sent=true}catch(e){}
-    }
-    try{
-      if(rc.channel){
-        rc.channel.send({type:'broadcast',event:'chat',payload:payload});
-        sent=true;
-      }
-    }catch(e){}
-    return sent;
-  }
-
-  function setButtons(on,matched){
-    var a=el('rc-start'),n=el('rc-next'),e=el('rc-end'),r=el('rc-report');
-    var flip=el('rc-flip'),mute=el('rc-mute'),sound=el('rc-sound');
-    var input=el('rc-chat-input'),send=el('rc-chat-send');
-    if(a){
-      a.disabled=!!on;
-      a.classList.toggle('is-busy',!!on&&!matched);
-      a.classList.toggle('is-active',!!matched);
-      setIconSlot(a, matched?'live':(on?'search':'play'));
-      a.title=matched?'Matched':(on?'Searching…':'Start');
-      a.setAttribute('aria-label',a.title);
-    }
-    if(n)n.disabled=!on;
-    if(e)e.disabled=!on;
-    if(r)r.disabled=!matched;
-    if(flip)flip.disabled=!on;
-    if(mute){
-      mute.disabled=!on;
-      mute.classList.toggle('is-off',!!rc.muted);
-      mute.setAttribute('aria-pressed',rc.muted?'true':'false');
-      setIconSlot(mute, rc.muted?'mic-off':'mic-on');
-      mute.title=rc.muted?'Unmute mic':'Mute mic';
-    }
-    if(sound){
-      sound.disabled=!matched;
-      sound.classList.toggle('needs-tap',!!matched&&!rc.soundOn);
-      sound.classList.toggle('is-active',!!rc.soundOn);
-      sound.setAttribute('aria-pressed',rc.soundOn?'true':'false');
-      setIconSlot(sound, rc.soundOn?'speaker-on':'speaker');
-      sound.title=rc.soundOn?'Sound on':'Tap for remote sound';
-    }
-    if(input)input.disabled=!matched;
-    if(send)send.disabled=!matched;
-  }
-
-  function showGate(which){
-    var age=el('rc-age-gate'),login=el('rc-login-gate');
-    if(age){
-      age.hidden=which!=='age';
-      age.style.display=which==='age'?'':'none';
-    }
-    if(login){
-      login.hidden=which!=='login';
-      login.style.display=which==='login'?'flex':'none';
-    }
-  }
-
-  function getSb(){
-    try{
-      if(window.sb&&window.sb.auth) return window.sb;
-      if(typeof ensureSb==='function') return ensureSb();
-    }catch(e){}
-    return window.sb||null;
-  }
-
-  function guestId(){
-    // Per-tab id (sessionStorage) so two tabs in the same browser can match each other.
-    var id='';
-    try{id=sessionStorage.getItem('rs_rc_guest')||''}catch(e){}
-    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)){
-      if(window.crypto&&crypto.randomUUID) id=crypto.randomUUID();
-      else id='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16)});
-      try{sessionStorage.setItem('rs_rc_guest',id)}catch(e){}
-    }
-    return id;
-  }
-
-  function enqueueSignal(fn){
-    rc.signalChain=(rc.signalChain||Promise.resolve()).then(fn).catch(function(){});
-    return rc.signalChain;
-  }
-
-  function iceLabel(){
-    if(!rc.pc) return '';
-    return ' · ice '+rc.pc.iceConnectionState+'/'+rc.pc.connectionState;
-  }
-
-  async function getSession(){
-    var sb=getSb();
-    if(!sb||!sb.auth) return null;
-    try{
-      var res=await sb.auth.getSession();
-      return (res&&res.data&&res.data.session)||null;
-    }catch(e){return null}
-  }
-
-  function resolveUsername(session){
-    try{
-      if(window.currentUser&&window.currentUser.name) return String(window.currentUser.name).replace(/^@/,'');
-    }catch(e){}
-    var meta=(session&&session.user&&session.user.user_metadata)||{};
-    if(meta.username) return String(meta.username).replace(/^@/,'');
-    if(session&&session.user&&session.user.email) return String(session.user.email).split('@')[0];
-    if(rc.guest) return 'guest_'+String(rc.uid||'').slice(0,8);
-    return 'user';
-  }
-
-  async function apiCall(action, extra){
-    var body=Object.assign({action:action,username:rc.username||'guest',guestId:rc.guest?rc.uid:undefined},extra||{});
-    var headers={'Content-Type':'application/json'};
-    if(rc.accessToken) headers.Authorization='Bearer '+rc.accessToken;
-    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
-    var t=ctrl?setTimeout(function(){try{ctrl.abort()}catch(e){}},12000):null;
-    try{
-      var r=await fetch('/api/randomcam',{method:'POST',headers:headers,body:JSON.stringify(body),cache:'no-store',signal:ctrl?ctrl.signal:undefined});
-      var j=await r.json().catch(function(){return{}});
-      if(!r.ok||(j&&j.ok===false&&!j.matched&&j.error)){
-        var err=new Error((j&&j.error)||('http_'+r.status));
-        err.payload=j;
-        throw err;
-      }
-      return j;
-    }finally{
-      if(t) clearTimeout(t);
-    }
-  }
-
-  function mergeIceServers(list){
-    var out=[];
-    var seen={};
-    function add(s){
-      if(!s)return;
-      var urls=s.urls||s.url;
-      var key=JSON.stringify(urls)+'|'+(s.username||'');
-      if(seen[key])return;
-      seen[key]=1;
-      out.push(s);
-    }
-    (list||[]).forEach(add);
-    add({urls:'stun:stun.cloudflare.com:3478'});
-    add({urls:'stun:stun.l.google.com:19302'});
-    return out.length?out:[{urls:'stun:stun.cloudflare.com:3478'}];
-  }
-
-  async function loadIceServers(){
-    try{
-      if(rc.guest||!rc.accessToken){
-        var j=await apiCall('turn');
-        if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){
-          rc.iceServers=mergeIceServers(j.iceServers);
-          return j.provider||'ok';
-        }
-      }else{
-        var r=await fetch('/api/randomcam-turn',{
-          method:'GET',
-          headers:{Authorization:'Bearer '+rc.accessToken},
-          cache:'no-store'
-        });
-        var t=await r.json().catch(function(){return{}});
-        if(t&&Array.isArray(t.iceServers)&&t.iceServers.length){
-          rc.iceServers=mergeIceServers(t.iceServers);
-          return t.provider||'ok';
-        }
-      }
-    }catch(e){}
-    rc.iceServers=mergeIceServers(null);
-    return 'stun-fallback';
-  }
-
-  async function rpc(name, args){
-    if(rc.guest){
-      var map={
-        randomcam_join:'join',
-        randomcam_next:'next',
-        randomcam_leave:'leave',
-        randomcam_heartbeat:'heartbeat',
-        randomcam_status:'status',
-        randomcam_set_sdp:'set_sdp',
-        randomcam_add_ice:'add_ice',
-        randomcam_report:'report'
-      };
-      var action=map[name];
-      if(!action) throw new Error('unknown_rpc');
-      var extra={};
-      if(args){
-        if(args.p_username!=null) extra.username=args.p_username;
-        if(args.p_match_id!=null) extra.matchId=args.p_match_id;
-        if(args.p_kind!=null) extra.kind=args.p_kind;
-        if(args.p_sdp!=null) extra.sdp=args.p_sdp;
-        if(args.p_candidate!=null) extra.candidate=args.p_candidate;
-        if(args.p_reported_user!=null) extra.reportedUser=args.p_reported_user;
-        if(args.p_reason!=null) extra.reason=args.p_reason;
-        if(args.p_end_match!=null) extra.endMatch=args.p_end_match;
-      }
-      return apiCall(action, extra);
-    }
-    var sb=getSb();
-    if(!sb) throw new Error('supabase_unavailable');
-    var res=await sb.rpc(name, args||{});
-    if(res.error) throw res.error;
-    return res.data;
-  }
-
-  function partnerOf(match){
-    if(!match||!rc.uid) return null;
-    if(match.user_a===rc.uid) return {id:match.user_b,username:match.username_b};
-    return {id:match.user_a,username:match.username_a};
-  }
-
-  function isInitiator(match){
-    return !!(match&&rc.uid&&match.initiator===rc.uid);
-  }
-
-  function setupDc(ch){
-    if(!ch)return;
-    rc.dc=ch;
-    ch.binaryType='arraybuffer';
-    ch.onopen=function(){status('Live · video + chat')};
-    ch.onmessage=function(ev){
-      var d={};
-      try{d=JSON.parse(typeof ev.data==='string'?ev.data:(''+ev.data))}catch(e){d={text:String(ev.data||'')}}
-      if(d.from&&d.from===rc.uid)return;
-      if(d.type==='chat'||d.text) log(String(d.text||''),false,d.id||null);
     };
-    ch.onclose=function(){if(rc.dc===ch)rc.dc=null};
-    ch.onerror=function(){};
+    window[name]=stub;
   }
-
-  function attachRemote(stream){
-    if(!stream)return;
-    rc.remoteStream=stream;
-    var v=el('rc-remote');
-    var a=el('rc-remote-audio');
-    if(v){
-      v.srcObject=stream;v.playsInline=true;
-      v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('autoplay','');
-      // iOS often blocks unmuted autoplay — start muted then unmute after play.
-      v.muted=true;v.volume=1;
-      var tryPlay=function(){
-        return v.play().then(function(){
-          try{v.muted=false}catch(e){}
-        }).catch(function(){
-          v.muted=true;
-          return v.play().catch(function(){});
-        });
-      };
-      tryPlay();
-      // Re-bind if track starts late (common on mobile).
-      try{
-        stream.getVideoTracks().forEach(function(t){
-          t.onunmute=function(){tryPlay()};
-        });
-      }catch(e){}
-    }
-    if(a){
-      a.muted=false;a.volume=1;a.srcObject=stream;
-      a.setAttribute('playsinline','');a.setAttribute('autoplay','');
-      a.play().catch(function(){});
-    }
-    var q=el('rc-remote-empty');if(q)q.style.display='none';
-    status('Live · stranger connected'+iceLabel());
-    clearTimeout(rc.connectTimer);
-  }
-
-  function tearPc(){
-    try{if(rc.dc)rc.dc.close()}catch(e){}
-    try{if(rc.pc)rc.pc.close()}catch(e){}
-    rc.dc=null;rc.pc=null;rc.remoteStream=null;
-    rc.appliedOffer=false;rc.appliedAnswer=false;rc.seenIce={};rc.pendingIce=[];
-    rc.offerAt=0;rc.remoteReady=false;
-    var v=el('rc-remote');if(v){try{v.srcObject=null;v.pause()}catch(e){}}
-    var a=el('rc-remote-audio');if(a){try{a.srcObject=null;a.pause()}catch(e){}}
-  }
-
-  async function unsubMatch(){
-    var sb=getSb();
-    if(rc.channel&&sb){
-      try{await sb.removeChannel(rc.channel)}catch(e){}
-    }
-    rc.channel=null;
-  }
-
-  async function makePc(){
-    tearPc();
-    rc.pc=new RTCPeerConnection({
-      iceServers:rc.iceServers,
-      iceCandidatePoolSize:8,
-      bundlePolicy:'max-bundle',
-      rtcpMuxPolicy:'require'
-    });
-    rc.pc.onicecandidate=function(e){
-      if(!e.candidate||!rc.match)return;
-      var payload=null;
-      try{payload=typeof e.candidate.toJSON==='function'?e.candidate.toJSON():null}catch(err){}
-      if(!payload){
-        payload={
-          candidate:e.candidate.candidate||'',
-          sdpMid:e.candidate.sdpMid==null?null:e.candidate.sdpMid,
-          sdpMLineIndex:e.candidate.sdpMLineIndex==null?null:e.candidate.sdpMLineIndex
-        };
-      }
-      if(!payload.candidate)return;
-      rpc('randomcam_add_ice',{p_match_id:rc.match.id,p_candidate:payload}).catch(function(){});
-      try{
-        if(rc.channel){
-          rc.channel.send({type:'broadcast',event:'ice',payload:{from:rc.uid,candidate:payload}});
-        }
-      }catch(err){}
-    };
-    rc.pc.ontrack=function(e){
-      try{
-        if(e.streams&&e.streams[0]){attachRemote(e.streams[0]);return}
-        if(!rc.remoteStream) rc.remoteStream=new MediaStream();
-        if(e.track&&!rc.remoteStream.getTracks().filter(function(t){return t.id===e.track.id}).length){
-          rc.remoteStream.addTrack(e.track);
-        }
-        attachRemote(rc.remoteStream);
-      }catch(err){}
-    };
-    rc.pc.ondatachannel=function(ev){setupDc(ev.channel)};
-    rc.pc.oniceconnectionstatechange=function(){
-      if(!rc.pc)return;
-      var ice=rc.pc.iceConnectionState;
-      if(ice==='connected'||ice==='completed'){
-        status('Live · media'+iceLabel());
-        clearTimeout(rc.connectTimer);
-      }else if(ice==='checking'||ice==='connected'){
-        status('Connecting video…'+iceLabel());
-      }else if(ice==='failed'){
-        status('ICE failed · next…');
-        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},500);
-      }
-    };
-    rc.pc.onconnectionstatechange=function(){
-      if(!rc.pc)return;
-      var st=rc.pc.connectionState;
-      if(st==='connected'){status('Live · stranger connected'+iceLabel());clearTimeout(rc.connectTimer)}
-      if(st==='failed'){
-        status('Connection failed · next…');
-        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},700);
-      }
-      if(st==='disconnected'){
-        status('Unstable…'+iceLabel());
-        setTimeout(function(){
-          if(rc.pc&&rc.pc.connectionState==='disconnected'&&rc.started&&!rc.closed) randomCamNext();
-        },4000);
-      }
-    };
-    if(isInitiator(rc.match)){
-      try{setupDc(rc.pc.createDataChannel('chat',{ordered:true}))}catch(e){}
-    }
-    if(rc.local){
-      rc.local.getTracks().forEach(function(t){
-        try{rc.pc.addTrack(t,rc.local)}catch(e){}
-      });
-    }else{
-      try{
-        rc.pc.addTransceiver('audio',{direction:'recvonly'});
-        rc.pc.addTransceiver('video',{direction:'recvonly'});
-      }catch(e){}
-    }
-  }
-
-  function armConnectWatch(){
-    clearTimeout(rc.connectTimer);
-    rc.connectTimer=setTimeout(function(){
-      if(!rc.started||rc.closed||!rc.match)return;
-      var live=rc.pc&&(rc.pc.connectionState==='connected'||rc.pc.iceConnectionState==='connected'||rc.pc.iceConnectionState==='completed');
-      var hasRemote=rc.remoteStream&&rc.remoteStream.getTracks().some(function(t){return t.readyState==='live'});
-      if(live&&hasRemote)return;
-      status('No video · trying next…'+iceLabel());
-      randomCamNext();
-    },18000);
-  }
-
-  async function flushPendingIce(){
-    if(!rc.pc||!rc.remoteReady)return;
-    var list=rc.pendingIce.splice(0,rc.pendingIce.length);
-    for(var i=0;i<list.length;i++){
-      var c=list[i];
-      var key=String(c&&c.candidate||'');
-      if(!key||rc.seenIce[key])continue;
-      try{
-        await rc.pc.addIceCandidate(c);
-        rc.seenIce[key]=1;
-      }catch(e){
-        // keep retryable on transient failure
-        rc.pendingIce.push(c);
-      }
-    }
-  }
-
-  async function applyRemoteIce(list){
-    if(!Array.isArray(list))return;
-    for(var i=0;i<list.length;i++){
-      var c=list[i];
-      if(!c||!c.candidate)continue;
-      var key=String(c.candidate);
-      if(rc.seenIce[key])continue;
-      if(!rc.pc||!rc.remoteReady||!rc.pc.remoteDescription){
-        rc.pendingIce.push(c);
-        continue;
-      }
-      try{
-        await rc.pc.addIceCandidate(c);
-        rc.seenIce[key]=1;
-      }catch(e){
-        rc.pendingIce.push(c);
-      }
-    }
-    await flushPendingIce();
-  }
-
-  async function handleMatchRow(m){
-    if(!m||!rc.started||rc.closed)return;
-    if(m.status==='ended'){
-      if(rc.match&&rc.match.id===m.id){
-        status('Partner left · finding next…');
-        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},200);
-      }
-      return;
-    }
-    if(!rc.match||rc.match.id!==m.id){
-      await enterMatch(m);
-      return;
-    }
-    rc.match=m;
-    if(!rc.pc) await makePc();
-
-    if(isInitiator(m)){
-      if(!m.offer_sdp&&!rc.offerAt){
-        try{
-          var o=await rc.pc.createOffer({offerToReceiveAudio:true,offerToReceiveVideo:true});
-          await rc.pc.setLocalDescription(o);
-          rc.offerAt=Date.now();
-          await rpc('randomcam_set_sdp',{p_match_id:m.id,p_kind:'offer',p_sdp:o.sdp});
-          try{if(rc.channel) rc.channel.send({type:'broadcast',event:'sdp',payload:{from:rc.uid,kind:'offer',sdp:o.sdp}})}catch(e2){}
-          status('Matched · offer sent…'+iceLabel());
-        }catch(e){
-          rc.offerAt=0;
-          status('Could not create offer');
-        }
-      }else if(!m.offer_sdp&&rc.offerAt&&(Date.now()-rc.offerAt>8000)){
-        // Offer publish may have failed — allow one retry.
-        rc.offerAt=0;
-      }
-      if(m.answer_sdp&&!rc.appliedAnswer){
-        try{
-          if(rc.pc.signalingState==='have-local-offer'||rc.pc.signalingState==='have-local-pranswer'){
-            await rc.pc.setRemoteDescription({type:'answer',sdp:m.answer_sdp});
-            rc.appliedAnswer=true;
-            rc.remoteReady=true;
-            await flushPendingIce();
-            status('Matched · got answer…'+iceLabel());
-          }
-        }catch(e){status('Answer apply failed')}
-      }
-      await applyRemoteIce(m.ice_b||[]);
-    }else{
-      if(m.offer_sdp&&!rc.appliedOffer){
-        try{
-          await rc.pc.setRemoteDescription({type:'offer',sdp:m.offer_sdp});
-          rc.appliedOffer=true;
-          rc.remoteReady=true;
-          await flushPendingIce();
-          var a=await rc.pc.createAnswer();
-          await rc.pc.setLocalDescription(a);
-          await rpc('randomcam_set_sdp',{p_match_id:m.id,p_kind:'answer',p_sdp:a.sdp});
-          try{if(rc.channel) rc.channel.send({type:'broadcast',event:'sdp',payload:{from:rc.uid,kind:'answer',sdp:a.sdp}})}catch(e2){}
-          status('Matched · answer sent…'+iceLabel());
-        }catch(e){
-          rc.appliedOffer=false;
-          rc.remoteReady=false;
-          status('Could not answer');
-        }
-      }
-      await applyRemoteIce(m.ice_a||[]);
-    }
-  }
-
-  async function subscribeMatch(matchId){
-    await unsubMatch();
-    var sb=getSb();
-    if(!sb||!sb.channel)return;
-    var ch=sb.channel('rc-match-'+matchId,{config:{broadcast:{self:false}}});
-    ch.on('postgres_changes',{event:'*',schema:'public',table:'active_matches',filter:'id=eq.'+matchId},function(payload){
-      var row=(payload&&(payload.new||payload.old))||null;
-      if(row) enqueueSignal(function(){return handleMatchRow(row)});
-    });
-    ch.on('broadcast',{event:'ice'},function(msg){
-      var p=msg&&msg.payload;
-      if(!p||p.from===rc.uid||!p.candidate)return;
-      enqueueSignal(function(){return applyRemoteIce([p.candidate])});
-    });
-    ch.on('broadcast',{event:'chat'},function(msg){
-      var p=msg&&msg.payload;
-      if(!p||p.from===rc.uid)return;
-      if(p.type==='chat'||p.text) log(String(p.text||''),false,p.id||null);
-    });
-    ch.on('broadcast',{event:'sdp'},function(msg){
-      var p=msg&&msg.payload;
-      if(!p||p.from===rc.uid||!p.sdp||!rc.match)return;
-      var row=Object.assign({},rc.match);
-      if(p.kind==='offer') row.offer_sdp=p.sdp;
-      if(p.kind==='answer') row.answer_sdp=p.sdp;
-      enqueueSignal(function(){return handleMatchRow(row)});
-    });
-    ch.subscribe(function(state){
-      if(state==='SUBSCRIBED'){
-        try{ch.track({user:rc.uid})}catch(e){}
-      }
-    });
-    rc.channel=ch;
-  }
-
-  async function enterMatch(m){
-    rc.match=m;
-    rc.appliedOffer=false;rc.appliedAnswer=false;rc.seenIce={};rc.pendingIce=[];
-    rc.offerAt=0;rc.remoteReady=false;rc.soundOn=false;rc.signalChain=Promise.resolve();
-    var partner=partnerOf(m);
-    clearChat('Say hi — private chat with this match.');
-    var q=el('rc-remote-empty');
-    if(q){q.style.display='flex';q.textContent='Connecting video…'}
-    status('Matched · connecting'+(partner&&partner.username?' · '+partner.username:''));
-    setButtons(true,true);
-    armConnectWatch();
-    await subscribeMatch(m.id);
-    await makePc();
-    await handleMatchRow(m);
-  }
-
-  function stopTimers(){
-    clearInterval(rc.poll);rc.poll=null;
-    clearInterval(rc.hb);rc.hb=null;
-    clearTimeout(rc.connectTimer);rc.connectTimer=null;
-  }
-
-  async function pollStatus(){
-    if(!rc.started||rc.closed||rc.pollBusy)return;
-    rc.pollBusy=true;
-    try{
-      var data=await rpc('randomcam_status');
-      if(data&&(data.searching!=null||data.online!=null||data.live!=null)) updateLobbyUI(data);
-      if(data&&data.matched&&data.match){
-        await enqueueSignal(function(){return handleMatchRow(data.match)});
-      }else if(rc.match){
-        // match ended remotely
-        status('Partner left · finding next…');
-        rc.match=null;
-        tearPc();
-        setButtons(true,false);
-        setTimeout(function(){if(rc.started&&!rc.closed) randomCamNext()},200);
-      }else{
-        status('Searching… keep this tab open');
-      }
-    }catch(e){
-      var msg=String((e&&e.message)||e||'');
-      if(/Could not find the function|schema cache|PGRST202|404/i.test(msg)){
-        status('DB migration required — see docs/RANDOM_CAM.md');
-      }
-    }finally{
-      rc.pollBusy=false;
-    }
-  }
-
-  async function connect(){
-    if(!ageOk()){showGate('age');status('Confirm you are 18+');return}
-    try{if(typeof ensureSb==='function') await ensureSb()}catch(e){}
-    var session=await getSession();
-    if((!session||!session.access_token||!session.user)&&!RC_ALLOW_GUESTS){
-      showGate('login');
-      status('Login required');
-      return;
-    }
-    showGate('');
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-      toastMsg('Camera is not available in this browser');
-      return;
-    }
-    rc.closed=false;
-    rc.started=true;
-    rc.guest=!(session&&session.user&&session.user.id);
-    rc.accessToken=(session&&session.access_token)||'';
-    rc.uid=rc.guest?guestId():session.user.id;
-    rc.username=resolveUsername(session);
-    rc.match=null;
-    rc.soundOn=false;
-    setButtons(true,false);
-    status('Starting camera…');
-    stopLobbyPoll();
-
-    // Drop zombie match from a previous tab/crash before joining again.
-    try{await rpc('randomcam_leave',{p_end_match:true})}catch(e){}
-
-    var provider=await loadIceServers();
-    if(provider==='stun-fallback') status('STUN only · set CF TURN for NAT');
-
-    var mediaPromise=rc.local
-      ? Promise.resolve(rc.local)
-      : navigator.mediaDevices.getUserMedia({
-          video:{facingMode:rc.facing,width:{ideal:640},height:{ideal:480}},
-          audio:{echoCancellation:true,noiseSuppression:true}
-        });
-
-    mediaPromise.then(async function(stream){
-      rc.local=stream;
-      var lv=el('rc-local');
-      if(lv){
-        lv.srcObject=stream;lv.muted=true;lv.playsInline=true;
-        lv.setAttribute('playsinline','');lv.setAttribute('webkit-playsinline','');
-        lv.play().catch(function(){});
-      }
-      status('Searching for someone…');
-      var q0=el('rc-remote-empty');
-      if(q0){q0.style.display='flex';q0.textContent='Searching…'}
-      clearChat('Chat unlocks when you match.');
-      try{
-        var joined=await rpc('randomcam_join',{p_username:rc.username});
-        if(joined&&joined.matched&&joined.match) await enterMatch(joined.match);
-        else status('Searching… keep this tab open');
-      }catch(e){
-        var msg=String((e&&e.message)||e||'');
-        status(/function|schema|PGRST/i.test(msg)?'Run migrations/20261213_randomcam.sql in Supabase':'Could not join queue');
-        toastMsg('Random Cam join failed');
-        setButtons(false,false);
-        rc.started=false;
-        return;
-      }
-      stopTimers();
-      rc.poll=setInterval(pollStatus,2000);
-      rc.hb=setInterval(function(){
-        rpc('randomcam_heartbeat').then(function(j){
-          if(j&&(j.searching!=null||j.online!=null||j.live!=null)) updateLobbyUI(j);
-        }).catch(function(){});
-      },12000);
-      pollStatus();
-    }).catch(function(){
-      status('Camera permission required');
-      toastMsg('Allow camera and microphone');
-      setButtons(false,false);
-      rc.started=false;
-    });
-  }
-
-  window.startRandomCam=connect;
-
-  window.openRandomCam=function(){
-    showPanel('randomcam');
-    startLobbyPoll();
-    if(!ageOk()){
-      showGate('age');
-      status('Confirm you are 18+');
-      setButtons(false,false);
-      return;
-    }
-    getSession().then(function(session){
-      if(!session&&!RC_ALLOW_GUESTS){
-        showGate('login');
-        status('Login required');
-        setButtons(false,false);
-        return;
-      }
-      showGate('');
-      status(session?'Ready · tap Start':(RC_ALLOW_GUESTS?'Ready · guests ok · tap Start':'Login required'));
-      setButtons(false,false);
-      clearChat('Tap Start to find a stranger.');
-    });
-  };
-
-  window.randomCamNext=async function(){
-    if(!rc.started)return;
-    clearTimeout(rc.connectTimer);
-    await unsubMatch();
-    tearPc();
-    rc.match=null;
-    var q=el('rc-remote-empty');if(q){q.style.display='flex';q.textContent='Finding someone…'}
-    clearChat('Finding next match…');
-    status('Finding next match…');
-    setButtons(true,false);
-    try{
-      var data=await rpc('randomcam_next',{p_username:rc.username||'user'});
-      if(data&&data.matched&&data.match) await enterMatch(data.match);
-    }catch(e){
-      status('Next failed · retrying search…');
-      try{await rpc('randomcam_join',{p_username:rc.username||'user'})}catch(e2){}
-    }
-  };
-
-  window.reportRandomCam=async function(){
-    if(!rc.match){toastMsg('No active match');return}
-    var partner=partnerOf(rc.match);
-    var reason=window.prompt('Why are you reporting this user?','abuse / harassment');
-    if(reason===null)return;
-    try{
-      await rpc('randomcam_report',{
-        p_match_id:rc.match.id,
-        p_reported_user:(partner&&partner.username)||'',
-        p_reason:String(reason||'abuse').slice(0,500)
-      });
-      toastMsg('Report submitted');
-      randomCamNext();
-    }catch(e){
-      toastMsg('Could not submit report');
-    }
-  };
-
-  window.flipRandomCam=async function(){
-    if(!rc.started)return;
-    rc.facing=rc.facing==='user'?'environment':'user';
-    if(rc.local){rc.local.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}
-    rc.local=null;
-    try{
-      var stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:rc.facing},audio:!rc.muted});
-      rc.local=stream;
-      var lv=el('rc-local');
-      if(lv){lv.srcObject=stream;lv.muted=true;lv.play().catch(function(){})}
-      if(rc.pc){
-        var senders=rc.pc.getSenders();
-        stream.getTracks().forEach(function(t){
-          var s=senders.filter(function(x){return x.track&&x.track.kind===t.kind})[0];
-          if(s)s.replaceTrack(t);else rc.pc.addTrack(t,stream);
-        });
-      }
-    }catch(e){toastMsg('Could not flip camera')}
-  };
-
-  window.unlockRandomSound=function(){
-    var hasMedia=rc.remoteStream&&rc.remoteStream.getTracks&&rc.remoteStream.getTracks().length;
-    if(!hasMedia){
-      toastMsg('Still connecting — no remote media yet');
-      status('Waiting for peer video…'+iceLabel());
-      return;
-    }
-    var a=el('rc-remote-audio'),v=el('rc-remote');
-    var ok=false;
-    if(v){
-      v.muted=false;v.volume=1;
-      v.play().then(function(){ok=true}).catch(function(){});
-    }
-    if(a){
-      a.muted=false;a.volume=1;
-      a.play().then(function(){
-        ok=true;
-        rc.soundOn=true;
-        setButtons(!!rc.started,!!rc.match);
-        toastMsg('Sound on');
-      }).catch(function(){toastMsg('Allow sound for this site')});
-    }else{
-      rc.soundOn=true;
-      setButtons(!!rc.started,!!rc.match);
-      if(ok) toastMsg('Sound on');
-    }
-  };
-
-  window.muteRandomCam=function(){
-    rc.muted=!rc.muted;
-    if(rc.local) rc.local.getAudioTracks().forEach(function(t){t.enabled=!rc.muted});
-    setButtons(!!rc.started,!!rc.match);
-    toastMsg(rc.muted?'Mic muted':'Mic on');
-  };
-
-  window.sendRandomChat=function(){
-    var i=el('rc-chat-input');
-    if(!i)return;
-    var t=String(i.value||'').trim().slice(0,500);
-    if(!t)return;
-    if(!rc.match){toastMsg('Wait until you match');return}
-    i.value='';
-    try{i.blur();i.focus()}catch(e){}
-    var id='c'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36);
-    log(t,true,id);
-    var ok=sendChatPayload(t,id);
-    if(!ok){
-      // retry shortly if DC/channel still connecting
-      setTimeout(function(){sendChatPayload(t,id)},600);
-    }
-  };
-
-  window.closeRandomCam=function(){
-    rc.closed=true;
-    rc.started=false;
-    rc.soundOn=false;
-    stopTimers();
-    stopLobbyPoll();
-    unsubMatch();
-    tearPc();
-    try{rpc('randomcam_leave',{p_end_match:true})}catch(e){}
-    if(rc.local){rc.local.getTracks().forEach(function(t){try{t.stop()}catch(e){}})}
-    rc.local=null;rc.match=null;
-    var lv=el('rc-local'),rv=el('rc-remote'),ra=el('rc-remote-audio');
-    if(lv){try{lv.srcObject=null;lv.pause()}catch(e){}}
-    if(rv){try{rv.srcObject=null;rv.pause()}catch(e){}}
-    if(ra){try{ra.srcObject=null;ra.pause()}catch(e){}}
-    var q=el('rc-remote-empty');
-    if(q){q.style.display='flex';q.textContent='Tap Start to find someone.'}
-    setButtons(false,false);
-    clearChat('Tap Start to find a stranger.');
-    status(ageOk()?'Ready · tap Start':'Confirm you are 18+');
-  };
-
-  var ageBtn=el('rc-age-confirm');
-  if(ageBtn){
-    ageBtn.addEventListener('click',function(){
-      setAgeOk();
-      showGate('');
-      openRandomCam();
-    });
-  }
-
-  var oldShow=window.showPanel;
-  if(typeof oldShow==='function'&&!oldShow.__rcWrapped){
-    var wrap=function(name,opts){
-      if(name!=='randomcam'){try{if(window.closeRandomCam)window.closeRandomCam()}catch(e){}}
-      return oldShow.call(this,name,opts);
-    };
-    wrap.__rcWrapped=true;
-    window.showPanel=wrap;
-  }
-
-  document.addEventListener('keydown',function(e){
-    if(e.key==='Enter'&&document.activeElement===el('rc-chat-input')){
-      e.preventDefault();
-      sendRandomChat();
-    }
-  });
-
-  window.addEventListener('beforeunload',function(){
-    try{if(rc.started){rpc('randomcam_leave',{p_end_match:true})}}catch(e){}
-  });
+  ['openRandomCam','closeRandomCam','startRandomCam','flipRandomCam','muteRandomCam','reportRandomCam','randomCamNext','sendRandomChat'].forEach(wrap);
 })();
 </script>
 
-<script id="exposure-map">
+<script id="exposure-map-loader">
 (function(){
-  var MAP_API=(window.CF_API||'https://ruiningsubs-api.0788adm.workers.dev');
-  var pins=[];
-  var markerLayer=null;
-  var clusterGroup=null;
-  var previewMap=null;
-  var previewCluster=null;
-  var previewLayer=null;
-  var leafletLoading=null;
-  // City-level privacy: no street zoom, no exact house coordinates.
-  var MAP_MAX_ZOOM=11;
-  var PREVIEW_MAX_MARKERS=10;
-  var DIR_PAGE_SIZE=25;
-  var PINS_CACHE_TTL_MS=5*60*1000;
-  var pinsFetchAt=0;
-  var pinsFetchPromise=null;
-  var pinsHydrated=false;
-  var dirAggCache=null;
-  var dirExpanded={};
-  var dirCountryExpanded={};
-  var dirCountryShown={};
-  var dirSearchShown=0;
-  var dirSearchTimer=null;
-  var previewStaticDrawn=false;
-  var CONTINENT_ORDER=[
-    {id:'north_america',label:'North America'},
-    {id:'south_america',label:'South America'},
-    {id:'europe',label:'Europe'},
-    {id:'asia',label:'Asia'},
-    {id:'africa',label:'Africa'},
-    {id:'oceania',label:'Oceania'}
-  ];
-  var COUNTRY_TO_CONTINENT={
-    'united states':'north_america','usa':'north_america','us':'north_america','america':'north_america',
-    'canada':'north_america','mexico':'north_america','guatemala':'north_america','honduras':'north_america',
-    'salvador':'north_america','el salvador':'north_america','nicaragua':'north_america','costa rica':'north_america',
-    'panama':'north_america','belize':'north_america','cuba':'north_america','jamaica':'north_america',
-    'haiti':'north_america','dominican republic':'north_america','puerto rico':'north_america',
-    'trinidad and tobago':'north_america','bahamas':'north_america','barbados':'north_america',
-    'colombia':'south_america','brazil':'south_america','brasil':'south_america','argentina':'south_america',
-    'chile':'south_america','peru':'south_america','venezuela':'south_america','ecuador':'south_america',
-    'bolivia':'south_america','paraguay':'south_america','uruguay':'south_america','guyana':'south_america',
-    'suriname':'south_america','french guiana':'south_america',
-    'united kingdom':'europe','uk':'europe','england':'europe','scotland':'europe','wales':'europe','ireland':'europe',
-    'france':'europe','germany':'europe','deutschland':'europe','spain':'europe','españa':'europe','italy':'europe',
-    'italia':'europe','portugal':'europe','netherlands':'europe','holland':'europe','belgium':'europe',
-    'poland':'europe','sweden':'europe','norway':'europe','norge':'europe','denmark':'europe','finland':'europe',
-    'switzerland':'europe','austria':'europe','romania':'europe','hungary':'europe','czech':'europe',
-    'czech republic':'europe','czechia':'europe','greece':'europe','turkey':'europe','türkiye':'europe',
-    'ukraine':'europe','russia':'europe','portugal':'europe','croatia':'europe','serbia':'europe',
-    'bulgaria':'europe','slovakia':'europe','slovenia':'europe','lithuania':'europe','latvia':'europe',
-    'estonia':'europe','iceland':'europe','luxembourg':'europe','malta':'europe','cyprus':'europe',
-    'bosnia':'europe','albania':'europe','moldova':'europe','belarus':'europe','north macedonia':'europe',
-    'japan':'asia','india':'asia','china':'asia','korea':'asia','south korea':'asia','north korea':'asia',
-    'philippines':'asia','thailand':'asia','vietnam':'asia','indonesia':'asia','malaysia':'asia',
-    'singapore':'asia','israel':'asia','saudi arabia':'asia','uae':'asia','united arab emirates':'asia',
-    'pakistan':'asia','bangladesh':'asia','taiwan':'asia','hong kong':'asia','nepal':'asia','sri lanka':'asia',
-    'cambodia':'asia','laos':'asia','myanmar':'asia','iran':'asia','iraq':'asia','jordan':'asia',
-    'lebanon':'asia','kuwait':'asia','qatar':'asia','oman':'asia','bahrain':'asia','afghanistan':'asia',
-    'kazakhstan':'asia','uzbekistan':'asia','mongolia':'asia','georgia':'asia','armenia':'asia','azerbaijan':'asia',
-    'egypt':'africa','south africa':'africa','nigeria':'africa','morocco':'africa','algeria':'africa',
-    'tunisia':'africa','kenya':'africa','ghana':'africa','ethiopia':'africa','tanzania':'africa',
-    'uganda':'africa','senegal':'africa','ivory coast':'africa','cote divoire':'africa',"cote d'ivoire":'africa',
-    'cameroon':'africa','angola':'africa','mozambique':'africa','zimbabwe':'africa','libya':'africa',
-    'sudan':'africa','rwanda':'africa','botswana':'africa','namibia':'africa','zambia':'africa',
-    'australia':'oceania','new zealand':'oceania','fiji':'oceania','papua new guinea':'oceania',
-    'samoa':'oceania','tonga':'oceania','vanuatu':'oceania','guam':'oceania','new caledonia':'oceania'
-  };
-  var COUNTRY_FLAG={
-    'united states':'🇺🇸','usa':'🇺🇸','us':'🇺🇸','colombia':'🇨🇴','brazil':'🇧🇷','brasil':'🇧🇷',
-    'mexico':'🇲🇽','spain':'🇪🇸','españa':'🇪🇸','france':'🇫🇷','germany':'🇩🇪','deutschland':'🇩🇪',
-    'united kingdom':'🇬🇧','uk':'🇬🇧','england':'🇬🇧','canada':'🇨🇦','argentina':'🇦🇷','chile':'🇨🇱',
-    'peru':'🇵🇪','venezuela':'🇻🇪','ecuador':'🇪🇨','italy':'🇮🇹','portugal':'🇵🇹','netherlands':'🇳🇱',
-    'belgium':'🇧🇪','poland':'🇵🇱','australia':'🇦🇺','japan':'🇯🇵','india':'🇮🇳','philippines':'🇵🇭',
-    'dominican republic':'🇩🇴','puerto rico':'🇵🇷','cuba':'🇨🇺','uruguay':'🇺🇾','paraguay':'🇵🇾',
-    'bolivia':'🇧🇴','costa rica':'🇨🇷','panama':'🇵🇦','guatemala':'🇬🇹','honduras':'🇭🇳','salvador':'🇸🇻',
-    'nicaragua':'🇳🇮','ireland':'🇮🇪','sweden':'🇸🇪','norway':'🇳🇴','denmark':'🇩🇰','finland':'🇫🇮',
-    'switzerland':'🇨🇭','austria':'🇦🇹','romania':'🇷🇴','hungary':'🇭🇺','czech':'🇨🇿','greece':'🇬🇷',
-    'turkey':'🇹🇷','russia':'🇷🇺','ukraine':'🇺🇦','china':'🇨🇳','korea':'🇰🇷','south korea':'🇰🇷',
-    'thailand':'🇹🇭','vietnam':'🇻🇳','indonesia':'🇮🇩','malaysia':'🇲🇾','singapore':'🇸🇬','egypt':'🇪🇬',
-    'south africa':'🇿🇦','nigeria':'🇳🇬','morocco':'🇲🇦','algeria':'🇩🇿','tunisia':'🇹🇳','israel':'🇮🇱'
-  };
-  function normUser(u){return String(u||'').replace(/^@/,'').trim().toLowerCase()}
-  // Stable per-account key. Never collapse distinct guests/anons into one "guest" pin.
-  function pinUserKey(p){
-    var u=normUser(p&&p.user);
-    if(u && u!=='guest' && u!=='anon') return u;
-    if(p && p.uid){
-      var uid=normUser(p.uid);
-      if(uid && uid!=='guest' && uid!=='anon') return uid;
-    }
-    // Last-resort uniqueness so a bare guest still keeps its own marker.
-    if(p && p.lat!=null && p.lng!=null && p.t) return 'pin:'+Number(p.lat)+','+Number(p.lng)+':'+Number(p.t);
-    return u||('pin:'+Date.now());
-  }
-  function resolveMapPinUser(){
-    try{
-      if(window.currentUser && currentUser.name){
-        var n=String(currentUser.name).replace(/^@/,'').trim();
-        if(n && n.toLowerCase()!=='guest' && n.toLowerCase()!=='anon') return n;
-      }
-    }catch(e){}
-    try{
-      if(typeof getStableAnonId==='function'){
-        var id=getStableAnonId();
-        if(id) return 'anon_'+id;
-      }
-    }catch(e){}
-    try{
-      var aid=localStorage.getItem('rs_anon_id')||localStorage.getItem('rs_anon_session')||'';
-      aid=String(aid).toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
-      if(aid.length>=6) return 'anon_'+aid;
-    }catch(e){}
-    var minted='anon_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-    try{localStorage.setItem('rs_anon_id', minted.replace(/^anon_/,''))}catch(e){}
-    return minted;
-  }
-  function isAnonMapUser(name){
-    var n=String(name||'').replace(/^@/,'').trim().toLowerCase();
-    if(!n || n==='guest' || n==='anon') return true;
-    try{if(typeof isAnonymousAccountName==='function') return isAnonymousAccountName(n)}catch(e){}
-    return n.indexOf('anon_')===0 || n.indexOf('anon:')===0 || /^anon\d*$/i.test(n);
-  }
-  function countryFlag(name){
-    var k=String(name||'').trim().toLowerCase();
-    if(!k) return '';
-    if(COUNTRY_FLAG[k]) return COUNTRY_FLAG[k];
-    var parts=k.split(/[;,/]/).map(function(x){return x.trim()}).filter(Boolean);
-    for(var i=parts.length-1;i>=0;i--){ if(COUNTRY_FLAG[parts[i]]) return COUNTRY_FLAG[parts[i]]; }
-    return '🌍';
-  }
-  // Strip street / house numbers — keep city / region only.
-  function sanitizePlaceText(s){
-    s=String(s||'').replace(/\s+/g,' ').trim();
-    if(!s) return '';
-    // Compound street names: …straat 33 / …straße 22 / Bugginger Straße 37
-    s=s.replace(/\b(?:[\wÀ-ÿ.\-]+\s+)?[\wÀ-ÿ.\-]*(straße|strasse|straat|street|avenue|ave\.?|road|rd\.?|blvd\.?|boulevard|lane|ln\.?|drive|dr\.?|weg|calle|avenida|rua|plaza|plaats|plein)\.?\s*\d{0,5}[A-Za-z]?\b/ig,'');
-    s=s.replace(/\b\d{1,5}\s*[A-Za-zÀ-ÿ.\-]*\s*(straße|strasse|straat|str\.?|street|st\.?|avenue|ave\.?|road|rd\.?|blvd\.?|boulevard|lane|ln\.?|drive|dr\.?|weg|calle|avenida|rua|plaza|plaats|plein)\b[^,]*/ig,'');
-    s=s.replace(/\b\d{4,6}\b/g,''); // postal codes
-    s=s.replace(/\s{2,}/g,' ').replace(/^[,.\-\s]+|[,.\-\s]+$/g,'').trim();
-    return s.slice(0,40);
-  }
-  function fuzzCoords(lat,lng){
-    // ~1–2 km city-level blur (never publish exact coordinates).
-    lat=Number(lat); lng=Number(lng);
-    if(!isFinite(lat)||!isFinite(lng)) return {lat:0,lng:0};
-    return {lat:Math.round(lat*50)/50, lng:Math.round(lng*50)/50};
-  }
-  function continentForPin(p){
-    var keys=[String(p&&p.country||'').trim().toLowerCase(), String(p&&p.city||'').trim().toLowerCase()];
-    for(var i=0;i<keys.length;i++){
-      if(keys[i] && COUNTRY_TO_CONTINENT[keys[i]]) return COUNTRY_TO_CONTINENT[keys[i]];
-    }
-    var lat=Number(p&&p.lat), lng=Number(p&&p.lng);
-    if(!isFinite(lat)||!isFinite(lng)) return 'oceania';
-    if(lat>=7 && lat<=72 && lng>=-170 && lng<=-50) return 'north_america';
-    if(lat>=7 && lat<=25 && lng>=-90 && lng<=-60) return 'north_america';
-    if(lat>=-56 && lat<=13 && lng>=-82 && lng<=-34) return 'south_america';
-    if(lat>=34 && lat<=72 && lng>=-25 && lng<=45) return 'europe';
-    if(lat>=-35 && lat<=38 && lng>=-20 && lng<=52) return 'africa';
-    if(lat>=-50 && lat<=0 && lng>=110 && lng<=180) return 'oceania';
-    if(lat>=-10 && lat<=80 && lng>=40 && lng<=180) return 'asia';
-    if(lng<-100 || lng>150) return 'oceania';
-    return 'asia';
-  }
-  function titleCasePlace(s){
-    s=String(s||'').trim();
-    if(!s) return '';
-    // Keep short acronyms (UK, USA, UAE) uppercase; otherwise title-case words.
-    if(/^[A-Z]{2,4}$/.test(s)) return s;
-    return s.toLowerCase().replace(/\b([a-zÀ-ÿ])/g, function(m){return m.toUpperCase()});
-  }
-  function countryLabelForPin(p){
-    var c=sanitizePlaceText(p&&p.country||'');
-    if(c) return titleCasePlace(c);
-    var city=sanitizePlaceText(p&&p.city||'');
-    if(city && COUNTRY_TO_CONTINENT[city.toLowerCase()]) return titleCasePlace(city);
-    return 'Unspecified';
-  }
-  function buildDirectoryAgg(){
-    var byContinent={};
-    CONTINENT_ORDER.forEach(function(c){
-      byContinent[c.id]={id:c.id,label:c.label,total:0,countries:{}};
-    });
-    (pins||[]).forEach(function(p){
-      if(!p||p.lat==null||p.lng==null) return;
-      var cid=continentForPin(p);
-      var bucket=byContinent[cid];
-      if(!bucket){
-        bucket=byContinent[cid]={id:cid,label:cid,total:0,countries:{}};
-      }
-      bucket.total++;
-      var country=countryLabelForPin(p);
-      var ck=country.toLowerCase();
-      if(!bucket.countries[ck]) bucket.countries[ck]={name:country,count:0,pins:[]};
-      bucket.countries[ck].count++;
-      bucket.countries[ck].pins.push(p);
-    });
-    dirAggCache={
-      total:(pins||[]).length,
-      continents:CONTINENT_ORDER.map(function(c){
-        var b=byContinent[c.id];
-        var countries=Object.keys(b.countries).map(function(k){return b.countries[k]})
-          .sort(function(a,b2){return b2.count-a.count || String(a.name).localeCompare(String(b2.name))});
-        return {id:c.id,label:c.label,total:b.total,countries:countries};
-      })
+  function ensureMap(cb){
+    if(window.__rsMapReady){ try{cb()}catch(e){} return; }
+    if(window.__rsMapLoading){ window.__rsMapLoading.push(cb); return; }
+    window.__rsMapLoading=[cb];
+    var s=document.createElement('script');
+    s.src='/exposure-map.js';
+    s.async=true;
+    s.onload=function(){
+      window.__rsMapReady=1;
+      var q=window.__rsMapLoading||[];
+      window.__rsMapLoading=null;
+      q.forEach(function(fn){try{fn()}catch(e){}});
     };
-    return dirAggCache;
+    s.onerror=function(){ window.__rsMapLoading=null; try{toast&&toast('Map failed to load')}catch(e){} };
+    (document.head||document.documentElement).appendChild(s);
   }
-  function getDirectoryAgg(){
-    if(dirAggCache && dirAggCache.total===(pins||[]).length) return dirAggCache;
-    return buildDirectoryAgg();
-  }
-  function addBasemap(targetMap){
-    if(!targetMap||!window.L)return null;
-    // CAUSE: CARTO free basemap CDN now returns HTTP 200 watermark tiles
-    // ("API KEY REQUIRED" / etag wm-*) instead of real map imagery. Leaflet
-    // never fires tileerror, so the old Esri fallback never ran.
-    // FIX: use Esri World Dark Gray as primary (already the project's dark
-    // fallback). No invented API keys; markers/pins unchanged.
-    var primary=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
-      maxZoom:MAP_MAX_ZOOM, attribution:'© Esri © OpenStreetMap contributors',
-      errorTileUrl:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
-    });
-    primary.addTo(targetMap);
-    // Secondary dark fallback if Esri fails (Carto still watermarked without key — skip).
-    var failed=0;
-    primary.on('tileerror',function(){
-      failed++;
-      if(failed<3)return;
-      if(targetMap.__rsFallback)return;
-      targetMap.__rsFallback=1;
-      try{
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
-          maxZoom:MAP_MAX_ZOOM, attribution:'© Esri'
-        }).addTo(targetMap);
-      }catch(e){}
-    });
-    return primary;
-  }
-  function showMapFail(el, msg){
-    if(!el)return;
-    var prev=el.parentNode&&el.parentNode.querySelector('.explore-map-fail');
-    if(prev) prev.remove();
-    var d=document.createElement('div');
-    d.className='explore-map-fail';
-    d.textContent=msg||'Map failed to load. Tap Open Map to retry.';
-    if(el.parentNode) el.parentNode.appendChild(d);
-  }
-  function loadPins(){try{pins=JSON.parse(localStorage.getItem('rs_map_pins')||'[]')||[]}catch(e){pins=[]}}
-  function savePins(){try{localStorage.setItem('rs_map_pins',JSON.stringify((pins||[]).slice(-200)))}catch(e){}}
-  // One pin per account (latest wins). Anonymous + registered both keep a marker.
-  // Never key by city alone — multiple people in the same city must each appear.
-  function mergePins(extra){
-    var byUser={};
-    function consider(p){
-      if(!p)return;
-      var lat=Number(p.lat), lng=Number(p.lng);
-      if(!isFinite(lat)||!isFinite(lng))return;
-      var u=pinUserKey(p);
-      if(!u)return;
-      var prev=byUser[u];
-      var t=Number(p.t)||0;
-      if(!prev || t>=(Number(prev.t)||0)){
-        var fuzz=fuzzCoords(lat,lng);
-        var rawUser=String(p.user||u).replace(/^@/,'');
-        byUser[u]={
-          user:rawUser,
-          uid:u,
-          city:sanitizePlaceText(p.city||'')||'City',
-          country:sanitizePlaceText(p.country||p.countryName||''),
-          note:String(p.note||'').slice(0,80),
-          lat:fuzz.lat, lng:fuzz.lng,
-          t:t||Date.now(),
-          _geoHealed:!!p._geoHealed
-        };
-      }
-    }
-    (pins||[]).forEach(consider);
-    (extra||[]).forEach(consider);
-    pins=Object.keys(byUser).map(function(k){return byUser[k]});
-    pins.sort(function(a,b){return Number(a.t||0)-Number(b.t||0)});
-    savePins();
-    dirAggCache=null;
-    previewStaticDrawn=false;
-  }
-  async function pushPin(pin){
-    try{
-      var key=pinUserKey(pin);
-      var r=await fetch(MAP_API+'/notifs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to_username:'__MAP_PINS__',from_username:pin.user||key||'anon',type:'pin',post_id:key,message:JSON.stringify(pin)})});
-      if(!r.ok) throw new Error('HTTP '+r.status);
-      pinsFetchAt=0; // allow a fresh pull after write
-      return true;
-    }catch(e){
-      if(typeof toast==='function')toast('Saved on this phone · sync pending');
-      return false;
-    }
-  }
-  // Prefer country/city/town results over houses/stations (avoids "Venezuela" railway in AR, etc.).
-  function pickGeocodeFeature(features, city, country){
-    var list=(features||[]).slice();
-    if(!list.length) return null;
-    var ctry=String(country||'').trim().toLowerCase();
-    var cty=String(city||'').trim().toLowerCase();
-    function rank(f){
-      var p=(f&&f.properties)||{};
-      var typ=String(p.type||p.osm_value||'').toLowerCase();
-      var name=String(p.name||'').toLowerCase();
-      var pc=String(p.country||'').toLowerCase();
-      var score=0;
-      if(typ==='country') score+=80;
-      else if(typ==='state'||typ==='region') score+=55;
-      else if(typ==='city'||typ==='town'||typ==='municipality'||typ==='county') score+=70;
-      else if(typ==='village'||typ==='hamlet'||typ==='locality') score+=40;
-      else score+=5;
-      if(ctry && (pc===ctry || name===ctry)) score+=50;
-      if(cty && name===cty) score+=35;
-      if(cty && cty===ctry && typ==='country') score+=60;
-      if(typ==='house'||typ==='street'||String(p.osm_key||'')==='railway') score-=40;
-      return score;
-    }
-    list.sort(function(a,b){return rank(b)-rank(a)});
-    return list[0]||null;
-  }
-  async function geocodePlace(city, country){
-    city=String(city||'').trim();
-    country=String(country||'').trim();
-    if(!city || city.length<2) return null;
-    var q=city+(country?(', '+country):'');
-    var r=await fetch('https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(q));
-    var j=await r.json();
-    var f=pickGeocodeFeature((j&&j.features)||[], city, country);
-    if(!f||!f.geometry||!f.geometry.coordinates) return null;
-    var props=f.properties||{};
-    var fuzz=fuzzCoords(Number(f.geometry.coordinates[1]), Number(f.geometry.coordinates[0]));
-    return {
-      lat:fuzz.lat,
-      lng:fuzz.lng,
-      country:sanitizePlaceText(props.country||props.countrycode||country||''),
-      name:sanitizePlaceText(props.name||city||'')
-    };
-  }
-  // Rough country centroids — detect pins whose text says X but coords are elsewhere
-  // (classic bug: map-tap pending kept while city text was typed as a country).
-  var COUNTRY_ROUGH={
-    venezuela:{lat:8,lng:-66,r:14}, colombia:{lat:4,lng:-74,r:12}, brazil:{lat:-10,lng:-55,r:20}, brasil:{lat:-10,lng:-55,r:20},
-    mexico:{lat:23,lng:-102,r:16}, argentina:{lat:-34,lng:-64,r:18}, chile:{lat:-33,lng:-71,r:16}, peru:{lat:-10,lng:-75,r:14},
-    ecuador:{lat:-1,lng:-78,r:8}, 'united states':{lat:39,lng:-98,r:28}, usa:{lat:39,lng:-98,r:28}, us:{lat:39,lng:-98,r:28},
-    canada:{lat:56,lng:-96,r:28}, 'united kingdom':{lat:54,lng:-2,r:8}, uk:{lat:54,lng:-2,r:8}, england:{lat:52,lng:-1,r:6},
-    germany:{lat:51,lng:10,r:8}, deutschland:{lat:51,lng:10,r:8}, france:{lat:46,lng:2,r:8}, spain:{lat:40,lng:-4,r:8},
-    españa:{lat:40,lng:-4,r:8}, italy:{lat:42,lng:12,r:8}, netherlands:{lat:52,lng:5,r:4}, norway:{lat:62,lng:10,r:12},
-    norge:{lat:62,lng:10,r:12}, sweden:{lat:62,lng:15,r:10}, australia:{lat:-25,lng:134,r:22}, japan:{lat:36,lng:138,r:10},
-    india:{lat:22,lng:79,r:18}, china:{lat:35,lng:105,r:22}, russia:{lat:60,lng:100,r:35}
-  };
-  function pinLooksMisplaced(p){
-    if(!p||p.lat==null||p.lng==null) return false;
-    var keys=[String(p.country||'').trim().toLowerCase(), String(p.city||'').trim().toLowerCase()];
-    for(var i=0;i<keys.length;i++){
-      var rough=COUNTRY_ROUGH[keys[i]];
-      if(!rough) continue;
-      if(Math.abs(Number(p.lat)-rough.lat)>rough.r || Math.abs(Number(p.lng)-rough.lng)>rough.r*1.6) return true;
-    }
-    return false;
-  }
-  async function healMisplacedPins(list, limit){
-    var out=list||[];
-    var changed=false;
-    var max=typeof limit==='number'?limit:8;
-    var healed=0;
-    for(var i=0;i<out.length;i++){
-      if(healed>=max) break;
-      var p=out[i];
-      if(!p||p._geoHealed||!pinLooksMisplaced(p)) continue;
-      try{
-        var geo=await geocodePlace(p.city||p.country, p.country&&p.country!==p.city?p.country:'');
-        if(geo && isFinite(geo.lat) && isFinite(geo.lng)){
-          p.lat=geo.lat; p.lng=geo.lng; p._geoHealed=true;
-          if(geo.country && !p.country) p.country=geo.country;
-          changed=true;
-          healed++;
-        }
-      }catch(e){}
-    }
-    return changed;
-  }
-  async function pullPins(opts){
-    opts=opts||{};
-    var now=Date.now();
-    if(!opts.force && pinsFetchAt && (now-pinsFetchAt)<PINS_CACHE_TTL_MS){
-      return (pins||[]).length;
-    }
-    if(pinsFetchPromise && !opts.force) return pinsFetchPromise;
-    pinsFetchPromise=(async function(){
-      try{
-        var r=await fetch(MAP_API+'/notifs?to=__MAP_PINS__',{cache:'no-store'});
-        var j=await r.json().catch(function(){return{}});
-        var remote=((j&&j.notifs)||[]).map(function(n){
-          try{
-            var p=JSON.parse(n.message||'{}');
-            if(!p) return null;
-            // Preserve from_username / post_id when message omitted a stable user.
-            if(!p.user && n.from_username) p.user=n.from_username;
-            if(!p.uid && n.post_id) p.uid=n.post_id;
-            return p;
-          }catch(e){return null}
-        }).filter(function(x){return x && x.lat!=null && x.lng!=null && isFinite(Number(x.lat)) && isFinite(Number(x.lng))});
-        if(remote.length){
-          // Heal only when opening the directory (or forced) — never on Explore preview.
-          if(opts.heal){
-            try{ await healMisplacedPins(remote, 6); }catch(e){}
-          }
-          mergePins(remote);
-        }
-        pinsFetchAt=Date.now();
-        pinsHydrated=true;
-        return remote.length;
-      }catch(e){
-        pinsHydrated=true;
-        return 0;
-      }finally{
-        pinsFetchPromise=null;
-      }
-    })();
-    return pinsFetchPromise;
-  }
-  // Continuous live polling removed — Explore must stay static/lightweight.
-  var pinPollTimer=null;
-  function startPinPolling(){
-    // no-op: map is a static preview / directory, not a live tracker
-    if(pinPollTimer){ clearInterval(pinPollTimer); pinPollTimer=null; }
-  }
-  function stopPinPolling(){
-    if(!pinPollTimer) return;
-    clearInterval(pinPollTimer);
-    pinPollTimer=null;
-  }
-  function updateExploreMapMeta(){
-    var el=document.getElementById('explore-map-meta');
-    if(!el)return;
-    var n=(pins||[]).length;
-    if(!pinsHydrated && !n){el.textContent='Loading locations…';return}
-    if(!n){el.textContent='No locations yet · open map to browse or add yours';return}
-    el.textContent=n+' location'+(n===1?'':'s')+' registered · tap to open directory';
-  }
-  function updateDirectoryTotal(){
-    var el=document.getElementById('map-dir-total');
-    if(!el)return;
-    var n=(pins||[]).length;
-    if(!n){el.innerHTML='No locations registered yet';return}
-    el.innerHTML='<span>'+n+'</span> location'+(n===1?'':'s')+' registered';
-  }
-  function samplePreviewPins(list, maxN){
-    var src=(list||[]).filter(function(p){return p&&p.lat!=null&&p.lng!=null});
-    if(src.length<=maxN) return src.slice();
-    // Spread sample across the list so continents aren't all from one region.
-    var out=[];
-    var step=src.length/maxN;
-    for(var i=0;i<maxN;i++){
-      out.push(src[Math.min(src.length-1, Math.floor(i*step))]);
-    }
-    return out;
-  }
-  function bumpExploreMapPreview(){
-    if(!previewMap)return;
-    try{previewMap.invalidateSize(false)}catch(e){}
-  }
-  function bindExploreMapPreviewKeepAlive(el){
-    // One-shot size fix when first visible — no scroll redraw loop.
-    if(!el||el.__rsPreviewKeepAlive)return;
-    el.__rsPreviewKeepAlive=1;
-    var wrap=el.parentNode;
-    var target=wrap||el;
-    if(window.IntersectionObserver){
-      try{
-        var io=new IntersectionObserver(function(entries){
-          for(var i=0;i<entries.length;i++){
-            if(entries[i].isIntersecting){
-              bumpExploreMapPreview();
-              try{io.disconnect()}catch(e){}
-              break;
-            }
-          }
-        },{root:null,threshold:[0.1]});
-        io.observe(target);
-        el.__rsPreviewIO=io;
-      }catch(e){}
-    }
-  }
-  function startPreview(){
-    var el=document.getElementById('explore-map-preview');
-    if(!el)return;
-    if(!window.L){
-      showMapFail(el,'Map library failed to load.');
-      return;
-    }
-    try{
-      var fail=el.parentNode&&el.parentNode.querySelector('.explore-map-fail');
-      if(fail) fail.remove();
-    }catch(e){}
-    // Lock the preview box height before Leaflet measures it (avoids mid-scroll jumps).
-    try{
-      var wrap=el.parentNode;
-      if(wrap&&wrap.classList&&wrap.classList.contains('explore-map-preview-wrap')){
-        var h=wrap.getBoundingClientRect().height||0;
-        if(h>0){
-          wrap.style.height=h+'px';
-          wrap.style.minHeight=h+'px';
-          wrap.style.maxHeight=h+'px';
-        }
-      }
-      el.style.height='100%';
-      el.style.width='100%';
-    }catch(eLock){}
-    bindExploreMapPreviewKeepAlive(el);
-    if(previewMap){
-      setTimeout(bumpExploreMapPreview,80);
-      return;
-    }
-    previewMap=L.map(el,{
-      worldCopyJump:true,
-      zoomControl:false,
-      attributionControl:false,
-      dragging:false,
-      touchZoom:false,
-      scrollWheelZoom:false,
-      doubleClickZoom:false,
-      boxZoom:false,
-      keyboard:false,
-      maxZoom:MAP_MAX_ZOOM
-    }).setView([20,0],1);
-    addBasemap(previewMap);
-    // Lightweight layer — no markerCluster on Explore preview (cheaper on mobile).
-    previewLayer=L.layerGroup().addTo(previewMap);
-    previewCluster=null;
-    setTimeout(bumpExploreMapPreview,120);
-  }
-  function ensureLeaflet(cb){
-    if(window.L && window.L.markerClusterGroup){ cb(); return; }
-    if(window.L && !window.L.markerClusterGroup){
-      loadClusterLib(cb); return;
-    }
-    if(leafletLoading){ leafletLoading.then(cb); return; }
-    leafletLoading=new Promise(function(resolve){
-      var css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
-      var js=document.createElement('script');js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      js.onload=function(){ loadClusterLib(resolve); };
-      js.onerror=function(){
-        // CDN fallback (jsDelivr) if unpkg is blocked
-        var js2=document.createElement('script');
-        js2.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
-        js2.onload=function(){ loadClusterLib(resolve); };
-        js2.onerror=function(){ resolve(); };
-        document.body.appendChild(js2);
-      };
-      document.body.appendChild(js);
-    });
-    leafletLoading.then(cb);
-  }
-  function loadClusterLib(done){
-    if(window.L && window.L.markerClusterGroup){ done(); return; }
-    var ccss=document.createElement('link');ccss.rel='stylesheet';ccss.href='https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css';document.head.appendChild(ccss);
-    var ccss2=document.createElement('link');ccss2.rel='stylesheet';ccss2.href='https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css';document.head.appendChild(ccss2);
-    var cjs=document.createElement('script');cjs.src='https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js';
-    cjs.onload=function(){ done(); };
-    cjs.onerror=function(){ done(); };
-    document.body.appendChild(cjs);
-  }
-  window.refreshExploreMapPreview=function(opts){
-    opts=opts||{};
-    stopPinPolling();
-    loadPins(); mergePins([]);
-    if((pins||[]).length) pinsHydrated=true;
-    updateExploreMapMeta();
-    ensureLeaflet(function(){
-      startPreview();
-      redrawPreviewMarkers({force:!!opts.force});
-      updateExploreMapMeta();
-      // Preview path: cached pull, no heal, no continuous polling.
-      pullPins({force:!!opts.force, heal:false}).then(function(){
-        redrawPreviewMarkers({force:true});
-        updateExploreMapMeta();
-      }).catch(function(){});
+  var openStub=function(){
+    var args=arguments;
+    ensureMap(function(){
+      var fn=window.openExposureMap;
+      if(typeof fn==='function' && fn!==openStub) return fn.apply(window, args);
     });
   };
-  function publicPinMeta(p){
-    var raw=String(p.user||p.uid||'anon').replace(/^@/,'');
-    var who=(typeof shortDisplayUser==='function')?shortDisplayUser(raw):raw;
-    var anon=isAnonMapUser(raw);
-    var city=sanitizePlaceText(p.city||'');
-    var country=sanitizePlaceText(p.country||'');
-    var flag=countryFlag(country||city);
-    var label=country?(flag+' '+country):(city?(flag+' '+city):(flag+' Location'));
-    return {who:who,raw:raw,anon:anon,city:city,country:country,flag:flag,label:label,note:String(p.note||'').slice(0,80)};
-  }
-  function locRowHtml(p){
-    var m=publicPinMeta(p);
-    var place=(m.city&&m.country && m.city.toLowerCase()!==m.country.toLowerCase())
-      ?(m.city+' · '+m.country)
-      :(m.country||m.city||'Location');
-    var nameHtml=m.anon
-      ?('<strong>@'+m.who.replace(/</g,'')+'</strong>')
-      :('<button type="button" onclick="openUser(\''+m.raw.replace(/'/g,'')+'\')" style="background:none;border:0;color:#fff;font-weight:800;padding:0">@'+m.who.replace(/</g,'')+'</button>');
-    return '<div class="map-dir-loc">'+nameHtml+' · '+m.flag+' '+String(place).replace(/</g,'')+'</div>';
-  }
-  function renderDirectoryShell(){
-    var box=document.getElementById('map-dir-continents');
-    if(!box) return;
-    updateDirectoryTotal();
-    var agg=getDirectoryAgg();
-    box.innerHTML=agg.continents.map(function(c){
-      var open=!!dirExpanded[c.id];
-      return '<div class="map-dir-continent'+(open?' open':'')+'" data-continent="'+c.id+'">'
-        +'<button type="button" class="map-dir-continent-btn" data-continent-toggle="'+c.id+'" aria-expanded="'+(open?'true':'false')+'">'
-        +'<span>'+c.label+'</span>'
-        +'<span style="display:flex;align-items:center;gap:10px">'
-        +'<span class="map-dir-count">'+c.total+' location'+(c.total===1?'':'s')+'</span>'
-        +'<span class="map-dir-chevron" aria-hidden="true">›</span>'
-        +'</span></button>'
-        +'<div class="map-dir-continent-body" data-continent-body="'+c.id+'">'
-        +(open?renderContinentBody(c):'<div class="map-dir-empty" style="padding:8px 4px;color:#666;font-size:12px">Expand to load countries</div>')
-        +'</div></div>';
-    }).join('');
-    if(!box.__rsDirBound){
-      box.__rsDirBound=1;
-      box.addEventListener('click',function(ev){
-        var t=ev.target;
-        if(!t) return;
-        var ct=t.closest('[data-continent-toggle]');
-        if(ct){
-          var id=ct.getAttribute('data-continent-toggle');
-          dirExpanded[id]=!dirExpanded[id];
-          renderDirectoryShell();
-          return;
-        }
-        var cy=t.closest('[data-country-toggle]');
-        if(cy){
-          var key=cy.getAttribute('data-country-toggle');
-          dirCountryExpanded[key]=!dirCountryExpanded[key];
-          if(dirCountryExpanded[key] && !dirCountryShown[key]) dirCountryShown[key]=DIR_PAGE_SIZE;
-          renderDirectoryShell();
-          return;
-        }
-        var more=t.closest('[data-country-more]');
-        if(more){
-          var mk=more.getAttribute('data-country-more');
-          dirCountryShown[mk]=(dirCountryShown[mk]||DIR_PAGE_SIZE)+DIR_PAGE_SIZE;
-          renderDirectoryShell();
-        }
-      });
-    }
-  }
-  function renderContinentBody(c){
-    if(!c.countries.length){
-      return '<div style="padding:10px 4px;color:#666;font-size:13px">No locations in this continent yet.</div>';
-    }
-    return c.countries.map(function(country){
-      var key=c.id+'::'+String(country.name||'').toLowerCase();
-      var open=!!dirCountryExpanded[key];
-      var shown=dirCountryShown[key]||DIR_PAGE_SIZE;
-      var list=country.pins||[];
-      var slice=open?list.slice(0,shown):[];
-      var more=open && list.length>shown;
-      return '<div class="map-dir-country'+(open?' open':'')+'">'
-        +'<button type="button" class="map-dir-country-btn" data-country-toggle="'+key.replace(/"/g,'&quot;')+'">'
-        +'<span>'+countryFlag(country.name)+' '+String(country.name).replace(/</g,'')+'</span>'
-        +'<span class="map-dir-count">'+country.count+'</span>'
-        +'</button>'
-        +'<div class="map-dir-country-locs">'
-        +slice.map(locRowHtml).join('')
-        +(more?('<button type="button" class="map-dir-more" data-country-more="'+key.replace(/"/g,'&quot;')+'">Show more</button>'):'')
-        +'</div></div>';
-    }).join('');
-  }
-  function renderDirectorySearch(q){
-    var box=document.getElementById('map-dir-search-results');
-    var continents=document.getElementById('map-dir-continents');
-    if(!box) return;
-    q=String(q||'').trim().toLowerCase();
-    if(!q){
-      box.style.display='none';
-      box.innerHTML='';
-      if(continents) continents.style.display='';
-      return;
-    }
-    if(continents) continents.style.display='none';
-    box.style.display='block';
-    var matches=(pins||[]).filter(function(p){
-      var m=publicPinMeta(p);
-      var hay=((m.city||'')+' '+(m.country||'')+' '+(m.who||'')+' '+(m.note||'')).toLowerCase();
-      return hay.indexOf(q)>=0;
-    });
-    if(!matches.length){
-      box.innerHTML='<div class="map-dir-empty">No locations match “'+String(q).replace(/</g,'')+'”</div>';
-      return;
-    }
-    var shown=dirSearchShown||DIR_PAGE_SIZE;
-    if(shown<DIR_PAGE_SIZE) shown=DIR_PAGE_SIZE;
-    dirSearchShown=shown;
-    var slice=matches.slice(0,shown);
-    box.innerHTML='<div style="font-size:12px;font-weight:800;color:#9a9aa3;margin:0 0 8px">'
-      +matches.length+' match'+(matches.length===1?'':'es')+'</div>'
-      +slice.map(locRowHtml).join('')
-      +(matches.length>shown
-        ?('<button type="button" class="map-dir-more" id="map-dir-search-more">Show more</button>')
-        :'');
-    var moreBtn=document.getElementById('map-dir-search-more');
-    if(moreBtn){
-      moreBtn.onclick=function(){
-        dirSearchShown=(dirSearchShown||DIR_PAGE_SIZE)+DIR_PAGE_SIZE;
-        renderDirectorySearch(q);
-      };
-    }
-  }
-  function wireDirectorySearch(){
-    var inp=document.getElementById('map-dir-search');
-    if(!inp || inp.dataset.dirBound) return;
-    inp.dataset.dirBound='1';
-    inp.addEventListener('input',function(){
-      clearTimeout(dirSearchTimer);
-      var val=inp.value||'';
-      dirSearchTimer=setTimeout(function(){
-        dirSearchShown=DIR_PAGE_SIZE;
-        renderDirectorySearch(val);
-      },180);
-    });
-  }
-  function list(){
-    // Legacy pin list kept hidden — directory UI is the source of truth now.
-    var box=document.getElementById('map-pin-list');
-    if(box){ box.innerHTML=''; box.style.display='none'; }
-    renderDirectoryShell();
-    updateDirectoryTotal();
-  }
-  window.openExposureMap=async function(){
-    stopPinPolling();
-    if(typeof showPanel==='function') showPanel('map');
-    loadPins(); mergePins([]);
-    wireDirectorySearch();
-    list();
-    updateDirectoryTotal();
-    setTimeout(boot,30);
-    try{
-      await pullPins({force:false, heal:true});
-      list();
-      redrawMarkers();
-      // Keep Explore preview in sync once, without starting live updates.
-      redrawPreviewMarkers({force:true});
-      updateExploreMapMeta();
-      updateDirectoryTotal();
-      var qEl=document.getElementById('map-dir-search');
-      if(qEl && qEl.value) renderDirectorySearch(qEl.value);
-    }catch(e){}
-  };
-  var map, pending;
-  function boot(){
-    if(map){ setTimeout(function(){try{map.invalidateSize();redrawMarkers()}catch(e){}},200); return; }
-    ensureLeaflet(function(){
-      if(!window.L){
-        var m=document.getElementById('rs-map');
-        if(m)m.textContent='Map failed to load. Try again.';
-        return;
-      }
-      start();
-    });
-  }
-  function start(){
-    if(map||!window.L){
-      if(!window.L){
-        var miss=document.getElementById('rs-map');
-        if(miss) showMapFail(miss,'Map failed to load. Check connection and retry.');
-      }
-      return;
-    }
-    var el=document.getElementById('rs-map');if(!el)return;
-    try{
-      var fail=el.parentNode&&el.parentNode.querySelector('.explore-map-fail');
-      if(fail) fail.remove();
-    }catch(e){}
-    map=L.map(el,{worldCopyJump:true,maxZoom:MAP_MAX_ZOOM}).setView([20,0],2);
-    addBasemap(map);
-    if(L.markerClusterGroup){
-      clusterGroup=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:48,spiderfyOnMaxZoom:true});
-      map.addLayer(clusterGroup);
-      markerLayer=clusterGroup;
-    }else{
-      markerLayer=L.layerGroup().addTo(map);
-    }
-    loadPins(); mergePins([]);
-    redrawMarkers();
-    map.on('click',function(e){
-      var fuzz=fuzzCoords(e.latlng.lat,e.latlng.lng);
-      pending={lat:fuzz.lat,lng:fuzz.lng};
-      placePendingMarker(pending);
-      updateSelectedLabel();
-      if(typeof toast==='function')toast('City area selected · confirm below');
-      try{
-        var add=document.getElementById('map-dir-add');
-        if(add && !add.open) add.open=true;
-      }catch(e2){}
-    });
-    setTimeout(function(){try{map.invalidateSize(true)}catch(e){}},200);
-    setTimeout(function(){try{map.invalidateSize(true)}catch(e){}},700);
-    // Directory map uses cached pins; heal already requested by openExposureMap.
-    pullPins({force:false, heal:false}).then(function(){redrawMarkers();list()});
-    wireMapSearch();
-  }
-  var pendingMarker=null;
-  function placePendingMarker(ll){
-    if(!map||!window.L||!ll)return;
-    if(pendingMarker){try{map.removeLayer(pendingMarker)}catch(e){}}
-    pendingMarker=L.marker([ll.lat,ll.lng],{draggable:true,autoPan:true});
-    try{
-      pendingMarker.setIcon(L.divIcon({
-        className:'rs-pending-pin',
-        html:'<div style="width:18px;height:18px;border-radius:50%;background:#ff6a00;border:3px solid #fff;box-shadow:0 0 0 6px rgba(255,106,0,.35)"></div>',
-        iconSize:[18,18],iconAnchor:[9,9]
-      }));
-    }catch(e){}
-    pendingMarker.addTo(map);
-    pendingMarker.on('dragend',function(){
-      var p=pendingMarker.getLatLng();
-      pending=p;
-      updateSelectedLabel();
-    });
-  }
-  function updateSelectedLabel(){
-    var box=document.getElementById('map-selected');
-    if(!box)return;
-    var city=(document.getElementById('map-city')&&document.getElementById('map-city').value||'').trim();
-    var country=(document.getElementById('map-country')&&document.getElementById('map-country').value||'').trim();
-    if(!pending && !city){box.classList.remove('on');box.textContent='';return}
-    var label=(city||'Selected point')+(country?(', '+country):'');
-    box.classList.add('on');
-    box.innerHTML='Selected location:<br><span style="color:#ffb35c">'+label+'</span>';
-  }
-  var geoTimer=null;
-  function wireMapSearch(){
-    var cityEl=document.getElementById('map-city');
-    var countryEl=document.getElementById('map-country');
-    if(cityEl && !cityEl.dataset.geoBound){
-      cityEl.dataset.geoBound='1';
-      cityEl.addEventListener('input',function(){
-        updateSelectedLabel();
-        clearTimeout(geoTimer);
-        geoTimer=setTimeout(function(){geocodeCityToMap(true)},420);
-      });
-      cityEl.addEventListener('keydown',function(e){
-        if(e.key==='Enter'){e.preventDefault();clearTimeout(geoTimer);geocodeCityToMap(true)}
-      });
-    }
-    if(countryEl && !countryEl.dataset.geoBound){
-      countryEl.dataset.geoBound='1';
-      countryEl.addEventListener('input',function(){updateSelectedLabel()});
-    }
-  }
-  async function geocodeCityToMap(center){
-    var city=(document.getElementById('map-city')&&document.getElementById('map-city').value||'').trim();
-    var country=(document.getElementById('map-country')&&document.getElementById('map-country').value||'').trim();
-    if(!city || city.length<2)return;
-    try{
-      var geo=await geocodePlace(city, country);
-      if(!geo) return;
-      pending={lat:geo.lat,lng:geo.lng};
-      try{
-        if(!country && geo.country){
-          var cEl=document.getElementById('map-country');
-          if(cEl && !cEl.value) cEl.value=geo.country;
-        }
-      }catch(e){}
-      if(map){
-        placePendingMarker(pending);
-        if(center) try{map.setView([pending.lat,pending.lng],Math.min(7,MAP_MAX_ZOOM))}catch(e){}
-      }
-      updateSelectedLabel();
-    }catch(e){}
-  }
-  window.focusMapSelection=function(){
-    if(typeof toast==='function')toast('Tap the map to place your marker');
-    try{
-      var add=document.getElementById('map-dir-add');
-      if(add && !add.open) add.open=true;
-    }catch(e){}
-    var el=document.getElementById('rs-map');
-    if(el) try{el.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}
-    if(map){try{map.invalidateSize()}catch(e){}}
-    if(!pending){
-      // If city typed, geocode first
-      geocodeCityToMap(true);
-    }
-  };
-  // Small deterministic offset so multiple accounts in the same city stay distinct on the map.
-  function markerLatLng(p){
-    var lat=Number(p.lat), lng=Number(p.lng);
-    if(!isFinite(lat)||!isFinite(lng)) return null;
-    var key=pinUserKey(p);
-    var h=0;
-    for(var i=0;i<key.length;i++){ h=((h<<5)-h)+key.charCodeAt(i); h|=0; }
-    var dlat=(((h%7)-3)*0.018);
-    var dlng=((((h>>4)%7)-3)*0.018);
-    return [lat+dlat, lng+dlng];
-  }
-  function redrawMarkers(){
-    if(!map||!window.L)return;
-    if(!markerLayer) markerLayer=L.layerGroup().addTo(map);
-    if(clusterGroup) clusterGroup.clearLayers();
-    else markerLayer.clearLayers();
-    (pins||[]).forEach(function(p){addMarker(p)});
-  }
-  function redrawPreviewMarkers(opts){
-    opts=opts||{};
-    if(!previewMap||!window.L)return;
-    if(previewStaticDrawn && !opts.force) return;
-    if(!previewLayer){
-      previewLayer=L.layerGroup().addTo(previewMap);
-      previewCluster=null;
-    }
-    try{previewLayer.clearLayers()}catch(e){}
-    var sample=samplePreviewPins(pins, PREVIEW_MAX_MARKERS);
-    sample.forEach(function(p){
-      if(!p||p.lat==null||p.lng==null)return;
-      var ll=markerLatLng(p); if(!ll)return;
-      var marker=L.circleMarker(ll,{radius:6,color:'#ff6a00',fillColor:'#ff6a00',fillOpacity:.85,interactive:false});
-      previewLayer.addLayer(marker);
-    });
-    try{
-      if(sample.length>1){
-        var bounds=L.latLngBounds(sample.map(function(p){return markerLatLng(p)||[p.lat,p.lng]}));
-        if(bounds&&bounds.isValid&&bounds.isValid()) previewMap.fitBounds(bounds.pad(0.35),{maxZoom:3,animate:false});
-        else previewMap.setView([20,0],1);
-      }else if(sample.length===1){
-        var one=markerLatLng(sample[0])||[sample[0].lat,sample[0].lng];
-        previewMap.setView(one,2);
-      }else{
-        previewMap.setView([20,0],1);
-      }
-    }catch(e){
-      try{previewMap.setView([20,0],1)}catch(e2){}
-    }
-    previewStaticDrawn=true;
-  }
-  async function enrichPopupStats(who){
-    var xp=0, level=1, rank='Rookie';
-    try{
-      if(window.sb){
-        var r=await sb.from('profiles').select('xp').eq('username',who).maybeSingle();
-        if(r&&r.data&&r.data.xp!=null) xp=Number(r.data.xp)||0;
-      }
-    }catch(e){}
-    try{
-      if(typeof levelForXp==='function'){ var lv=levelForXp(xp); rank=(lv&&lv.current&&lv.current.name)||rank; }
-      if(typeof numericLevelForXp==='function') level=numericLevelForXp(xp);
-    }catch(e){}
-    return {xp:xp,level:level,rank:rank};
-  }
-  function addMarker(p){
-    if(!map||!window.L||!p)return;
-    var ll=markerLatLng(p); if(!ll)return;
-    var m=publicPinMeta(p);
-    var safe=String(m.raw||m.who).replace(/'/g,'').replace(/"/g,'');
-    var placeLine=m.label+(m.city&&m.country&&m.city.toLowerCase()!==m.country.toLowerCase()?('<br>'+m.city):'');
-    var html='<div style="min-width:160px">'
-      +'<div style="font-weight:900;font-size:14px">@'+String(m.who).replace(/</g,'')+(m.anon?' <span style="font-weight:700;color:#888;font-size:11px">anonymous</span>':'')+'</div>'
-      +'<div style="margin:4px 0;color:#444">'+placeLine+'</div>'
-      +(m.note?('<div style="font-size:12px;color:#555;margin:4px 0">'+String(m.note).replace(/</g,'')+'</div>'):'')
-      +(m.anon
-        ?'<div style="font-size:12px;color:#777;margin:4px 0">Public location only</div>'
-        :('<div class="rs-map-stats" data-user="'+safe+'" style="font-size:12px;color:#555;margin:4px 0">Level · Rank · XP</div>'
-          +'<button type="button" onclick="openUser(\''+safe+'\')" style="margin-top:6px;border:0;border-radius:999px;background:#7c3aed;color:#fff;padding:8px 12px;font-weight:800;width:100%">VIEW PROFILE</button>'))
-      +'</div>';
-    var marker=L.circleMarker(ll,{radius:9,color:'#ff6a00',fillColor:'#ff6a00',fillOpacity:.9});
-    marker.bindPopup(html);
-    if(!m.anon){
-      marker.on('popupopen',function(){
-        enrichPopupStats(m.raw).then(function(st){
-          var el=document.querySelector('.rs-map-stats[data-user="'+safe+'"]');
-          if(el) el.textContent='Level '+st.level+' · '+st.rank+' · '+Number(st.xp||0).toLocaleString()+' XP';
-        });
-      });
-    }
-    (clusterGroup||markerLayer).addLayer(marker);
-  }
-  window.saveMapPin=async function(){
-    var city=sanitizePlaceText((document.getElementById('map-city')&&document.getElementById('map-city').value||''));
-    var country=sanitizePlaceText((document.getElementById('map-country')&&document.getElementById('map-country').value||''));
-    var note=(document.getElementById('map-note')&&document.getElementById('map-note').value||'').trim().slice(0,80);
-    if(!city){if(typeof toast==='function')toast('Add a city name (no street address)');var c=document.getElementById('map-city'); if(c)c.focus(); return}
-    // ROOT FIX: typed city/country always wins over a stale map-tap pending.
-    // (Bug: Venezuela text + Netherlands tap → list said Venezuela, marker sat in Europe.)
-    var geoCountry='';
-    var geo=null;
-    try{ geo=await geocodePlace(city, country); }catch(e){ geo=null; }
-    if(geo){
-      pending={lat:geo.lat,lng:geo.lng};
-      geoCountry=geo.country||'';
-      placePendingMarker(pending);
-    }else if(pendingMarker){
-      try{pending=pendingMarker.getLatLng()}catch(e){}
-    }
-    if(!pending){if(typeof toast==='function')toast('Search a city or tap the map first');return}
-    var fuzz=fuzzCoords(pending.lat,pending.lng);
-    loadPins();
-    var user=resolveMapPinUser();
-    var pin={user:user,uid:pinUserKey({user:user}),city:city||'City',country:country||geoCountry||'',note:note,lat:fuzz.lat,lng:fuzz.lng,t:Date.now()};
-    // Reflect sanitized city back into the form so users learn the rule.
-    try{
-      var cityEl=document.getElementById('map-city');
-      if(cityEl) cityEl.value=pin.city;
-      var countryEl=document.getElementById('map-country');
-      if(countryEl && pin.country) countryEl.value=pin.country;
-    }catch(e){}
-    mergePins([pin]);
-    var ok=await pushPin(pin);
-    redrawMarkers(); redrawPreviewMarkers({force:true}); updateExploreMapMeta(); list();
-    updateDirectoryTotal();
-    updateSelectedLabel();
-    stopPinPolling();
-    if(map){try{map.setView([pin.lat,pin.lng],Math.min(6,MAP_MAX_ZOOM))}catch(e){}}
-    // 10 XP only when a registered user successfully confirms a location pin (server-deduped forever).
-    var mapXpGot=0;
-    try{
-      if(ok && typeof isRegistered==='function' && isRegistered() && typeof grantXp==='function'){
-        mapXpGot=grantXp('map_pin', 'map_pin:'+String((window.currentUser&&currentUser.name)||'').toLowerCase(), false);
-      }
-    }catch(e){mapXpGot=0}
-    if(typeof toast==='function'){
-      if(ok && mapXpGot>0) toast('Confirmed · +10 XP · '+pin.city+(pin.country?(', '+pin.country):''));
-      else if(ok) toast('Confirmed · '+pin.city+(pin.country?(', '+pin.country):'')+' (city only)');
-      else toast('Saved on this device');
-    }
-    pending=null;
-    if(pendingMarker){try{map.removeLayer(pendingMarker)}catch(e){} pendingMarker=null;}
-  };
+  window.openExposureMap=openStub;
 })();
 </script>
 

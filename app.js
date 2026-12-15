@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612151735 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612151735';
+/* Ruinexpose app bundle build 202612152247 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612152247';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -30517,6 +30517,26 @@ function pendingRouletteTasks(){
         }
       }catch(e){}
 
+      // Light-entry network prefetch (index.html) — merge before waiting on SB again.
+      try{
+        var pre=window.__rsFeedPrefetchRows;
+        if(pre&&pre.length){
+          var mappedPre=pre.map(function(r){
+            try{ return typeof cfRowToFeed==='function'?cfRowToFeed(r):null; }catch(eM){ return null; }
+          }).filter(function(p){ return p && !isDeletedId(p.id); });
+          if(mappedPre.length){
+            var seenP={};
+            (posts||[]).forEach(function(p){if(p&&p.id!=null)seenP[String(p.id)]=1});
+            mappedPre.forEach(function(p){
+              if(!p||p.id==null||seenP[String(p.id)])return;
+              posts.push(p); seenP[String(p.id)]=1;
+            });
+            try{writePostCache('rs_home_cache', posts)}catch(eW){}
+            if(!viewingSaved)renderPosts();
+          }
+        }
+      }catch(ePre){}
+
       // Paint the post that was just published immediately. Cloudflare/D1 can
       // take a moment to return a newly-created row from /feed; the UI must
       // not make the user reload the page just to see their own post.
@@ -30618,7 +30638,13 @@ function pendingRouletteTasks(){
           'expires_at=gt.'+encodeURIComponent(nowIso)+'&order=expires_at.desc',
           FIRST_TIMED
         );
-        var recentP=fetchPublicSbPosts('order=created_at.desc', FIRST_RECENT);
+        // Reuse light-entry prefetch when available (same recent window).
+        var recentP=(window.__rsFeedPrefetch
+          ? Promise.resolve(window.__rsFeedPrefetch).then(function(rows){
+              if(rows&&rows.length) return rows;
+              return fetchPublicSbPosts('order=created_at.desc', FIRST_RECENT);
+            }).catch(function(){ return fetchPublicSbPosts('order=created_at.desc', FIRST_RECENT); })
+          : fetchPublicSbPosts('order=created_at.desc', FIRST_RECENT));
         var featP=fetchPublicSbPosts(
           'featured_until=gt.'+encodeURIComponent(nowIso)+'&order=featured_until.desc',
           FIRST_FEAT
