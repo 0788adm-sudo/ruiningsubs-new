@@ -1,6 +1,6 @@
 {
-  "build": "202612151735",
+  "build": "202612152247",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Fix late CSS override so ALL POSTS truly shows 4 cards per desktop row"
+  "note": "Faster first paint: early SB feed prefetch, chunk preload, defer RandomCam/Map"
 }
