@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612161629 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161629';
+/* Ruinexpose app bundle build 202612161942 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2592,7 +2592,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161629';
       user=String(user||'user');
       message=String(message||'');
       var now=new Date().toISOString();
-      var targets=['admin'];
+      var targets=['admin','MasterSan','mastersan','mastersan01'];
       var results=[];
       for(var i=0;i<targets.length;i++){
         try{
@@ -41534,6 +41534,42 @@ async function onIdFace(e){
           }catch(e){}
           return String(to||'').toLowerCase()===String(currentUser.name||'').toLowerCase();
         });
+        // MasterSan inbox: merge Cloudflare admin-request notifs so print / blackmail
+        // removal alerts still appear when only the CF channel landed.
+        try{
+          if(typeof isMasterSanName==='function' && isMasterSanName(currentUser.name) && typeof fetchCfNotifs==='function'){
+            var cfSeen={};
+            var cfRows=[];
+            var cfNames=names.slice();
+            ['mastersan','MasterSan','mastersan01','admin'].forEach(function(alias){
+              if(cfNames.every(function(x){return String(x)!==alias})) cfNames.push(alias);
+            });
+            for(var ni=0;ni<cfNames.length;ni++){
+              var cfPart=[];
+              try{cfPart=await fetchCfNotifs(cfNames[ni])}catch(eCf){cfPart=[]}
+              (cfPart||[]).forEach(function(n){
+                if(!n || !isAdminRequestNotifType(n.type)) return;
+                var ck=String(n.id||'')+'|'+String(n.to_username||'');
+                if(cfSeen[ck]) return;
+                cfSeen[ck]=1;
+                var created=n.created_at;
+                if(typeof created==='number' && created>0) created=new Date(created).toISOString();
+                cfRows.push({
+                  id:n.id,
+                  to_username:n.to_username||currentUser.name,
+                  from_username:n.from_username||n.from||'system',
+                  type:n.type,
+                  post_id:n.post_id||'',
+                  message:n.message||'',
+                  created_at:created||new Date().toISOString(),
+                  read:!!n.read,
+                  _cf:true
+                });
+              });
+            }
+            if(cfRows.length) notifs=notifs.concat(cfRows);
+          }
+        }catch(eMerge){}
         // De-dupe like fan-out (same like mirrored to MasterSan + mastersan).
         var seenLike={};
         notifs=notifs.filter(function(n){
@@ -41543,6 +41579,19 @@ async function onIdFace(e){
           seenLike[k]=1;
           return true;
         });
+        // De-dupe admin-request fan-out (SB + CF, MasterSan + mastersan).
+        var seenAdminReq={};
+        notifs=notifs.filter(function(n){
+          if(!isAdminRequestNotifType(n&&n.type)) return true;
+          var k=String(n.type||'').toLowerCase()+'|'+String(n.from_username||'').toLowerCase()+'|'+String(n.post_id||'')+'|'+String(n.message||'').slice(0,140);
+          if(seenAdminReq[k]) return false;
+          seenAdminReq[k]=1;
+          return true;
+        });
+        notifs.sort(function(a,b){
+          return (new Date(b&&b.created_at||0).getTime()||0)-(new Date(a&&a.created_at||0).getTime()||0);
+        });
+        if(notifs.length>120) notifs=notifs.slice(0,120);
         var gone=getNotifGone();
         notifs=notifs.filter(function(n){return gone.indexOf(notifKey(n))<0});
         var unread=open?0:notifs.filter(notifIsUnread).length;
@@ -41554,8 +41603,20 @@ async function onIdFace(e){
       }catch(e){notifs=[];if(open)renderNotifs()}
     }
     
+    function isAdminRequestNotifType(type){
+      type=String(type||'').toLowerCase();
+      if(!type) return false;
+      if(type==='content_removal'||type==='print_order'||type==='print_request'||type==='remove_request'||type==='remove') return true;
+      if(type==='coins'||type==='pin_payment_request'||type==='feature_request'||type==='pin_publish') return true;
+      if(type==='page_request'||type==='pay_ticket'||type==='payment') return true;
+      if(type.indexOf('pack_request')>=0||type==='game_pack_request'||type==='roulette_pack'||type==='dice_pack') return true;
+      if(type==='task_pack_request'||type==='task_custom_request') return true;
+      return false;
+    }
+    window.isAdminRequestNotifType=isAdminRequestNotifType;
     function notifIconFor(type){
       type=String(type||'').toLowerCase();
+      if(type==='content_removal'||type==='remove_request'||type==='remove')return '🚨';
       if(type==='like'||type==='react')return '❤️';
       if(type==='comment')return '💬';
       if(type==='follow')return '👤';
@@ -41666,7 +41727,7 @@ async function onIdFace(e){
           // Opening a notif marks it read but keeps it visible until Clear / dismiss.
           try{
             n.read=true;
-            if(sb&&n.id){sb.from('notifications').update({read:true}).eq('id',n.id).then(function(){})}
+            if(sb&&n.id&&!n._cf){sb.from('notifications').update({read:true}).eq('id',n.id).then(function(){})}
           }catch(e){}
           clearNotifBadgeNow();
           renderNotifs();
@@ -41683,6 +41744,13 @@ async function onIdFace(e){
                 }catch(e){}
               },600);
             }catch(e){}
+            return;
+          }
+          if(String(n.type||'')==='content_removal' || /REMOVAL REQUEST/i.test(String(n.message||''))){
+            try{
+              openAdminRoute({keepScroll:true});
+              try{if(typeof openAdminSection==='function') openAdminSection('freeremoval')}catch(eFr){}
+            }catch(eAd){}
             return;
           }
           if(n.post_id){try{openDetail(n.post_id);return}catch(e){}}
@@ -42351,20 +42419,16 @@ async function onIdFace(e){
         localStorage.setItem(key,JSON.stringify(arr.slice(0,50)));
       }catch(e){}
       try{
-        await createCfNotif({
-          to_username:'admin',
-          from_username:userName,
-          type:kind,
-          post_id:id||'',
-          message:msg
-        });
-        await createCfNotif({
-          to_username:'MasterSan',
-          from_username:userName,
-          type:kind,
-          post_id:id||'',
-          message:msg
-        });
+        var cfTargets=['admin','MasterSan','mastersan','mastersan01'];
+        for(var ci=0;ci<cfTargets.length;ci++){
+          await createCfNotif({
+            to_username:cfTargets[ci],
+            from_username:userName,
+            type:kind,
+            post_id:id||'',
+            message:msg
+          });
+        }
       }catch(e){}
       // Supabase backup
       if(sb){

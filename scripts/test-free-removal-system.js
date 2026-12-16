@@ -295,13 +295,17 @@ async function runHandlerTests() {
   assert(hasAnon, 'TEST E anonymous (null email) row persisted');
   assert(hasEmail, 'TEST E email row persisted');
 
-  // Admin notifications landed
+  // Admin notifications landed on the mastersan inbox (Supabase), including blackmail.
   const notifRes = await fetch(
-    SB + '/rest/v1/notifications?type=eq.content_removal&order=created_at.desc&limit=5',
+    SB + '/rest/v1/notifications?type=eq.content_removal&to_username=eq.mastersan&order=created_at.desc&limit=8',
     { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }, cache: 'no-store' }
   );
   const notifs = await notifRes.json().catch(function () { return []; });
-  assert(Array.isArray(notifs) && notifs.length >= 1, 'TEST D admin notifications present');
+  assert(Array.isArray(notifs) && notifs.length >= 1, 'TEST D mastersan content_removal notifications present');
+  const blackmailNotif = notifs.some(function (n) {
+    return /Blackmail or extortion/i.test(String(n && n.message || ''));
+  });
+  assert(blackmailNotif, 'TEST D blackmail removal notified mastersan');
 
   return { a: a.json, b: b.json, reports: reports.length, notifs: notifs.length };
 }
