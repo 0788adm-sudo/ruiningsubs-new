@@ -15,7 +15,7 @@
   <link rel="shortcut icon" href="/favicon.ico"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612152247"/>
+  <meta name="rs-app-build" content="202612161629"/>
   <title>Ruining Subs (ruinexpose.com) | Public exposure board</title>
   <meta name="description" content="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com"/>
   <meta name="keywords" content="Ruining Subs, ruinexpose.com, ruiningsubs.com, ruiningsubs, public exposure board, exposure feed, MasterSan, Ruin Roulette"/>
@@ -67,7 +67,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612152247';
+  window.__RS_APP_BUILD='202612161629';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -2595,9 +2595,12 @@
     .nav-item .badge{top:2px;right:calc(50% - 28px);min-width:16px;height:16px;font-size:9px}
     
     /* Spotlight: transform carousel + arrows. Never use overflow-x scroll-snap —
-       on iPhone Safari that steals vertical scroll and makes pinned photos "jump". */
+       on iPhone Safari that steals vertical scroll and makes pinned photos "jump".
+       Phone drag follows the finger, then snaps to the nearest pinned card. */
     .feat-carousel{position:relative;width:100%;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none;padding:6px 0 10px}
+    .feat-carousel.feat-dragging{cursor:grabbing}
     .feat-track{display:flex;width:100%;transition:transform .28s ease;will-change:transform}
+    .feat-track.feat-dragging{transition:none}
     .feat-slide{min-width:100%;width:100%;flex:0 0 100%;flex-shrink:0;box-sizing:border-box;padding:0 12px}
     .feat-nav{position:absolute;top:42%;transform:translateY(-50%);z-index:6;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.72);color:#fff;font-size:28px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;box-shadow:0 4px 18px rgba(0,0,0,.45)}
     .feat-nav:active{transform:translateY(-50%) scale(.92);background:rgba(255,255,255,.22)}
@@ -7431,7 +7434,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612152247';
+    window.__RS_APP_BUILD='202612161629';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -7488,8 +7491,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
      4) Cold first impression: prefetch Supabase posts + R2 thumbs WHILE chunks download,
         and preload chunk URLs so sequential execute hits warm cache. */
   (function(){
-    var BUILD='202612152247';
-    var CHUNKS=["/dice-modes.js", "/app.202612152247.p0.js", "/app.202612152247.p1.js", "/app.202612152247.p2.js", "/app.202612152247.p3.js", "/app.202612152247.p4.js", "/app.202612152247.p5.js", "/app.202612152247.p6.js", "/app.202612152247.p7.js", "/app.202612152247.p8.js"];
+    var BUILD='202612161629';
+    var CHUNKS=["/dice-modes.js", "/app.202612161629.p0.js", "/app.202612161629.p1.js", "/app.202612161629.p2.js", "/app.202612161629.p3.js", "/app.202612161629.p4.js", "/app.202612161629.p5.js", "/app.202612161629.p6.js", "/app.202612161629.p7.js", "/app.202612161629.p8.js"];
     var EARLY_SB='https://snlpdolzhzcbbdyxqlnb.supabase.co';
     var EARLY_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
     var EARLY_R2='https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev';

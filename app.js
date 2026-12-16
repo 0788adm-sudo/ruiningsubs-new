@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612152247 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612152247';
+/* Ruinexpose app bundle build 202612161629 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161629';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -36096,40 +36096,120 @@ function postCardHtml(p, compact){
           if(prevB){prevB.disabled=best<=0;prevB.style.opacity=best<=0?.35:1}
           if(nextB){nextB.disabled=best>=last;nextB.style.opacity=best>=last?.35:1}
         },{passive:true});
-        var sx=0,sy=0,axis='',moved=false;
-        // Optional intentional swipe — only when horizontal clearly dominates.
-        // Vertical page scroll never advances slides.
-        box.addEventListener('touchstart',function(e){
-          if(!e.touches||!e.touches[0])return;
-          sx=e.touches[0].clientX;sy=e.touches[0].clientY;axis='';moved=false;
-        },{passive:true});
-        box.addEventListener('touchmove',function(e){
-          if(!e.touches||!e.touches[0]||n<2)return;
-          var dx=e.touches[0].clientX-sx, dy=e.touches[0].clientY-sy;
-          if(!axis && (Math.abs(dx)>12||Math.abs(dy)>12)){
-            axis=Math.abs(dx)>Math.abs(dy)*1.6?'x':'y';
+        var sx=0,sy=0,axis='',moved=false,dragging=false,pointerId=null;
+        var lastX=0,lastT=0,vel=0,dragDx=0;
+        function featPhoneCarousel(){
+          try{return !(window.matchMedia&&window.matchMedia('(min-width:900px)').matches)}catch(eW){return true}
+        }
+        function featLiveCount(){
+          return box.querySelectorAll('.feat-slide').length;
+        }
+        function featSlideWidth(){
+          return Math.max(1, box.clientWidth||1);
+        }
+        function featDragTransform(dx){
+          var trackEl=box.querySelector('.feat-track');
+          if(!trackEl)return;
+          var count=featLiveCount();
+          var i=Math.max(0, Math.min(count-1, Number(window.__featIndex)||0));
+          var w=featSlideWidth();
+          var x=-i*w+dx;
+          var min=-(Math.max(0,count-1))*w;
+          if(x>0) x=x*0.34;
+          else if(x<min) x=min+(x-min)*0.34;
+          trackEl.classList.add('feat-dragging');
+          box.classList.add('feat-dragging');
+          trackEl.style.transition='none';
+          trackEl.style.transform='translate3d('+x+'px,0,0)';
+        }
+        function featClearDragChrome(){
+          var trackEl=box.querySelector('.feat-track');
+          if(trackEl){
+            trackEl.classList.remove('feat-dragging');
+            trackEl.style.transition='';
           }
-          if(axis==='x'){
-            moved=true;
-            // Do not call preventDefault — keep scroll free; we only step on touchend.
+          box.classList.remove('feat-dragging');
+        }
+        function featFinishDrag(dx){
+          var count=featLiveCount();
+          var i=Math.max(0, Math.min(count-1, Number(window.__featIndex)||0));
+          var w=featSlideWidth();
+          var go=i;
+          if(count>1){
+            var threshold=Math.max(42, Math.round(w*0.18));
+            if(Math.abs(dx)>w*0.52){
+              go=Math.round(i-dx/w);
+            }else if(dx<=-threshold || vel<-0.45){
+              go=i+1;
+            }else if(dx>=threshold || vel>0.45){
+              go=i-1;
+            }
           }
-        },{passive:true});
-        box.addEventListener('touchend',function(e){
-          if(axis!=='x'||n<2)return;
-          var x=(e.changedTouches&&e.changedTouches[0])?e.changedTouches[0].clientX:sx;
-          var y=(e.changedTouches&&e.changedTouches[0])?e.changedTouches[0].clientY:sy;
-          var dx=x-sx, dy=y-sy;
-          if(Math.abs(dx)<48 || Math.abs(dx)<Math.abs(dy)*1.6)return;
-          if(moved){
-            try{
-              window.__blockFeedTap=Date.now()+350;
-              window.__suppressAutoOpenPost=Date.now()+350;
-              window.__featSwipeUntil=Date.now()+450;
-            }catch(err){}
+          go=Math.max(0, Math.min(count-1, go));
+          featClearDragChrome();
+          featCarouselGo(go, true);
+        }
+        function featMarkSwipe(){
+          try{
+            window.__blockFeedTap=Date.now()+350;
+            window.__suppressAutoOpenPost=Date.now()+350;
+            window.__featSwipeUntil=Date.now()+450;
+          }catch(err){}
+        }
+        // Finger-follow drag on phone. Vertical page scroll never advances slides.
+        box.addEventListener('pointerdown',function(e){
+          if(!featPhoneCarousel())return;
+          if(e.pointerType==='mouse' && e.button!==0)return;
+          if(e.target && e.target.closest && e.target.closest('.feat-nav,.feat-prev,.feat-next,.feat-dot,.feat-dots')) return;
+          if(featLiveCount()<2)return;
+          pointerId=e.pointerId;
+          sx=e.clientX; sy=e.clientY; lastX=sx; lastT=Date.now(); vel=0; dragDx=0;
+          axis=''; moved=false; dragging=false;
+        });
+        box.addEventListener('pointermove',function(e){
+          if(pointerId==null || e.pointerId!==pointerId)return;
+          if(!featPhoneCarousel() || featLiveCount()<2)return;
+          var dx=e.clientX-sx, dy=e.clientY-sy;
+          if(!axis && (Math.abs(dx)>10||Math.abs(dy)>10)){
+            axis=Math.abs(dx)>Math.abs(dy)*1.35?'x':'y';
+            if(axis==='x'){
+              dragging=true;
+              try{box.setPointerCapture(pointerId)}catch(eCap){}
+            }
           }
-          if(dx<-48) featCarouselGo((Number(window.__featIndex)||0)+1,true);
-          else if(dx>48) featCarouselGo((Number(window.__featIndex)||0)-1,true);
-        },{passive:true});
+          if(axis!=='x')return;
+          moved=true;
+          dragDx=dx;
+          var now=Date.now();
+          var dt=Math.max(1, now-lastT);
+          vel=(e.clientX-lastX)/dt;
+          lastX=e.clientX; lastT=now;
+          if(e.cancelable) try{e.preventDefault()}catch(ePrev){}
+          featDragTransform(dx);
+        },{passive:false});
+        function featPointerEnd(e){
+          if(pointerId==null || (e && e.pointerId!=null && e.pointerId!==pointerId))return;
+          var wasDrag=dragging && axis==='x';
+          var dx=dragDx;
+          pointerId=null; dragging=false;
+          if(!wasDrag){
+            axis='';
+            return;
+          }
+          if(moved) featMarkSwipe();
+          featFinishDrag(dx);
+          axis='';
+        }
+        box.addEventListener('pointerup',featPointerEnd);
+        box.addEventListener('pointercancel',featPointerEnd);
+        box.addEventListener('lostpointercapture',function(e){
+          // Ignore bubbled lostpointercapture from the photo <img>. Capturing the
+          // carousel releases the image's implicit touch capture and would otherwise
+          // end the drag on the first move.
+          if(!e || e.target!==box) return;
+          if(pointerId==null)return;
+          featPointerEnd(e);
+        });
         box.addEventListener('click',function(e){
           // Never block arrow / dot navigation — only accidental card opens after a swipe.
           var t=e.target;
