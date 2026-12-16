@@ -627,8 +627,8 @@
     #posts-container{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 2px}
     #posts-container .empty,#explore-normal-posts .empty,#explore-normal-posts .normal-feed-empty,#videos-grid .empty{grid-column:1/-1}
     
-    .pinned-badge{position:absolute;top:8px;left:8px;z-index:2;background:rgba(12,11,10,.78);color:#e6d38a;font-size:10px;font-weight:650;padding:4px 9px;border-radius:8px;border:1px solid rgba(230,211,138,.28);box-shadow:none;letter-spacing:.02em}
-    .pinned-badge.roulette-won{left:8px;right:auto;max-width:calc(100% - 16px);white-space:normal;line-height:1.25;background:rgba(20,14,8,.82);color:#e6d38a;border-color:rgba(230,211,138,.35);box-shadow:none}
+    .pinned-badge{position:absolute;top:8px;left:8px;z-index:2;background:linear-gradient(135deg,#ffd700,#ffb347,#ff8c00);color:#1a1200;font-size:10px;font-weight:800;padding:4px 9px;border-radius:8px;border:1px solid rgba(255,236,140,.7);box-shadow:0 1px 8px rgba(255,215,0,.42),0 0 12px rgba(255,179,71,.28);letter-spacing:.02em}
+    .pinned-badge.roulette-won{left:8px;right:auto;max-width:calc(100% - 16px);white-space:normal;line-height:1.25;background:linear-gradient(135deg,#ffd700,#ffb347,#ff8c00);color:#1a1200;border-color:rgba(255,236,140,.75);box-shadow:0 1px 8px rgba(255,215,0,.42),0 0 12px rgba(255,179,71,.28)}
     .pin-status-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 10px 8px;position:relative;z-index:2}
     .pin-status-row .pinned-badge{position:static;display:inline-flex;align-items:center;top:auto;left:auto;max-width:100%;line-height:1.25;white-space:normal}
     #featured-slot .pin-status-row{padding:2px 10px 10px}
@@ -667,16 +667,49 @@
     .post{background:var(--card);border:1px solid var(--border);border-radius:16px;margin-bottom:0;overflow:hidden;display:flex;flex-direction:column}
     a.post-permalink{color:inherit;text-decoration:none;font:inherit;cursor:pointer}
     a.post-permalink:hover,a.post-permalink:focus{color:inherit;text-decoration:none}
-    .post.featured-card{border:1px solid rgba(255,106,0,.45);box-shadow:none}
+    .post.featured-card{
+      position:relative;
+      border:2px solid transparent;
+      background:
+        linear-gradient(var(--card),var(--card)) padding-box,
+        linear-gradient(135deg,#ffd700,#ffb347,#ff8c00) border-box;
+      box-shadow:0 0 0 1px rgba(255,215,0,.16),0 0 14px rgba(255,215,0,.38),0 0 28px rgba(255,140,0,.22);
+    }
+    .post.featured-card::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      border-radius:inherit;
+      pointer-events:none;
+      z-index:3;
+      background:linear-gradient(115deg,transparent 28%,rgba(255,236,160,.22) 48%,transparent 64%);
+      background-size:220% 100%;
+      animation:goldShine 4.8s ease-in-out infinite;
+    }
+    @keyframes goldShine{
+      0%{background-position:130% 0}
+      100%{background-position:-130% 0}
+    }
+    .post.featured-card .post-h,
+    .post.featured-card .post-b,
+    .post.featured-card .pin-status-row,
+    .post.featured-card .post-media,
+    .post.featured-card .post-stats,
+    .post.featured-card .react-bar,
+    .post.featured-card .post-actions,
+    .post.featured-card .nf-feed-comment{position:relative;z-index:4}
+    @media(prefers-reduced-motion:reduce){
+      .post.featured-card::before{animation:none;opacity:.18}
+    }
     #featured-slot{margin:12px 0 8px;display:flex;flex-direction:column;align-items:center}
-    #featured-slot .featured-wrap{width:100%;margin:0}
+    #featured-slot .featured-wrap{width:100%;margin:0;padding:4px 2px 8px}
     #featured-slot{display:flex;flex-direction:column;align-items:center}
     #featured-slot .post{width:100%;margin-left:auto;margin-right:auto}
     #featured-slot:empty{display:none}
     #featured-slot .post{margin-bottom:0}
     .feat-slide{display:flex;flex-direction:column;align-items:center;padding:0 8px;box-sizing:border-box}
     .featured-label{margin-left:auto;margin-right:auto}
-    .featured-label{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(90deg,var(--orange),#4c1d95);color:#000;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;margin:0 0 10px;letter-spacing:.3px;position:relative;z-index:3;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;text-align:center;line-height:1.25;white-space:normal}
+    .featured-label{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(90deg,#ffd700,#ffb347,#ff8c00);color:#1a1200;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;margin:0 0 10px;letter-spacing:.3px;position:relative;z-index:3;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;text-align:center;line-height:1.25;white-space:normal;border:1px solid rgba(255,236,140,.72);box-shadow:0 0 12px rgba(255,215,0,.48),0 1px 6px rgba(255,140,0,.32)}
     .post-compact .post-h{padding:10px 12px 6px;gap:8px}
     .post-compact .av{width:28px;height:28px;font-size:12px}
     .post-compact .post-user{font-size:12px}
@@ -2563,7 +2596,7 @@
     
     /* Spotlight: transform carousel + arrows. Never use overflow-x scroll-snap —
        on iPhone Safari that steals vertical scroll and makes pinned photos "jump". */
-    .feat-carousel{position:relative;width:100%;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+    .feat-carousel{position:relative;width:100%;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none;padding:6px 0 10px}
     .feat-track{display:flex;width:100%;transition:transform .28s ease;will-change:transform}
     .feat-slide{min-width:100%;width:100%;flex:0 0 100%;flex-shrink:0;box-sizing:border-box;padding:0 12px}
     .feat-nav{position:absolute;top:42%;transform:translateY(-50%);z-index:6;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.72);color:#fff;font-size:28px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;box-shadow:0 4px 18px rgba(0,0,0,.45)}
@@ -2613,7 +2646,7 @@
       #featured-slot .post-compact .react-bar{padding:2px 8px 4px}
       #featured-slot .post-compact .post-actions{padding:2px 6px 8px;gap:5px}
       #featured-slot .feat-dots{margin:6px 0 2px}
-      #featured-slot .feat-carousel{overflow:hidden;max-height:none}
+      #featured-slot .feat-carousel{overflow:hidden;max-height:none;padding:4px 0 8px}
     }
     
     .xp-banner{display:flex;align-items:center;justify-content:center;gap:8px;background:none;border:0;padding:4px 0 8px;margin:0}
@@ -4038,6 +4071,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     scrollbar-width:thin;
     scrollbar-color:rgba(255,122,24,.55) transparent;
     max-height:none;
+    padding:6px 0 10px;
   }
   #featured-slot .feat-track{
     display:flex!important;
