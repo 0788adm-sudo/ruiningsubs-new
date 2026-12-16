@@ -372,14 +372,12 @@ module.exports = async function handler(req, res) {
         notifResults.push({ to: aliases[i], ok: false, error: String((e && e.message) || e).slice(0, 120) });
       }
     }
-    // Supabase notifications backup (admin panel also reads these).
-    if (kind === 'remove_request' && postId) {
-      for (var si = 0; si < aliases.length; si++) {
-        try {
-          notifResults.push(await persistSbNotification(aliases[si], user, notifType, postId, message));
-        } catch (e) {
-          notifResults.push({ to: aliases[si], ok: false, error: String((e && e.message) || e).slice(0, 120) });
-        }
+    // Inbox for mastersan reads Supabase — persist every admin-request kind, not only deletes.
+    for (var si = 0; si < aliases.length; si++) {
+      try {
+        notifResults.push(await persistSbNotification(aliases[si], user, notifType, postId, message));
+      } catch (e) {
+        notifResults.push({ to: aliases[si], ok: false, error: String((e && e.message) || e).slice(0, 120) });
       }
     }
     var notifOk = notifResults.some(function (x) { return x && x.ok; });

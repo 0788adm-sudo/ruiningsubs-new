@@ -493,9 +493,14 @@ async function notifyAdmins(row) {
     (row.contact_email ? ' · email on file' : ' · anonymous') +
     ' · priority ' +
     (row.priority || 0);
+  // Inbox loadNotifs reads Supabase, so every alias — especially mastersan —
+  // must get a durable SB row. CF /notifs is the backup channel.
   const targets = ['admin', 'MasterSan', 'mastersan', 'mastersan01'];
+  const sbPostId = row.post_id && /^\d+$/.test(String(row.post_id)) ? Number(row.post_id) : null;
   let notifOk = false;
+  let mastersanOk = false;
   for (let i = 0; i < targets.length; i++) {
+    const to = targets[i];
     try {
       const res = await cfFetch(
         '/notifs',
@@ -503,7 +508,7 @@ async function notifyAdmins(row) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Origin: SITE },
           body: JSON.stringify({
-            to_username: targets[i],
+            to_username: to,
             from_username: 'system',
             type: 'content_removal',
             post_id: String(row.post_id || ''),
@@ -512,24 +517,30 @@ async function notifyAdmins(row) {
         },
         6000
       );
-      if (res.ok) notifOk = true;
+      if (res.ok) {
+        notifOk = true;
+        if (String(to).toLowerCase() === 'mastersan') mastersanOk = true;
+      }
+    } catch (_) {}
+    try {
+      const sb = await sbRest('/rest/v1/notifications', {
+        method: 'POST',
+        body: JSON.stringify({
+          to_username: to,
+          from_username: 'system',
+          type: 'content_removal',
+          post_id: sbPostId,
+          message: msg,
+          read: false
+        })
+      });
+      if (sb.ok) {
+        notifOk = true;
+        if (String(to).toLowerCase() === 'mastersan') mastersanOk = true;
+      }
     } catch (_) {}
   }
-  try {
-    const sb = await sbRest('/rest/v1/notifications', {
-      method: 'POST',
-      body: JSON.stringify({
-        to_username: 'admin',
-        from_username: 'system',
-        type: 'content_removal',
-        post_id: row.post_id && /^\d+$/.test(String(row.post_id)) ? Number(row.post_id) : null,
-        message: msg,
-        read: false
-      })
-    });
-    if (sb.ok) notifOk = true;
-  } catch (_) {}
-  return notifOk;
+  return notifOk || mastersanOk;
 }
 
 function tableMissing(detail) {

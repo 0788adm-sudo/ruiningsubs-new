@@ -6,6 +6,18 @@
 
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com';
+const SB_URL =
+  process.env.SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://snlpdolzhzcbbdyxqlnb.supabase.co';
+const SB_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SERVICE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 const PRINT_FC_COST = Number(process.env.PRINT_FC_COST || 350);
 const ALLOWED_PROOF_HOSTS = (
   process.env.PRINT_PROOF_HOSTS ||
@@ -276,6 +288,33 @@ async function createCfPrintRequest(payload, expectedOrderCode) {
   throw new Error('cf_print_duplicate_collapsed');
 }
 
+async function persistPrintSbNotif(to, order, message) {
+  if (!SB_URL || !SB_KEY) return false;
+  try {
+    var r = await fetch(SB_URL + '/rest/v1/notifications', {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify({
+        to_username: to,
+        from_username: order.user || 'system',
+        type: 'print_order',
+        message: String(message || '').slice(0, 500),
+        read: false,
+        created_at: new Date().toISOString()
+      }),
+      cache: 'no-store'
+    });
+    return !!r.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
 async function notifyMastersan(order) {
   var message =
     '🖨️ NEW PRINT ORDER\n\n' +
@@ -289,21 +328,8 @@ async function notifyMastersan(order) {
     'New print request received.\n' +
     'Open Admin → Requests → Print · ' + (order.request_id || order.order_code);
 
-  await cfFetch('/notifs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: SITE },
-    body: JSON.stringify({
-      to: 'mastersan',
-      to_username: 'mastersan',
-      from: order.user,
-      from_username: order.user,
-      type: 'print_order',
-      post_id: order.request_id || '',
-      message: message
-    })
-  }, 8000).catch(function () { return null; });
-
-  var aliases = ['MasterSan', 'mastersan01', 'admin'];
+  // mastersan inbox reads Supabase; CF /notifs is the backup channel.
+  var aliases = ['mastersan', 'MasterSan', 'mastersan01', 'admin'];
   for (var i = 0; i < aliases.length; i++) {
     await cfFetch('/notifs', {
       method: 'POST',
@@ -318,6 +344,7 @@ async function notifyMastersan(order) {
         message: message
       })
     }, 8000).catch(function () { return null; });
+    await persistPrintSbNotif(aliases[i], order, message);
   }
 }
 
