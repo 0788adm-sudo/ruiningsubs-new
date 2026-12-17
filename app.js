@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612161942 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
+/* Ruinexpose app bundle build 202612170443 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612170443';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -7127,12 +7127,23 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
       return !!(window.__peProofData) || window.__printPayMethod==='fc';
     }
     var PRINT_PACKAGES={
-      normal:{id:'normal',label:'NORMAL',price:40,title:'Normal'},
-      premium:{id:'premium',label:'PREMIUM',price:50,title:'Premium'}
+      normal:{id:'normal',label:'NORMAL',price:40,coins:350,title:'Normal'},
+      premium:{id:'premium',label:'PREMIUM',price:50,coins:450,title:'Premium'}
     };
     function getSelectedPrintPackage(){
       var id=((document.getElementById('pe-package')&&document.getElementById('pe-package').value)||'').trim().toLowerCase();
       return PRINT_PACKAGES[id]||null;
+    }
+    function getPrintFcCost(pack){
+      pack=pack||getSelectedPrintPackage();
+      if(pack && Number(pack.coins)>0) return Number(pack.coins);
+      if(pack && String(pack.id||'')==='premium') return 450;
+      return (typeof FC_COSTS!=='undefined' && Number(FC_COSTS.print)>0)?Number(FC_COSTS.print):350;
+    }
+    function printCoinsPayLabel(pack){
+      pack=pack||getSelectedPrintPackage();
+      if(!pack) return 'Pay with Coins';
+      return 'Pay '+getPrintFcCost(pack)+' Coins';
     }
     function getPrintPublishPreference(){
       var v=((document.getElementById('pe-publish-public')&&document.getElementById('pe-publish-public').value)||'').trim().toLowerCase();
@@ -7180,6 +7191,22 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
         throneLink.textContent='Go to Throne';
         try{throneLink.setAttribute('href',throneUrl);throneLink.href=throneUrl}catch(e){}
       }
+      var pack=getSelectedPrintPackage();
+      var cost=pack?getPrintFcCost(pack):0;
+      var lab=document.getElementById('pe-pay-coins-label');
+      var price=document.getElementById('pe-pay-coins-price');
+      var desc=document.getElementById('pe-pay-coins-desc');
+      var coinsBtn=document.getElementById('btn-pe-pay-coins');
+      if(lab) lab.textContent=pack?('Pay '+cost+' Coins'):'Pay with Coins';
+      if(price) price.textContent=pack?(cost+' Coins · '+pack.title+' $'+pack.price):'350 or 450 Coins';
+      if(desc){
+        desc.textContent=pack
+          ?(pack.id==='premium'
+            ?'450 Coins is the $50 Premium option. Server saves the order, then charges 450 Coins.'
+            :'350 Coins is the $40 Normal option. Server saves the order, then charges 350 Coins.')
+          :'350 Coins = Normal $40. 450 Coins = Premium $50. Server saves the order, then charges the selected package.';
+      }
+      if(coinsBtn && !window.__printSubmitting) coinsBtn.textContent=printCoinsPayLabel(pack);
     }
     function selectPrintPackage(packId){
       packId=String(packId||'').toLowerCase();
@@ -7250,16 +7277,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
       var consentOk=!!(document.getElementById('consent-pe')&&document.getElementById('consent-pe').checked);
       var pack=getSelectedPrintPackage();
       var packMissing=collectPrintPackagePrivacyMissing();
+      var coinCost=pack?getPrintFcCost(pack):0;
+      var coinPay=pack?('Pay '+coinCost+' Coins'):'Pay with Coins';
+      try{syncPrintPackagePayLabels()}catch(eSyncPay){}
       if(el){
         if(window.__printPayMethod==='fc'){
           el.style.color='#f5c518';
-          el.textContent='Payment: Pay 350 Coins charges on the server after the order is saved · '+ensurePrintOrderCode()+(pack?' · '+pack.label+' $'+pack.price:'');
+          el.textContent='Payment: '+coinPay+' charges on the server after the order is saved · '+ensurePrintOrderCode()+(pack?' · '+pack.label+' $'+pack.price+' · '+coinCost+' Coins':'');
         }else if(hasProof){
           el.style.color='#f5c518';
           el.textContent='Payment: Throne screenshot attached · '+ensurePrintOrderCode()+(pack?' · '+pack.label+' $'+pack.price:'');
         }else{
           el.style.color='#9a9aa3';
-          el.textContent='Payment: upload Throne screenshot or use Pay 350 Coins at the bottom'+(pack?' · selected '+pack.label+' $'+pack.price:'');
+          el.textContent='Payment: upload Throne screenshot or use '+coinPay+' at the bottom'+(pack?' · selected '+pack.label+' $'+pack.price+' · '+coinCost+' Coins':' · 350 Coins = $40 · 450 Coins = $50');
         }
       }
       var missingThrone=[];
@@ -8004,8 +8034,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
       }
 
       var wantFc=!!(opts.forceFc || window.__printPayMethod==='fc' || window.__printPaidFC);
+      var coinCost=getPrintFcCost(pack);
       if(!wantFc && !peProofData){
-        toast('Upload a Throne payment screenshot, or use Pay 350 Coins at the bottom');
+        toast('Upload a Throne payment screenshot, or use Pay '+coinCost+' Coins at the bottom');
         refreshPrintPayStatus();
         return false;
       }
@@ -8016,7 +8047,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
       var coinsBtn=document.getElementById('btn-pe-pay-coins');
       window.__printSubmitting=true;
       if(btn){btn.disabled=true;btn.setAttribute('data-label',btn.textContent);btn.textContent='Sending…'}
-      if(coinsBtn){coinsBtn.disabled=true;coinsBtn.setAttribute('data-label',coinsBtn.textContent);coinsBtn.textContent=wantFc?'Charging 350 Coins…':'Please wait…'}
+      if(coinsBtn){coinsBtn.disabled=true;coinsBtn.setAttribute('data-label',coinsBtn.textContent);coinsBtn.textContent=wantFc?('Charging '+coinCost+' Coins…'):'Please wait…'}
 
       try{
         toast('Uploading photos…');
@@ -8090,7 +8121,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
         }
 
         var paidVia=apiJson.paid_via||paymentMethod;
-        var amountLabel=apiJson.amount||(wantFc?'350 Coins':('$'+(pack.price||40)));
+        var amountLabel=apiJson.amount||(wantFc?(coinCost+' Coins'):('$'+(pack.price||40)));
         var req={
           id:Date.now(),
           name:name,
@@ -8161,7 +8192,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
           try{refreshPrintPayStatus()}catch(e){btn.disabled=false}
         }
         if(coinsBtn){
-          coinsBtn.textContent=coinsBtn.getAttribute('data-label')||'Pay 350 Coins';
+          coinsBtn.textContent=coinsBtn.getAttribute('data-label')||printCoinsPayLabel();
           try{refreshPrintPayStatus()}catch(e){coinsBtn.disabled=false}
         }
       }
@@ -9221,7 +9252,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612161942';
       {usd:50, coins:600, url:THRONE_PACK_50, paypal:PAYPAL_ME+'/50'},
       {usd:99, coins:1200, url:THRONE_PACK_99, paypal:PAYPAL_ME+'/99'}
     ];
-    var FC_COSTS = {pin:10, pin7:10, pin30:10, print:350, roulette:10, roulette_spin:10, roulette_pack:10, dice:10, dice_roll:10, dice_pack:10, tic_tac_toe_pack:10, triki_pack:10, delete:10, vanish:200, page:1000};
+    var FC_COSTS = {pin:10, pin7:10, pin30:10, print:350, print_premium:450, roulette:10, roulette_spin:10, roulette_pack:10, dice:10, dice_roll:10, dice_pack:10, tic_tac_toe_pack:10, triki_pack:10, delete:10, vanish:200, page:1000};
     var ROULETTE_FREE_PER_DAY=3; // legacy alias — 3 free uses per recovery cycle
     var GAME_FREE_USES=3;
     var GAME_FREE_RECOVERY_MS=24*60*60*1000; // 24h after the 3rd free use
@@ -13451,8 +13482,11 @@ window.redeemGames2Reward=redeemGames2Reward;
       var whyLabel=/^pin/i.test(actionKey)?'Pin':(/delete|remove/i.test(actionKey)?'Delete':why);
       var bodyHtml='';
       if(isPrint){
-        bodyHtml='<p style="color:#bdbdbd;font-size:13px;line-height:1.4;margin:0 0 12px">Print needs 350 Coins — pay $40 cash or buy a pack with enough Coins.</p>'
-          +'<a class="btn" href="'+(typeof THRONE_PRINT!=='undefined'?THRONE_PRINT:'https://throne.com/mastersan/item/01F215C1-ABE2-4A81-A582-49A7AFCA9C9E')+'" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;width:100%;margin-bottom:8px;background:#4c1d95;color:#fff;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins()">Pay $40 on Throne</a>'
+        var printNeed=cost>=450?450:(cost>=350?cost:350);
+        var printCash=printNeed>=450?50:40;
+        var printPack=printNeed>=450?'Premium':'Normal';
+        bodyHtml='<p style="color:#bdbdbd;font-size:13px;line-height:1.4;margin:0 0 12px">'+printPack+' print needs '+printNeed+' Coins — that is the $'+printCash+' option. Pay $'+printCash+' cash or buy a pack with enough Coins. Normal $40 = 350 Coins · Premium $50 = 450 Coins.</p>'
+          +'<a class="btn" href="'+(typeof THRONE_PRINT!=='undefined'?THRONE_PRINT:'https://throne.com/mastersan')+'" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;width:100%;margin-bottom:8px;background:#4c1d95;color:#fff;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins()">Pay on Throne</a>'
           +'<button type="button" class="btn" style="width:100%;margin-bottom:8px;background:linear-gradient(135deg,#ff8a00,#ff3b1f);color:#111;border:0;font-weight:900;padding:14px;border-radius:14px" onclick="closeNeedCoins();openCoinShop()">Buy $50 pack · 600 Coins</button>';
       }else{
         bodyHtml='<div style="background:#0c0c0e;border:1px solid rgba(255,106,0,.35);border-radius:14px;padding:14px 12px;margin-bottom:12px">'
@@ -13790,7 +13824,7 @@ async function claimPayPalPack(p){
         box.appendChild(printBtn);
         var page=document.createElement('div');
         page.className='coins-lux-custom';
-        page.innerHTML='<div class="kicker">CUSTOM</div><h3>Custom videos</h3><p>Message on Telegram for personalized exposure.</p><a class="coins-lux-pay paid" href="https://t.me/mastersan01" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Telegram · @mastersan01</a>';
+        page.innerHTML='<div class="kicker">CUSTOM</div><h3>Custom videos</h3><p>Message on Telegram for personalized exposure.</p><a class="coins-lux-pay paid" href="https://t.me/mastersan01" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Telegram · @mastersan01</a><a class="coins-lux-pay paid" href="https://x.com/ruinexposee" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">X · @ruinexposee</a>';
         box.appendChild(page);
       }
       try{
@@ -14955,10 +14989,12 @@ async function claimPayPalPack(p){
     }
     async function payPrintWithCoins(){
       // Do NOT spend FC in the browser. /api/print-submit creates the Admin order first,
-      // then charges exactly 350 Coins server-side (atomic create-then-charge).
+      // then charges the selected package: Normal $40 = 350 Coins, Premium $50 = 450 Coins.
       if(window.__printSubmitting){toast('Already sending…');return}
+      var pack=getSelectedPrintPackage();
+      var coinCost=pack?getPrintFcCost(pack):0;
       if(!(pePhotosData&&pePhotosData.length)){
-        toast('Add 1–5 flyer photos first, then pay 350 Coins');
+        toast('Add 1–5 flyer photos first, then pay with Coins');
         return;
       }
       if(pePhotosData.length>5){toast('Max 5 flyer photos');return}
@@ -14968,6 +15004,10 @@ async function claimPayPalPack(p){
       if(packMissing.length){
         toast(packMissing[0].charAt(0).toUpperCase()+packMissing[0].slice(1));
         try{refreshPrintPayStatus()}catch(e){}
+        return;
+      }
+      if(!pack || !(coinCost>=350)){
+        toast('Select Normal ($40 · 350 Coins) or Premium ($50 · 450 Coins)');
         return;
       }
       if(!requireConsent('consent-pe')) return;
@@ -14985,15 +15025,15 @@ async function claimPayPalPack(p){
         toast('Could not read Coins balance — try again');
         return;
       }
-      if(!(bal>=350)){
-        try{openNeedCoins({cost:350,why:'print'})}catch(e){try{openCoinShop()}catch(err){}}
-        toast('Need 350 Coins for Street Print');
+      if(!(bal>=coinCost)){
+        try{openNeedCoins({cost:coinCost,why:'print'})}catch(e){try{openCoinShop()}catch(err){}}
+        toast('Need '+coinCost+' Coins for '+pack.title+' $'+pack.price);
         return;
       }
       window.__printPayMethod='fc';
       window.__printPaidFC=true; // UI hint only — server still verifies/charges
       try{refreshPrintPayStatus()}catch(e){}
-      payProgress(true,'Print · 350 Coins','Saving order, then charging 350 Coins…',40);
+      payProgress(true,'Print · '+coinCost+' Coins','Saving order, then charging '+coinCost+' Coins…',40);
       try{
         var sent=await submitPublicExposureRequest({forceFc:true});
         if(sent){
@@ -47223,7 +47263,13 @@ async function onIdFace(e){
     function printStatusMeta(r, workflow){
       var via=String(r.paid_via||'');
       var raw=String((workflow&&workflow.status)||r.payment_status||'').toLowerCase().replace(/\s+/g,'_');
-      var viaLabel=via==='fc'?'Coins (350)':(via==='throne_proof'?'Throne + screenshot':(via==='manual'?'Manual / unverified':(via||'unverified')));
+      var fcCoins=Number(r.package_coins||0)||0;
+      if(!fcCoins){
+        var amtMatch=String(r.amount||'').match(/(\d+)\s*Coins/i);
+        if(amtMatch) fcCoins=Number(amtMatch[1])||0;
+      }
+      if(!fcCoins) fcCoins=Number(r.package_price)===50?450:350;
+      var viaLabel=via==='fc'?('Coins ('+fcCoins+')'):(via==='throne_proof'?'Throne + screenshot':(via==='manual'?'Manual / unverified':(via||'unverified')));
       // Never treat Throne screenshot upload as automatic payment verification.
       var needsVerify=via==='throne_proof' && raw!=='payment_verified' && raw!=='approved' && raw!=='printing' && raw!=='completed' && raw!=='pending';
       if(raw==='pending_payment_verification' || raw==='pending_payment' || needsVerify){
@@ -47282,6 +47328,7 @@ async function onIdFace(e){
             package:q.package||q.package_id||'',
             package_label:q.package_label||'',
             package_price:q.package_price!=null?q.package_price:'',
+            package_coins:q.package_coins!=null?q.package_coins:(row.coins||''),
             publish_public:publishNorm,
             publication_authorized:q.publication_authorized!=null?!!q.publication_authorized:(publishNorm==='yes'),
             contact_email:q.contact_email||'',
@@ -47308,7 +47355,7 @@ async function onIdFace(e){
           try{when=r.at?new Date(r.at).toLocaleString():''}catch(e){when=r.at?ago(r.at):''}
           var proofHtml=r.payment_proof
             ?('<div style="margin:8px 0;padding:8px;border:1px solid #f5c518;border-radius:10px;background:rgba(245,197,24,.08)"><div style="font-size:11px;font-weight:800;color:#f5c518;margin-bottom:6px">Payment screenshot · open to review</div><a href="'+esc(r.payment_proof)+'" target="_blank" rel="noopener"><img src="'+esc(r.payment_proof)+'" loading="lazy" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000"/></a></div>')
-            :(String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment (350) — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
+            :(String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment ('+(Number(r.package_coins||0)||(Number(r.package_price)===50?450:350))+') — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
           var actions='';
           if(st.needsVerify){
             actions='<button class="btn btn-primary btn-sm" type="button" data-admin="print-verify" data-id="'+esc(String(r.id))+'">Approve payment</button>'

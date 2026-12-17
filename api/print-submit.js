@@ -1,6 +1,7 @@
 // Secure Street Print intake.
 // Frontend must call this endpoint — do not trust browser-only payment flags.
-// Atomic FC flow: create the Admin print request FIRST, then charge 350 Coins.
+// Atomic FC flow: create the Admin print request FIRST, then charge package Coins
+// (Normal $40 = 350 Coins, Premium $50 = 450 Coins).
 // If charge fails, the request stays unpaid (not "paid") and Coins are not deducted.
 // Throne orders are always Pending Payment Verification until an admin reviews the screenshot.
 
@@ -19,6 +20,7 @@ const SB_KEY =
   process.env.VITE_SUPABASE_ANON_KEY ||
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 const PRINT_FC_COST = Number(process.env.PRINT_FC_COST || 350);
+const PRINT_FC_COST_PREMIUM = Number(process.env.PRINT_FC_COST_PREMIUM || 450);
 const ALLOWED_PROOF_HOSTS = (
   process.env.PRINT_PROOF_HOSTS ||
   'pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev,ruiningsubs-api.0788adm.workers.dev,snlpdolzhzcbbdyxqlnb.supabase.co,www.ruiningsubs.com,ruiningsubs.com,www.ruinexpose.com,ruinexpose.com'
@@ -97,9 +99,16 @@ function cleanPhotos(arr) {
 }
 
 var PRINT_PACKAGES = {
-  normal: { id: 'normal', label: 'NORMAL', price: 40 },
-  premium: { id: 'premium', label: 'PREMIUM', price: 50 }
+  normal: { id: 'normal', label: 'NORMAL', price: 40, coins: PRINT_FC_COST },
+  premium: { id: 'premium', label: 'PREMIUM', price: 50, coins: PRINT_FC_COST_PREMIUM }
 };
+
+function printFcCost(pack) {
+  var coins = Number(pack && pack.coins);
+  if (coins === coins && coins > 0) return coins;
+  if (pack && String(pack.id || '') === 'premium') return PRINT_FC_COST_PREMIUM;
+  return PRINT_FC_COST;
+}
 
 function parsePrintPackage(body) {
   var raw = String(
@@ -148,7 +157,9 @@ async function cfFetch(path, opts, timeoutMs) {
   }
 }
 
-async function findLedgerPrintSpend(user, orderCode) {
+async function findLedgerPrintSpend(user, orderCode, minCoins) {
+  var need = Number(minCoins);
+  if (!(need === need && need > 0)) need = 1;
   var res = await cfFetch('/wallet/ledger?user=' + encodeURIComponent(user));
   var rows = (res.json && res.json.ledger) || [];
   for (var i = 0; i < rows.length; i++) {
@@ -156,7 +167,7 @@ async function findLedgerPrintSpend(user, orderCode) {
     if (String(row.kind || '') !== 'spend') continue;
     if (String(row.action || '') !== 'print') continue;
     if (String(row.ref_id || row.ref || '') !== String(orderCode)) continue;
-    if (Number(row.coins || 0) < PRINT_FC_COST) continue;
+    if (Number(row.coins || 0) < need) continue;
     return row;
   }
   return null;
@@ -171,23 +182,43 @@ async function getBalance(user) {
   };
 }
 
-async function spendPrintFc(user, orderCode) {
-  var existing = await findLedgerPrintSpend(user, orderCode);
+async function spendPrintFc(user, orderCode, cost) {
+  cost = Number(cost) || PRINT_FC_COST;
+  var existing = await findLedgerPrintSpend(user, orderCode, cost);
   if (existing) return { ok: true, reused: true, ledger: existing };
+
+  var prior = await findLedgerPrintSpend(user, orderCode, 1);
+  if (prior && Number(prior.coins || 0) < cost) {
+    return {
+      ok: false,
+      error: 'fc_undercharged',
+      balance: null,
+      charged: Number(prior.coins || 0) || 0
+    };
+  }
 
   var res = await cfFetch('/wallet', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: SITE },
     body: JSON.stringify({
       user: user,
-      spend: PRINT_FC_COST,
+      spend: cost,
       action: 'print',
       ref: orderCode
     })
   }, 20000);
 
   if (res.json && res.json.ok) {
-    return { ok: true, reused: false, spend: res.json, balance: res.json.balance };
+    var ledger = await findLedgerPrintSpend(user, orderCode, 1);
+    if (ledger && Number(ledger.coins || 0) < cost) {
+      return {
+        ok: false,
+        error: 'fc_undercharged',
+        balance: res.json.balance,
+        charged: Number(ledger.coins || 0) || 0
+      };
+    }
+    return { ok: true, reused: false, spend: res.json, balance: res.json.balance, ledger: ledger };
   }
 
   var err = String((res.json && (res.json.error || res.json.message)) || '');
@@ -455,22 +486,25 @@ module.exports = async function handler(req, res) {
     var paymentStatus = 'pending';
     var statusLabel = 'Pending';
     var fcMeta = null;
+    var fcCost = printFcCost(pack);
     var wantFc = paymentMethod === 'fc' || paymentMethod === 'coins' || paymentMethod === 'fag';
     var wantThrone = paymentMethod === 'throne' || paymentMethod === 'throne_proof' || paymentMethod === 'manual';
 
     if (wantFc) {
       var bal = await getBalance(user);
-      if (!bal.ok || Number(bal.balance || 0) < PRINT_FC_COST) {
+      if (!bal.ok || Number(bal.balance || 0) < fcCost) {
         locks.delete(idem);
         return json(res, 402, {
           ok: false,
           error: 'insufficient_fc',
-          message: 'Not enough Coins (need ' + PRINT_FC_COST + ')',
-          balance: Number(bal.balance || 0) || 0
+          message: 'Not enough Coins (need ' + fcCost + ' for ' + pack.label + ' $' + pack.price + ')',
+          balance: Number(bal.balance || 0) || 0,
+          need: fcCost,
+          package: pack.id
         });
       }
       paidVia = 'fc';
-      amountLabel = PRINT_FC_COST + ' Coins';
+      amountLabel = fcCost + ' Coins';
       paymentStatus = 'pending';
       statusLabel = 'Pending';
     } else if (wantThrone) {
@@ -501,7 +535,7 @@ module.exports = async function handler(req, res) {
       return json(res, 402, {
         ok: false,
         error: 'payment_required',
-        message: 'Pay 350 Coins or upload a Throne payment screenshot'
+        message: 'Pay ' + printFcCost(pack) + ' Coins or upload a Throne payment screenshot'
       });
     }
 
@@ -526,6 +560,7 @@ module.exports = async function handler(req, res) {
       package_id: pack.id,
       package_label: pack.label,
       package_price: pack.price,
+      package_coins: fcCost,
       publish_public: publishPref,
       publication_preference: publishPref,
       publication_authorized: publishPref === 'yes',
@@ -542,7 +577,7 @@ module.exports = async function handler(req, res) {
       kind: 'print_request',
       user_id: cfQueueUserId(user, orderCode),
       amount: amountLabel,
-      coins: wantFc ? PRINT_FC_COST : 0,
+      coins: wantFc ? fcCost : 0,
       provider: paidVia,
       label: 'PRINT ' + pack.label + ' ' + orderCode + (String(name).indexOf('TEST') === 0 ? ' TEST' : ''),
       payload: requestPayload
@@ -554,15 +589,17 @@ module.exports = async function handler(req, res) {
 
     // 2) Charge Coins only after the Admin row exists.
     if (wantFc) {
-      var spend = await spendPrintFc(user, orderCode);
+      var spend = await spendPrintFc(user, orderCode, fcCost);
       if (!spend.ok) {
         locks.delete(idem);
         return json(res, 402, {
           ok: false,
           error: spend.error === 'insufficient' ? 'insufficient_fc' : 'fc_payment_failed',
           message: spend.error === 'insufficient'
-            ? ('Not enough Coins (need ' + PRINT_FC_COST + ')')
-            : 'Could not charge Coins — order saved as unpaid for admin review',
+            ? ('Not enough Coins (need ' + fcCost + ')')
+            : (spend.error === 'fc_undercharged'
+              ? ('Coin charge did not match ' + pack.label + ' (' + fcCost + ' Coins) — order saved as unpaid for admin review')
+              : 'Could not charge Coins — order saved as unpaid for admin review'),
           balance: spend.balance,
           request_id: requestId,
           order_code: orderCode,
@@ -590,6 +627,7 @@ module.exports = async function handler(req, res) {
       package: pack.id,
       package_label: pack.label,
       package_price: pack.price,
+      package_coins: fcCost,
       publish_public: publishPref,
       coins_charged: !!(wantFc && requestPayload.coins_charged),
       fc: fcMeta
@@ -606,7 +644,7 @@ module.exports = async function handler(req, res) {
       package_price: pack.price,
       publish_label: publishPref === 'yes' ? 'YES (authorized)' : 'NO (private)',
       payment_label: wantFc
-        ? (PRINT_FC_COST + ' Coins')
+        ? (fcCost + ' Coins · ' + pack.label + ' $' + pack.price)
         : ('Throne $' + pack.price + ' (manual verify)'),
       status_label: statusLabel,
       photo_count: photos.length,

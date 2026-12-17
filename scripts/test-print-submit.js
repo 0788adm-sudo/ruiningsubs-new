@@ -187,8 +187,37 @@ async function call(body, headers) {
     const after = await fetch('https://ruiningsubs-api.0788adm.workers.dev/wallet?user=' + encodeURIComponent('zero_balance_user_xyz')).then(function (r) { return r.json(); });
     log(
       'TEST FC insufficient rejected without charge',
-      r.status === 402 && /insufficient|fc_payment/i.test(String(r.json.error || '')) && Number(after.balance || 0) === Number(before.balance || 0),
-      r.json.error + ' bal=' + before.balance + '→' + after.balance
+      r.status === 402 && /insufficient|fc_payment/i.test(String(r.json.error || '')) && Number(after.balance || 0) === Number(before.balance || 0) && Number(r.json.need || 350) === 350,
+      r.json.error + ' need=' + r.json.need + ' bal=' + before.balance + '→' + after.balance
+    );
+  }
+  {
+    const code = 'PR-P' + Date.now().toString(36).toUpperCase().slice(-6);
+    const before = await fetch('https://ruiningsubs-api.0788adm.workers.dev/wallet?user=' + encodeURIComponent('zero_balance_user_xyz')).then(function (r) { return r.json(); });
+    const r = await call({
+      order_code: code,
+      user: 'zero_balance_user_xyz',
+      name: 'zero',
+      photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
+      payment_method: 'fc',
+      package: 'premium',
+      publish_public: 'yes'
+    });
+    const after = await fetch('https://ruiningsubs-api.0788adm.workers.dev/wallet?user=' + encodeURIComponent('zero_balance_user_xyz')).then(function (r) { return r.json(); });
+    log(
+      'TEST Premium FC needs 450 Coins',
+      r.status === 402 && /insufficient|fc_payment/i.test(String(r.json.error || '')) && Number(r.json.need) === 450 && Number(after.balance || 0) === Number(before.balance || 0),
+      r.json.error + ' need=' + r.json.need + ' msg=' + (r.json.message || '')
+    );
+  }
+  {
+    const fs = require('fs');
+    const path = require('path');
+    const api = fs.readFileSync(path.join(__dirname, '..', 'api', 'print-submit.js'), 'utf8');
+    log(
+      'TEST print-submit package coin costs',
+      /PRINT_FC_COST_PREMIUM/.test(api) && /coins: PRINT_FC_COST_PREMIUM/.test(api) && /spend: cost/.test(api),
+      ''
     );
   }
 
@@ -204,7 +233,7 @@ async function call(body, headers) {
     const howIdx = panel.indexOf('HOW IT WORKS');
     const packIdx = panel.indexOf('CHOOSE YOUR PACKAGE');
     const orderIdx = panel.indexOf('YOUR ORDER');
-    const coinsIdx = panel.lastIndexOf('Pay 350 Coins');
+    const coinsIdx = panel.lastIndexOf('id="btn-pe-pay-coins"');
     const throneIdx = panel.indexOf('Go to Throne');
     const detailsIdx = panel.indexOf('Your details');
     const publishIdx = panel.indexOf('Publication preference');
@@ -231,6 +260,10 @@ async function call(body, headers) {
       /4 reaction videos/.test(panel) &&
       /5 videos/.test(panel) &&
       /id="btn-pe-pay-coins"/.test(panel) &&
+      /350 Coins · \$40 option/.test(panel) &&
+      /450 Coins · \$50 option/.test(panel) &&
+      /350 Coins = Normal \$40/.test(panel) &&
+      /450 Coins = Premium \$50/.test(panel) &&
       /id="btn-pe-get-printed"/.test(panel) &&
       /scrollToPrintOrder/.test(panel) &&
       throneUrlOk &&
@@ -250,7 +283,10 @@ async function call(body, headers) {
       /Package &amp; publication|Package & publication/.test(app) &&
       /selectPrintPackage/.test(app) &&
       /pending_payment_verification/.test(app) &&
-      /verifyPrintPayment/.test(app);
+      /verifyPrintPayment/.test(app) &&
+      /coins:350/.test(app) &&
+      /coins:450/.test(app) &&
+      /https:\/\/x\.com\/ruinexposee/.test(app);
     log('TEST admin + client package/privacy wiring present', ok, '');
   }
 
