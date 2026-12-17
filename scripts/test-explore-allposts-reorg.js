@@ -84,7 +84,7 @@ assert(!html.includes('Discover all community publications'), 'ALL POSTS explore
 assert(html.includes('btn-explore-coins-promo') && html.includes('explore-coins-promo'), 'Coins promo explore card');
 assert(html.includes('UNLOCK ACTIONS') && html.includes('60 Coins PROMO') && /\$5\s*USD/.test(html), 'Coins promo offer copy');
 assert(/Delete:\s*10 Coins/.test(html) && /Pin:\s*10 Coins/.test(html), 'Coins promo action prices');
-assert(/Roulette:\s*10 Coins/.test(html) && /Print:\s*350 Coins/.test(html), 'Coins promo Roulette/Print prices');
+assert(/Roulette:\s*10 Coins/.test(html) && /Print:\s*350\s*\/\s*450 Coins/.test(html), 'Coins promo Roulette/Print prices');
 assert(/\$1 USD = 10 Coins/.test(html) && /\+10 Coins extra/.test(html), 'Coins promo rate + bonus');
 assert(/id="btn-explore-coins-promo"[^>]*onclick="openCoinShop\(\)"/.test(html), 'Coins promo opens existing shop');
 assert(html.includes('explore-card-trend-ico') && html.includes('explore-games-ico') && html.includes('🐽'), 'Explore Popular/Games icons');

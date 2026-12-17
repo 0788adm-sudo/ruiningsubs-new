@@ -2490,7 +2490,8 @@ module.exports = async function handler(req, res) {
           tic_tac_toe_pack: FC_TTT_PACK,
           pin: 10,
           delete: 10,
-          print: 350
+          print: 350,
+          print_premium: 450
         },
         custom_games_enabled: false,
         packs: [
