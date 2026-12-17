@@ -152,7 +152,7 @@ ok(balanceFromLedger([
 ]) === 3000, 'reject refunds print spend once');
 
 // Persistence contract: status mirrors xp into setUserXp
-ok(/setUserXp\(Math\.max\(0, Number\(j\.xp\)/.test(app) || /setUserXp\(Math\.max\(0, Number\(j\.xp\)\|\|0\)\)/.test(app) || app.indexOf('setUserXp(Math.max(0, Number(j.xp)') >= 0, 'status syncs XP into local/profile');
+ok(/applyXpFromServer\(j\.xp\)/.test(app) && /function applyXpFromServer/.test(app), 'status syncs XP into local/profile');
 ok(app.indexOf("sb.from('profiles')") >= 0 && /xp:n/.test(app), 'setUserXp upserts profiles.xp');
 
 if (fails) {

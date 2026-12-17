@@ -46,7 +46,9 @@ ok(app.indexOf('pickNow') >= 0, 'avatar/banner pick keeps user-gesture for file 
 ok(app.indexOf('no calendar day-of-month numbers') >= 0 || app.indexOf('Dots only') >= 0, 'streak strip omits day-of-month numbers');
 ok(app.indexOf("var lab=String(d.getDate())") < 0, 'streak cells no longer use calendar day labels');
 ok(app.indexOf("ret==='profile'") >= 0 || app.indexOf('ret===\'profile\'') >= 0, 'Games back returns to profile');
-ok(retFn.indexOf('Today ') >= 0 && retFn.indexOf('RS_DAILY_XP_CAP') >= 0, 'profile card keeps daily XP cap');
+ok(retFn.indexOf('XP earned today ') >= 0 && retFn.indexOf('RS_DAILY_XP_CAP') >= 0, 'profile card keeps daily XP cap');
+ok(retFn.indexOf('XP total') >= 0 && retFn.indexOf('does not reset at midnight') >= 0, 'profile card says total XP does not reset');
+ok(retFn.indexOf('Streak day ') >= 0 && retFn.indexOf('logged in') >= 0, 'profile card labels streak day and total login days');
 ok(/no cosmetic Rookie/.test(retFn), 'comment explains ranks are gone');
 
 var psStart = app.indexOf('function profileStatsHtml');

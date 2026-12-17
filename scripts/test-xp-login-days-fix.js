@@ -40,8 +40,8 @@ ok(/game_xp_ledger/.test(mig), 'migration ensures ledger table');
 ok(/America\/Bogota/.test(app) && /rsDayKey/.test(app), 'client day key uses Bogota');
 ok(/applyServerLoginToStreak/.test(app), 'client applies server login state');
 ok(/ping_login/.test(app), 'client pings login on retention tick');
-ok(/day streak/.test(app) && /Print streak|Print needs 20-day streak|Print \d+\/20/.test(app), 'UI shows streak + Print progress');
-ok(/Día /.test(app) || /day streak/.test(app) || /Print \d+\/20/.test(app), 'UI shows Día X / streak progress');
+ok(/Streak day /.test(app) && /Print needs 20 consecutive days|Print needs 20-day streak/.test(app), 'UI shows streak + Print progress');
+ok(/days logged in/.test(app) && /Streak day /.test(app), 'UI shows streak day and total login days');
 ok(/resets at midnight America\/Bogota/.test(app), 'claim UI mentions Bogota midnight');
 ok(/Balance synced from profile/.test(app), 'history explains profile-only balance');
 
@@ -138,7 +138,7 @@ var back = gx.streakFromDayKeys(['2026-12-11', '2026-12-12'], '2026-12-13');
 ok(back.streak === 3 && back.total === 3, 'activity days plus today continue the streak');
 var gap2 = gx.streakFromDayKeys(['2026-12-01'], '2026-12-13');
 ok(gap2.streak === 1 && gap2.total === 2, 'a gap keeps total days and resets streak');
-ok(/Tasks /.test(app) && /Login day /.test(app), 'games hero labels tasks and login day separately');
+ok(/Tasks /.test(app) && /Streak day /.test(app) && /days logged in/.test(app), 'games hero labels tasks and streak day separately');
 
 ok(dailyClaimStatusFromEvents([{
   event_id: 'daily_claim:alice:' + yestKey,

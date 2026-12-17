@@ -192,6 +192,11 @@ function userDailyBoard(user) {
   return '__GAME_DAILY_U__' + normUser(user);
 }
 
+/** Per-user XP ledger. The shared board only keeps the newest ~120 site-wide rows. */
+function userXpBoard(user) {
+  return '__GAME_XP_U__' + normUser(user);
+}
+
 /** Consecutive Bogota streak ending on `today`, plus unique day count. */
 function streakFromDayKeys(dayKeys, today) {
   var set = {};
@@ -235,8 +240,31 @@ async function cfFetch(path, opts) {
 async function fetchBoard(board) {
   // CF Worker ignores `board=` and returns the default admin inbox — use `to=`
   // (to_username), same as api/game-play.js / api/extend.js / api/admin-unpin.js.
+  // Production ignores limit and returns at most ~120 newest rows.
   var res = await cfFetch('/notifs?to=' + encodeURIComponent(board) + '&limit=800', { cache: 'no-store' });
   return (res.json && (res.json.notifications || res.json.notifs || res.json.data)) || [];
+}
+
+/**
+ * XP history for one user. Shared __GAME_XP_LEDGER__ is a site-wide window of
+ * ~120 rows (~1 day), so lifetime balance must also read the per-user board.
+ */
+async function fetchLedgerRows(user) {
+  user = normUser(user);
+  var mine = [];
+  var shared = [];
+  if (user) {
+    try { mine = await fetchBoard(userXpBoard(user)); } catch (eMine) { mine = []; }
+  }
+  try { shared = await fetchBoard(BOARD_LEDGER); } catch (eShared) { shared = []; }
+  return (mine || []).concat(shared || []);
+}
+
+function sharedLedgerBalance(rows, user) {
+  var sharedOnly = (rows || []).filter(function (n) {
+    return String((n && n.to_username) || '') === BOARD_LEDGER;
+  });
+  return balanceFromLedger(ledgerEvents(sharedOnly, user));
 }
 
 async function postBoard(board, from, type, postId, message) {
@@ -303,13 +331,17 @@ function unlock(key) {
 }
 
 function ledgerEvents(rows, user) {
-  var out = [];
+  var byId = {};
   (rows || []).forEach(function (n) {
     var msg = parseMsg(n && n.message);
     if (!msg || msg.kind !== 'xp_event') return;
     if (user && normUser(msg.username || msg.user || n.from_username) !== user) return;
-    out.push(msg);
+    var id = String(msg.event_id || msg.id || '');
+    if (!id) return;
+    var prev = byId[id];
+    if (!prev || Number(msg.at || 0) >= Number(prev.at || 0)) byId[id] = msg;
   });
+  var out = Object.keys(byId).map(function (k) { return byId[k]; });
   out.sort(function (a, b) { return Number(a.at || 0) - Number(b.at || 0); });
   return out;
 }
@@ -607,7 +639,7 @@ async function collectActivityDayKeys(user, ledgerRows) {
   user = normUser(user);
   var days = [];
   try {
-    var events = ledgerEvents(ledgerRows || await fetchBoard(BOARD_LEDGER), user);
+    var events = ledgerEvents(ledgerRows || await fetchLedgerRows(user), user);
     try {
       events = mergeLedgerEvents(events, await loadLedgerFromSupabase(user, 200));
     } catch (eSb) {}
@@ -886,7 +918,7 @@ async function userHasVerifiedBadge(user, ledgerRows, verifiedRows) {
   user = normUser(user);
   var map = await loadVerifiedMap(verifiedRows != null ? verifiedRows : await fetchBoard(BOARD_VERIFIED));
   if (map[user] && map[user].verified) return true;
-  var events = ledgerEvents(ledgerRows != null ? ledgerRows : await fetchBoard(BOARD_LEDGER), user);
+  var events = ledgerEvents(ledgerRows != null ? ledgerRows : await fetchLedgerRows(user), user);
   for (var i = 0; i < events.length; i++) {
     var a = String(events[i].action || '');
     if (a === 'redeem_verified_badge' || a === 'verified_badge') {
@@ -1164,6 +1196,193 @@ async function adjustProfileXp(user, delta, absoluteFloor) {
 }
 
 /**
+ * Client grantXp writes each award to notifications (type xp_event).
+ * Those rows survive after the shared XP board drops yesterday's ledger.
+ */
+async function loadClientXpHistory(user) {
+  var out = { xp: 0, events: 0, days: 0 };
+  user = normUser(user);
+  if (!user) return out;
+  var row = await loadProfileXpRow(user);
+  var names = [];
+  if (row && row.username) names.push(String(row.username));
+  names.push(user);
+  var seenName = {};
+  var best = out;
+  for (var n = 0; n < names.length; n++) {
+    var name = String(names[n] || '');
+    var key = name.toLowerCase();
+    if (!name || seenName[key]) continue;
+    seenName[key] = 1;
+    var ids = {};
+    var days = {};
+    var total = 0;
+    var events = 0;
+    for (var page = 0; page < 5; page++) {
+      var res = await sbRest(
+        '/rest/v1/notifications?to_username=eq.' +
+          encodeURIComponent(name) +
+          '&type=eq.xp_event&select=message&order=created_at.desc&limit=1000&offset=' +
+          page * 1000
+      );
+      if (!res.ok || !Array.isArray(res.data) || !res.data.length) break;
+      res.data.forEach(function (item) {
+        var msg = parseMsg(item && item.message);
+        if (!msg) return;
+        var id = String(msg.id || msg.event_id || '');
+        if (!id || ids[id]) return;
+        ids[id] = 1;
+        events++;
+        total += Math.max(0, Number(msg.xp != null ? msg.xp : msg.amount) || 0);
+        var day = String(msg.day || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day)) days[day] = 1;
+      });
+      if (res.data.length < 1000) break;
+    }
+    if (events > best.events || (events === best.events && total > best.xp)) {
+      best = { xp: total, events: events, days: Object.keys(days).length };
+    }
+  }
+  return best;
+}
+
+async function knownXpSpends(user) {
+  user = normUser(user);
+  var spent = 0;
+  var sawVerifiedSpend = false;
+  try {
+    var reqs = rewardRequests(await fetchBoard(BOARD_REQS), { user: user, status: 'all' });
+    (reqs || []).forEach(function (q) {
+      var st = String(q.status || '').toLowerCase();
+      if (st === 'rejected' || st === 'refunded' || st === 'cancelled') return;
+      var cost = Math.max(0, Number(q.xp_spent != null ? q.xp_spent : q.xp_cost) || 0);
+      if (!cost && String(q.reward_kind || q.reward_id || '') === 'verified_badge') cost = 200;
+      spent += cost;
+      if (String(q.reward_kind || q.reward_id || '') === 'verified_badge') sawVerifiedSpend = true;
+    });
+  } catch (eReq) {}
+  try {
+    if (!sawVerifiedSpend && (await userHasVerifiedBadge(user))) spent += 200;
+  } catch (eBadge) {}
+  return spent;
+}
+
+/**
+ * Detect the daily wipe: profile XP collapsed to the short shared-ledger window
+ * while the account still has multi-day client XP history.
+ * Restored total = client awards − known spends + XP still visible on the server ledger.
+ */
+function wipedXpRestoreAmount(opts) {
+  opts = opts || {};
+  var profileXp = Math.max(0, Number(opts.profileXp) || 0);
+  var boardBal = Math.max(0, Number(opts.boardBal) || 0);
+  var clientXp = Math.max(0, Number(opts.clientXp) || 0);
+  var clientDays = Math.max(0, Number(opts.clientDays) || 0);
+  var spends = Math.max(0, Number(opts.spends) || 0);
+  var clientNet = Math.max(0, clientXp - spends);
+  var wiped =
+    clientDays >= 2 &&
+    clientXp > profileXp + 50 &&
+    profileXp <= boardBal + 40;
+  if (!wiped) {
+    return { wiped: false, balance: Math.max(profileXp, boardBal) };
+  }
+  return {
+    wiped: true,
+    balance: clientNet + Math.max(profileXp, boardBal)
+  };
+}
+
+async function setProfileXpAbsolute(user, xp) {
+  xp = Math.max(0, Number(xp) || 0);
+  var row = await loadProfileXpRow(user);
+  var canon = (row && row.username) || normUser(user);
+  try {
+    if (row) {
+      await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(canon), {
+        method: 'PATCH',
+        body: JSON.stringify({ xp: xp, updated_at: new Date().toISOString() })
+      });
+    } else {
+      await sbRest('/rest/v1/profiles', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: JSON.stringify({ username: canon, xp: xp, updated_at: new Date().toISOString() })
+      });
+    }
+  } catch (e) {}
+  return { username: canon, xp: xp };
+}
+
+async function restoreWipedXpIfNeeded(user, rowsLedger) {
+  user = normUser(user);
+  var row = await loadProfileXpRow(user);
+  var profileXp = row && row.xp != null ? Math.max(0, Number(row.xp) || 0) : 0;
+  var boardBal = sharedLedgerBalance(rowsLedger, user);
+  var hist = { xp: 0, events: 0, days: 0 };
+  try { hist = await loadClientXpHistory(user); } catch (eHist) {}
+  var spends = 0;
+  try { spends = await knownXpSpends(user); } catch (eSpend) {}
+  var decision = wipedXpRestoreAmount({
+    profileXp: profileXp,
+    boardBal: boardBal,
+    clientXp: hist.xp,
+    clientDays: hist.days,
+    spends: spends
+  });
+  if (!decision.wiped || decision.balance <= profileXp) {
+    return {
+      restored: false,
+      profile_xp: profileXp,
+      board_xp: boardBal,
+      client_xp: hist.xp,
+      client_days: hist.days,
+      spends: spends
+    };
+  }
+  await setProfileXpAbsolute(user, decision.balance);
+  return {
+    restored: true,
+    profile_xp: decision.balance,
+    previous_xp: profileXp,
+    board_xp: boardBal,
+    client_xp: hist.xp,
+    client_days: hist.days,
+    spends: spends
+  };
+}
+
+/**
+ * Lifetime XP = max(profiles.xp, durable ledger). Restores accounts whose
+ * profile total was overwritten by the truncated shared ledger.
+ */
+async function resolveUserXp(user, rowsLedger) {
+  user = normUser(user);
+  rowsLedger = rowsLedger || (await fetchLedgerRows(user));
+  var restore = await restoreWipedXpIfNeeded(user, rowsLedger);
+  var boot = await ensureLedgerMatchesProfile(rowsLedger, user);
+  var events = ledgerEvents(rowsLedger, user);
+  try {
+    events = mergeLedgerEvents(events, await loadLedgerFromSupabase(user, 200));
+  } catch (eSb) {}
+  var ledgerBal = balanceFromLedger(events);
+  var profileXp = restore && restore.profile_xp != null
+    ? Math.max(0, Number(restore.profile_xp) || 0)
+    : (boot && boot.profile_xp != null ? Math.max(0, Number(boot.profile_xp) || 0) : 0);
+  if (boot && boot.balance != null) ledgerBal = Math.max(ledgerBal, Number(boot.balance) || 0);
+  var balance = Math.max(ledgerBal, profileXp);
+  return {
+    balance: balance,
+    profile_xp: profileXp,
+    ledger_xp: ledgerBal,
+    boot: boot,
+    restore: restore,
+    events: events,
+    rows: rowsLedger
+  };
+}
+
+/**
  * Keep Games ledger redeemable XP aligned with profiles.xp (lifetime/UI balance).
  * When profile is ahead (legacy grantXp / levels), credit the delta into the ledger.
  * Idempotent per watermark: event_id profile_sync:{user}:{profileXp}.
@@ -1210,6 +1429,10 @@ async function ensureLedgerMatchesProfile(rowsLedger, user) {
 
 async function writeLedgerEvent(ev) {
   await postBoard(BOARD_LEDGER, ev.username, 'xp_event', ev.event_id, ev);
+  // Per-user board survives the shared inbox cap (~120 rows for the whole site).
+  try {
+    await postBoard(userXpBoard(ev.username), ev.username, 'xp_event', ev.event_id, ev);
+  } catch (eUserLed) {}
   // Durable per-user mirror (survives shared CF board truncation).
   try { await mirrorLedgerToSupabase(ev); } catch (eMirror) {}
   // Sync profiles.xp by DELTA — never overwrite with ledger-only balance_after.
@@ -1281,6 +1504,11 @@ async function debitXpServer(rowsLedger, user, action, amount, eventId, meta) {
   }
   var events = ledgerEvents(rowsLedger, user);
   var before = balanceFromLedger(events);
+  try {
+    var profDebit = await loadProfileXpRow(user);
+    var profileBefore = profDebit && profDebit.xp != null ? Math.max(0, Number(profDebit.xp) || 0) : 0;
+    if (profileBefore > before) before = profileBefore;
+  } catch (eProfDebit) {}
   if (before < amount) return { ok: false, error: 'insufficient_xp', balance: before, need: amount };
   var after = before - amount;
   var ev = {
@@ -1490,7 +1718,7 @@ async function loadUserEligibility(user, loginState) {
       });
     }
     if (out.last_login_date) days[out.last_login_date] = 1;
-    var led = ledgerEvents(await fetchBoard(BOARD_LEDGER), user);
+    var led = ledgerEvents(await fetchLedgerRows(user), user);
     try {
       var sbLed = await loadLedgerFromSupabase(user, 200);
       led = mergeLedgerEvents(led, sbLed);
@@ -1805,7 +2033,8 @@ async function applyActivity(user, activity, refId, meta, boards) {
     });
   }
 
-  var balance = balanceFromLedger(ledgerEvents(boards.ledgerRows, user));
+  var resolvedAct = await resolveUserXp(user, boards.ledgerRows);
+  var balance = resolvedAct.balance;
   // Threshold notifications (deduped)
   try {
     var rewards = cfg.rewards || [];
@@ -1874,15 +2103,11 @@ module.exports = async function handler(req, res) {
       var loginTick = await recordLoginDay(user);
       var configRows = await fetchBoard(BOARD_CONFIG);
       var cfg = configFromBoard(configRows);
-      var ledgerRows = await fetchBoard(BOARD_LEDGER);
-      var boot = await ensureLedgerMatchesProfile(ledgerRows, user);
-      var events = ledgerEvents(ledgerRows, user);
-      try {
-        var sbEvents = await loadLedgerFromSupabase(user, 100);
-        events = mergeLedgerEvents(events, sbEvents);
-      } catch (eHistSb) {}
-      var balance = balanceFromLedger(events);
-      if (boot && boot.balance != null) balance = Math.max(balance, Number(boot.balance) || 0);
+      var ledgerRows = await fetchLedgerRows(user);
+      var resolved = await resolveUserXp(user, ledgerRows);
+      var boot = resolved.boot;
+      var events = resolved.events || [];
+      var balance = resolved.balance;
       var dailyRows = await fetchDailyRows(user);
       var progressMap = progressRows(dailyRows, user, day);
       try {
@@ -1983,14 +2208,10 @@ module.exports = async function handler(req, res) {
       var regH = await requireRegisteredXpUser(req, body, { action: action });
       if (!regH.ok) return json(res, regH.status || 403, { ok: false, error: regH.error, message: regH.message });
       user = regH.user;
-      var ledH = await fetchBoard(BOARD_LEDGER);
-      await ensureLedgerMatchesProfile(ledH, user);
-      var histMerged = mergeLedgerEvents(
-        ledgerEvents(ledH, user),
-        await loadLedgerFromSupabase(user, 100)
-      );
-      var hist = histMerged.slice().reverse().slice(0, 100);
-      return json(res, 200, { ok: true, xp: balanceFromLedger(histMerged), history: hist });
+      var ledH = await fetchLedgerRows(user);
+      var resolvedH = await resolveUserXp(user, ledH);
+      var hist = (resolvedH.events || []).slice().reverse().slice(0, 100);
+      return json(res, 200, { ok: true, xp: resolvedH.balance, history: hist });
     }
 
     // —— Daily XP claim (server-authoritative, once every 24h, anti-duplicate) ——
@@ -2007,14 +2228,14 @@ module.exports = async function handler(req, res) {
         var cfgC = configFromBoard(await fetchBoard(BOARD_CONFIG));
         var amountC = Math.max(0, Number(cfgC.daily_claim_xp) || 0);
         if (!amountC) return json(res, 400, { ok: false, error: 'daily_claim_disabled' });
-        var ledC = await fetchBoard(BOARD_LEDGER);
-        await ensureLedgerMatchesProfile(ledC, user);
+        var ledC = await fetchLedgerRows(user);
+        var resolvedC = await resolveUserXp(user, ledC);
         var sbClaimRows = await loadLedgerFromSupabase(user, 50);
         // Seed CF-shaped rows so grantXpServer idempotency sees Supabase history too.
         (sbClaimRows || []).forEach(function (ev) {
           if (!ev || !ev.event_id) return;
           if (findLedgerEvent(ledC, ev.event_id)) return;
-          ledC.push({ message: JSON.stringify(ev), from_username: user });
+          ledC.push({ message: JSON.stringify(ev), from_username: user, to_username: userXpBoard(user) });
         });
         var eventsC = mergeLedgerEvents(ledgerEvents(ledC, user), sbClaimRows);
         var claimDay = dayKeyBogota();
@@ -2034,7 +2255,7 @@ module.exports = async function handler(req, res) {
               day_key: claimDay,
               reset: 'bogota_midnight'
             },
-            xp: balanceFromLedger(eventsC)
+            xp: resolvedC.balance
           });
         }
         try { await recordLoginDay(user); } catch (eLoginC) {}
@@ -2046,7 +2267,13 @@ module.exports = async function handler(req, res) {
           reset: 'bogota_midnight'
         });
         if (!grantC.ok) return json(res, 400, grantC);
-        var balAfter = grantC.balance;
+        var balAfter = Math.max(Number(grantC.balance) || 0, Number(resolvedC.balance) || 0) + (grantC.reused ? 0 : 0);
+        try {
+          var resolvedAfter = await resolveUserXp(user, ledC);
+          if (resolvedAfter && resolvedAfter.balance != null) balAfter = resolvedAfter.balance;
+        } catch (eBalC) {
+          balAfter = Math.max(Number(grantC.balance) || 0, (Number(resolvedC.balance) || 0) + (grantC.reused ? 0 : amountC));
+        }
         var claimedAt = (grantC.event && grantC.event.at) || Date.now();
         var remC = msUntilNextBogotaMidnight();
         return json(res, 200, {
@@ -2089,7 +2316,7 @@ module.exports = async function handler(req, res) {
         var boards = {
           configRows: await fetchBoard(BOARD_CONFIG),
           dailyRows: await fetchDailyRows(user),
-          ledgerRows: await fetchBoard(BOARD_LEDGER)
+          ledgerRows: await fetchLedgerRows(user)
         };
         var result = await applyActivity(user, activity, refId, body.meta || body, boards);
         return json(res, result.ok ? 200 : 400, result);
@@ -2122,8 +2349,15 @@ module.exports = async function handler(req, res) {
       var lockG = 'grant|' + user + '|' + gEvent;
       if (!withLock(lockG, 8000)) return json(res, 409, { ok: false, error: 'in_progress' });
       try {
-        var ledRows = await fetchBoard(BOARD_LEDGER);
+        var ledRows = await fetchLedgerRows(user);
+        await resolveUserXp(user, ledRows);
         var g = await grantXpServer(ledRows, user, grantAction, gAmount, gEvent, { ref_id: grantRef });
+        if (g && g.ok) {
+          try {
+            var resolvedG = await resolveUserXp(user, ledRows);
+            if (resolvedG && resolvedG.balance != null) g.balance = resolvedG.balance;
+          } catch (eGBal) {}
+        }
         return json(res, g.ok ? 200 : 400, g);
       } finally {
         unlock(lockG);
@@ -2173,7 +2407,7 @@ module.exports = async function handler(req, res) {
           }
         }
 
-        var led = await fetchBoard(BOARD_LEDGER);
+        var led = await fetchLedgerRows(user);
         var verifiedRowsR = await fetchBoard(BOARD_VERIFIED);
         if (reward.kind === 'verified_badge') {
           var alreadyBadge = await userHasVerifiedBadge(user, led, verifiedRowsR);
@@ -2203,9 +2437,9 @@ module.exports = async function handler(req, res) {
           }
         }
 
-        var bootR = await ensureLedgerMatchesProfile(led, user);
-        var bal = balanceFromLedger(ledgerEvents(led, user));
-        if (bootR && bootR.balance != null) bal = Math.max(bal, Number(bootR.balance) || 0);
+        var resolvedR = await resolveUserXp(user, led);
+        var bootR = resolvedR.boot;
+        var bal = resolvedR.balance;
         if (bal < reward.xp_cost) {
           return json(res, 400, {
             ok: false,
@@ -2429,7 +2663,8 @@ module.exports = async function handler(req, res) {
         }
 
         var refundEventId = 'redeem_refund:' + targetB.id;
-        var ledB = await fetchBoard(BOARD_LEDGER);
+        var ledB = await fetchLedgerRows(normUser(targetB.username));
+        try { await resolveUserXp(normUser(targetB.username), ledB); } catch (eRefBal) {}
         var refund = await grantXpServer(
           ledB,
           normUser(targetB.username),
@@ -2483,7 +2718,7 @@ module.exports = async function handler(req, res) {
       var tokenL = bearerToken(req) || String(body.admin_token || '');
       if (!(await verifyAdminToken(tokenL))) return json(res, 403, { ok: false, error: 'admin_required' });
       var filterUser = normUser(body.user || body.username || query.user || '');
-      var ledAll = await fetchBoard(BOARD_LEDGER);
+      var ledAll = filterUser ? await fetchLedgerRows(filterUser) : await fetchBoard(BOARD_LEDGER);
       var eventsAll = ledgerEvents(ledAll, filterUser || null).slice().reverse();
       var limitL = Math.max(1, Math.min(200, Number(body.limit || query.limit || 100) || 100));
       // Duplicate event_id scan for admin diagnostics
@@ -2505,7 +2740,7 @@ module.exports = async function handler(req, res) {
       return json(res, 200, {
         ok: true,
         username: filterUser || null,
-        xp: filterUser ? balanceFromLedger(ledgerEvents(ledAll, filterUser)) : null,
+        xp: filterUser ? (await resolveUserXp(filterUser, ledAll)).balance : null,
         history: eventsAll.slice(0, limitL),
         duplicates: duplicates.slice(0, 50),
         suspicious: suspicious,
@@ -2557,3 +2792,5 @@ module.exports = async function handler(req, res) {
 };
 module.exports.streakFromDayKeys = streakFromDayKeys;
 module.exports.prevDayKeyBogota = prevDayKeyBogota;
+module.exports.wipedXpRestoreAmount = wipedXpRestoreAmount;
+module.exports.userXpBoard = userXpBoard;
