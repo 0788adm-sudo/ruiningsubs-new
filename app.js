@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612170443 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612170443';
+/* Ruinexpose app bundle build 202612171142 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612171142';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11471,7 +11471,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612170443';
               try{
                 var gained=j.awarded.reduce(function(s,a){return s+(Number(a.xp)||0)},0);
                 if(gained>0){
-                  try{if(j.balance!=null) setUserXp(Math.max(0,Number(j.balance)||0))}catch(eX){}
+                  try{if(j.balance!=null) applyXpFromServer(j.balance)}catch(eX){}
                   toast('+'+gained+' XP · daily task');
                 }
               }catch(eT){}
@@ -11496,10 +11496,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612170443';
           j._at=Date.now();
           __rsGames2Cache=j;
           // Unified balance: server status.xp is the redeemable+profile-synced total.
-          // Always mirror into local/profile XP so Rewards and Profile never diverge.
+          // Never let a short ledger window shrink a higher saved total.
           try{
-            if(j.xp!=null && typeof setUserXp==='function'){
-              setUserXp(Math.max(0, Number(j.xp)||0));
+            if(j.xp!=null && typeof applyXpFromServer==='function'){
+              applyXpFromServer(j.xp);
+            }else if(j.xp!=null && typeof setUserXp==='function'){
+              setUserXp(Math.max(getUserXp(), Number(j.xp)||0));
             }
           }catch(e){}
           try{
@@ -11653,7 +11655,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612170443';
       html+='<div class="rs-game-card rs-g2-daily-claim">';
       html+='<div class="rs-game-cat">🎁 DAILY</div>';
       html+='<div class="rs-game-name">Claim +'+amount.toLocaleString()+' XP</div>';
-      html+='<div class="rs-g2-meta">🔥 '+loginStreak+' day streak · best '+(login&&login.best_login_days!=null?Number(login.best_login_days):loginStreak)+' · Print streak '+Math.min(loginStreak,20)+'/20</div>';
+      var totalLoginDays=login?Math.max(Number(login.total_login_days)||0, loginStreak):loginStreak;
+      html+='<div class="rs-g2-meta">🔥 Streak day '+loginStreak+' · '+totalLoginDays+' day'+(totalLoginDays===1?'':'s')+' logged in · best '+(login&&login.best_login_days!=null?Number(login.best_login_days):loginStreak)+' · Print '+Math.min(loginStreak,20)+'/20</div>';
+      html+='<div class="rs-g2-meta">Total XP does not reset. Only the daily claim and daily tasks reset at midnight Bogotá.</div>';
       if(can){
         html+='<div class="rs-game-desc">Available now. One claim per Bogotá calendar day — duplicates are blocked.</div>';
         html+='<div class="rs-game-foot"><button type="button" class="btn rs-game-btn" id="rs-g2-claim-daily" data-g2-claim-daily="1">CLAIM DAILY XP</button></div>';
@@ -11695,7 +11699,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612170443';
         html+='<div class="rs-g2-meta">Available XP: '+(Number(r.user_xp)!=null?Number(r.user_xp):0).toLocaleString()+' / '+(Number(r.xp_cost)||0).toLocaleString()+' needed</div>';
         if(r.kind==='print_in_public'){
           var lp=r.login_progress||(st&&st.login&&st.login.print_progress)||((st&&st.eligibility&&st.eligibility.print_login_progress)||'0/20');
-          html+='<div class="rs-g2-meta">Streak: Día '+esc(String(lp))+' (need 20 consecutive days · America/Bogota)</div>';
+          html+='<div class="rs-g2-meta">Print streak: day '+esc(String(lp).split('/')[0]||'0')+' of 20 consecutive login days · America/Bogota</div>';
         }
         if(owned) html+='<div class="rs-g2-missing">Already unlocked · permanent</div>';
         else if(r.requirements_missing&&r.requirements_missing.length) html+='<div class="rs-g2-missing">Missing: '+esc(r.requirements_missing.join(' · '))+'</div>';
@@ -11774,13 +11778,14 @@ function games2HistoryHtml(st){
       var login=st&&st.login;
       var streak=login?Number(login.login_days)||0:0;
       var totalDays=login?Number(login.total_login_days)||0:0;
-      var html='<div class="rs-g2-top rs-g2-top-compact"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP</div>';
+      var html='<div class="rs-g2-top rs-g2-top-compact"><div class="rs-g2-top-xp">'+xp.toLocaleString()+' XP total</div>';
       if(next){
         html+='<div class="rs-g2-top-next">Next: '+esc(next.name)+' · '+(need>0?(need.toLocaleString()+' XP left'):'Ready')+'</div>';
         html+='<div class="rs-g2-bar"><i style="width:'+pct+'%"></i></div>';
       }
       var bestLogin=login&&login.best_login_days!=null?Number(login.best_login_days)||0:streak;
-      html+='<div class="rs-g2-top-meta">Tasks '+done+'/'+total+' · Login day '+streak+' · best '+bestLogin+' · Reset '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' · Bogotá</div></div>';
+      html+='<div class="rs-g2-top-meta">Tasks '+done+'/'+total+' today · Streak day '+streak+' · '+Math.max(totalDays, streak)+' days logged in · best streak '+bestLogin+'</div>';
+      html+='<div class="rs-g2-top-meta">Daily tasks reset in '+esc(fmtGames2Reset(st&&st.resets_in_ms))+' (midnight Bogotá). Total XP stays.</div></div>';
       return html;
     }
     function games2MainGamesHtml(registered){
@@ -11929,7 +11934,7 @@ function games2HistoryHtml(st){
           return;
         }
         // XP deducted server-side — refresh balance + history immediately.
-        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0,Number(j.xp)||0)); }catch(eX){}
+        try{ if(j.xp!=null && typeof applyXpFromServer==='function') applyXpFromServer(j.xp,{allowDecrease:true}); else if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0,Number(j.xp)||0)); }catch(eX){}
         if(j.verified_badge || (j.request&&j.request.reward_kind==='verified_badge') || (String(j.status||'').toUpperCase()==='APPROVED' && isBadge)){
           try{if(currentUser&&currentUser.name) markXpVerified(currentUser.name,true)}catch(eM){}
         }
@@ -31703,6 +31708,18 @@ function profileStatsHtml(userPosts, extra){
         return 0;
       }catch(e){return 0}
     }
+    function applyXpFromServer(n, opts){
+      // Status/task responses used to overwrite lifetime XP with the short
+      // shared-ledger window. Only a confirmed spend may lower the saved total.
+      opts=opts||{};
+      n=Math.max(0,Number(n)||0);
+      var local=0;
+      try{local=getUserXp()}catch(eL){local=0}
+      if(!opts.allowDecrease && local>n) return local;
+      setUserXp(n);
+      return n;
+    }
+    window.applyXpFromServer=applyXpFromServer;
     function setUserXp(n, meta){
       if(!currentUser||!currentUser.name)return;
       n=Math.max(0,Number(n)||0);
@@ -32181,16 +32198,23 @@ function profileStatsHtml(userPosts, extra){
       var today=rsDayKey();
       var parts=[];
       for(var i=6;i>=0;i--){
-        var d=new Date();
-        d.setDate(d.getDate()-i);
+        var d=new Date(Date.now()-i*86400000);
         var key=rsDayKey(d.getTime());
         var on=!!set[key]||(key===today&&(Number(st.current)||0)>0);
-        // Dots only — no calendar day-of-month numbers (12, 13, 14…).
-        parts.push('<span title="'+esc(key)+'" aria-label="'+(on?'active ':'')+esc(key)+'" style="display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;border-radius:50%;'
+        var wd='';
+        try{
+          wd=new Intl.DateTimeFormat('en-US',{timeZone:'America/Bogota',weekday:'short'}).format(d).slice(0,2);
+        }catch(eWd){wd=''}
+        // Weekday labels only — no calendar day-of-month numbers (12, 13, 14…).
+        parts.push('<span title="'+esc(key)+'" aria-label="'+(on?'logged in ':'')+esc(wd)+' '+esc(key)+'" style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;min-width:28px">'
+          +'<span style="display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;border-radius:50%;'
           +(on?'background:rgba(255,106,0,.55);border:1px solid rgba(255,106,0,.75)':'background:#14141a;border:1px solid #2a2a32')
-          +'"></span>');
+          +'"></span>'
+          +'<span style="font-size:10px;color:'+(key===today?'#ffb35c':'#9a9aa3')+';font-weight:800">'+esc(wd)+(key===today?' · today':'')+'</span>'
+          +'</span>');
       }
-      return '<div style="display:flex;gap:6px;margin-top:10px;justify-content:space-between;align-items:center" aria-label="Last 7 days activity">'+parts.join('')+'</div>';
+      return '<div style="margin-top:10px"><div style="font-size:11px;color:#9a9aa3;font-weight:800">Last 7 days · filled = logged in</div>'
+        +'<div style="display:flex;gap:4px;margin-top:6px;justify-content:space-between;align-items:flex-end" aria-label="Last 7 days login">'+parts.join('')+'</div></div>';
     }
     function dedupeBadgeIds(badges){
       var seen={}, out=[];
@@ -32220,14 +32244,18 @@ function profileStatsHtml(userPosts, extra){
         : ('Next XP reward: '+nextRw.name+' · '+nextRw.need.toLocaleString()+' XP left ('+Number(xp||0).toLocaleString()+' / '+nextRw.cost.toLocaleString()+')');
       var streakCur=Number(st.current)||0;
       var streakBest=Number(st.best)||0;
-      return '<div class="rs-g2-top-xp" style="font-size:22px;margin:0 0 2px">'+Number(xp||0).toLocaleString()+' XP</div>'
-        +'<div style="font-size:11px;color:#9a9aa3;margin:6px 0 0">Today '+earnedToday.toLocaleString()+' / '+RS_DAILY_XP_CAP.toLocaleString()+' XP'
+      var totalDays=Math.max(Number(st.totalLoginDays)||0, Array.isArray(st.days)?st.days.length:0, streakCur);
+      return '<div class="rs-g2-top-xp" style="font-size:22px;margin:0 0 2px">'+Number(xp||0).toLocaleString()+' XP total</div>'
+        +'<div style="font-size:11px;color:#9a9aa3;margin:4px 0 0">Saved across days · this total does not reset at midnight</div>'
+        +'<div style="font-size:11px;color:#9a9aa3;margin:6px 0 0">XP earned today '+earnedToday.toLocaleString()+' / '+RS_DAILY_XP_CAP.toLocaleString()
         +(remain<=0?' · daily cap reached':' · '+remain.toLocaleString()+' left')+'</div>'
         +'<div style="font-size:12px;color:#cfcfd6;margin:8px 0 0">'+esc(nextRwLine)+'</div>'
         +'<div class="rs-g2-bar" style="margin-top:6px"><i style="width:'+(nextRw.pct||0)+'%"></i></div>'
-        +'<div class="rs-streak-chip">🔥 '+streakCur+' day streak · best '+streakBest
-        +(streakCur>=20?' · Print streak ready':' · Print needs 20-day streak ('+Math.min(streakCur,20)+'/20)')
+        +'<div class="rs-streak-chip">🔥 Streak day '+streakCur
+        +'<span>'+totalDays+' day'+(totalDays===1?'':'s')+' logged in · best streak '+streakBest+'</span>'
+        +'<span>'+(streakCur>=20?'Print streak ready':'Print needs 20 consecutive days ('+Math.min(streakCur,20)+'/20)')+'</span>'
         +'</div>'
+        +'<div style="font-size:11px;color:#9a9aa3;margin:6px 0 0">Streak day counts consecutive Bogotá logins. Daily tasks reset at midnight. Total XP stays.</div>'
         +streakCalendarHtml(st)
         // Stable id + no inline onclick — wired scroll-safe in bindProfileOpenChallenges().
         +'<button type="button" id="btn-profile-open-challenges" class="btn btn-secondary" style="width:100%;margin-top:12px;min-height:44px;font-weight:900">🎯 Open Challenges</button>';
@@ -32301,7 +32329,7 @@ function profileStatsHtml(userPosts, extra){
       var xp=getUserXp();
       var st=getStreakState(currentUser.name);
       try{
-        if(__rsGames2Cache&&__rsGames2Cache.xp!=null) xp=Math.max(0, Number(__rsGames2Cache.xp)||0);
+        if(__rsGames2Cache&&__rsGames2Cache.xp!=null) xp=Math.max(xp, Math.max(0, Number(__rsGames2Cache.xp)||0));
         if(__rsGames2Cache&&__rsGames2Cache.login){
           var lg=__rsGames2Cache.login;
           st={
@@ -32882,7 +32910,7 @@ function profileStatsHtml(userPosts, extra){
           try{renderChallengesHub()}catch(eR){}
           return;
         }
-        try{ if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0,Number(j.xp)||0)); }catch(eX){}
+        try{ if(j.xp!=null && typeof applyXpFromServer==='function') applyXpFromServer(j.xp); else if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(getUserXp(), Number(j.xp)||0)); }catch(eX){}
         // Mark local anti-farm ledger claimed WITHOUT adding XP again (server already credited).
         try{
           var gate=canGrantXp('daily_reward', rsDayKey());
