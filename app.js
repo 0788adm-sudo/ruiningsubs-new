@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612181515 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
+/* Ruinexpose app bundle build 202612181222 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181222';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -181,18 +181,18 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
     function mergeViewsValue(id, remoteViews){
       return Math.max(Number(remoteViews)||0, knownViews(id), localViewsFloor(id));
     }
-    function persistViews(id, total){
+    var __viewPendingSb={};
+    var __viewFlushTimers={};
+    function flushPersistViewsSb(id){
       id=String(id||'');
-      total=Number(total)||0;
-      if(!id||total<0)return;
-      var prev=__viewPersist[id];
-      if(prev && Number(prev.total)>=total) return;
-      __viewPersist[id]={total:total,t:Date.now()};
-      // Cloudflare D1 (no-op for Supabase-only posts, still safe to call)
-      try{fetch(CF_API+'/posts/'+encodeURIComponent(id)+'/view',{method:'POST',cache:'no-store'}).catch(function(){})}catch(e){}
+      var total=Number(__viewPendingSb[id]);
+      delete __viewPendingSb[id];
+      try{ if(__viewFlushTimers[id]){ clearTimeout(__viewFlushTimers[id]); delete __viewFlushTimers[id]; } }catch(e){}
+      if(!id || !(total>=0)) return;
       // Supabase is the source of truth for most posts — write the absolute total.
       try{
         if(typeof sb!=='undefined' && sb){
+          if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return;
           var key=/^\d+$/.test(id)?Number(id):id;
           sb.from('posts').select('views').eq('id',key).maybeSingle().then(function(q){
             var cur=Number(q&&q.data&&q.data.views)||0;
@@ -207,6 +207,31 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
         }
       }catch(e){}
     }
+    function flushAllPendingPersistViewsSb(){
+      try{
+        Object.keys(__viewPendingSb||{}).forEach(function(id){ flushPersistViewsSb(id); });
+      }catch(e){}
+    }
+    function persistViews(id, total){
+      id=String(id||'');
+      total=Number(total)||0;
+      if(!id||total<0)return;
+      var prev=__viewPersist[id];
+      if(prev && Number(prev.total)>=total) return;
+      __viewPersist[id]={total:total,t:Date.now()};
+      // Cloudflare D1 (no-op for Supabase-only posts, still safe to call)
+      try{fetch(CF_API+'/posts/'+encodeURIComponent(id)+'/view',{method:'POST',cache:'no-store'}).catch(function(){})}catch(e){}
+      // Debounce Supabase RMW — scroll bursts used to fire select+update per impression.
+      __viewPendingSb[id]=Math.max(Number(__viewPendingSb[id])||0, total);
+      try{ if(__viewFlushTimers[id]) clearTimeout(__viewFlushTimers[id]); }catch(e){}
+      __viewFlushTimers[id]=setTimeout(function(){ flushPersistViewsSb(id); }, 4000);
+    }
+    try{
+      document.addEventListener('visibilitychange', function(){
+        if(document.hidden) flushAllPendingPersistViewsSb();
+      });
+      window.addEventListener('pagehide', flushAllPendingPersistViewsSb);
+    }catch(e){}
     function bumpViews(id,n){
       n=Number(n)||1;id=String(id||'');
       if(!id||n<=0)return 0;
@@ -267,6 +292,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
     function supabaseLikelyDown(){
       return Date.now()<Number(__sbOutageUntil||0);
     }
+    // Gate background REST polls that burn Supabase CPU when many tabs sit idle.
+    function sbBackgroundPollOk(){
+      try{ if(typeof document!=='undefined' && document.hidden) return false; }catch(e){}
+      try{ if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return false; }catch(e){}
+      return true;
+    }
+    window.sbBackgroundPollOk=sbBackgroundPollOk;
     window.isSupabaseUnavailableError=isSupabaseUnavailableError;
     window.noteSupabaseOutage=noteSupabaseOutage;
     window.supabaseLikelyDown=supabaseLikelyDown;
@@ -5241,7 +5273,13 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
       // that re-armed the freeze when JWT was poison but isRegistered() was still true.
       // Hydrate only after getSession / login confirms a real session.
       try{setupPullRefresh()}catch(ePull){}
-      setInterval(function(){try{pollMessagesLive()}catch(e){}},8000);
+      // 30s (was 8s): messages ilike polls were the top steady-state CPU consumer.
+      setInterval(function(){
+        try{
+          if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
+          pollMessagesLive();
+        }catch(e){}
+      },30000);
       window.addEventListener('hashchange',function(){
         if(window.__suppressAutoOpenPost && Date.now()<window.__suppressAutoOpenPost){ try{applyLocationRoute()}catch(e){} return; }
         applyLocationRoute();openHashPost();
@@ -5276,16 +5314,15 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
       }
     }catch(e){}
     setInterval(function(){
-      // Pause heavy refresh while Supabase is quota-blocked — thrashing burns Cached Egress.
-      if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return;
+      // Pause heavy refresh while tab hidden or Supabase is quota-blocked — thrashing burns CPU/egress.
+      if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
       loadBannedUsers().then(loadPosts).catch(function(){loadPosts()});
     },90000);
     // Live feed refresh so brand-new publishes appear for everyone without a hard reload.
-    // 45s (was 18s): full feed selects are the main Cached Egress consumers.
+    // 60s (was 45s / earlier 18s): full feed selects are heavy CPU + egress consumers.
     setInterval(function(){
       try{
-        if(document.hidden) return;
-        if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return;
+        if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
         var act=document.querySelector('.panel.active');
         var pid=act&&act.id||'';
         if(pid==='panel-feed'||pid==='panel-extended'||pid===''){
@@ -5309,8 +5346,31 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
           }).catch(function(){});
         }
       }catch(e){}
+    },60000);
+    // 45s (was 20s notifs / 15s badge). Badge is owned here — pollMessagesLive no longer double-hits it.
+    setInterval(function(){
+      try{
+        if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
+        loadNotifs();
+      }catch(e){}
     },45000);
-    setInterval(loadNotifs,20000);setInterval(updateMsgBadge,15000);setInterval(updateTimers,1000);
+    setInterval(function(){
+      try{
+        if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
+        updateMsgBadge();
+      }catch(e){}
+    },45000);
+    setInterval(updateTimers,1000);
+    // Catch up once when the tab becomes visible again (replaces hidden-tab thrash).
+    try{
+      document.addEventListener('visibilitychange', function(){
+        if(document.hidden) return;
+        if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
+        try{ updateMsgBadge(); }catch(e){}
+        try{ loadNotifs(); }catch(e){}
+        try{ pollMessagesLive(); }catch(e){}
+      });
+    }catch(eVis){}
     // If another user deletes the post you're viewing, swap to the gone state.
     setInterval(function(){
       try{
@@ -5318,7 +5378,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
         if(!id)return;
         if(typeof isDeletedId==='function' && isDeletedId(id)){ showPostGone(id); return; }
         if(typeof sb==='undefined'||!sb)return;
-        if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown())return;
+        if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk())return;
         if(window.__detailLiveCheckBusy)return;
         window.__detailLiveCheckBusy=true;
         sb.from('posts').select('id').eq('id',id).maybeSingle().then(function(q){
@@ -5330,7 +5390,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181515';
           }
         }).catch(function(){ window.__detailLiveCheckBusy=false; });
       }catch(e){ window.__detailLiveCheckBusy=false; }
-    }, 20000);
+    }, 30000);
     }
     function isAnonymousAccountName(name){
       name=String(name||'').replace(/^@/,'').trim().toLowerCase();
@@ -13845,10 +13905,11 @@ async function claimPayPalPack(p){
       try{
         clearInterval(window.__coinPendingPoll);
         window.__coinPendingPoll=setInterval(function(){
+          if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
           var arr=loadCoinPending().filter(function(x){return String(x.status||'pending')==='pending'});
           if(!arr.length){clearInterval(window.__coinPendingPoll);return}
           refreshCoinPending();
-        },12000);
+        },20000);
       }catch(e){}
     }
 
@@ -20978,13 +21039,19 @@ function pendingRouletteTasks(){
       clearTimeout(window.__msgToastT);
       window.__msgToastT=setTimeout(function(){el.style.display='none'},5000);
     }
-    async function pollMessagesLive(){
+    async function pollMessagesLive(opts){
+      opts=opts||{};
       if(!isRegistered()||!currentUser||!currentUser.name)return;
-      try{await updateMsgBadge()}catch(e){}
+      if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
+      // Badge has its own 45s timer — never double-hit messages ilike from this poll.
+      if(opts.forceBadge){
+        try{await updateMsgBadge()}catch(e){}
+      }
       var pan=document.getElementById('panel-messages');
       var open=pan&&pan.classList.contains('active');
       if(open && chatWith){
         // Soft refresh — keep visible bubbles while fetching; never reset to Loading.
+        // Realtime INSERT also drives updates; this is a safety net only.
         try{await loadChat({force:false, background:true});markMessagesRead(chatWith)}catch(e){}
         return;
       }
@@ -41542,10 +41609,11 @@ async function onIdFace(e){
       if(!sb||!isRegistered()||!currentUser||!currentUser.name){
         badge.style.display='none';return;
       }
+      if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()) return;
       try{
         var r=await (typeof chatPromiseTimeout==='function'
-          ? chatPromiseTimeout(sb.from('messages').select('from_user,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(120),4500,{data:[]})
-          : sbQueryTimeout(sb.from('messages').select('from_user,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(120),4500,{data:[]}));
+          ? chatPromiseTimeout(sb.from('messages').select('from_user,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(40),4500,{data:[]})
+          : sbQueryTimeout(sb.from('messages').select('from_user,created_at').ilike('to_user',currentUser.name).order('created_at',{ascending:false}).limit(40),4500,{data:[]}));
         var rows=r.data||[];
         var map=getMsgReadMap();
         var count=0;
@@ -41574,12 +41642,16 @@ async function onIdFace(e){
         if(open)renderNotifs();
         return;
       }
+      if(typeof sbBackgroundPollOk==='function' && !sbBackgroundPollOk()){
+        if(open)renderNotifs();
+        return;
+      }
       try{
         ensureNotifsRealtime();
         var names=notifRecipientTargets(currentUser.name);
         if(names.indexOf(currentUser.name)<0) names.unshift(currentUser.name);
         var r=await sbQueryTimeout(
-          sb.from('notifications').select('*').in('to_username', names).order('created_at',{ascending:false}).limit(120),
+          sb.from('notifications').select('*').in('to_username', names).order('created_at',{ascending:false}).limit(80),
           4500,
           {data:[],error:null}
         );
@@ -44089,11 +44161,12 @@ async function onIdFace(e){
           if(!window.__frPollTimer){
             window.__frPollTimer=setInterval(function(){
               try{
+                if(typeof document!=='undefined' && document.hidden) return;
                 if(window.__adminSec==='freeremoval' && typeof isSiteAdmin==='function' && isSiteAdmin()){
                   renderAdminFreeRemovals();
                 }
               }catch(eP){}
-            },20000);
+            },30000);
           }
         }catch(ePoll){}
       }catch(e){
@@ -44282,11 +44355,12 @@ async function onIdFace(e){
           if(!window.__gpPollTimer){
             window.__gpPollTimer=setInterval(function(){
               try{
+                if(typeof document!=='undefined' && document.hidden) return;
                 if(window.__adminSec==='gamesreq' && typeof isSiteAdmin==='function' && isSiteAdmin()){
                   renderAdminGamesRequests();
                 }
               }catch(eP){}
-            },20000);
+            },30000);
           }
         }catch(ePoll){}
       }catch(e){

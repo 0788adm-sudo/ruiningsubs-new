@@ -1,6 +1,6 @@
 {
-  "build": "202612181515",
+  "build": "202612181222",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Add print public job 402611 to Wall and Get Print"
+  "note": "Throttle Supabase background polls to cut CPU >80%"
 }
