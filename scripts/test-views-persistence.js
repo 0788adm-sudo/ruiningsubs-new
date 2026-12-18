@@ -13,18 +13,23 @@
 var fs=require('fs');
 var path=require('path');
 var https=require('https');
-var html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+var root=path.join(__dirname,'..');
+var html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+var app=fs.readFileSync(path.join(root,'app.js'),'utf8');
+var src=app;
 function assert(c,m){if(!c){console.error('FAIL:',m);process.exit(1)}console.log('PASS ·',m)}
 
-assert(html.includes('function persistViews('), 'persistViews helper present');
-assert(html.includes('function mergeViewsValue('), 'mergeViewsValue helper present');
-assert(html.includes('function setViewsEverywhere('), 'setViewsEverywhere helper present');
-assert(html.includes("sb.from('posts').update({views:total})"), 'Supabase absolute views write present');
-assert(html.includes("CF_API+'/posts/'+encodeURIComponent(id)+'/view'"), 'CF /view still called');
-assert(/data-views-id="'\+String\(post\.id\)/.test(html) || html.includes('data-views-id="\'+String(post.id)'), 'detail stats use data-views-id');
-assert(/Never let a fresh server row \(views:0(?: \/ likes:0)?\) wipe/.test(html), 'rememberFeedPost protects views');
-assert(html.includes('posts[i].views=Math.max(Number(posts[i].views)||0, Number(sp.views)||0'), 'profile sync uses Math.max for views');
-assert(!/map\[id\]=\(Number\(map\[id\]\)\|\|0\)\+n/.test(html), 'old localStorage increment-from-0 removed');
+assert(src.includes('function persistViews('), 'persistViews helper present');
+assert(src.includes('function mergeViewsValue('), 'mergeViewsValue helper present');
+assert(src.includes('function setViewsEverywhere('), 'setViewsEverywhere helper present');
+assert(src.includes("sb.from('posts').update({views:total})"), 'Supabase absolute views write present');
+assert(src.includes("CF_API+'/posts/'+encodeURIComponent(id)+'/view'"), 'CF /view still called');
+assert(/function flushPersistViewsSb\s*\(/.test(src), 'views SB flush debounce present');
+assert(/data-views-id="'\+String\(post\.id\)/.test(src) || src.includes('data-views-id="\'+String(post.id)'), 'detail stats use data-views-id');
+assert(/Never let a fresh server row \(views:0(?: \/ likes:0)?\) wipe/.test(src), 'rememberFeedPost protects views');
+assert(src.includes('posts[i].views=Math.max(Number(posts[i].views)||0, Number(sp.views)||0'), 'profile sync uses Math.max for views');
+assert(!/map\[id\]=\(Number\(map\[id\]\)\|\|0\)\+n/.test(src), 'old localStorage increment-from-0 removed');
+assert(html.indexOf('app.')>=0, 'index.html loads app chunks');
 
 // Behavioral model mirroring the fixed helpers
 (function(){
