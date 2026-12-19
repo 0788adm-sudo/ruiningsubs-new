@@ -1,6 +1,6 @@
 {
-  "build": "202612181222",
+  "build": "202612191630",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Throttle Supabase background polls to cut CPU >80%"
+  "note": "Grant verified badge to gerhardralf"
 }
