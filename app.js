@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612181222 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181222';
+/* Ruinexpose app bundle build 202612191630 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612191630';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -6036,7 +6036,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612181222';
       })().finally(function(){ __updateProfileInflight=null; });
       return __updateProfileInflight;
     }
-    var VERIFIED_USERS = ['mastersan','mastersan01','master_san','loserfagg'];
+    var VERIFIED_USERS = ['mastersan','mastersan01','master_san','loserfagg','gerhardralf'];
     // Featured badge only — do NOT auto-pin their posts (admin must pin explicitly).
     // Auto-pin previously made @LoserFagg posts reappear as Pinned after every UNPIN.
     var FEATURED_PROFILES = ['loserfagg'];
