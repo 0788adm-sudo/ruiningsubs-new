@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612200329 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200329';
+/* Ruinexpose app bundle build 202612200544 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -18458,7 +18458,7 @@ function pendingRouletteTasks(){
           else if(a==='pea'){try{openIdCard('pea')}catch(e){}}
           else if(a==='profile'){showPanel('profile')}
           else if(a==='explore'){showPanel('explore')}
-          else if(a==='messages'){showPanel('messages')}
+          else if(a==='messages'){if(chatWith){try{closeDmThread({skipHistory:true})}catch(e){}}try{closeRuinedCommunity()}catch(e2){}showPanel('messages')}
           else if(a==='safety'){try{openSafetyNoticeFromMenu()}catch(e){}}
         };
       });
@@ -19883,18 +19883,23 @@ function pendingRouletteTasks(){
         },true);
       }
       var bcb=document.getElementById('btn-chat-back');if(bcb)bcb.onclick=function(){
-        chatWith=null;
-        window.__chatLoadWho=null;
-        window.__chatLoadTok=(window.__chatLoadTok||0)+1;
-        try{clearChatWatchdog()}catch(e){}
-        try{stopDmRealtime()}catch(e){}
-        document.getElementById('chat-view').style.display='none';
-        document.getElementById('conv-list').style.display='block';
-        var gb=document.getElementById('global-chat-box');if(gb)gb.style.display='none';
-        var ob=document.getElementById('btn-open-ruined');if(ob)ob.style.display='block';
-        var box=document.getElementById('chat-msgs');if(box){box.removeAttribute('data-who');box.innerHTML=''}
-        loadConversations();
+        closeDmThread();
       };
+      var chatSearch=document.getElementById('wa-chat-search');
+      if(chatSearch && !chatSearch._bound){
+        chatSearch._bound=1;
+        chatSearch.addEventListener('input', filterDmInbox);
+      }
+      if(!window.__dmPopBound){
+        window.__dmPopBound=1;
+        window.addEventListener('popstate', function(){
+          var pan=document.getElementById('panel-messages');
+          if(!pan || !pan.classList.contains('active')) return;
+          if(chatWith && !(history.state && history.state.rsDm)){
+            closeDmThread({skipHistory:true});
+          }
+        });
+      }
       var bms=document.getElementById('btn-msg-send');if(bms)bms.onclick=sendMessage;
       var bgs=document.getElementById('btn-global-send');if(bgs)bgs.onclick=sendGlobalChat;
       var bds=document.getElementById('btn-dom-send');if(bds)bds.onclick=sendDomChat;
@@ -19916,7 +19921,7 @@ function pendingRouletteTasks(){
       if(din)din.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendDomChat();}});
       var gin=document.getElementById('global-chat-in');
       if(gin)gin.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendGlobalChat();}});
-      var mti=document.getElementById('msg-text');if(mti)mti.addEventListener('keydown',function(e){if(e.key==='Enter')sendMessage()});
+      var mti=document.getElementById('msg-text');if(mti)mti.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendMessage()}});
       var bmp=document.getElementById('btn-msg-photo');if(bmp)bmp.style.display='none';
       var mpi=document.getElementById('msg-photo');if(mpi)mpi.onchange=function(e){
         var f=e.target.files[0];if(!f)return;if(f.size>1.2*1024*1024){toast('Max 1.2MB');return}
@@ -19961,7 +19966,11 @@ function pendingRouletteTasks(){
       });
       tapOnce(document.getElementById('btn-hdr-msg'), function(){
         try{clearMsgBadgeNow()}catch(e){}
-        try{markMessagesRead(null)}catch(e){}
+        // Opening Chats always lands on the conversation list, like WhatsApp.
+        if(chatWith){
+          try{closeDmThread({skipHistory:true})}catch(e){}
+        }
+        try{closeRuinedCommunity()}catch(e){}
         showPanel('messages');
       });
       tapOnce(document.getElementById('btn-hdr-profile'), function(){showPanel('profile')});
@@ -20498,6 +20507,9 @@ function pendingRouletteTasks(){
     function sameChatUser(a,b){
       return String(a||'').replace(/^@/,'').toLowerCase()===String(b||'').replace(/^@/,'').toLowerCase();
     }
+    function ilikeExactUser(u){
+      return String(u||'').replace(/^@/,'').replace(/\\/g,'\\\\').replace(/%/g,'\\%').replace(/_/g,'\\_').replace(/\*/g,'\\*');
+    }
     // Durable in-memory DM cache — survives open/close while the SPA stays mounted.
     if(!window.__dmThreadCache) window.__dmThreadCache={};
     function dmNormalizeRow(m, fallbackTo){
@@ -20559,6 +20571,26 @@ function pendingRouletteTasks(){
         bySoft[soft]=1;bySoft[soft2]=1;
         out.push(m);
       });
+      // Optimistic bubbles have no DB id. Collapse them onto the confirmed twin
+      // so a realtime/poll refresh cannot paint the same send twice.
+      var usedConfirm={};
+      out=out.filter(function(m){
+        if(!m || !(m.pending||m.failed) || (m.id!=null && m.id!=='')) return true;
+        var mts=new Date(m.created_at||0).getTime()||0;
+        for(var i=0;i<out.length;i++){
+          var c=out[i];
+          if(!c || c===m || c.id==null || c.id==='') continue;
+          if(c.pending||c.failed) continue;
+          if(usedConfirm[String(c.id)]) continue;
+          if(!sameChatUser(c.from_user, m.from_user)) continue;
+          if(String(c.body||'')!==String(m.body||'')) continue;
+          var cts=new Date(c.created_at||0).getTime()||0;
+          if(Math.abs(cts-mts)>25000) continue;
+          usedConfirm[String(c.id)]=1;
+          return false;
+        }
+        return true;
+      });
       out.sort(function(a,b){return new Date(a.created_at||0)-new Date(b.created_at||0)});
       return out;
     }
@@ -20613,6 +20645,28 @@ function pendingRouletteTasks(){
         }).filter(Boolean);
       }catch(e){return []}
     }
+    function chatClock(ts){
+      var d=new Date(ts||Date.now());
+      if(isNaN(d.getTime())) d=new Date();
+      var h=d.getHours(), m=d.getMinutes();
+      return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;
+    }
+    function chatDayKey(ts){
+      var d=new Date(ts||0);
+      if(isNaN(d.getTime())) return '';
+      return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+    }
+    function chatDayLabel(ts){
+      var d=new Date(ts||0);
+      if(isNaN(d.getTime())) return '';
+      var now=new Date();
+      var today=chatDayKey(now.getTime());
+      var yest=new Date(now.getTime()-86400000);
+      var key=chatDayKey(d.getTime());
+      if(key===today) return 'Today';
+      if(key===chatDayKey(yest.getTime())) return 'Yesterday';
+      return d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+    }
     function bubbleHtmlForMsg(m, meName){
       var from=m.from_user||m.username||'';
       var body=m.body||m.text||'';
@@ -20624,7 +20678,7 @@ function pendingRouletteTasks(){
       }else if(m.pending){
         status='<div class="wa-time-in" style="opacity:.7">Sending…</div>';
       }else{
-        status='<div class="wa-time-in">'+ago(new Date(m.created_at||Date.now()).getTime())+'</div>';
+        status='<div class="wa-time-in">'+chatClock(new Date(m.created_at||Date.now()).getTime())+'</div>';
       }
       return '<div style="display:flex;justify-content:'+(mine?'flex-end':'flex-start')+';margin:0 6px 8px" data-dm-id="'
         +esc(String(m.id||m.client_id||''))+'">'
@@ -20647,7 +20701,16 @@ function pendingRouletteTasks(){
       var meName=currentUser&&currentUser.name;
       var nearBottom=true;
       try{nearBottom=(box.scrollHeight-box.scrollTop-box.clientHeight)<80}catch(e){}
-      box.innerHTML=rows.map(function(m){return bubbleHtmlForMsg(m, meName)}).join('');
+      var lastDay='';
+      box.innerHTML=rows.map(function(m){
+        var day=chatDayKey(new Date(m.created_at||Date.now()).getTime());
+        var sep='';
+        if(day && day!==lastDay){
+          lastDay=day;
+          sep='<div class="wa-day"><span>'+esc(chatDayLabel(new Date(m.created_at||Date.now()).getTime()))+'</span></div>';
+        }
+        return sep+bubbleHtmlForMsg(m, meName);
+      }).join('');
       if(opts.forceScroll || nearBottom) box.scrollTop=box.scrollHeight;
       try{window.__lastChatCount=rows.length}catch(e){}
       try{
@@ -20679,9 +20742,62 @@ function pendingRouletteTasks(){
           if(tok!==window.__chatLoadTok)return;
           if(!box || box.getAttribute('data-who')!==String(who))return;
           if(box.querySelector('.wa-bubble'))return;
-          if(box.querySelector('[data-chat-loading]')) box.innerHTML=chatFailHtml();
+          if(box.querySelector('[data-chat-loading]')){
+            box.innerHTML=chatFailHtml();
+            // One automatic retry so a slow first open does not sit on Loading.
+            if(!window.__chatAutoRetry){
+              window.__chatAutoRetry=1;
+              try{loadChat({force:true})}catch(e2){}
+            }
+          }
         }catch(e){}
       }, 14000);
+    }
+    function syncDmShell(mode){
+      var panel=document.getElementById('panel-messages');
+      var inbox=document.getElementById('wa-inbox');
+      var chat=document.getElementById('chat-view');
+      var room=document.getElementById('global-chat-box');
+      if(panel){
+        if(mode==='thread') panel.classList.add('wa-thread-open');
+        else panel.classList.remove('wa-thread-open');
+      }
+      if(mode==='thread'){
+        if(inbox) inbox.style.display='none';
+        if(room){room.style.display='none';room.classList.remove('wa-room-open')}
+        if(chat){chat.style.display='flex';chat.classList.add('wa-chat-open')}
+      }else if(mode==='room'){
+        if(inbox) inbox.style.display='none';
+        if(chat){chat.style.display='none';chat.classList.remove('wa-chat-open')}
+        if(room){room.style.display='flex';room.classList.add('wa-room-open')}
+      }else{
+        if(chat){chat.style.display='none';chat.classList.remove('wa-chat-open')}
+        if(room){room.style.display='none';room.classList.remove('wa-room-open')}
+        if(inbox) inbox.style.display='block';
+      }
+    }
+    function closeDmThread(opts){
+      opts=opts||{};
+      chatWith=null;
+      window.__chatLoadWho=null;
+      window.__chatLoadTok=(Number(window.__chatLoadTok)||0)+1;
+      window.__chatAutoRetry=0;
+      try{clearChatWatchdog()}catch(e){}
+      try{stopDmRealtime()}catch(e){}
+      var box=document.getElementById('chat-msgs');
+      if(box){box.removeAttribute('data-who');box.innerHTML=''}
+      syncDmShell('inbox');
+      loadConversations();
+      window.__dmHist=0;
+    }
+    function filterDmInbox(){
+      var q=String((document.getElementById('wa-chat-search')||{}).value||'').trim().toLowerCase();
+      var rows=document.querySelectorAll('#conv-list .wa-row, #btn-open-ruined');
+      rows.forEach(function(row){
+        if(!q){row.style.display='';return}
+        var text=String(row.textContent||'').toLowerCase();
+        row.style.display=text.indexOf(q)>=0?'':'none';
+      });
     }
     async function openChat(user){
       user=user||viewingUser;
@@ -20689,7 +20805,7 @@ function pendingRouletteTasks(){
       if(!user){toast('No user selected');return}
       if(sameChatUser(user, currentUser.name)){toast('Cannot message yourself');return}
       if(String(user).indexOf('Anon_')===0){toast('Only registered users');return}
-      chatWith=String(user).replace(/^@/,'');msgPhoto=null;
+      chatWith=String(user).replace(/^@/,'');msgPhoto=null;window.__chatAutoRetry=0;
       markMessagesRead(chatWith);
       var pn=document.getElementById('msg-photo-name');if(pn)pn.textContent='';
       var box=document.getElementById('chat-msgs');
@@ -20706,22 +20822,31 @@ function pendingRouletteTasks(){
         }
       }
       var cw=document.getElementById('chat-with');
-      cw.innerHTML='';
-      var a=document.createElement('span');
-      a.textContent='@'+chatWith;
-      a.style.color='var(--orange)';
-      a.style.cursor='pointer';
-      a.className='post-user clickable';
-      a.onclick=function(e){e.stopPropagation();openUser(chatWith)};
-      cw.appendChild(a);
+      if(cw){
+        cw.innerHTML='';
+        var a=document.createElement('span');
+        a.textContent='@'+chatWith;
+        a.style.color='#fff';
+        a.style.cursor='pointer';
+        a.className='post-user clickable';
+        a.onclick=function(e){e.stopPropagation();openUser(chatWith)};
+        cw.appendChild(a);
+      }
+      var av=document.getElementById('chat-peer-av');
+      if(av){
+        av.innerHTML=avatarHtml(chatWith);
+        av.onclick=function(){openUser(chatWith)};
+      }
+      var hit=document.getElementById('chat-peer-hit');
+      if(hit) hit.onclick=function(){openUser(chatWith)};
+      try{prefetchAvatars([{user:chatWith}]).then(function(){paintAvatarsInDom()})}catch(e){}
       showPanel('messages');
       document.getElementById('msg-need-login').style.display='none';
       document.getElementById('msg-ui').style.display='block';
-      document.getElementById('conv-list').style.display='none';
-      document.getElementById('chat-view').style.display='block';
-      var gb=document.getElementById('global-chat-box');if(gb)gb.style.display='none';
-      var ob=document.getElementById('btn-open-ruined');if(ob)ob.style.display='none';
+      syncDmShell('thread');
       try{subscribeDmRealtime(chatWith)}catch(e){}
+      var input=document.getElementById('msg-text');
+      if(input) setTimeout(function(){try{input.focus()}catch(e){}}, 30);
       // Background history sync — do not clear painted bubbles.
       await loadChat({force:false, background:true});
     }
@@ -20750,58 +20875,87 @@ function pendingRouletteTasks(){
       document.getElementById('msg-need-login').style.display='none';
       document.getElementById('msg-ui').style.display='block';
       if(chatWith){
-        document.getElementById('chat-view').style.display='block';
-        document.getElementById('conv-list').style.display='none';
+        syncDmShell('thread');
         return;
       }
-      document.getElementById('chat-view').style.display='none';
-      document.getElementById('conv-list').style.display='block';
-      var ob=document.getElementById('btn-open-ruined');if(ob)ob.style.display='block';
-      try{
-        if(!box.innerHTML || box.querySelector('.empty')) box.innerHTML='<div class="empty">Loading…</div>';
-        var me=currentUser.name;
-        var map={};
-        // 1) Same-origin /api/dm inbox (case-insensitive, bounded).
-        try{
-          var ir=await fetchWithTimeout('/api/dm?me='+encodeURIComponent(me),{cache:'no-store'},6500);
-          var ij=await ir.json().catch(function(){return{}});
-          ((ij&&ij.conversations)||[]).forEach(function(c){
-            if(!c||!c.user||!c.last)return;
-            var row=c.last;
-            if(!row.from_user){
-              row={from_user:me,to_user:c.user,body:row.body,created_at:row.created_at};
-            }
-            map[String(c.user).toLowerCase()]=Object.assign({__other:c.user}, row);
-          });
-        }catch(e){}
-        // 2) Direct Supabase fallback with ilike (case-insensitive).
-        if(!Object.keys(map).length && sb){
-          var r1=await chatPromiseTimeout(sb.from('messages').select('*').ilike('from_user',me).order('created_at',{ascending:false}).limit(200),7000,{data:[],error:{message:'timeout'}});
-          var r2=await chatPromiseTimeout(sb.from('messages').select('*').ilike('to_user',me).order('created_at',{ascending:false}).limit(200),7000,{data:[],error:{message:'timeout'}});
-          var rows=(r1&&r1.data||[]).concat(r2&&r2.data||[]);
-          rows.sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at)});
-          rows.forEach(function(m){
-            var other=sameChatUser(m.from_user,me)?m.to_user:m.from_user;
-            var key=String(other||'').toLowerCase();
-            if(key && !map[key]) map[key]=Object.assign({__other:other}, m);
-          });
-        }
-        var keys=Object.keys(map);
+      var room=document.getElementById('global-chat-box');
+      if(room && room.classList.contains('wa-room-open')) return;
+      syncDmShell('inbox');
+      function paintInboxMap(map){
+        var keys=Object.keys(map||{});
+        keys.sort(function(a,b){
+          return new Date((map[b]&&map[b].created_at)||0)-new Date((map[a]&&map[a].created_at)||0);
+        });
         if(!keys.length){box.innerHTML='<div class="empty">No chats yet</div>';return}
         var readMap=getMsgReadMap();
+        var me=currentUser&&currentUser.name;
         box.innerHTML=keys.map(function(k){
           var m=map[k];
           var u=m.__other||(sameChatUser(m.from_user,me)?m.to_user:m.from_user);
           var preview=m.body?m.body:'';
+          if(sameChatUser(m.from_user,me) && preview) preview='You: '+preview;
           var ts=new Date(m.created_at).getTime();
-          var unread=!sameChatUser(m.from_user,me) && ts>(readMap[String(u)]||readMap.__all||0);
-          return '<div class="wa-row" data-user="'+esc(String(u))+'" onclick="window.openChat&&window.openChat(this.getAttribute(\'data-user\'))">'
+          var unread=!sameChatUser(m.from_user,me) && ts>(readMap[String(u)]||readMap[String(u).toLowerCase()]||readMap.__all||0);
+          return '<div class="wa-row'+(unread?' wa-unread':'')+'" data-user="'+esc(String(u))+'" onclick="window.openChat&&window.openChat(this.getAttribute(\'data-user\'))">'
             +'<div class="av">'+avatarHtml(u)+'</div>'
             +'<div style="min-width:0;flex:1"><div class="wa-name">@'+esc(u)+'</div><div class="wa-prev">'+esc(preview)+'</div></div>'
             +'<div class="wa-meta"><div class="wa-time">'+ago(ts)+'</div>'+(unread?'<div class="wa-dot"></div>':'')+'</div></div>';
         }).join('');
+        try{filterDmInbox()}catch(e){}
         try{prefetchAvatars(keys.map(function(k){var m=map[k];return {user:m.__other||m.from_user}})).then(function(){paintAvatarsInDom()})}catch(e){}
-      }catch(e){console.error(e);box.innerHTML='<div class="empty">Error loading messages<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="loadConversations()">Retry</button></div>'}
+      }
+      try{
+        var cachedInbox=window.__dmInboxCache;
+        if(cachedInbox && Object.keys(cachedInbox).length) paintInboxMap(cachedInbox);
+        else if(!box.innerHTML || box.querySelector('.empty')) box.innerHTML='<div class="empty">Loading…</div>';
+        var me=currentUser.name;
+        var map={};
+        function takeConv(user, row){
+          if(!user||!row)return;
+          var key=String(user).toLowerCase();
+          var prev=map[key];
+          if(prev && new Date(prev.created_at||0)>=new Date(row.created_at||0)) return;
+          map[key]=Object.assign({__other:user}, row);
+        }
+        // Race inbox sources so a slow /api/dm cannot leave the list on Loading.
+        var apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me),{cache:'no-store'},6500)
+          .then(function(r){return r.json().catch(function(){return{}})})
+          .catch(function(){return{}});
+        var sbP=Promise.resolve(null);
+        if(sb){
+          sbP=Promise.all([
+            chatPromiseTimeout(sb.from('messages').select('id,from_user,to_user,body,created_at').ilike('from_user',ilikeExactUser(me)).order('created_at',{ascending:false}).limit(200),7000,{data:[],error:{message:'timeout'}}),
+            chatPromiseTimeout(sb.from('messages').select('id,from_user,to_user,body,created_at').ilike('to_user',ilikeExactUser(me)).order('created_at',{ascending:false}).limit(200),7000,{data:[],error:{message:'timeout'}})
+          ]);
+        }
+        var apiJ=await apiP;
+        ((apiJ&&apiJ.conversations)||[]).forEach(function(c){
+          if(!c||!c.user||!c.last)return;
+          var row=c.last;
+          if(!row.from_user){
+            row={from_user:me,to_user:c.user,body:row.body,created_at:row.created_at};
+          }
+          takeConv(c.user, row);
+        });
+        if(Object.keys(map).length){
+          window.__dmInboxCache=map;
+          paintInboxMap(map);
+        }
+        var pair=await sbP;
+        if(pair){
+          var rows=((pair[0]&&pair[0].data)||[]).concat((pair[1]&&pair[1].data)||[]);
+          rows.forEach(function(m){
+            var other=sameChatUser(m.from_user,me)?m.to_user:m.from_user;
+            takeConv(other, m);
+          });
+        }
+        window.__dmInboxCache=map;
+        if(!Object.keys(map).length){
+          if(!(cachedInbox && Object.keys(cachedInbox).length)) box.innerHTML='<div class="empty">No chats yet</div>';
+          return;
+        }
+        paintInboxMap(map);
+      }catch(e){console.error(e);if(!box.querySelector('.wa-row')) box.innerHTML='<div class="empty">Error loading messages<br><button class="btn btn-secondary btn-sm" style="margin-top:12px" type="button" onclick="loadConversations()">Retry</button></div>'}
     }
     function dmThreadId(a,b){
       return '__dm_'+[String(a||'').replace(/^@/,''),String(b||'').replace(/^@/,'')].map(function(x){return x.toLowerCase()}).sort().join('__');
@@ -20867,13 +21021,16 @@ function pendingRouletteTasks(){
       var who=String(chatWith);
       // Soft / background refreshes reuse the open token so they never cancel the first paint.
       var tok;
+      // ++undefined is NaN, and NaN===NaN is false — that left first-open threads stuck on Loading.
       if(opts.force && !opts.background){
-        tok=++window.__chatLoadTok;
-        window.__chatLoadWho=who;
-      }else if(window.__chatLoadWho===who && window.__chatLoadTok){
+        window.__chatLoadTok=(Number(window.__chatLoadTok)||0)+1;
         tok=window.__chatLoadTok;
+        window.__chatLoadWho=who;
+      }else if(window.__chatLoadWho===who && Number(window.__chatLoadTok)){
+        tok=Number(window.__chatLoadTok);
       }else{
-        tok=++window.__chatLoadTok;
+        window.__chatLoadTok=(Number(window.__chatLoadTok)||0)+1;
+        tok=window.__chatLoadTok;
         window.__chatLoadWho=who;
       }
       var stillMine=function(){return tok===window.__chatLoadTok && String(chatWith)===who && box.getAttribute('data-who')===who};
@@ -20928,32 +21085,20 @@ function pendingRouletteTasks(){
           persistDmLocal(threadKey, rows);
           paintChatMsgs(box, rows, who);
           clearChatWatchdog();
+          window.__chatAutoRetry=0;
         }else if(allowEmpty){
           paintChatMsgs(box, rows, who, {allowEmpty:true});
         }
       }
       // Prefer same-origin /api/dm (case-insensitive both directions).
+      // Race it with direct Supabase so the first complete source paints immediately.
+      var apiP=Promise.resolve({});
+      var sbPairP=Promise.resolve(null);
       try{
         if(me){
-          var apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},12000)
+          apiP=fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},12000)
             .then(function(r){return r.json().catch(function(){return{}})})
             .catch(function(){return{}});
-          var apiJ=await chatPromiseTimeout(apiP, 12000, {});
-          if(!stillMine())return;
-          if(apiJ && Array.isArray(apiJ.messages)){
-            if(apiJ.messages.length){
-              assimilate(apiJ.messages);
-              remoteHit=true;
-              if(apiJ.legs && apiJ.legs.both) remoteBothLegs=true;
-              else if(apiJ.legs && (apiJ.legs.out===false || apiJ.legs.in===false)) remotePartial=true;
-              paintNow(false);
-            }else if(apiJ.ok && apiJ.legs && apiJ.legs.both){
-              remoteHit=true; // authoritative empty only when both SB legs succeeded
-              remoteBothLegs=true;
-            }else if(apiJ.ok){
-              remotePartial=true;
-            }
-          }
         }
       }catch(e){}
       // Direct Supabase — independent timeouts per direction so one slow leg cannot
@@ -20961,35 +21106,64 @@ function pendingRouletteTasks(){
       try{
         if(sb && me){
           var outP=chatPromiseTimeout(
-            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',me).ilike('to_user',who).order('created_at',{ascending:true}).limit(500),
+            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',ilikeExactUser(me)).ilike('to_user',ilikeExactUser(who)).order('created_at',{ascending:true}).limit(500),
             10000,
             {data:[],error:{message:'timeout'}}
           );
           var inP=chatPromiseTimeout(
-            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',who).ilike('to_user',me).order('created_at',{ascending:true}).limit(500),
+            sb.from('messages').select('id,from_user,to_user,body,image_url,created_at,read').ilike('from_user',ilikeExactUser(who)).ilike('to_user',ilikeExactUser(me)).order('created_at',{ascending:true}).limit(500),
             10000,
             {data:[],error:{message:'timeout'}}
           );
-          var pair=await Promise.all([outP, inP]);
-          if(!stillMine())return;
-          var d0=(pair&&pair[0]&&pair[0].data)||[];
-          var d1=(pair&&pair[1]&&pair[1].data)||[];
-          var e0=pair&&pair[0]&&pair[0].error;
-          var e1=pair&&pair[1]&&pair[1].error;
-          var legOutOk=!e0;
-          var legInOk=!e1;
-          if(d0.length||d1.length){
-            assimilate(d0);assimilate(d1);
-            remoteHit=true;
-            paintNow(false);
-          }
-          if(legOutOk && legInOk){
-            remoteBothLegs=true;
-            if(!d0.length && !d1.length) remoteHit=true;
-          }else{
-            remotePartial=true;
-          }
+          sbPairP=Promise.all([outP, inP]);
         }
+      }catch(e){}
+      function applyApi(apiJ){
+        if(!apiJ || !Array.isArray(apiJ.messages)) return;
+        if(apiJ.messages.length){
+          assimilate(apiJ.messages);
+          remoteHit=true;
+          if(apiJ.legs && apiJ.legs.both) remoteBothLegs=true;
+          else if(apiJ.legs && (apiJ.legs.out===false || apiJ.legs.in===false)) remotePartial=true;
+          paintNow(false);
+        }else if(apiJ.ok && apiJ.legs && apiJ.legs.both){
+          remoteHit=true; // authoritative empty only when both SB legs succeeded
+          remoteBothLegs=true;
+        }else if(apiJ.ok){
+          remotePartial=true;
+        }
+      }
+      function applySb(pair){
+        if(!pair) return;
+        var d0=(pair&&pair[0]&&pair[0].data)||[];
+        var d1=(pair&&pair[1]&&pair[1].data)||[];
+        var e0=pair&&pair[0]&&pair[0].error;
+        var e1=pair&&pair[1]&&pair[1].error;
+        var legOutOk=!e0;
+        var legInOk=!e1;
+        if(d0.length||d1.length){
+          assimilate(d0);assimilate(d1);
+          remoteHit=true;
+          paintNow(false);
+        }
+        if(legOutOk && legInOk){
+          remoteBothLegs=true;
+          if(!d0.length && !d1.length) remoteHit=true;
+        }else{
+          remotePartial=true;
+        }
+      }
+      try{
+        var apiWait=chatPromiseTimeout(apiP, 12000, {}).then(function(apiJ){
+          if(!stillMine()) return;
+          applyApi(apiJ);
+        });
+        var sbWait=Promise.resolve(sbPairP).then(function(pair){
+          if(!stillMine()) return;
+          applySb(pair);
+        });
+        await Promise.all([apiWait, sbWait]);
+        if(!stillMine())return;
       }catch(e){}
       if(!stillMine())return;
       // CF mirror as supplemental fill — not only when completely empty. Local own
@@ -21362,21 +21536,69 @@ function pendingRouletteTasks(){
       persistDmLocal(threadKey, rows);
       return rows;
     }
+    function maxDmId(threadKey){
+      var max=0;
+      getDmMemCache(threadKey).forEach(function(m){
+        var n=Number(m&&m.id);
+        if(n>max) max=n;
+      });
+      return max;
+    }
+    async function findLandedDm(who, body, sinceIso, minId){
+      var me=currentUser&&currentUser.name;
+      if(!me||!who||!body) return null;
+      try{
+        var r=await fetchWithTimeout('/api/dm?me='+encodeURIComponent(me)+'&with='+encodeURIComponent(who),{cache:'no-store'},8000);
+        var j=await r.json().catch(function(){return{}});
+        var rows=(j&&j.messages)||[];
+        var since=new Date(sinceIso||0).getTime()-2500;
+        var hit=null;
+        rows.forEach(function(m){
+          if(!m || !sameChatUser(m.from_user, me)) return;
+          if(String(m.body||'')!==String(body)) return;
+          var idn=Number(m.id)||0;
+          if(minId && idn && idn<=minId) return;
+          var ts=new Date(m.created_at||0).getTime()||0;
+          if(ts && since && ts<since) return;
+          if(!hit || idn>Number(hit.id||0)) hit=m;
+        });
+        return hit;
+      }catch(e){return null}
+    }
+    function queueDmPersist(job){
+      var prev=window.__dmPersistChain||Promise.resolve();
+      var next=prev.then(job, job);
+      window.__dmPersistChain=next.catch(function(){});
+      return next;
+    }
     async function persistDmSend(who, body, clientId){
       var ok=false;
       var saved=null;
+      var threadKey=dmThreadId(currentUser.name, who);
+      var minId=maxDmId(threadKey);
+      var since=new Date().toISOString();
       try{
         var pr=await fetchWithTimeout('/api/dm',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({action:'send',from:currentUser.name,to:who,body:body,client_id:clientId})
-        },8000);
+        },10000);
         var pj=await pr.json().catch(function(){return{}});
         if(pj&&pj.ok){
           ok=true;
           saved=pj.message||null;
         }
       }catch(e){}
+      if(!ok){
+        // The insert may have landed even if the response timed out. Confirm before inserting again.
+        try{
+          var landed=await findLandedDm(who, body, since, minId);
+          if(landed && landed.id){
+            ok=true;
+            saved=landed;
+          }
+        }catch(e){}
+      }
       if(!ok){
         try{
           if(sb){
@@ -21388,6 +21610,12 @@ function pendingRouletteTasks(){
             if(ins && !ins.error){
               ok=true;
               saved=Array.isArray(ins.data)?ins.data[0]:ins.data;
+            }else{
+              var landed2=await findLandedDm(who, body, since, minId);
+              if(landed2 && landed2.id){
+                ok=true;
+                saved=landed2;
+              }
             }
           }
         }catch(e){}
@@ -21407,7 +21635,7 @@ function pendingRouletteTasks(){
       rows=markDmClientStatus(threadKey, clientId, {pending:true, failed:false});
       var box=document.getElementById('chat-msgs');
       if(box && box.getAttribute('data-who')===who) paintChatMsgs(box, rows, who, {forceScroll:true});
-      var res=await persistDmSend(who, hit.body, clientId);
+      var res=await queueDmPersist(function(){return persistDmSend(who, hit.body, clientId)});
       if(res.ok){
         var confirmed=dmNormalizeRow(Object.assign({}, res.message||hit, {
           id:(res.message&&res.message.id)!=null?res.message.id:hit.id,
@@ -21435,8 +21663,12 @@ function pendingRouletteTasks(){
       if(!isRegistered()||!chatWith){toast('Login required');return}
       var input=document.getElementById('msg-text');
       var body=(input&&input.value||'').trim();
-      if(!body){toast('Text only');return}
-      if(chatBlocked(body)){toast('That message is not allowed');return;}
+      if(!body){return}
+      if(window.__dmSendTapAt && Date.now()-window.__dmSendTapAt<400 && window.__dmSendTapBody===body) return;
+      window.__dmSendTapAt=Date.now();
+      window.__dmSendTapBody=body;
+      if(input) input.value='';
+      if(chatBlocked(body)){toast('That message is not allowed');if(input) input.value=body;return;}
       var who=String(chatWith);
       var created=new Date().toISOString();
       var clientId=newDmClientId();
@@ -21456,8 +21688,7 @@ function pendingRouletteTasks(){
       if(box && box.getAttribute('data-who')===who){
         paintChatMsgs(box, rows, who, {forceScroll:true});
       }
-      if(input) input.value='';
-      var res=await persistDmSend(who, body, clientId);
+      var res=await queueDmPersist(function(){return persistDmSend(who, body, clientId)});
       if(res.ok){
         var confirmed=dmNormalizeRow(Object.assign({}, res.message||{}, {
           id:(res.message&&res.message.id)!=null?res.message.id:null,
@@ -23769,7 +24000,7 @@ function pendingRouletteTasks(){
       // Feed video catalog is deferred inside the feed/extended branch above — do not
       // fire a second fetchVideoPosts() here (was racing first-paint media).
       if(name==='doms'){try{if(!activeDomId)paintDomGrid()}catch(e){}}
-      if(name==='messages'){if(!chatWith){loadConversations();try{loadGlobalChat()}catch(e){};markMessagesRead(null)}else{markMessagesRead(chatWith)}updateMsgBadge();}
+      if(name==='messages'){if(!chatWith){loadConversations()}else{markMessagesRead(chatWith)}if(typeof updateMsgBadge==='function')updateMsgBadge();}
       if(keep){
         if(name!=='detail') restoreFeedScroll();
       }else{

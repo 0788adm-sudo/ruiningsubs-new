@@ -29,6 +29,13 @@ assert(app.includes('retryFailedDm') && app.includes('Could not send. Tap Retry.
 assert(app.includes("ilike('to_user',currentUser.name)"), 'badge/toast use case-insensitive to_user');
 assert(app.includes('ingestDmRow'), 'realtime inserts merge into cache immediately');
 assert(dmApi.includes('from_user=ilike.'), 'api/dm uses ilike filters');
+assert(dmApi.includes('function ilikeExact'), 'api/dm escapes ilike wildcards in usernames');
+assert(app.includes('function ilikeExactUser'), 'client escapes ilike wildcards in usernames');
+assert(app.includes('queueDmPersist') && app.includes('findLandedDm'), 'send verifies a landed row before inserting again');
+assert(app.includes('usedConfirm'), 'optimistic bubbles collapse onto confirmed twins');
+assert(app.includes('Promise.all([apiWait, sbWait])'), 'thread load races API and Supabase');
+assert(app.includes('(Number(window.__chatLoadTok)||0)+1'), 'chat load token never becomes NaN');
+assert(app.includes('id="wa-chat-search"') || fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').includes('id="wa-chat-search"'), 'chat list has search');
 assert(dmApi.includes('async function fetchThread'), 'api/dm thread loader');
 assert(dmApi.includes('async function sendMessage'), 'api/dm send');
 assert(dmApi.includes('dedupeMessages') && dmApi.includes('limit=500'), 'api/dm id-aware dedupe + higher history limit');

@@ -26,7 +26,11 @@ assert(app.includes('remoteBothLegs'), 'tracks bidirectional remote completion')
 assert(app.includes('Incomplete response — keep the fuller cached set'), 'refuses shrink overwrite');
 assert(app.includes('rows.concat(getDmMemCache(threadKey))'), 'paint merges mem cache before write');
 assert(app.includes('Independent timeouts per direction') || app.includes('independent timeouts per direction') || app.includes('outP=chatPromiseTimeout'), 'SB legs timed independently');
-assert(app.includes("ilike('from_user',me).ilike('to_user',who)") && app.includes("ilike('from_user',who).ilike('to_user',me)"), 'both SB directions still queried');
+assert(
+  (app.includes("ilike('from_user',me).ilike('to_user',who)") && app.includes("ilike('from_user',who).ilike('to_user',me)")) ||
+  (app.includes("ilike('from_user',ilikeExactUser(me)).ilike('to_user',ilikeExactUser(who))") && app.includes("ilike('from_user',ilikeExactUser(who)).ilike('to_user',ilikeExactUser(me))")),
+  'both SB directions still queried'
+);
 assert(app.includes('needCf=!remoteHit || remotePartial || !remoteBothLegs || threadLooksOneSided'), 'CF fill on partial/one-sided');
 assert(app.includes("fetchWithTimeout('/api/dm?me=") && app.includes('12000'), 'first-open /api/dm budget widened');
 assert(app.includes('14000'), 'chat watchdog matches longer sync budget');
