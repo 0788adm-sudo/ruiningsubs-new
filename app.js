@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612191630 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612191630';
+/* Ruinexpose app bundle build 202612200329 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200329';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -26743,11 +26743,18 @@ function pendingRouletteTasks(){
         var inVideos=wallFilter==='videos';
         if(openBtn) openBtn.style.display=inVideos?'none':'block';
         if(backBtn) backBtn.style.display=inVideos?'block':'none';
-        if(note) note.textContent=inVideos?'Showing video publications · Most Recent / Most Interaction apply':'Video publications only · same sorting as POSTS';
+        if(note) note.textContent=inVideos?'Showing video publications · Most Recent / Most Interaction apply':'Opens the Videos catalog · /videos';
       }
     }
     function openWallVideosView(){
-      try{setWallFilter('videos')}catch(e){wallFilter='videos';try{syncWallFilterChips()}catch(e2){}try{renderNormalFeed({force:true})}catch(e3){}}
+      // POSTS VIDEOS button opens the Videos catalog at /videos (not the Wall videos sub-view).
+      try{
+        if(typeof showPanel==='function'){
+          showPanel('videos');
+          return;
+        }
+      }catch(e){}
+      try{ location.assign('/videos'); }catch(e2){}
     }
     function closeWallVideosView(){
       try{setWallFilter('normal')}catch(e){wallFilter='normal';try{syncWallFilterChips()}catch(e2){}try{renderNormalFeed({force:true})}catch(e3){}}

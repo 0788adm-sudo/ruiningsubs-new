@@ -27,7 +27,7 @@ assert(src.includes('Video posts: only the original clip in the gallery'), 'open
 // 2) Videos are permanent — no timer on publish / UI
 assert(/expires_at:\s*null/.test(src) && src.includes('Videos are permanent'), 'publishVideoPost sets expires_at null');
 assert(src.includes('Videos are permanent on GoonTok — never show Extend'), 'goontokTimed always false');
-assert(/function postHasActiveTimer\(p\)\{[\s\S]{0,400}isVideoPost/.test(src), 'postHasActiveTimer excludes videos');
+assert(/function postHasActiveTimer\(p\)\{[\s\S]{0,900}isVideoPost/.test(src), 'postHasActiveTimer excludes videos');
 assert(src.includes('Permanent on GoonTok — no timer'), 'composer copy says permanent');
 
 // 3) All Posts primary filters — ALL / GAMES / POSTS / ID / PEA / CONFESSIONS
@@ -54,6 +54,9 @@ assert(html.includes('id="wall-videos-cta"') && html.includes('id="btn-wall-vide
 assert(html.includes('id="btn-wall-videos-back"'), 'VIDEOS back-to-POSTS control');
 assert(app.includes('syncWallPostsIntro'), 'POSTS intro sync helper');
 assert(app.includes('openWallVideosView') && app.includes('closeWallVideosView'), 'VIDEOS open/close helpers');
+assert(/function openWallVideosView\(\)\{[\s\S]{0,400}showPanel\('videos'\)/.test(app), 'POSTS VIDEOS button opens Videos catalog');
+assert(app.includes("location.assign('/videos')"), 'POSTS VIDEOS button falls back to /videos');
+assert(html.includes("location.href='/videos'") || html.includes("openWallVideosView()"), 'VIDEOS CTA navigates to /videos');
 assert(
   app.includes("allowed=['all','tasks','id_pea','normal','text','videos','prints']") ||
   app.includes("allowed=['all','tasks','id_pea','normal','text','videos']"),

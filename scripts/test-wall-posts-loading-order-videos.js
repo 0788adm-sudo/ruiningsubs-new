@@ -48,6 +48,8 @@ assert(html.indexOf('id="wall-videos-cta"') >= 0, 'VIDEOS CTA markup');
 assert(html.indexOf('id="btn-wall-videos"') >= 0 && html.indexOf('>VIDEOS<') >= 0, 'VIDEOS button text');
 assert(html.indexOf('id="btn-wall-videos-back"') >= 0, 'back to POSTS control');
 assert(app.indexOf('function openWallVideosView') >= 0 && app.indexOf('function closeWallVideosView') >= 0, 'open/close videos helpers');
+assert(/function openWallVideosView\(\)\{[\s\S]{0,400}showPanel\('videos'\)/.test(app), 'POSTS VIDEOS button opens Videos catalog at /videos');
+assert(html.indexOf("location.href='/videos'") >= 0, 'VIDEOS CTA HTML fallback is /videos');
 assert(app.indexOf("filter==='videos'") >= 0 || app.indexOf("filter==='videos'||filter==='video'") >= 0, 'videos filter matcher');
 assert(app.indexOf('isWallVideoPublication') >= 0, 'video publication matcher');
 assert(
