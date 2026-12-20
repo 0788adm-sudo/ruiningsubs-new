@@ -75,7 +75,7 @@ async function bootPage(browser, userName) {
   // Wait for app chunks / helpers
   for (var i = 0; i < 80; i++) {
     var ready = await page.evaluate(function () {
-      return !!(window.openChat && window.loadChat && window.sendMessage && typeof window.__RS_APP_BUILD === 'string');
+      return !!(window.__rsAppChunksReady && window.openChat && window.loadChat && window.sendMessage && typeof window.__RS_APP_BUILD === 'string');
     });
     if (ready) break;
     await new Promise(function (r) {

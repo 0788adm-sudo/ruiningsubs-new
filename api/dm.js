@@ -41,6 +41,15 @@ function sameUser(a, b) {
   return cleanUser(a).toLowerCase() === cleanUser(b).toLowerCase();
 }
 
+// PostgREST ilike treats _ and % as wildcards. Usernames often contain _.
+function ilikeExact(u) {
+  return cleanUser(u)
+    .replace(/\\/g, '\\\\')
+    .replace(/%/g, '\\%')
+    .replace(/_/g, '\\_')
+    .replace(/\*/g, '\\*');
+}
+
 function readBody(req) {
   return new Promise(function (resolve, reject) {
     var chunks = [];
@@ -206,16 +215,16 @@ async function fetchThread(me, other) {
   var q1 =
     '/rest/v1/messages?select=id,from_user,to_user,body,image_url,created_at,read' +
     '&from_user=ilike.' +
-    encodeURIComponent(me) +
+    encodeURIComponent(ilikeExact(me)) +
     '&to_user=ilike.' +
-    encodeURIComponent(other) +
+    encodeURIComponent(ilikeExact(other)) +
     '&order=created_at.asc&limit=500';
   var q2 =
     '/rest/v1/messages?select=id,from_user,to_user,body,image_url,created_at,read' +
     '&from_user=ilike.' +
-    encodeURIComponent(other) +
+    encodeURIComponent(ilikeExact(other)) +
     '&to_user=ilike.' +
-    encodeURIComponent(me) +
+    encodeURIComponent(ilikeExact(me)) +
     '&order=created_at.asc&limit=500';
 
   // Independent legs — never collapse both directions when one is slow/fails.
@@ -263,12 +272,12 @@ async function fetchInbox(me) {
   var q1 =
     '/rest/v1/messages?select=id,from_user,to_user,body,created_at' +
     '&from_user=ilike.' +
-    encodeURIComponent(me) +
+    encodeURIComponent(ilikeExact(me)) +
     '&order=created_at.desc&limit=200';
   var q2 =
     '/rest/v1/messages?select=id,from_user,to_user,body,created_at' +
     '&to_user=ilike.' +
-    encodeURIComponent(me) +
+    encodeURIComponent(ilikeExact(me)) +
     '&order=created_at.desc&limit=200';
   var pair = await Promise.all([sbFetch(q1, {}, 8000), sbFetch(q2, {}, 8000)]);
   var rows = []
