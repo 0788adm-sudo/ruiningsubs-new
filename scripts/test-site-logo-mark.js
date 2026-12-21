@@ -25,7 +25,7 @@ ok(html.indexOf("fill='%23AE05F8'") < 0 && html.indexOf('logo-mark.svg') < 0, 'o
 ok(html.indexOf('rel="canonical" href="https://www.ruinexpose.com/"') >= 0, 'homepage canonical stays on the live www host');
 ok(/btn-home-logo[\s\S]*site-mark/.test(html), 'header logo includes site-mark');
 ok(/age-gate[\s\S]*site-mark/.test(html) || html.indexOf('id="age-gate"') >= 0 && html.indexOf('site-mark') >= 0, 'age-gate includes mark');
-ok(man.indexOf('icon-512.png') >= 0 && man.indexOf('#A000FF') >= 0, 'manifest uses new icon + purple theme');
+ok(man.indexOf('icon-512.png') >= 0 && man.indexOf('#000000') >= 0, 'manifest uses new icon + black board theme');
 ok(html.indexOf('icon-512.png') >= 0, 'og/twitter prefer icon-512');
 var robots = fs.readFileSync(path.join(root, 'robots.txt'), 'utf8');
 ok(robots.indexOf('Disallow: /favicon') < 0 && robots.indexOf('Disallow: /icon.svg') < 0, 'robots.txt does not block favicon files');

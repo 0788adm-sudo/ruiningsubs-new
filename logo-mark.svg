@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ruinexpose">
   <rect width="512" height="512" fill="#000"/>
-  <circle cx="256" cy="256" r="198" fill="none" stroke="#AE05F8" stroke-width="28"/>
+  <circle cx="256" cy="256" r="198" fill="none" stroke="#3a3a3a" stroke-width="28"/>
   <text x="256" y="318" text-anchor="middle" font-family="Arial Black, Impact, Helvetica, Arial, sans-serif" font-size="260" font-weight="900" fill="#fff">R</text>
 </svg>
