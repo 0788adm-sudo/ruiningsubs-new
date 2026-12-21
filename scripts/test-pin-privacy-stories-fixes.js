@@ -58,12 +58,12 @@ assert(app.indexOf('dx-privacy-compact') >= 0, 'compact privacy under publicatio
 assert(html.indexOf('Read our Privacy Policy') >= 0 || app.indexOf('Read our Privacy Policy') >= 0, 'compact privacy CTA copy');
 assert(html.indexOf('id="legal-end"') >= 0, 'full privacy policy retained');
 
-// —— 3. Story rings (Instagram-style purple) ——
+// —— 3. Story rings (flat board) ——
 assert(/\.ws-ring\{[\s\S]*?aspect-ratio:1\/1/.test(html) || html.indexOf('aspect-ratio:1/1') >= 0, '1:1 circular story ring');
-assert(html.indexOf('#dd2a7b') >= 0 && html.indexOf('#8134af') >= 0, 'purple Instagram-style story ring');
+assert(/\.ws-ring\{[\s\S]*?background:#ff6a00/.test(html), 'flat orange story ring');
 assert(/width:64px;height:64px/.test(html) || /width:58px;height:58px/.test(html), 'proportional story ring size');
 assert(html.indexOf('ws-ring-inner') >= 0, 'inner circle crop for avatars');
-assert(html.indexOf('ws-glow-pulse') >= 0 || html.indexOf('rgba(129,52,175') >= 0, 'subtle purple glow on active stories');
+assert(/\.ws-ring:not\(\.seen\):not\(\.add\)\{animation:none\}/.test(html), 'active stories do not pulse');
 
 // —— 4. Story avatars (profile pic or initial — not per-story thumbs) ——
 assert(app.indexOf('function storyThumbSrc') >= 0, 'storyThumbSrc');

@@ -65,9 +65,9 @@ assert(app.includes('isConfessionChallenge'), 'confession detector');
 
 // —— PRINT · PUBLIC EXPOSURE redesign ——
 assert(html.includes('id="btn-banner-print"') && html.includes('PRINT · PUBLIC EXPOSURE'), 'PRINT wording + id retained');
-assert(/#btn-banner-print\{[\s\S]*?border:\s*2px\s+solid\s+#ef4444/i.test(html), 'permanent red outline');
-assert(/#btn-banner-print\{[\s\S]*?box-shadow:[\s\S]*?rgba\(239,\s*68,\s*68/i.test(html), 'red glow');
-assert(/#btn-banner-print:hover[\s\S]*?transform:\s*scale/i.test(html), 'hover/tap animation');
+assert(/id="rs-board-black"[\s\S]*#btn-banner-print[\s\S]*border:1px solid #2a2a2a/i.test(html), 'print chip stays a flat board border');
+assert(/id="rs-board-black"[\s\S]*#btn-banner-print[\s\S]*box-shadow:none/i.test(html), 'print chip has no glow');
+assert(/id="rs-board-black"[\s\S]*#btn-banner-print[\s\S]*animation:none/i.test(html), 'print chip does not pulse');
 
 // Paper surface styles
 assert(html.includes('.rs-confession-paper') && html.includes('.rs-confession-publish'), 'paper UI styles present');

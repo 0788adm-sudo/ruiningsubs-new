@@ -88,7 +88,8 @@ assert(iSearch < iFeatured && iFeatured < iFilters && iFilters < iSort && iSort 
 assert(html.indexOf('id="feed-float-switch"') >= 0, 'floating feed switch present');
 assert(html.indexOf('feed-float-switch') >= 0 && html.indexOf('data-feed-tab="extended"') >= 0 && html.indexOf('data-feed-tab="all"') >= 0, 'both feed tabs on floating switch');
 assert((html.match(/id="feed-float-switch"/g) || []).length === 1, 'exactly one floating feed switch');
-assert(/linear-gradient\(90deg,#7c3aed,#ff6a00\)/.test(html), 'feed tab active gradient retained');
+assert(/\.feed-float-switch button\.active\{[^}]*background:#ff6a00/.test(html), 'feed tab active is flat orange');
+assert(html.indexOf('id="rs-board-black"') >= 0, 'black board stylesheet present');
 assert(html.indexOf('btn-explore-games') >= 0 && (html.indexOf('Triki · Dados · Ruin Roulette') >= 0 || html.indexOf('Roulette · Dice · Triki') >= 0 || html.indexOf('Ruin Roulette · Exposure Dice · Triki') >= 0), 'Games live in Explore PLAY');
 
 // —— 7) Extended vs All Posts independence retained ——
