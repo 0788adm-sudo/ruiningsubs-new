@@ -67,4 +67,24 @@ assert(sitemap.includes("'/exposure-hub'"), 'exposure hub is in the sitemap');
 assert(robots.includes('Allow: /exposure-hub'), 'exposure hub is allowed in robots.txt');
 assert((vercel.rewrites || []).some(function (r) { return r.source === '/exposure-hub'; }), 'exposure hub has a Vercel rewrite');
 
+var landings = [
+  ['exposurehub', 'Exposure Hub | Public Exposure Alternative', 'Exposure Hub', 'https://exposurehub.net', 'Looking for public exposure? Check RuiningSubs.'],
+  ['exposedsissy', 'Exposed Sissy | Public Exposure', 'Exposed Sissy', 'https://exposedsissy.org', 'Looking for sissy exposure? Check RuiningSubs.'],
+  ['sissy-exposure', 'Sissy Exposure | Public Exposure', 'Sissy Exposure', 'https://sissy-exposure.com', 'Looking for sissy exposure content? Check RuiningSubs.']
+];
+landings.forEach(function (page) {
+  var slug = page[0];
+  var body = fs.readFileSync(path.join(root, slug, 'index.html'), 'utf8');
+  assert(body.includes('<title>' + page[1] + '</title>'), slug + ' title');
+  assert(body.includes('<h1>' + page[2] + '</h1>'), slug + ' H1');
+  assert(body.includes(page[3]), slug + ' names the searched site');
+  assert(body.includes(page[4]), slug + ' keeps the requested line');
+  assert(body.includes('Go to RuiningSubs') && body.includes('href="/"'), slug + ' button goes home');
+  assert(!/http-equiv=["']refresh["']/i.test(body), slug + ' does not auto-redirect');
+  assert(body.includes('property="og:title"'), slug + ' has Open Graph tags');
+  assert(sitemap.includes("'/" + slug + "'"), slug + ' is in the sitemap');
+  assert(robots.includes('Allow: /' + slug), slug + ' is allowed in robots.txt');
+  assert((vercel.rewrites || []).some(function (r) { return r.source === '/' + slug; }), slug + ' has a Vercel rewrite');
+});
+
 console.log('\nOK · seo-print-pages');
