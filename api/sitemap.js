@@ -68,7 +68,8 @@ const STATIC_PAGES = [
   { path: '/exposure-hub', changefreq: 'weekly', priority: '0.7' },
   { path: '/exposurehub', changefreq: 'weekly', priority: '0.7' },
   { path: '/exposedsissy', changefreq: 'weekly', priority: '0.7' },
-  { path: '/sissy-exposure', changefreq: 'weekly', priority: '0.7' }
+  { path: '/sissy-exposure', changefreq: 'weekly', priority: '0.7' },
+  { path: '/exxxposed', changefreq: 'weekly', priority: '0.7' }
 ];
 
 function xmlEsc(s) {
