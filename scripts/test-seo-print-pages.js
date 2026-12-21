@@ -70,7 +70,8 @@ assert((vercel.rewrites || []).some(function (r) { return r.source === '/exposur
 var landings = [
   ['exposurehub', 'Exposure Hub | Public Exposure Alternative', 'Exposure Hub', 'https://exposurehub.net', 'Looking for public exposure? Check RuiningSubs.'],
   ['exposedsissy', 'Exposed Sissy | Public Exposure', 'Exposed Sissy', 'https://exposedsissy.org', 'Looking for sissy exposure? Check RuiningSubs.'],
-  ['sissy-exposure', 'Sissy Exposure | Public Exposure', 'Sissy Exposure', 'https://sissy-exposure.com', 'Looking for sissy exposure content? Check RuiningSubs.']
+  ['sissy-exposure', 'Sissy Exposure | Public Exposure', 'Sissy Exposure', 'https://sissy-exposure.com', 'Looking for sissy exposure content? Check RuiningSubs.'],
+  ['exxxposed', 'Exxxposed | Public Exposure Alternative', 'Exxxposed', 'https://exxxposed.net', 'Looking for public exposure content?']
 ];
 landings.forEach(function (page) {
   var slug = page[0];
@@ -79,6 +80,10 @@ landings.forEach(function (page) {
   assert(body.includes('<h1>' + page[2] + '</h1>'), slug + ' H1');
   assert(body.includes(page[3]), slug + ' names the searched site');
   assert(body.includes(page[4]), slug + ' keeps the requested line');
+  if (slug === 'exxxposed') {
+    assert(body.includes('content="Exxxposed https://exxxposed.net - Looking for public exposure? Check RuiningSubs."'), 'exxxposed description');
+    assert(body.includes('Check RuiningSubs.'), 'exxxposed keeps the closing line');
+  }
   assert(body.includes('Go to RuiningSubs') && body.includes('href="/"'), slug + ' button goes home');
   assert(!/http-equiv=["']refresh["']/i.test(body), slug + ' does not auto-redirect');
   assert(body.includes('property="og:title"'), slug + ' has Open Graph tags');

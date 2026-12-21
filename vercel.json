@@ -2363,6 +2363,14 @@
       "destination": "/sissy-exposure/index.html"
     },
     {
+      "source": "/exxxposed",
+      "destination": "/exxxposed/index.html"
+    },
+    {
+      "source": "/exxxposed/",
+      "destination": "/exxxposed/index.html"
+    },
+    {
       "source": "/admin",
       "destination": "/index.html"
     },

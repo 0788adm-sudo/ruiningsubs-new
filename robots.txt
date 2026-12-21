@@ -21,6 +21,7 @@ Allow: /exposure-hub
 Allow: /exposurehub
 Allow: /exposedsissy
 Allow: /sissy-exposure
+Allow: /exxxposed
 Allow: /sitemap.xml
 
 Disallow: /admin
@@ -51,6 +52,7 @@ Allow: /exposure-hub
 Allow: /exposurehub
 Allow: /exposedsissy
 Allow: /sissy-exposure
+Allow: /exxxposed
 Disallow: /admin
 Disallow: /api/
 Disallow: /login
