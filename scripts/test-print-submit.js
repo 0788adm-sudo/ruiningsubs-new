@@ -115,6 +115,25 @@ async function call(body, headers) {
       package: 'premium',
       publish_public: 'yes'
     });
+    const womenCode = 'PR-W' + Date.now().toString(36).toUpperCase().slice(-6);
+    const women = await call({
+      order_code: womenCode,
+      user: 'tester_women',
+      name: 'TEST-AUDIT Women',
+      socials: '@test_audit_do_not_process',
+      photos: ['https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg'],
+      payment_method: 'throne',
+      payment_proof: 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev/1791024065581-490a1b89-ba24-47b5-bace-cd470489d119.jpg',
+      package: 'women',
+      exposed_by: 'women',
+      publish_public: 'yes'
+    });
+    log(
+      'TEST women package is $80 pending verification',
+      women.status === 200 && women.json.ok === true && women.json.package === 'women' && Number(women.json.package_price) === 80 && women.json.amount === '$80',
+      JSON.stringify({ pack: women.json.package, price: women.json.package_price, amount: women.json.amount, status: women.json.payment_status })
+    );
+
     log(
       'TEST throne proof accepted as pending verification',
       r.status === 200 && r.json.ok === true && r.json.payment_status === 'pending_payment_verification' && r.json.paid_via === 'throne_proof' && r.json.package === 'premium' && Number(r.json.package_price) === 50 && r.json.amount === '$50',
