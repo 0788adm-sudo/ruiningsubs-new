@@ -2,7 +2,8 @@
 'use strict';
 var fs = require('fs');
 var path = require('path');
-var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+var root = path.join(__dirname, '..');
+var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 function assert(c, m) {
   if (!c) {
     console.error('FAIL · ' + m);
@@ -25,6 +26,10 @@ assert(html.includes("id=\"tg-dont\""), 'Don’t show this again checkbox');
 assert(html.includes('id="tg-dismiss"'), 'Maybe later button');
 assert(html.includes('id="tg-close-x"'), 'close X control');
 assert(html.includes('id="tg-join"'), 'Join Telegram CTA kept');
+assert(html.includes('6*60*60*1000'), 'channel invite returns after 6 hours');
+assert(!html.includes("softDismissTelegram('auto-8s')"), 'channel invite does not auto-close after 8 seconds');
+assert(!html.includes("softDismissTelegram('nav')"), 'section changes do not close the channel invite');
+assert(html.includes('function scheduleTelegramRetry'), 'channel invite schedules the 6 hour return');
 // Must not only persist when checkbox is checked
 assert(!/if\(dont&&dont\.checked\)try\{localStorage\.setItem\('rs_tg_hide_v2','1'\)\}catch\(e\)\{\}\s*modal\.classList\.remove\('show'\)/.test(html), 'legacy close-only-if-checked path removed');
 
