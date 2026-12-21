@@ -71,7 +71,8 @@ var apiMap = {
   '/api/randomcam': '../api/randomcam.js',
   '/api/access-health': '../api/access-health.js',
   // Hobby plan ≤12 functions: /api/media is rewritten onto videos.js
-  '/api/media': '../api/videos.js'
+  '/api/media': '../api/videos.js',
+  '/api/watermark-photo': '../api/publish-audit.js'
 };
 
 var server = http.createServer(async function (req, res) {
@@ -82,8 +83,20 @@ var server = http.createServer(async function (req, res) {
   if (apiMap[p]) {
     try {
       var handler = require(path.join(__dirname, apiMap[p]));
-      var body = req.method === 'POST' || req.method === 'PUT' ? await readJson(req) : {};
+      var body = {};
+      if (p === '/api/watermark-photo') {
+        body = await new Promise(function (resolve, reject) {
+          var chunks = [];
+          req.on('data', function (c) { chunks.push(c); });
+          req.on('end', function () { resolve(Buffer.concat(chunks)); });
+          req.on('error', reject);
+        });
+        parsed.query.action = 'watermark';
+      } else if (req.method === 'POST' || req.method === 'PUT') {
+        body = await readJson(req);
+      }
       var vReq = asVercelReq(req, body, parsed.query);
+      if (p === '/api/watermark-photo') vReq.url = '/api/watermark-photo' + (parsed.search || '');
       var vRes = asVercelRes(res);
       await handler(vReq, vRes);
     } catch (e) {

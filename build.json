@@ -1,6 +1,6 @@
 {
-  "build": "202612210350",
+  "build": "202612210352",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Replace Ruin Roulette with the 100-task wheel"
+  "note": "Stamp published photos with the Ruinexpose watermark"
 }

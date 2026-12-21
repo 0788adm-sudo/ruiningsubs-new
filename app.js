@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210350 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210350';
+/* Ruinexpose app bundle build 202612210352 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210352';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2060,8 +2060,45 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210350';
         free_deletion_enabled: !!(p.free_deletion_enabled===true || p.free_deletion_enabled===1 || p.free_deletion_enabled==='true')
       };
     }
+    function isWatermarkableImage(file){
+      if(!file)return false;
+      var type=String(file.type||'');
+      var name=String(file.name||'');
+      if(/^video\//i.test(type) || /\.(mp4|webm|mov|m4v)$/i.test(name)) return false;
+      if(/^(avatar|cover)\.[a-z0-9]+$/i.test(name)) return false;
+      if(/^image\//i.test(type)) return true;
+      if(/\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(name)) return true;
+      return false;
+    }
+    async function watermarkPublishedPhoto(file){
+      if(!isWatermarkableImage(file)) return file;
+      var uname='';
+      try{uname=String((currentUser&&currentUser.name)||'').replace(/^@/,'').trim()}catch(e){}
+      var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+      var timer=ctrl?setTimeout(function(){try{ctrl.abort()}catch(eA){}},15000):null;
+      try{
+        var r=await fetch('/api/watermark-photo?u='+encodeURIComponent(uname),{
+          method:'POST',
+          headers:{
+            'Content-Type':(/^image\//i.test(file.type||'')?file.type:'image/jpeg'),
+            'X-Username':encodeURIComponent(uname)
+          },
+          body:file,
+          cache:'no-store',
+          signal:ctrl?ctrl.signal:undefined
+        });
+        if(!r.ok) throw new Error('Watermark failed');
+        var blob=await r.blob();
+        if(!blob||blob.size<32) throw new Error('Watermark failed');
+        var outName=String(file.name||'photo').replace(/\.\w+$/,'')+'.jpg';
+        return new File([blob], outName, {type:'image/jpeg'});
+      }finally{
+        if(timer) clearTimeout(timer);
+      }
+    }
     async function uploadCfFile(file){
       if(!file)return null;
+      if(isWatermarkableImage(file)) file=await watermarkPublishedPhoto(file);
       var fname=file.name||'file';
       var ctype=file.type||'application/octet-stream';
       if(/^video\//i.test(ctype) && !/\.(mp4|webm|mov|m4v)$/i.test(fname)){
@@ -8350,6 +8387,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210350';
         if(cfUrl) return cfUrl;
       }catch(e){}
       if(!sb) return '';
+      try{
+        if(typeof watermarkPublishedPhoto==='function'){
+          blob=await watermarkPublishedPhoto(new File([blob],'pe'+i+'.jpg',{type:blob.type||'image/jpeg'}));
+        }
+      }catch(eWm){return ''}
       var stamp=Date.now()+'_'+(i||0)+'_'+Math.floor(Math.random()*99999);
       var paths=['pe_print_'+stamp+'.jpg','feed/pe_print_'+stamp+'.jpg','print/pe_'+stamp+'.jpg'];
       var buckets=['posts','videos'];
@@ -8685,7 +8727,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210350';
       if(!sb){toast('No connection to Storage');return null}
       var name=(file.name||'file').toLowerCase();
       var isVid=/video|mp4|mov|quicktime|webm/i.test((file.type||'')+' '+name);
+      if(!isVid && typeof watermarkPublishedPhoto==='function'){
+        try{file=await watermarkPublishedPhoto(file)}catch(eWm){toast('Could not watermark photo');return null}
+      }
       var ext=(name.split('.').pop()||'').replace(/[^a-z0-9]/g,'') || (isVid?'mp4':'jpg');
+      if(!isVid) ext='jpg';
       if(ext==='qt') ext='mov';
       var path='pe_'+Date.now()+'_'+i+'_'+Math.floor(Math.random()*9999)+'.'+ext;
       var ctypes=[file.type, isVid?'video/mp4':'image/jpeg','application/octet-stream',''];
@@ -19128,8 +19174,13 @@ function pendingRouletteTasks(){
         try{blob=await(await fetch(dataUrl)).blob()}catch(e){}
       }
       if(!blob){toast('Pick a photo');return null}
+      try{
+        if(typeof watermarkPublishedPhoto==='function'){
+          blob=await watermarkPublishedPhoto(blob instanceof File?blob:new File([blob],'task.jpg',{type:blob.type||'image/jpeg'}));
+        }
+      }catch(eWm){toast('Could not watermark photo');return null}
       var path='feed/task_'+Date.now()+'_'+Math.floor(Math.random()*99999)+'.jpg';
-      var up=await sb.storage.from('posts').upload(path, blob, {contentType:blob.type||'image/jpeg', upsert:true});
+      var up=await sb.storage.from('posts').upload(path, blob, {contentType:'image/jpeg', upsert:true});
       if(up && up.error){
         console.warn(up.error);
         toast('Photo upload failed: '+(up.error.message||'storage'));
@@ -19297,8 +19348,13 @@ function pendingRouletteTasks(){
       if(image_url&&sb&&String(image_url).indexOf('data:')===0){
         try{
           var blob=await(await fetch(image_url)).blob();
+          try{
+            if(typeof watermarkPublishedPhoto==='function'){
+              blob=await watermarkPublishedPhoto(new File([blob],'task-req.jpg',{type:blob.type||'image/jpeg'}));
+            }
+          }catch(eWm){toast('Could not watermark photo');window.__taskPublishing=false;return}
           var path='tasks/'+Date.now()+'_req.jpg';
-          var up=await sb.storage.from('posts').upload(path,blob,{contentType:blob.type||'image/jpeg',upsert:false});
+          var up=await sb.storage.from('posts').upload(path,blob,{contentType:'image/jpeg',upsert:false});
           if(!up.error){var pub=sb.storage.from('posts').getPublicUrl(path);image_url=pub.data.publicUrl}
         }catch(e){console.warn(e)}
       }
@@ -19343,6 +19399,12 @@ function pendingRouletteTasks(){
         if(sb&&taskRespData.dataUrl&&taskRespData.dataUrl.indexOf('data:')===0){
           try{
             var blob=await(await fetch(taskRespData.dataUrl)).blob();
+            if(String(taskRespData.type||'').indexOf('image/')===0 && typeof watermarkPublishedPhoto==='function'){
+              try{
+                blob=await watermarkPublishedPhoto(new File([blob],'task-resp.jpg',{type:taskRespData.type||'image/jpeg'}));
+                taskRespData.type='image/jpeg';
+              }catch(eWm){window.__taskRespPublishing=false;toast('Could not watermark photo');return}
+            }
             var path='task-resp/'+Date.now()+'_'+(taskRespData.name||'file').replace(/[^a-z0-9.]/gi,'_');
             var up=await sb.storage.from('posts').upload(path,blob,{contentType:taskRespData.type,upsert:false});
             if(!up.error){
@@ -19393,6 +19455,9 @@ function pendingRouletteTasks(){
       var file=document.getElementById('admin-task-img').files[0];
       if(file&&sb){
         try{
+          if(typeof watermarkPublishedPhoto==='function' && /^image\//i.test(file.type||'')){
+            try{file=await watermarkPublishedPhoto(file)}catch(eWm){toast('Could not watermark photo');return}
+          }
           var path='tasks/'+Date.now()+'_'+file.name.replace(/[^a-z0-9.]/gi,'_');
           var up=await sb.storage.from('posts').upload(path,file,{upsert:false});
           if(!up.error){var pub=sb.storage.from('posts').getPublicUrl(path);image_url=pub.data.publicUrl}
@@ -22711,7 +22776,6 @@ function pendingRouletteTasks(){
     }
     window.capturePosterFromVideoEl=capturePosterFromVideoEl;
     window.cacheVideoPosterUrl=cacheVideoPosterUrl;
-    window.scheduleVideoPosterFill=scheduleVideoPosterFill;
     window.__gtPosterJobs=window.__gtPosterJobs||{};
     function scheduleVideoPosterFill(src, applyFn){
       // Cache-only. Never spin up a secondary <video>/full download just for posters.
@@ -22721,6 +22785,7 @@ function pendingRouletteTasks(){
       var cached=videoPosterOf(null, src);
       if(cached){try{if(applyFn)applyFn(cached)}catch(e){}return}
     }
+    window.scheduleVideoPosterFill=scheduleVideoPosterFill;
     function applyPosterToGtSlide(slide, poster){
       if(!slide||!poster)return;
       try{
@@ -23939,11 +24004,19 @@ function pendingRouletteTasks(){
             var thumbFile=new File([shot],'thumb_'+Date.now()+'.jpg',{type:'image/jpeg'});
             try{posterUrl=await uploadCfFile(thumbFile)}catch(e){}
             if(!posterUrl && sb){
-              var ppath='pe_'+Date.now()+'_thumb.jpg';
-              var upP=await sb.storage.from('posts').upload(ppath,shot,{contentType:'image/jpeg',upsert:true});
-              if(upP&&!upP.error){
-                var pubP=sb.storage.from('posts').getPublicUrl(ppath);
-                posterUrl=pubP&&pubP.data&&pubP.data.publicUrl||'';
+              try{
+                if(typeof watermarkPublishedPhoto==='function'){
+                  shot=await watermarkPublishedPhoto(shot instanceof File?shot:new File([shot],'thumb.jpg',{type:'image/jpeg'}));
+                }
+              }catch(eWm){shot=null}
+              if(!shot){posterUrl='';}
+              else {
+                var ppath='pe_'+Date.now()+'_thumb.jpg';
+                var upP=await sb.storage.from('posts').upload(ppath,shot,{contentType:'image/jpeg',upsert:true});
+                if(upP&&!upP.error){
+                  var pubP=sb.storage.from('posts').getPublicUrl(ppath);
+                  posterUrl=pubP&&pubP.data&&pubP.data.publicUrl||'';
+                }
               }
             }
           }
