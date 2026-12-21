@@ -45,8 +45,9 @@ assert(
 );
 
 // Roulette confessions still intact.
-assert(app.includes("title:'Confession 31'"), 'roulette confession 31 retained');
-assert(app.includes("title:'Confession 40'"), 'roulette confession 40 retained');
+assert(app.includes("title:'Confess your dirtiest adult diaper fantasy'"), 'roulette confession slot 11 retained');
+assert(app.includes("title:'Confess your ultimate humiliation fantasy'"), 'roulette confession slot 25 retained');
 assert(app.includes("loss_task:'confess_something'") && app.includes('questionText:'), 'roulette confession mapping retained');
+assert(app.includes('openRouletteWallConfessionPanel'), 'roulette confessions open the Wall Confessions panel');
 
 console.log('\nOK · triki-confession-tasks');

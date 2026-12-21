@@ -236,7 +236,7 @@ function auditSanitizeDicePendingTasks(tasks) {
 
 /** Server-authoritative weighted roulette index. Prize indices get elevated weight. */
 function pickWeightedRouletteIdx(optionCount, prizeIndices) {
-  optionCount = Math.max(2, Math.min(60, Math.floor(Number(optionCount) || 30)));
+  optionCount = Math.max(2, Math.min(120, Math.floor(Number(optionCount) || 30)));
   var prizes = [];
   var seen = {};
   (Array.isArray(prizeIndices) ? prizeIndices : []).forEach(function (raw) {
@@ -3274,7 +3274,12 @@ module.exports = async function handler(req, res) {
 
   var lockKey = user + '|' + game + '|' + playId;
   if (locks.get(lockKey)) return json(res, 409, { ok: false, error: 'in_progress' });
-  if (recent.get(lockKey) && Date.now() - recent.get(lockKey).at < 8 * 60 * 1000) {
+  var isRewardClaimAction = (
+    action === 'claim_coins' || action === 'coins_reward' || action === 'claim_coin_prize' ||
+    action === 'claim_verification' || action === 'verification_reward' ||
+    action === 'claim_pin' || action === 'pin_reward' || action === 'claim_pin_new'
+  );
+  if (!isRewardClaimAction && recent.get(lockKey) && Date.now() - recent.get(lockKey).at < 8 * 60 * 1000) {
     return json(res, 200, Object.assign({ ok: true, reused: true }, recent.get(lockKey).body || {}));
   }
   locks.set(lockKey, Date.now());
@@ -3620,6 +3625,83 @@ module.exports = async function handler(req, res) {
       return json(res, 200, outCoins);
     }
 
+    // —— Verification prize claim (Roulette; registered only; idempotent by play_id) ——
+    if (game === 'roulette' && (action === 'claim_verification' || action === 'verification_reward')) {
+      if (player.anon) {
+        return json(res, 403, { ok: false, error: 'anon_no_rewards', message: 'Anonymous players cannot receive verification' });
+      }
+      if (!playId) {
+        return json(res, 400, { ok: false, error: 'need_play_id' });
+      }
+      var verifyEligible = false;
+      try {
+        var verifyPlayRows = await fetchBoard(BOARD_PLAYS);
+        for (var vpi = 0; vpi < verifyPlayRows.length; vpi++) {
+          var vpm = parseMsg(verifyPlayRows[vpi] && verifyPlayRows[vpi].message);
+          if (!vpm) continue;
+          if (normUser(vpm.user || verifyPlayRows[vpi].from_username) !== user) continue;
+          if (String(vpm.id || vpm.play_id || verifyPlayRows[vpi].post_id || '') !== String(playId)) continue;
+          if (vpm.verification_prize || vpm.verificationPrize) {
+            verifyEligible = true;
+            break;
+          }
+        }
+      } catch (eVerifyPlay) {}
+      if (!verifyEligible) {
+        return json(res, 403, {
+          ok: false,
+          error: 'no_verification_prize',
+          message: 'This play did not win free verification'
+        });
+      }
+      var alreadyVerified = false;
+      try {
+        var verifiedRows = await fetchBoard('__XP_VERIFIED__');
+        for (var vri = 0; vri < verifiedRows.length; vri++) {
+          var vrm = parseMsg(verifiedRows[vri] && verifiedRows[vri].message);
+          if (!vrm) continue;
+          if (normUser(vrm.user || vrm.username || verifiedRows[vri].from_username) !== user) continue;
+          if (vrm.verified || vrm.xp_verified || vrm.verified_badge) {
+            alreadyVerified = true;
+            break;
+          }
+        }
+      } catch (eAlreadyVer) {}
+      var verifiedClaimPayload = {
+        kind: 'xp_verified',
+        username: user,
+        user: user,
+        verified: true,
+        source: 'roulette_verification_prize',
+        request_id: 'roulette_verify_' + String(playId).slice(0, 80),
+        play_id: playId,
+        activated_at: Date.now(),
+        at: Date.now()
+      };
+      await postBoard('__XP_VERIFIED__', user, 'xp_verified', verifiedClaimPayload.request_id, verifiedClaimPayload);
+      try {
+        await sbRestIdentity('/rest/v1/profiles?username=eq.' + encodeURIComponent(user), {
+          method: 'PATCH',
+          body: JSON.stringify({
+            xp_verified: true,
+            verified_badge: true,
+            updated_at: new Date().toISOString()
+          })
+        });
+      } catch (eVerProf) {}
+      var outVerify = {
+        ok: true,
+        reused: !!alreadyVerified,
+        game: 'roulette',
+        play_id: playId,
+        verified: true,
+        verified_badge: true,
+        label: alreadyVerified ? 'Already verified' : 'Verification granted'
+      };
+      recent.set(lockKey, { at: Date.now(), body: outVerify });
+      return json(res, 200, outVerify);
+    }
+
     // —— Claim +10 days extend reward (registered only) ——
     if ((game === 'roulette' || game === 'dice' || game === 'tic_tac_toe') && (action === 'claim_extend' || action === 'extend_10d')) {
       if (player.anon) {
@@ -3716,8 +3798,8 @@ module.exports = async function handler(req, res) {
       var resultIdx = null;
       var diceRoll = null;
       if (game === 'roulette') {
-        var optionCount = Number(body.option_count || body.options_count || 40) || 40;
-        optionCount = Math.max(2, Math.min(60, Math.floor(optionCount)));
+        var optionCount = Number(body.option_count || body.options_count || 100) || 100;
+        optionCount = Math.max(2, Math.min(120, Math.floor(optionCount)));
         if (result && result.idx != null && Number(result.idx) >= 0 && Number(result.idx) < optionCount) {
           // Ignore client-suggested idx — always server pick
         }
@@ -3754,9 +3836,20 @@ module.exports = async function handler(req, res) {
         // A single slot cannot be both pin and coins.
         if (pinPrize) coinsPrize = false;
       }
+      var verificationPrize = !!(body.verification_prize || (result && result.verification) || (result && result.verification_prize));
+      if (game === 'roulette' && resultIdx != null) {
+        var verifyIdxList = Array.isArray(body.verification_indices || body.verificationIndices) ? (body.verification_indices || body.verificationIndices) : [];
+        var verifyHit = false;
+        for (var vii = 0; vii < verifyIdxList.length; vii++) {
+          if (Math.floor(Number(verifyIdxList[vii])) === Math.floor(Number(resultIdx))) { verifyHit = true; break; }
+        }
+        verificationPrize = verifyIdxList.length ? verifyHit : verificationPrize;
+        if (pinPrize || coinsPrize) verificationPrize = false;
+      }
       if (game === 'dice' && !player.anon) {
         pinPrize = Math.random() < DICE_PIN_PRIZE_RATE;
         coinsPrize = false;
+        verificationPrize = false;
       }
       if (diceRoll) {
         diceRoll.pin_prize = !!pinPrize;
@@ -3845,6 +3938,7 @@ module.exports = async function handler(req, res) {
         pin_task_id: spinPinTask && spinPinTask.id || null,
         coins_prize: !!coinsPrize,
         coin_task_id: spinCoinTask && spinCoinTask.id || null,
+        verification_prize: !!verificationPrize,
         anon: !!player.anon,
         at: Date.now()
       };
@@ -3880,6 +3974,7 @@ module.exports = async function handler(req, res) {
         coins_prize: !!coinsPrize,
         coin_task: spinCoinTask,
         coin_task_id: spinCoinTask && spinCoinTask.id || null,
+        verification_prize: !!verificationPrize,
         result_idx: resultIdx,
         dice: diceRoll,
         label: qaUnlimited
