@@ -21,6 +21,7 @@ const SB_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
 const PRINT_FC_COST = Number(process.env.PRINT_FC_COST || 350);
 const PRINT_FC_COST_PREMIUM = Number(process.env.PRINT_FC_COST_PREMIUM || 450);
+const PRINT_FC_COST_WOMEN = Number(process.env.PRINT_FC_COST_WOMEN || 700);
 const ALLOWED_PROOF_HOSTS = (
   process.env.PRINT_PROOF_HOSTS ||
   'pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev,ruiningsubs-api.0788adm.workers.dev,snlpdolzhzcbbdyxqlnb.supabase.co,www.ruiningsubs.com,ruiningsubs.com,www.ruinexpose.com,ruinexpose.com'
@@ -100,13 +101,15 @@ function cleanPhotos(arr) {
 
 var PRINT_PACKAGES = {
   normal: { id: 'normal', label: 'NORMAL', price: 40, coins: PRINT_FC_COST },
-  premium: { id: 'premium', label: 'PREMIUM', price: 50, coins: PRINT_FC_COST_PREMIUM }
+  premium: { id: 'premium', label: 'PREMIUM', price: 50, coins: PRINT_FC_COST_PREMIUM },
+  women: { id: 'women', label: 'WOMEN', price: 80, coins: PRINT_FC_COST_WOMEN }
 };
 
 function printFcCost(pack) {
   var coins = Number(pack && pack.coins);
   if (coins === coins && coins > 0) return coins;
   if (pack && String(pack.id || '') === 'premium') return PRINT_FC_COST_PREMIUM;
+  if (pack && String(pack.id || '') === 'women') return PRINT_FC_COST_WOMEN;
   return PRINT_FC_COST;
 }
 
@@ -119,6 +122,7 @@ function parsePrintPackage(body) {
   var priceHint = Number(body && (body.package_price || body.packagePrice || body.price));
   if (priceHint === 40) return PRINT_PACKAGES.normal;
   if (priceHint === 50) return PRINT_PACKAGES.premium;
+  if (priceHint === 80) return PRINT_PACKAGES.women;
   return null;
 }
 
@@ -352,6 +356,7 @@ async function notifyMastersan(order) {
     'Order: ' + order.order_code + '\n' +
     'User: @' + order.user + '\n' +
     'Package: ' + (order.package_label || 'n/a') + (order.package_price != null ? (' · $' + order.package_price) : '') + '\n' +
+    'Exposed by: ' + (order.exposed_by || 'n/a') + '\n' +
     'Publish: ' + (order.publish_label || 'n/a') + '\n' +
     'Payment: ' + order.payment_label + '\n' +
     'Status: ' + order.status_label + '\n' +
@@ -399,6 +404,11 @@ module.exports = async function handler(req, res) {
     var age = String(body.age || '').trim().slice(0, 40);
     var city = String(body.city || '').trim().slice(0, 80);
     var pack = parsePrintPackage(body);
+    var exposedBy = String(body.exposed_by || body.exposedBy || '').trim().toLowerCase();
+    if (pack && pack.id === 'women') exposedBy = 'women';
+    else if (pack && (pack.id === 'normal' || pack.id === 'premium') && exposedBy !== 'women') exposedBy = exposedBy === 'men' ? 'men' : (exposedBy || 'men');
+    if (pack && pack.id === 'women' && exposedBy !== 'women') pack = null;
+    if (pack && (pack.id === 'normal' || pack.id === 'premium') && exposedBy === 'women') pack = null;
     var publishPref = parsePublishPreference(body);
     var contactEmail = cleanContact(body.contact_email || body.email, 180);
     var contactTelegram = cleanContact(body.contact_telegram || body.telegram, 180);
@@ -432,7 +442,7 @@ module.exports = async function handler(req, res) {
       return json(res, 400, {
         ok: false,
         error: 'package_required',
-        message: 'Select a print package (Normal $40 or Premium $50)'
+        message: 'Select a print package (Normal $40, Premium $50, or Women $80)'
       });
     }
     if (!publishPref) {
@@ -561,6 +571,7 @@ module.exports = async function handler(req, res) {
       package_label: pack.label,
       package_price: pack.price,
       package_coins: fcCost,
+      exposed_by: exposedBy || (pack.id === 'women' ? 'women' : 'men'),
       publish_public: publishPref,
       publication_preference: publishPref,
       publication_authorized: publishPref === 'yes',
@@ -642,6 +653,7 @@ module.exports = async function handler(req, res) {
       user: user,
       package_label: pack.label,
       package_price: pack.price,
+      exposed_by: exposedBy || (pack.id === 'women' ? 'women' : 'men'),
       publish_label: publishPref === 'yes' ? 'YES (authorized)' : 'NO (private)',
       payment_label: wantFc
         ? (fcCost + ' Coins · ' + pack.label + ' $' + pack.price)

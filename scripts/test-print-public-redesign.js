@@ -44,6 +44,10 @@ var iConsent = panel.indexOf('>Consent<') >= 0 ? panel.indexOf('>Consent<') : pa
 ok('prints title before jobs', iPrintsTitle > 0 && iPrintsTitle < iJobs);
 ok('jobs before how-it-works', iJobs > 0 && iJobs < iHow);
 ok('how before packages', iHow > 0 && iHow < iPack);
+ok('audience question before packages', panel.indexOf('Do you want to be exposed by men or by women?') > iHow && panel.indexOf('Do you want to be exposed by men or by women?') < iPack);
+ok('women package is $80', panel.indexOf('data-pe-pack="women"') >= 0 && panel.indexOf('$80') >= 0);
+ok('women package copy', panel.indexOf('Women will print your photos') >= 0 && panel.indexOf('in front of more girls') >= 0);
+ok('women throne item link', app.indexOf('https://throne.com/mastersan/item/4F85B442-94E8-410D-9504-BCF80A6289B7') >= 0);
 ok('packages before your order', iPack > 0 && iPack < iOrder);
 ok('details inside your order', iForm > iOrder);
 ok('publication after packages', iPublish > iPack && iPublish < panel.indexOf('id="btn-pe-submit"'));
