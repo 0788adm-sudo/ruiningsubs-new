@@ -1135,6 +1135,17 @@ function parseQuery(req) {
 }
 
 module.exports = async function handler(req, res) {
+  var queryEarly = parseQuery(req);
+  if (req && req.query && req.query.action && !queryEarly.action) queryEarly.action = req.query.action;
+  var urlEarly = String((req && req.url) || '');
+  if (
+    String(queryEarly.action || '').toLowerCase() === 'watermark' ||
+    /(?:\?|&)action=watermark(?:&|$)/i.test(urlEarly) ||
+    /\/api\/watermark-photo(?:\?|$)/i.test(urlEarly)
+  ) {
+    return require('../lib/watermark-photo-api').handleWatermarkPhoto(req, res);
+  }
+
   if (req.method === 'OPTIONS') return json(res, 204, {});
 
   var query = parseQuery(req);

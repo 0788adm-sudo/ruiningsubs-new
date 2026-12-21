@@ -38,6 +38,10 @@
     },
     "api/randomcam.js": {
       "maxDuration": 15
+    },
+    "api/publish-audit.js": {
+      "maxDuration": 15,
+      "includeFiles": "assets/fonts/**"
     }
   },
   "crons": [
@@ -2285,6 +2289,10 @@
     {
       "source": "/api/media",
       "destination": "/api/videos"
+    },
+    {
+      "source": "/api/watermark-photo",
+      "destination": "/api/publish-audit?action=watermark"
     },
     {
       "source": "/sitemap.xml",

@@ -1,6 +1,6 @@
 {
-  "build": "202612210325",
+  "build": "202612210343",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Keep PIN spends deducted and stop XP from being minted back"
+  "note": "Stamp published photos with the Ruinexpose watermark"
 }
