@@ -12,7 +12,19 @@ var catalog = JSON.parse(fs.readFileSync(tplPath, 'utf8'));
 
 assert.equal(catalog.watermark.text, 'www.ruinexpose.com');
 assert.equal(String(catalog.watermark.color).toUpperCase(), '#FF7A00');
-assert.ok(Array.isArray(catalog.templates) && catalog.templates.length >= 6, 'need launch templates');
+assert.ok(Array.isArray(catalog.templates) && catalog.templates.length >= 30, 'need launch templates');
+[
+  'restroom-guys-point-1',
+  'restroom-sinks-1',
+  'restroom-crew-1',
+  'restroom-laughs-1',
+  'restroom-women-1',
+  'lounge-board-1',
+  'restroom-girl-point-1',
+  'restroom-group-1'
+].forEach(function (id) {
+  assert.ok(catalog.templates.some(function (t) { return t && t.id === id; }), 'missing template ' + id);
+});
 
 catalog.templates.forEach(function (t) {
   assert.ok(t.id && t.name && t.image, 'template meta ' + (t && t.id));
@@ -53,6 +65,10 @@ var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 var mig = fs.readFileSync(path.join(root, 'migrations/20261214_public_ia_generador.sql'), 'utf8');
 assert.ok(mig.indexOf('public_ia_templates') >= 0);
 assert.ok(mig.indexOf('public_ia_generations') >= 0);
+
+var batch6 = fs.readFileSync(path.join(root, 'migrations/20261221_public_ia_templates_batch6.sql'), 'utf8');
+assert.ok(batch6.indexOf('restroom-guys-point-1') >= 0);
+assert.ok(batch6.indexOf('restroom-group-1') >= 0);
 
 var vercel = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
 assert.ok(vercel.indexOf('/public-ia') >= 0);
