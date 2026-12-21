@@ -2331,6 +2331,14 @@
       "destination": "/public-ruin-photos/index.html"
     },
     {
+      "source": "/exposure-hub",
+      "destination": "/exposure-hub/index.html"
+    },
+    {
+      "source": "/exposure-hub/",
+      "destination": "/exposure-hub/index.html"
+    },
+    {
       "source": "/admin",
       "destination": "/index.html"
     },

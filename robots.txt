@@ -17,6 +17,7 @@ Allow: /public-exposure-printing
 Allow: /custom-exposure-prints
 Allow: /print-your-humiliation
 Allow: /public-ruin-photos
+Allow: /exposure-hub
 Allow: /sitemap.xml
 
 Disallow: /admin
@@ -43,6 +44,7 @@ Allow: /public-exposure-printing
 Allow: /custom-exposure-prints
 Allow: /print-your-humiliation
 Allow: /public-ruin-photos
+Allow: /exposure-hub
 Disallow: /admin
 Disallow: /api/
 Disallow: /login
