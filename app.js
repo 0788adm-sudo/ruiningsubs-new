@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210502 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210502';
+/* Ruinexpose app bundle build 202612210534 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210534';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -3296,7 +3296,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210502';
       }
       try{
         var tg=document.getElementById('modal-tg');
-        if(tg && (opts.force || isGhostOverlay(tg))){
+        // Keep a visible channel invite on screen. Only clear it when it is an invisible ghost.
+        if(tg && isGhostOverlay(tg)){
           tg.classList.remove('show');
         }
       }catch(e){}
@@ -3408,12 +3409,10 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210502';
                 // Invite modals that cover the bottom nav must yield — a near-black
                 // #modal-tg left users unable to reach Feed after login/storage wipe.
                 var inviteBlocking=node.id==='modal-tg'||node.id==='modal-tg-group';
-                if(known && (opts.force || inviteBlocking || opHit<=0.05 || isGhostOverlay(node) || node.id==='rs-boot-rescue' || (node.id==='side-menu-bg'&&!node.classList.contains('show')) || (node.id==='side-menu'&&!node.classList.contains('open')))){
-                  if(inviteBlocking && node.id==='modal-tg'){
-                    try{softDismissTelegram('nav-probe')}catch(eSoft){ clearKnownShield(node); }
-                  }else{
-                    clearKnownShield(node);
-                  }
+                // A visible channel invite stays until the user closes or joins it.
+                var visibleChannelInvite=node.id==='modal-tg' && node.classList.contains('show') && opHit>0.05 && !isGhostOverlay(node);
+                if(!visibleChannelInvite && known && (opts.force || inviteBlocking || opHit<=0.05 || isGhostOverlay(node) || node.id==='rs-boot-rescue' || (node.id==='side-menu-bg'&&!node.classList.contains('show')) || (node.id==='side-menu'&&!node.classList.contains('open')))){
+                  clearKnownShield(node);
                   break;
                 }
                 // Fullscreen fixed layer covering nav with near-zero opacity.
@@ -19680,7 +19679,7 @@ function pendingRouletteTasks(){
     
     var TG_HIDE_KEY='rs_tg_hide_v2';
     var TG_SOFT_KEY='rs_tg_soft_v2';
-    var TG_SOFT_MS=30*24*60*60*1000; // "Maybe later" suppresses for 30 days across refreshes/navigation
+    var TG_SOFT_MS=6*60*60*1000; // "Maybe later" / close returns after 6 hours
     function tgPrefHidePermanent(){
       try{
         if(localStorage.getItem(TG_HIDE_KEY)==='1') return true;
@@ -19717,6 +19716,7 @@ function pendingRouletteTasks(){
         var forever=!!permanent || !!(dont&&dont.checked);
         tgRememberHide(forever);
         modal.classList.remove('show');
+        if(!forever) scheduleTelegramRetry();
         // Independent group invite starts after the channel invitation is closed.
         try{onTelegramChannelClosed()}catch(e){}
       }
@@ -19741,30 +19741,43 @@ function pendingRouletteTasks(){
         if(!modal.classList.contains('show')) return;
         tgRememberHide(false);
         modal.classList.remove('show');
+        try{scheduleTelegramRetry()}catch(eRetry){}
         try{window.__rsTrace && window.__rsTrace('tg-soft-dismiss', reason||'')}catch(e){}
         try{onTelegramChannelClosed()}catch(e2){}
       }catch(e){}
     }
+    function scheduleTelegramRetry(){
+      try{if(window.__tgRetryT) clearTimeout(window.__tgRetryT)}catch(eClear){}
+      window.__tgRetryT=null;
+      if(tgPrefHidePermanent()) return;
+      var wait=TG_SOFT_MS;
+      try{
+        var t=Number(localStorage.getItem(TG_SOFT_KEY)||0)||0;
+        if(t>0) wait=Math.max(1000, TG_SOFT_MS-(Date.now()-t));
+      }catch(eWait){}
+      window.__tgRetryT=setTimeout(function(){
+        window.__tgShownThisLife=false;
+        try{maybeShowTelegram()}catch(eShow){}
+      }, wait);
+    }
     function maybeShowTelegram(){
-      // Never show on SPA section switches — only enterSite calls this once per page life.
+      // Stay on screen until the user closes or joins. Retry 6 hours after a soft close.
       if(window.__rs_recovery || window.__rs_recovery_ui_ready) return;
+      if(tgPrefHidePermanent()) return;
+      if(tgPrefSoftActive()){
+        scheduleTelegramRetry();
+        return;
+      }
       if(window.__tgShownThisLife) return;
-      if(window.__rsAuthJustSignedIn) return;
-      if(tgPrefHidePermanent() || tgPrefSoftActive()) return;
       var modal=document.getElementById('modal-tg');
       if(!modal)return;
       if(modal.classList.contains('show'))return;
       window.__tgShownThisLife=true;
       modal.classList.add('show');
-      // Near-black full-screen invite looked like a frozen black shell when users
-      // did not notice the card (esp. after storage wipe cleared soft-dismiss).
-      // Auto soft-dismiss so Feed/nav always recover without a hard reload.
       try{
         if(window.__tgAutoDismissT) clearTimeout(window.__tgAutoDismissT);
+        window.__tgAutoDismissT=null;
       }catch(eT){}
-      window.__tgAutoDismissT=setTimeout(function(){
-        try{softDismissTelegram('auto-8s')}catch(e){}
-      },8000);
     }
     window.softDismissTelegram=softDismissTelegram;
     window.maybeShowTelegram=maybeShowTelegram;
@@ -24287,9 +24300,6 @@ function pendingRouletteTasks(){
         }
       }catch(eSec){}
       // Drop ghost overlays before section switches so nav never feels "frozen".
-      // Also soft-dismiss the Telegram channel invite — a visible #modal-tg covers
-      // the whole viewport (near-black) and blocked bottom-nav taps until dismissed.
-      try{if(typeof softDismissTelegram==='function') softDismissTelegram('nav')}catch(eTgNav){}
       try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true})}catch(eRelNav){}
       if(name==='packages'){openCoinShop();return;}
       if(name==='admin' && !opts.fromSecret && !adminGateOpen()){
@@ -45984,7 +45994,6 @@ async function onIdFace(e){
         window.__rsAuthSessionOk=true;
         applyAuthFromSession(session,{quiet:true,skipHeavy:true});
         try{window.__rsAuthJustSignedIn=1}catch(eFlag){}
-        try{if(typeof softDismissTelegram==='function') softDismissTelegram('login')}catch(eTg){}
         try{if(typeof releaseInteractionBlockers==='function') releaseInteractionBlockers({force:true,unlockBody:true})}catch(eRel){}
         if(await enforceCurrentAccount()===false)return;
         // Paint shell + toast BEFORE heavy network so nav stays live after sign-in.
