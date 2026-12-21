@@ -45,9 +45,9 @@ var claimStart = app.indexOf('async function claimGameCoinsReward');
 var claimEnd = app.indexOf('function claimRouletteCoinsReward', claimStart);
 var claimFn = app.slice(claimStart, claimEnd > claimStart ? claimEnd : claimStart + 5000);
 assert(claimFn.includes("action:'upsert_pending_task'"), 'claim upserts pending coin task first');
-assert(claimFn.includes("error==='no_coin_prize'") || claimFn.includes('no_coin_prize'), 'retries after no_coin_prize race');
+assert(claimFn.includes('coinClaimCredited'), 'claim requires a real credit reply, not a reused spin');
 assert(claimFn.includes('Never mark local task completed when credit failed') || claimFn.includes('only after confirmed server credit'), 'documents atomic client mark');
-assert(claimFn.indexOf("task.status='completed'") > claimFn.indexOf('if(j&&j.ok)'), 'client marks completed only inside ok branch');
+assert(claimFn.indexOf("task.status='completed'") > claimFn.indexOf('if(coinClaimCredited(j))'), 'client marks completed only after a real coin credit');
 
 assert(finishFn.includes('Preparing…') || finishFn.includes('Preparing'), 'coin Claim disabled until synced');
 assert(/trikiIsCoins[\s\S]{0,200}await apiGamePlay\(resultPayload\)/.test(finishFn), 'awaits result before enabling Claim');
@@ -67,8 +67,8 @@ assert(api.includes('BOARD_TRIKI') && api.includes('coins_prize'), 'claim eligib
 assert(api.includes('0788dm@gmail.com'), 'QA email allowlist includes 0788dm@gmail.com');
 
 // Mark completed on server only after creditViaWallet ok
-var claimApiStart = api.indexOf("action === 'claim_coins'");
-var claimApi = api.slice(claimApiStart, claimApiStart + 7000);
+var claimApiStart = api.indexOf("// —— Coin prize claim");
+var claimApi = api.slice(claimApiStart, claimApiStart + 9000);
 assert(claimApi.indexOf('creditViaWallet') < claimApi.indexOf("pct.status = 'completed'"), 'server completes task after credit');
 assert(claimApi.includes('BOARD_COIN_REWARDS'), 'writes coin reward board for idempotency');
 
