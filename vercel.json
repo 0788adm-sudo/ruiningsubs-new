@@ -2299,6 +2299,38 @@
       "destination": "/api/sitemap"
     },
     {
+      "source": "/public-exposure-printing",
+      "destination": "/public-exposure-printing/index.html"
+    },
+    {
+      "source": "/public-exposure-printing/",
+      "destination": "/public-exposure-printing/index.html"
+    },
+    {
+      "source": "/custom-exposure-prints",
+      "destination": "/custom-exposure-prints/index.html"
+    },
+    {
+      "source": "/custom-exposure-prints/",
+      "destination": "/custom-exposure-prints/index.html"
+    },
+    {
+      "source": "/print-your-humiliation",
+      "destination": "/print-your-humiliation/index.html"
+    },
+    {
+      "source": "/print-your-humiliation/",
+      "destination": "/print-your-humiliation/index.html"
+    },
+    {
+      "source": "/public-ruin-photos",
+      "destination": "/public-ruin-photos/index.html"
+    },
+    {
+      "source": "/public-ruin-photos/",
+      "destination": "/public-ruin-photos/index.html"
+    },
+    {
       "source": "/admin",
       "destination": "/index.html"
     },

@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210454 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210454';
+/* Ruinexpose app bundle build 202612210502 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210502';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -691,8 +691,21 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210454';
     }
     var CF_API='https://ruiningsubs-api.0788adm.workers.dev';
     var SITE_CANONICAL='https://www.ruinexpose.com';
-    var DEFAULT_DOC_TITLE='Ruining Subs (ruinexpose.com) | Public exposure board';
-    var DEFAULT_DOC_DESC="They're public. Timer running. Share before they pay to hide. Photos, videos, ID cards — ruinexpose.com";
+    var DEFAULT_DOC_TITLE='RuiningSubs | Public Exposure, Findom & Custom Prints';
+    var DEFAULT_DOC_DESC='Public exposure, financial domination, and custom printed humiliation photos. Send tributes, play games, and get your exposure printed.';
+    var SECTION_SEO={
+      feed:{path:'/extend',title:'Extend Public Exposure | RuiningSubs',desc:'Keep a public exposure timer running. Browse the extend feed, send tributes, and stay visible on RuiningSubs.'},
+      wall:{path:'/wall',title:'Public Exposure Wall | RuiningSubs',desc:'Browse the public exposure wall: photos, videos, and posts from the RuiningSubs gallery.'},
+      'print-dirty':{path:'/print',title:'Print Public Exposure Photos | RuiningSubs',desc:'Order custom printed humiliation photos. Public exposure printing on RuiningSubs, paid in coins.'},
+      coins:{path:'/coins',title:'Coins and Wallet | RuiningSubs',desc:'Buy coins for tributes, games, pins, and custom exposure prints on RuiningSubs.'},
+      spotlight:{path:'/spotlight',title:'Spotlight Exposure | RuiningSubs',desc:'See spotlight public exposure posts on RuiningSubs.'},
+      explore:{path:'/explore',title:'Explore RuiningSubs | Public Exposure',desc:'Explore the public exposure board, prints, games, and galleries on RuiningSubs.'},
+      goontok:{path:'/goontok',title:'GoonTok Exposure Videos | RuiningSubs',desc:'Watch public exposure videos on RuiningSubs GoonTok.'},
+      videos:{path:'/videos',title:'Public Exposure Videos | RuiningSubs',desc:'Browse public exposure videos on RuiningSubs.'},
+      games:{path:'/games',title:'Exposure Games | RuiningSubs',desc:'Play Ruin Roulette, dice, and other exposure games on RuiningSubs.'},
+      roulette:{path:'/roulette',title:'Ruin Roulette | RuiningSubs',desc:'Spin Ruin Roulette for exposure tasks, coins, and public challenges.'},
+      dice:{path:'/dice',title:'Exposure Dice | RuiningSubs',desc:'Roll exposure dice and complete public challenges on RuiningSubs.'}
+    };
     function siteOrigin(){
       try{
         var o=String((location&&location.origin)||'');
@@ -787,17 +800,47 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210454';
       setMetaByName('googlebot','index,follow');
       setCanonicalHref(SITE_CANONICAL+'/');
       setMetaByProp('og:type','website');
-      setMetaByProp('og:title',"RuiningSubs — they're public. Open it.");
-      setMetaByProp('og:description','Live exposure board. Photos, videos, IDs. Share before they pay to delete.');
+      setMetaByProp('og:title',DEFAULT_DOC_TITLE);
+      setMetaByProp('og:description',DEFAULT_DOC_DESC);
       setMetaByProp('og:url',SITE_CANONICAL+'/');
-      setMetaByProp('og:image',SITE_CANONICAL+'/icon-192.png');
-      setMetaByName('twitter:title','Ruining Subs (ruinexpose.com)');
-      setMetaByName('twitter:description','Public exposure board at ruinexpose.com');
-      setMetaByName('twitter:image',SITE_CANONICAL+'/icon-192.png');
+      setMetaByProp('og:image',SITE_CANONICAL+'/icon-512.png');
+      setMetaByName('twitter:title',DEFAULT_DOC_TITLE);
+      setMetaByName('twitter:description',DEFAULT_DOC_DESC);
+      setMetaByName('twitter:image',SITE_CANONICAL+'/icon-512.png');
       try{var old=document.getElementById('rs-post-jsonld');if(old)old.remove()}catch(e){}
+    }
+    function applySectionSeoMeta(name){
+      var meta=SECTION_SEO[name];
+      if(!meta){
+        restoreDefaultSeoMeta();
+        return;
+      }
+      var path=meta.path;
+      try{
+        var here=String((location&&location.pathname)||'');
+        if(name==='feed' && (here==='/' || here==='')) path='/';
+        if(name==='wall' && here.indexOf('/wall')===0) path=here.replace(/\/+$/,'')||'/wall';
+      }catch(ePath){}
+      var url=SITE_CANONICAL+(path==='/'?'/':path);
+      var img=SITE_CANONICAL+'/icon-512.png';
+      try{document.title=meta.title}catch(e){}
+      setMetaByName('description',meta.desc);
+      setMetaByName('robots','index,follow,max-image-preview:large');
+      setMetaByName('googlebot','index,follow');
+      setCanonicalHref(url);
+      setMetaByProp('og:type','website');
+      setMetaByProp('og:title',meta.title);
+      setMetaByProp('og:description',meta.desc);
+      setMetaByProp('og:url',url);
+      setMetaByProp('og:image',img);
+      setMetaByName('twitter:title',meta.title);
+      setMetaByName('twitter:description',meta.desc);
+      setMetaByName('twitter:image',img);
+      try{var old=document.getElementById('rs-post-jsonld');if(old)old.remove()}catch(e2){}
     }
     window.applyPostSeoMeta=applyPostSeoMeta;
     window.restoreDefaultSeoMeta=restoreDefaultSeoMeta;
+    window.applySectionSeoMeta=applySectionSeoMeta;
     var THRONE_HOME='https://throne.com/mastersan';
     var PAYPAL_ME='https://www.paypal.me/MartinJimenez205';
     var BTC_WALLET='135nMgiNWpSniDT7X9bhrJYGEA71N245V9';
@@ -24268,7 +24311,10 @@ function pendingRouletteTasks(){
             }
           }
         }catch(e){}
-        try{if(typeof restoreDefaultSeoMeta==='function')restoreDefaultSeoMeta()}catch(e){}
+        try{
+          if(typeof applySectionSeoMeta==='function') applySectionSeoMeta(name);
+          else if(typeof restoreDefaultSeoMeta==='function') restoreDefaultSeoMeta();
+        }catch(e){}
       }
       try{document.body.classList.toggle('gt-on',name==='goontok')}catch(e){}
       try{document.body.classList.toggle('rc-on',name==='randomcam')}catch(e){}
