@@ -1,6 +1,6 @@
 {
-  "build": "202612210403",
+  "build": "202612210410",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Keep roulette task text out of the publish title and description"
+  "note": "Keep roulette confessions on the wheel with an inline text box"
 }
