@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210410 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210410';
+/* Ruinexpose app bundle build 202612210415 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210415';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -13441,17 +13441,17 @@ window.redeemGames2Reward=redeemGames2Reward;
       window.__composerReturn=String(task.gameId||badgeKey||'');
       try{localStorage.setItem('rs_composer_return', window.__composerReturn)}catch(e){}
       var isPinReward=isPinPublicationTask(task);
-      // Roulette proof tasks stay in the challenge note. Title and description are the public post.
+      // Roulette proof: keep the task in the title. Leave description empty for the publisher.
       var rouletteProof=String(task.gameId||'')==='roulette' && !isPinReward;
       var rouletteTaskText=String(task.title||task.desc||'Roulette task').trim();
       window.__pendingComposerPrefill={
-        title:isPinReward?'PIN A NEW PUBLICATION':(rouletteProof?'':task.title),
+        title:isPinReward?'PIN A NEW PUBLICATION':(rouletteProof?rouletteTaskText:task.title),
         desc:isPinReward?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()):(rouletteProof?'':caption),
         tags:tags.join(', '),
         note:isPinReward
           ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · choose duration, upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours and appears in Feed to Extend + WALL → GAMES. Selecting this does not use another spin, roll, or game.')
           :(rouletteProof
-            ?('Challenge · <strong>Roulette</strong> · '+esc(rouletteTaskText)+' · choose duration, add media, write your own title and description, then Publish. Stays pending until you publish.')
+            ?('Challenge · <strong>Roulette</strong> · '+esc(rouletteTaskText)+' · choose duration, add media, write your own description, then Publish. Stays pending until you publish.')
             :('Challenge proof · <strong>'+esc((badge.emoji?badge.emoji+' ':'')+badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed to Extend + WALL → GAMES with the same timer. Editable — stays pending until you publish.')),
         btn:isPinReward?'Publish & pin':'Publish',
         requireMedia:!!task.requireMedia
