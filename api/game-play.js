@@ -63,7 +63,7 @@ const LIVE_GAMES = { roulette: 1, dice: 1, tic_tac_toe: 1, triki: 1 };
 let diceModesApi = null;
 try { diceModesApi = require(path.join(__dirname, '..', 'dice-modes.js')); } catch (eDiceMod) { diceModesApi = null; }
 const DICE_FREE_USES = Number((diceModesApi && diceModesApi.DICE_FREE_USES) || process.env.DICE_FREE_USES || 5) || 5;
-const DICE_DAILY_TASK_GOAL = Number((diceModesApi && diceModesApi.DICE_DAILY_TASK_GOAL) || 5) || 5;
+const DICE_DAILY_TASK_GOAL = Number((diceModesApi && diceModesApi.DICE_DAILY_TASK_GOAL) || 1) || 1;
 const DICE_DAILY_WINDOW_MS = Number((diceModesApi && diceModesApi.DICE_DAILY_WINDOW_MS) || (12 * 60 * 60 * 1000)) || (12 * 60 * 60 * 1000);
 const DICE_DAILY_COINS = Number((diceModesApi && diceModesApi.DICE_DAILY_COINS) || 10) || 10;
 const BOARD_DICE_DAILY = '__DICE_DAILY_REWARD__';
@@ -2769,7 +2769,7 @@ module.exports = async function handler(req, res) {
             error: progress.claimed ? 'already_claimed' : 'not_ready',
             message: progress.claimed
               ? 'Daily dice reward already claimed for this window'
-              : ('Publish ' + DICE_DAILY_TASK_GOAL + ' dice proofs within 12 hours first'),
+              : ('Publish ' + DICE_DAILY_TASK_GOAL + ' dice proof' + (DICE_DAILY_TASK_GOAL === 1 ? '' : 's') + ' within 12 hours first'),
             progress: progress
           });
         }

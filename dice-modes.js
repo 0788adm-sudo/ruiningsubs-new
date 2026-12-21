@@ -560,7 +560,7 @@ function sanitizeDiceTaskRecord(task) {
     isDiceCatalogEvidenceTask: isDiceCatalogEvidenceTask,
     sanitizeDiceTaskRecord: sanitizeDiceTaskRecord,
     DICE_FREE_USES: 5,
-    DICE_DAILY_TASK_GOAL: 5,
+    DICE_DAILY_TASK_GOAL: 1,
     DICE_DAILY_WINDOW_MS: 12 * 60 * 60 * 1000,
     DICE_DAILY_COINS: 10,
     DICE_PROGRESSIVE_TASK_MAX: 15

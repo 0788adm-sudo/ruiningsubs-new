@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612200544 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
+/* Ruinexpose app bundle build 202612210106 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210106';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11829,7 +11829,7 @@ function games2HistoryHtml(st){
       return html+'</div>';
     }
     function games2HeroStatsHtml(st, fallbackXp){
-      var xp=st&&st.xp!=null?Number(st.xp):Number(fallbackXp)||0;
+      var xp=Math.max(Number(fallbackXp)||0, st&&st.xp!=null?Number(st.xp)||0:0);
       var done=st&&st.tasks_completed!=null?st.tasks_completed:0;
       var total=st&&st.tasks_total!=null?st.tasks_total:10;
       var next=st&&st.next_reward;
@@ -15725,7 +15725,7 @@ async function claimPayPalPack(p){
 
     // Exposure Dice d20 — mode catalogs live in /dice-modes.js (window.__RS_DICE).
     var DICE_FREE_USES = (window.__RS_DICE && window.__RS_DICE.DICE_FREE_USES) || 5;
-    var DICE_DAILY_TASK_GOAL = (window.__RS_DICE && window.__RS_DICE.DICE_DAILY_TASK_GOAL) || 5;
+    var DICE_DAILY_TASK_GOAL = (window.__RS_DICE && window.__RS_DICE.DICE_DAILY_TASK_GOAL) || 1;
     var DICE_DAILY_COINS = (window.__RS_DICE && window.__RS_DICE.DICE_DAILY_COINS) || 10;
     window.__selectedDiceMode = window.__selectedDiceMode || 'basic';
     function getDiceModesApi(){
@@ -16085,8 +16085,8 @@ async function claimPayPalPack(p){
       var claimed=!!status.claimed;
       if(st){
         if(claimed) st.textContent='Daily reward already claimed for this window.';
-        else if(ready) st.textContent='5 published dice tasks verified within 12 hours. Claim 10 Coins or verification.';
-        else st.textContent='Progress '+count+'/'+goal+' published dice tasks within 12 hours. Mark completed only after publishing proof.';
+        else if(ready) st.textContent=(goal===1?'1 published dice task verified':'Published dice tasks verified')+' within 12 hours. Claim 10 Coins or verification.';
+        else st.textContent='Progress '+count+'/'+goal+' published dice task'+(goal===1?'':'s')+' within 12 hours. Mark completed only after publishing proof.';
       }
       if(btnCoins) btnCoins.disabled=!ready || !!window.__diceDailyClaiming;
       if(btnVer) btnVer.disabled=!ready || !!window.__diceDailyClaiming;
@@ -32001,16 +32001,13 @@ function profileStatsHtml(userPosts, extra){
       if(!currentUser||!currentUser.name)return 0;
       try{
         var m=JSON.parse(localStorage.getItem('rs_xp')||'{}')||{};
-        var n=Number(m[currentUser.name]||0)||0;
-        if(n>0)return n;
-        var best=0;
-        Object.keys(m).forEach(function(k){var v=Number(m[k]||0)||0;if(v>best)best=v});
-        if(best>0){
-          m[currentUser.name]=best;
-          localStorage.setItem('rs_xp',JSON.stringify(m));
-          return best;
-        }
-        return 0;
+        var want=String(currentUser.name||'').replace(/^@/,'').toLowerCase();
+        var n=0;
+        Object.keys(m).forEach(function(k){
+          if(String(k||'').replace(/^@/,'').toLowerCase()!==want) return;
+          n=Math.max(n, Number(m[k]||0)||0);
+        });
+        return n;
       }catch(e){return 0}
     }
     function applyXpFromServer(n, opts){
@@ -32030,6 +32027,10 @@ function profileStatsHtml(userPosts, extra){
       n=Math.max(0,Number(n)||0);
       try{
         var m=JSON.parse(localStorage.getItem('rs_xp')||'{}')||{};
+        var want=String(currentUser.name||'').replace(/^@/,'').toLowerCase();
+        Object.keys(m).forEach(function(k){
+          if(String(k||'').replace(/^@/,'').toLowerCase()===want) m[k]=n;
+        });
         m[currentUser.name]=n;
         localStorage.setItem('rs_xp',JSON.stringify(m));
       }catch(e){}
@@ -34439,7 +34440,7 @@ function profileStatsHtml(userPosts, extra){
     }
       var RS_GAME_REGISTRY=[
       {id:'roulette',name:'RUIN ROULETTE',desc:'Spin the wheel. 3 free spins · 24h recovery · pack 10 Coins for 10 more.',category:'GAMES',difficulty:'EASY',xp:10,duration:'spin',mode:'SOLO',status:'live',open:function(){window.__gamesToolReturn='challenges';try{openRoulette()}catch(e){showPanel('roulette')}}},
-      {id:'dice',name:'EXPOSURE DICE',desc:'Pick a mode, roll one d20. 5 free rolls · then 10 Coins for 10 more. Publish 5 proofs in 12h for 10 Coins or verification.',category:'GAMES',difficulty:'HARD',xp:10,duration:'roll',mode:'SOLO',status:'live',open:function(){window.__gamesToolReturn='challenges';try{openDiceGame()}catch(e){showPanel('dice')}}},
+      {id:'dice',name:'EXPOSURE DICE',desc:'Pick a mode, roll one d20. 5 free rolls · then 10 Coins for 10 more. Publish 1 proof in 12h for 10 Coins or verification.',category:'GAMES',difficulty:'HARD',xp:10,duration:'roll',mode:'SOLO',status:'live',open:function(){window.__gamesToolReturn='challenges';try{openDiceGame()}catch(e){showPanel('dice')}}},
       {id:'tic_tac_toe',name:'TRIKI',desc:'Play Tic Tac Toe and compete for rewards. 3 free sessions · 24h recovery · pack 10 Coins for 10 more.',category:'GAMES',difficulty:'MEDIUM',xp:25,duration:'~2m',mode:'VS_RS',status:'live',open:function(){startTicTacToeMenu()}},
       {id:'word_challenge',name:'WORD SCRAMBLE',desc:'Disabled.',category:'GAMES',difficulty:'EASY',xp:20,duration:'~60s',mode:'SOLO',status:'disabled',open:function(){toast('Game not available')}}
     ];

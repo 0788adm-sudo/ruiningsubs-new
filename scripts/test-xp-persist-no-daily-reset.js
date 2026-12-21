@@ -31,6 +31,8 @@ ok(/function applyXpFromServer/.test(app), 'client has non-shrinking XP apply');
 ok(/allowDecrease:true/.test(app), 'only redeem may lower XP');
 ok(!/setUserXp\(Math\.max\(0, Number\(j\.xp\)\|\|0\)\)/.test(app), 'status no longer blindly overwrites XP');
 ok(/Math\.max\(xp, Math\.max\(0, Number\(__rsGames2Cache\.xp\)/.test(app), 'profile card keeps the higher saved XP');
+ok(/Math\.max\(Number\(fallbackXp\)\|\|0, st&&st\.xp!=null\?Number\(st\.xp\)\|\|0:0\)/.test(app), 'games header keeps the higher saved XP');
+ok(/toLowerCase\(\)!==want/.test(app), 'local XP lookup is case-insensitive');
 ok(/XP total/.test(app) && /does not reset at midnight/.test(app), 'UI says total XP does not reset');
 ok(/Streak day /.test(app) && /days logged in/.test(app), 'day counter names streak day and total days');
 ok(/Last 7 days/.test(app) && /weekday:'short'/.test(app), 'week strip labels weekdays');

@@ -32,7 +32,7 @@ modes.DICE_MODES.forEach(function (mode) {
   assert(mode.tasks.every(function (t) { return t.n >= 1 && t.n <= 20 && t.text; }), mode.id + ' faces 1–20');
 });
 assert(modes.DICE_FREE_USES === 5, '5 free uses');
-assert(modes.DICE_DAILY_TASK_GOAL === 5, 'daily goal 5');
+assert(modes.DICE_DAILY_TASK_GOAL === 1, 'daily goal 1');
 assert(modes.DICE_DAILY_WINDOW_MS === 12 * 60 * 60 * 1000, '12h window');
 assert(modes.DICE_DAILY_COINS === 10, '10 coin reward');
 
