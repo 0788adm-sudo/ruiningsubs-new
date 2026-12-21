@@ -607,9 +607,26 @@ function resolvePlayer(body, query, req) {
 }
 
 async function cfFetch(path, opts) {
-  var r = await fetch(CF_API + path, Object.assign({ cache: 'no-store' }, opts || {}));
-  var j = await r.json().catch(function () { return {}; });
-  return { ok: r.ok, status: r.status, json: j };
+  opts = Object.assign({ cache: 'no-store' }, opts || {});
+  var ms = Math.max(1500, Number(opts.timeoutMs || 8000) || 8000);
+  delete opts.timeoutMs;
+  var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = null;
+  if (ctrl) {
+    opts.signal = ctrl.signal;
+    timer = setTimeout(function () {
+      try { ctrl.abort(); } catch (eAbort) {}
+    }, ms);
+  }
+  try {
+    var r = await fetch(CF_API + path, opts);
+    var j = await r.json().catch(function () { return {}; });
+    return { ok: r.ok, status: r.status, json: j };
+  } catch (eFetch) {
+    return { ok: false, status: 0, json: {}, error: String((eFetch && eFetch.message) || eFetch || 'cf_fetch_failed') };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function fetchBoard(board) {
@@ -2194,6 +2211,10 @@ function normalizePendingTask(raw, user) {
     deletion_tier: String(raw.deletion_tier || '').slice(0, 40),
     rewardKind: rewardKind,
     autoPin: !!(raw.autoPin || raw.auto_pin || rewardKind === 'pin_new_publication'),
+    coins: Math.max(0, Math.floor(Number(raw.coins || raw.coin_amount || 0) || 0)),
+    coins_prize: !!(raw.coins_prize || raw.coinsPrize || rewardKind === 'coins_10' || rewardKind === 'coins' || taskKind === 'coins_reward'),
+    coinsClaimed: !!(raw.coinsClaimed || raw.coins_claimed),
+    claimed: !!(raw.claimed || raw.coinsClaimed || raw.coins_claimed),
     taskKind: taskKind,
     assignedPostIds: assignedPostIds,
     commentNeed: Math.max(1, Math.min(12, Number(raw.commentNeed || raw.comment_need || (assignedPostIds.length ? assignedPostIds.length : 3)) || 3)),
@@ -3470,7 +3491,7 @@ module.exports = async function handler(req, res) {
               String(crm.ref || '') !== coinRef) continue;
           var reusedBal = null;
           try {
-            var reusedWallet = await resolveWalletBalance(user, body.walletUsers || body.wallet_users || []);
+            var reusedWallet = await resolveWalletBalance(user, [body.wallet_user || body.walletUser || ''].concat(body.walletUsers || body.wallet_users || []));
             reusedBal = Number(reusedWallet.balance);
           } catch (eRb) {}
           var reusedCoinOut = {
@@ -3556,12 +3577,21 @@ module.exports = async function handler(req, res) {
         });
       }
 
+      var creditUsers = [];
+      function pushCreditUser(v) {
+        v = walletUserKey(v);
+        if (v && creditUsers.indexOf(v) < 0) creditUsers.push(v);
+      }
+      pushCreditUser(body.wallet_user || body.walletUser || '');
+      var extraCredit = body.walletUsers || body.wallet_users || body.aliases || [];
+      if (!Array.isArray(extraCredit)) extraCredit = [extraCredit];
+      for (var ecu = 0; ecu < extraCredit.length; ecu++) pushCreditUser(extraCredit[ecu]);
       var credited = await creditViaWallet(
         user,
         coinAmount,
         coinGame + '_coins',
         coinRef,
-        body.walletUsers || body.wallet_users || body.aliases || []
+        creditUsers
       );
       if (!(credited && credited.ok)) {
         return json(res, 400, {

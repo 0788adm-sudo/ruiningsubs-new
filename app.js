@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210352 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210352';
+/* Ruinexpose app bundle build 202612210400 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210400';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -14702,19 +14702,21 @@ async function claimPayPalPack(p){
         var tok=await getSbAccessTokenForGames();
         if(tok) headers.Authorization='Bearer '+tok;
       }catch(eTok){}
-      var r=await fetch('/api/game-play',{
+      var r=await fetchWithTimeout('/api/game-play',{
         method:'POST',
         headers:headers,
         credentials:'include',
         body:JSON.stringify(payload),
         cache:'no-store'
-      });
+      }, 25000);
       var j=await r.json().catch(function(){return{ok:false,error:'bad_json'}});
       if(j&&j.balance!=null){
         window.__fcLast=Number(j.balance)||window.__fcLast;
-        try{await loadFagBalance()}catch(e){}
+        window.__fcBalOk=true;
+        try{paintFcBalanceUi(window.__fcLast)}catch(ePaint){}
+        try{loadFagBalance()}catch(e){}
       }else if(j&&j.ok&&(j.coins||j.paid)){
-        try{await loadFagBalance()}catch(e){}
+        try{loadFagBalance()}catch(e){}
       }
       try{
         if(j&&j.qa_unlimited){
@@ -17971,14 +17973,8 @@ function pendingRouletteTasks(){
       var amount=rouletteCoinsAmount(opt);
       var task=null;
       try{task=findGameTaskBySession(game, playId)}catch(e){}
-      if(task&&isCoinsRewardTask(task)&&(task.coinsClaimed||task.claimed||String(task.status)==='completed')){
-        toast('Already claimed');
-        try{
-          var b0=document.getElementById('btn-roulette-claim-coins')||document.getElementById('ttt-open-spawn');
-          if(b0){b0.disabled=true;b0.textContent='Claimed'}
-        }catch(eB0){}
-        return {ok:true,reused:true};
-      }
+      // Local "completed" is not proof of credit. A spin reply reused as ok used to
+      // mark the task done without adding coins, and later Claim taps then refused.
       if(typeof isAnonPlayer==='function' && isAnonPlayer()){
         toast('Register to claim coin rewards');
         return null;
@@ -17987,6 +17983,16 @@ function pendingRouletteTasks(){
       var btn=document.getElementById(game==='roulette'?'btn-roulette-claim-coins':'ttt-open-spawn');
       if(btn){btn.disabled=true;btn.textContent='Claiming…'}
       var j=null;
+      var claimedOk=false;
+      function coinClaimCredited(resp){
+        if(!(resp&&resp.ok)) return false;
+        // A cached spin reply has result_idx / free_left and never credits the prize.
+        if(resp.result_idx!=null || resp.free_left!=null) return false;
+        var label=String(resp.label||'');
+        if(/Coins credited|Already claimed/i.test(label)) return true;
+        if((resp.source==='roulette'||resp.source==='tic_tac_toe') && (Number(resp.coins)>0 || resp.reused)) return true;
+        return Number(resp.coins)>0 && resp.balance!=null && resp.play_id;
+      }
       try{
         // Ensure prize eligibility exists on the server before credit (race-safe).
         try{
@@ -18003,7 +18009,6 @@ function pendingRouletteTasks(){
             task.rewardKind=task.rewardKind||'coins_10';
             task.taskKind=task.taskKind||'coins_reward';
             task.coins=amount;
-            try{syncPendingTaskToServer(task)}catch(eSyncPre){}
             try{
               await apiGamePlay({
                 action:'upsert_pending_task',
@@ -18016,26 +18021,29 @@ function pendingRouletteTasks(){
           }
         }catch(ePrep){}
         async function doClaim(){
+          var walletUsers=[];
+          try{walletUsers=(typeof walletAliasListFor==='function'?walletAliasListFor(coinUserId()):[])||[]}catch(eWu){walletUsers=[]}
           return apiGamePlay({
             game:game,
             action:'claim_coins',
             play_id:playId,
             coins:amount,
             user:coinUserId(),
+            walletUsers:walletUsers,
             result:{title:(opt&&opt.title)||('You win '+amount+' coins'),coins:amount,coins_prize:true}
           });
         }
         try{j=await doClaim()}catch(e){j=null}
-        // One retry after upsert when eligibility raced the first claim.
-        if(j && !j.ok && String(j.error||'')==='no_coin_prize'){
+        // Retry when eligibility raced, the play lock was busy, or a spin reply was replayed.
+        if(!coinClaimCredited(j)){
           try{
-            await new Promise(function(r){setTimeout(r,350)});
+            await new Promise(function(r){setTimeout(r,400)});
             if(task){
               await apiGamePlay({
                 action:'upsert_pending_task',
                 game:game,
                 play_id:playId,
-                task:Object.assign({},task,{coins_prize:true,rewardKind:'coins_10',taskKind:'coins_reward',status:'assigned'}),
+                task:Object.assign({},task,{coins_prize:true,rewardKind:'coins_10',taskKind:'coins_reward',status:(task.status==='completed'?'assigned':(task.status||'assigned'))}),
                 user:coinUserId()
               });
             }
@@ -18044,19 +18052,20 @@ function pendingRouletteTasks(){
         }
       }catch(e){j=null}
       try{
-        if(j&&j.ok){
+        if(coinClaimCredited(j)){
+          claimedOk=true;
           if(j.balance!=null){
             window.__fcLast=Number(j.balance);
             window.__fcBalOk=true;
             try{paintFcBalanceUi(window.__fcLast)}catch(eP){}
           }
-          try{await loadFagBalance()}catch(eL){}
+          try{loadFagBalance()}catch(eL){}
           try{
             if(!task){
               task=unlockCoinsReward(game, playId, {badge:game,title:(opt&&opt.title)||('You win '+amount+' coins'),desc:(opt&&opt.desc)||'',coins:amount});
             }
             if(task){
-              // Mark claimed only after confirmed server credit (atomic with j.ok).
+              // Mark claimed only after confirmed server credit (atomic with a real claim reply).
               task.coinsClaimed=true;
               task.claimed=true;
               task.claimedAt=Date.now();
@@ -18081,11 +18090,27 @@ function pendingRouletteTasks(){
           return j;
         }
         // Never mark local task completed when credit failed.
-        toast((j&&(j.message||j.error))||'Could not claim coins — try again');
+        if(task && isCoinsRewardTask(task) && String(task.status)==='completed' && !task.coinsClaimed){
+          task.status='accepted';
+          task.claimed=false;
+          task.coinsClaimed=false;
+          task.updatedAt=Date.now();
+          try{
+            var arrFail=listGameTasksForUser().map(function(t){return (t&&t.id===task.id)?task:t});
+            persistGameTasksForUser(arrFail);
+          }catch(eRe){}
+        }
+        toast((j&&(j.message||j.error||j.label))||'Could not claim coins — try again');
         if(btn){btn.disabled=false;btn.textContent='Claim'}
         return j;
       }finally{
         window.__claimingRouletteCoins=false;
+        try{
+          if(!claimedOk && btn && String(btn.textContent||'')==='Claiming…'){
+            btn.disabled=false;
+            btn.textContent='Claim';
+          }
+        }catch(eFin){}
       }
     }
     function claimRouletteCoinsReward(playId, opt){
