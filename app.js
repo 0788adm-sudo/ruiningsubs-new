@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210415 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210415';
+/* Ruinexpose app bundle build 202612210437 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210437';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2070,10 +2070,35 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210415';
       if(/\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(name)) return true;
       return false;
     }
+    async function watermarkPublicName(){
+      var raw='';
+      try{raw=String((currentUser&&currentUser.name)||'').replace(/^@/,'').trim()}catch(e){}
+      var anon=false;
+      try{
+        anon=(typeof isAnonymousAccountName==='function' && isAnonymousAccountName(raw))
+          || (typeof isAnonymousAccount==='function' && isAnonymousAccount());
+      }catch(eA){anon=/^anon/i.test(raw) || !raw || raw==='guest'}
+      if(!anon) return raw;
+      var shown='';
+      try{shown=(typeof shortDisplayUser==='function')?String(shortDisplayUser(raw)||''):''}catch(eS){shown=''}
+      if(/^Sub\d+$/i.test(shown)) return shown.replace(/^sub/i,'Sub');
+      var anonId='';
+      try{
+        anonId=String((currentUser&&currentUser.anonymous_user_id)||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
+        if(!anonId) anonId=String(raw||'').replace(/^anon[_:]?/i,'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,48);
+      }catch(eId){}
+      try{
+        if(anonId && anonId.length>=8 && typeof ensureAnonSubNumbers==='function') await ensureAnonSubNumbers([anonId]);
+      }catch(eE){}
+      try{shown=(typeof shortDisplayUser==='function')?String(shortDisplayUser(raw||('anon_'+anonId))||''):''}catch(eS2){shown=''}
+      if(/^Sub\d+$/i.test(shown)) return shown.replace(/^sub/i,'Sub');
+      // Server maps a leftover anon id to SubN and never stamps anon_*.
+      return raw;
+    }
     async function watermarkPublishedPhoto(file){
       if(!isWatermarkableImage(file)) return file;
       var uname='';
-      try{uname=String((currentUser&&currentUser.name)||'').replace(/^@/,'').trim()}catch(e){}
+      try{uname=await watermarkPublicName()}catch(eN){uname=''}
       var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
       var timer=ctrl?setTimeout(function(){try{ctrl.abort()}catch(eA){}},15000):null;
       try{

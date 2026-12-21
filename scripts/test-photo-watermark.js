@@ -7,8 +7,13 @@ var assert = require('assert');
 var { EventEmitter } = require('events');
 var sharp = require('sharp');
 var root = path.join(__dirname, '..');
-var { watermarkPhotoBuffer, sanitizeUsername, MAX_EDGE } = require('../lib/photo-watermark');
+var { watermarkPhotoBuffer, sanitizeUsername, stampUsername, layoutWatermark, MAX_EDGE } = require('../lib/photo-watermark');
 var { handleWatermarkPhoto } = require('../lib/watermark-photo-api');
+var {
+  syncPublicWatermarkName,
+  resolvePublicWatermarkName,
+  isAnonymousWatermarkName
+} = require('../lib/watermark-public-name');
 
 function read(rel) {
   return fs.readFileSync(path.join(root, rel), 'utf8');
@@ -72,11 +77,35 @@ async function orangePixels(buf) {
 
 (async function () {
   assert.equal(sanitizeUsername('@MasterSan!!'), 'MasterSan');
+  assert.equal(stampUsername('anon_amxwrgrflrkwsuxis'), '');
+  assert.equal(stampUsername('Sub6482'), 'Sub6482');
+  assert.equal(layoutWatermark(1280, 860, 'anon_amxwrgrflrkwsuxis').userLabel, '');
+  assert.equal(layoutWatermark(1280, 860, 'Sub6482').userLabel, '@Sub6482');
+  assert.equal(syncPublicWatermarkName('mastersan'), 'mastersan');
+  assert.equal(syncPublicWatermarkName('Sub6482'), 'Sub6482');
+  assert.equal(syncPublicWatermarkName('guest'), 'Sub0');
+  assert.equal(syncPublicWatermarkName('Anon_6482'), 'Sub6482');
+  assert.equal(syncPublicWatermarkName('anon_amxwrgrflrkwsuxis'), '');
+  assert.equal(isAnonymousWatermarkName('anon_amxwrgrflrkwsuxis'), true);
+  assert.equal(isAnonymousWatermarkName('mastersan'), false);
+  var resolved = await resolvePublicWatermarkName('anon_amxwrgrflrkwsuxis', {
+    rows: [
+      {
+        message: JSON.stringify({
+          anonymous_user_id: 'amxwrgrflrkwsuxis',
+          sub_number: 6482
+        })
+      }
+    ],
+  });
+  assert.equal(resolved, 'Sub6482');
+  var missing = await resolvePublicWatermarkName('anon_missingid99', { rows: [] });
+  assert.equal(missing, '');
   assert.ok(fs.existsSync(path.join(root, 'assets/fonts/Anton-Regular.ttf')), 'Anton font bundled');
 
   var src = await samplePhoto(1280, 860);
   var t0 = Date.now();
-  var marked = await watermarkPhotoBuffer(src, 'mastersan');
+  var marked = await watermarkPhotoBuffer(src, 'Sub6482');
   var ms = Date.now() - t0;
   assert.equal(marked.contentType, 'image/jpeg');
   assert.equal(marked.width, 1280);
@@ -88,7 +117,7 @@ async function orangePixels(buf) {
   assert.ok(hits > 40, 'orange .com chip visible in bottom-right, hits=' + hits);
 
   var big = await samplePhoto(2400, 1800);
-  var shrunk = await watermarkPhotoBuffer(big, 'anon_demo');
+  var shrunk = await watermarkPhotoBuffer(big, 'anon_amxwrgrflrkwsuxis');
   assert.ok(Math.max(shrunk.width, shrunk.height) <= MAX_EDGE, 'optimized edge stays within ' + MAX_EDGE);
 
   var req = fakeReq(src);
@@ -102,6 +131,8 @@ async function orangePixels(buf) {
   var app = read('app.js');
   assert.ok(app.indexOf('/api/watermark-photo') >= 0, 'client posts photos to watermark API');
   assert.ok(app.indexOf('function watermarkPublishedPhoto') >= 0, 'client watermark helper');
+  assert.ok(app.indexOf('function watermarkPublicName') >= 0, 'client resolves the public watermark name');
+  assert.ok(app.indexOf('shortDisplayUser(raw)') >= 0, 'anonymous watermark uses the public Sub name');
   assert.ok(app.indexOf('file=await watermarkPublishedPhoto(file)') >= 0, 'uploads stamp photos before storage');
   assert.ok(app.indexOf("avatar|cover") >= 0, 'profile avatar and banner stay unmarked');
 
