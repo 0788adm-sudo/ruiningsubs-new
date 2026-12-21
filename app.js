@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210437 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210437';
+/* Ruinexpose app bundle build 202612210451 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210451';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -20852,6 +20852,16 @@ function pendingRouletteTasks(){
         return list;
       }catch(e){return loadFollowingLocal()}
     }
+    function setFollowButtonLabel(label){
+      var fb=document.getElementById('btn-follow');
+      if(!fb) return;
+      var text=String(label||'Follow');
+      var lab=fb.querySelector('.prof-cap-lab');
+      if(lab) lab.textContent=text;
+      else fb.textContent=text;
+      fb.classList.toggle('is-following', text==='Following');
+    }
+    window.setFollowButtonLabel=setFollowButtonLabel;
     async function toggleFollow(){
       if(!isRegistered()){toast('Login to follow');return}
       if(!viewingUser||viewingUser===currentUser.name)return;
@@ -20861,12 +20871,12 @@ function pendingRouletteTasks(){
         if(r.data){
           await sb.from('follows').delete().eq('follower',currentUser.name).eq('following',viewingUser);
           setFollowingLocal(viewingUser,false);
-          document.getElementById('btn-follow').textContent='Follow';
+          setFollowButtonLabel('Follow');
           toast('Unfollowed');
         }else{
           await sb.from('follows').insert({follower:currentUser.name,following:viewingUser});
           setFollowingLocal(viewingUser,true);
-          document.getElementById('btn-follow').textContent='Following';
+          setFollowButtonLabel('Following');
           toast('Following');
           try{await pushNotif(viewingUser,currentUser.name,'follow',null,'👤 @'+currentUser.name+' started following you')}catch(e){}
         }
@@ -38132,8 +38142,8 @@ function postCardHtml(p, compact){
       var fb=document.getElementById('btn-follow');
       var mb=document.getElementById('btn-msg-user');
       var can=isRegistered()&&currentUser&&currentUser.name&&!accountNamesMatch(username, currentUser.name);
-      if(fb){fb.style.display=can?'inline-block':'none';fb.textContent='Follow'}
-      if(mb) mb.style.display=can?'inline-block':'none';
+      if(fb){fb.style.display=can?'inline-flex':'none';setFollowButtonLabel('Follow')}
+      if(mb) mb.style.display=can?'inline-flex':'none';
       window.__profileFeedView='all';
       // Paint-first: leave search immediately; never await network before showPanel.
       showPanel('user');
@@ -38200,13 +38210,13 @@ function postCardHtml(p, compact){
         }
         can=isRegistered()&&currentUser&&currentUser.name&&!accountNamesMatch(username, currentUser.name);
         if(fb){
-          fb.style.display=can?'inline-block':'none';fb.textContent='Follow';
+          fb.style.display=can?'inline-flex':'none';setFollowButtonLabel('Follow');
           if(can&&sb){
             sbQueryTimeout(sb.from('follows').select('*').eq('follower',currentUser.name).eq('following',username).maybeSingle(),5000,{data:null})
-              .then(function(r){if(stillHere()&&r&&r.data)fb.textContent='Following'});
+              .then(function(r){if(stillHere()&&r&&r.data)setFollowButtonLabel('Following')});
           }
         }
-        if(mb) mb.style.display=can?'inline-block':'none';
+        if(mb) mb.style.display=can?'inline-flex':'none';
         ups=posts.filter(function(x){return sameAccountPost(x, username)});
         try{paintJoinedDate('user-joined', p, ups)}catch(eJ){}
         if(statsEl){
