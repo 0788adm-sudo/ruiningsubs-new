@@ -18,6 +18,9 @@ Allow: /custom-exposure-prints
 Allow: /print-your-humiliation
 Allow: /public-ruin-photos
 Allow: /exposure-hub
+Allow: /exposurehub
+Allow: /exposedsissy
+Allow: /sissy-exposure
 Allow: /sitemap.xml
 
 Disallow: /admin
@@ -45,6 +48,9 @@ Allow: /custom-exposure-prints
 Allow: /print-your-humiliation
 Allow: /public-ruin-photos
 Allow: /exposure-hub
+Allow: /exposurehub
+Allow: /exposedsissy
+Allow: /sissy-exposure
 Disallow: /admin
 Disallow: /api/
 Disallow: /login

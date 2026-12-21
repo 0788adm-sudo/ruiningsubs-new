@@ -2339,6 +2339,30 @@
       "destination": "/exposure-hub/index.html"
     },
     {
+      "source": "/exposurehub",
+      "destination": "/exposurehub/index.html"
+    },
+    {
+      "source": "/exposurehub/",
+      "destination": "/exposurehub/index.html"
+    },
+    {
+      "source": "/exposedsissy",
+      "destination": "/exposedsissy/index.html"
+    },
+    {
+      "source": "/exposedsissy/",
+      "destination": "/exposedsissy/index.html"
+    },
+    {
+      "source": "/sissy-exposure",
+      "destination": "/sissy-exposure/index.html"
+    },
+    {
+      "source": "/sissy-exposure/",
+      "destination": "/sissy-exposure/index.html"
+    },
+    {
       "source": "/admin",
       "destination": "/index.html"
     },
