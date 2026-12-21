@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210451 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210451';
+/* Ruinexpose app bundle build 202612210454 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210454';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -13363,6 +13363,7 @@ window.redeemGames2Reward=redeemGames2Reward;
       }catch(e){}
       try{applyPendingComposerPrefill()}catch(e){}
       try{bindGameComposerSync()}catch(e){}
+      try{bindPostTitleBox();fitPostTitleBox()}catch(eTitle){}
       try{updatePostPanelBackBtn()}catch(e){}
       setTimeout(function(){
         try{
@@ -13383,10 +13384,11 @@ window.redeemGames2Reward=redeemGames2Reward;
           }
           applyPendingComposerPrefill();
           bindGameComposerSync();
+          try{bindPostTitleBox();fitPostTitleBox()}catch(eTitle2){}
           updatePostPanelBackBtn();
         }catch(e){}
       },0);
-      setTimeout(function(){ try{applyPendingComposerPrefill();updatePostPanelBackBtn()}catch(e){} },50);
+      setTimeout(function(){ try{applyPendingComposerPrefill();fitPostTitleBox();updatePostPanelBackBtn()}catch(e){} },50);
     }
     function openGameTaskPublish(taskOrId){
       var task=typeof taskOrId==='object'&&taskOrId?taskOrId:findGameTask(taskOrId);
@@ -24302,6 +24304,7 @@ function pendingRouletteTasks(){
       }catch(eAnchor){}
       document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active')});
       var panel=document.getElementById('panel-'+name);if(panel)panel.classList.add('active');
+      if(name==='post'){try{bindPostTitleBox();fitPostTitleBox();requestAnimationFrame(function(){try{fitPostTitleBox()}catch(eFitPost){}})}catch(eTitlePanel){}}
       try{if(!opts.skipRoute && !(opts.fromDetail&&name==='detail'))setPanelRoute(name)}catch(e){}
       try{if(name&&name!=='detail')sessionStorage.setItem('rs_panel',name)}catch(e){}
       document.querySelectorAll('.nav-row .nav-item').forEach(function(n){
@@ -31023,6 +31026,7 @@ function pendingRouletteTasks(){
         if(titleEl && pre.title!=null) titleEl.value=String(pre.title);
         if(descEl && pre.desc!=null) descEl.value=String(pre.desc);
         if(tagsEl && pre.tags!=null) tagsEl.value=String(pre.tags);
+        try{fitPostTitleBox()}catch(eFit){}
         if(note && pre.note){
           note.style.display='block';
           note.innerHTML=String(pre.note);
@@ -31035,6 +31039,56 @@ function pendingRouletteTasks(){
       }catch(e){}
     }
     window.applyPendingComposerPrefill=applyPendingComposerPrefill;
+    function fitPostTitleBox(){
+      var el=document.getElementById('new-title');
+      if(!el) return;
+      if(el.tagName==='TEXTAREA'){
+        var cleaned=String(el.value||'').replace(/[\r\n]+/g,' ');
+        if(cleaned!==el.value) el.value=cleaned;
+      }
+      if(!el.offsetWidth){
+        el.__titleFitTries=(el.__titleFitTries||0)+1;
+        if(el.__titleFitTries<8){
+          try{requestAnimationFrame(function(){try{fitPostTitleBox()}catch(eLater){}})}catch(eRaf){}
+        }
+        return;
+      }
+      el.__titleFitTries=0;
+      el.style.height='auto';
+      var min=76;
+      var max=148;
+      var next=Math.max(min, el.scrollHeight||min);
+      if(next>max){
+        el.style.height=max+'px';
+        el.style.overflowY='auto';
+      }else{
+        el.style.height=next+'px';
+        el.style.overflowY='hidden';
+      }
+    }
+    function bindPostTitleBox(){
+      var el=document.getElementById('new-title');
+      if(!el||el.__titleBoxBound) return;
+      el.__titleBoxBound=true;
+      el.addEventListener('input', function(){
+        if(el.tagName==='TEXTAREA' && /[\r\n]/.test(String(el.value||''))){
+          var start=el.selectionStart;
+          el.value=String(el.value||'').replace(/[\r\n]+/g,' ');
+          try{el.setSelectionRange(Math.min(start, el.value.length), Math.min(start, el.value.length))}catch(eSel){}
+        }
+        fitPostTitleBox();
+      });
+      el.addEventListener('keydown', function(ev){
+        if(ev.key==='Enter') ev.preventDefault();
+      });
+      fitPostTitleBox();
+    }
+    window.fitPostTitleBox=fitPostTitleBox;
+    window.bindPostTitleBox=bindPostTitleBox;
+    try{
+      if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bindPostTitleBox);
+      else bindPostTitleBox();
+    }catch(eBindTitle){}
     function allPostsPublicPhotoNoteHtml(){
       return '<b style="color:#ff6a00">PUBLIC PHOTO POST</b> — Add a photo to the public community wall. Your photo will appear in All Posts, not in Extended.';
     }
@@ -40069,6 +40123,7 @@ async function onIdFace(e){
         var input=document.getElementById('profile-photo-input'); if(input)input.value='';
         photos=[]; try{renderPhotoPreviews()}catch(e){}
         var titleInput=document.getElementById('new-title'); if(titleInput)titleInput.value='';
+        try{fitPostTitleBox()}catch(eFitTitle){}
         if(desc)desc.value='';
         if(tags)tags.value='';
       }
@@ -40090,6 +40145,7 @@ async function onIdFace(e){
       try{closeAllPostsGuestModal()}catch(e){}
       var title=document.getElementById('post-panel-title'); if(title)title.textContent='New Exposure';
       var tg=document.getElementById('post-title-group'); if(tg)tg.style.display='block';
+      try{bindPostTitleBox();fitPostTitleBox()}catch(eFitTitle3){}
       var gg=document.getElementById('post-gender-group'); if(gg)gg.style.display='block';
       var dg=document.getElementById('post-duration-group'); if(dg)dg.style.display='block';
       var eg=document.getElementById('post-extend-group'); if(eg)eg.style.display='block';
@@ -40667,6 +40723,7 @@ async function onIdFace(e){
           document.getElementById('new-title').value='';
           document.getElementById('new-desc').value='';
           document.getElementById('new-tags').value='';
+          try{fitPostTitleBox()}catch(eFitTitle2){}
         }catch(e){}
         if(isGameTaskPub||isRoulettePub){
           try{setExposurePostMode()}catch(e){}
