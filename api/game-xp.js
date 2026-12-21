@@ -1297,29 +1297,123 @@ async function knownXpSpends(user) {
   return spent;
 }
 
+function ledgerHasRedeem(events) {
+  return (events || []).some(function (e) {
+    var action = String((e && e.action) || '');
+    return action.indexOf('redeem_') === 0 && Number(e && e.amount) < 0;
+  });
+}
+
+function lastRedeemDebit(events) {
+  var last = null;
+  (events || []).forEach(function (e) {
+    var action = String((e && e.action) || '');
+    if (action.indexOf('redeem_') !== 0 || Number(e && e.amount) >= 0) return;
+    if (!last || Number(e.at || 0) >= Number(last.at || 0)) last = e;
+  });
+  return last;
+}
+
+function isBootstrapEvent(e) {
+  var action = String((e && e.action) || '');
+  var eid = String((e && (e.event_id || e.id)) || '');
+  return action === 'bootstrap_profile_xp' || eid.indexOf('profile_sync:') === 0 || eid.indexOf('bootstrap_profile_xp:') === 0;
+}
+
 /**
- * Detect the daily wipe: profile XP collapsed to the short shared-ledger window
- * while the account still has multi-day client XP history.
- * Restored total = client awards − known spends + XP still visible on the server ledger.
+ * A profile total may top the ledger up only for real missing earnings.
+ * After a PIN/badge spend, a client rewrite of the pre-spend total is not earnings.
+ */
+function profileTopUpAllowed(profileXp, ledgerBal, events) {
+  profileXp = Math.max(0, Number(profileXp) || 0);
+  ledgerBal = Math.max(0, Number(ledgerBal) || 0);
+  if (profileXp <= ledgerBal) return false;
+  var delta = profileXp - ledgerBal;
+  var last = lastRedeemDebit(events);
+  if (last) {
+    var pre = Math.max(0, Number(last.balance_before) || 0);
+    if (pre > 0 && profileXp >= pre - 25 && ledgerBal < pre - 25) return false;
+    var age = Date.now() - Number(last.at || 0);
+    if (age >= 0 && age < 6 * 60 * 60 * 1000 && delta >= 100) return false;
+  }
+  if (delta >= 500) {
+    var already = (events || []).some(isBootstrapEvent);
+    if (already) return false;
+  }
+  return true;
+}
+
+/**
+ * Replay the durable ledger and drop XP that a spend accidentally minted.
+ * A large bootstrap after a redeem is reversed. A later redeem that the
+ * repaired balance could not afford is refunded on the ledger only.
+ */
+function phantomXpRepairPlan(events) {
+  var list = (events || []).slice().sort(function (a, b) {
+    return Number(a && a.at || 0) - Number(b && b.at || 0);
+  });
+  var seenRedeem = false;
+  var illegitimate = {};
+  list.forEach(function (e) {
+    var amt = Number(e && e.amount) || 0;
+    var action = String((e && e.action) || '');
+    if (action.indexOf('redeem_') === 0 && amt < 0) seenRedeem = true;
+    if (!seenRedeem || !isBootstrapEvent(e) || amt < 100) return;
+    var id = String(e.event_id || e.id || '');
+    if (id) illegitimate[id] = e;
+  });
+  var bal = 0;
+  var refundDebits = [];
+  list.forEach(function (e) {
+    var id = String((e && (e.event_id || e.id)) || '');
+    var amt = Number(e && e.amount) || 0;
+    var action = String((e && e.action) || '');
+    if (id && illegitimate[id]) return;
+    if (action.indexOf('xp_repair_') === 0) {
+      bal = Math.max(0, bal + amt);
+      return;
+    }
+    if (action.indexOf('redeem_') === 0 && amt < 0 && bal < Math.abs(amt)) {
+      refundDebits.push(e);
+      return;
+    }
+    bal = Math.max(0, bal + amt);
+  });
+  return {
+    balance: bal,
+    reverse: Object.keys(illegitimate).map(function (k) { return illegitimate[k]; }),
+    refund: refundDebits
+  };
+}
+
+/**
+ * Detect a real wipe: both the profile and the durable per-user ledger fell
+ * far below multi-day client history. A PIN spend that leaves a small remainder
+ * is not a wipe, and the restored total is client awards minus spends.
+ * Adding the leftover server window on top double-counted XP (8560 − 700 + 11).
  */
 function wipedXpRestoreAmount(opts) {
   opts = opts || {};
   var profileXp = Math.max(0, Number(opts.profileXp) || 0);
-  var boardBal = Math.max(0, Number(opts.boardBal) || 0);
+  var boardBal = Math.max(0, Number(opts.durableBal != null ? opts.durableBal : opts.boardBal) || 0);
   var clientXp = Math.max(0, Number(opts.clientXp) || 0);
   var clientDays = Math.max(0, Number(opts.clientDays) || 0);
   var spends = Math.max(0, Number(opts.spends) || 0);
   var clientNet = Math.max(0, clientXp - spends);
+  if (opts.hasRedeem) {
+    return { wiped: false, balance: Math.max(profileXp, boardBal) };
+  }
   var wiped =
     clientDays >= 2 &&
-    clientXp > profileXp + 50 &&
+    clientNet > profileXp + 50 &&
+    clientNet > boardBal + 50 &&
     profileXp <= boardBal + 40;
   if (!wiped) {
     return { wiped: false, balance: Math.max(profileXp, boardBal) };
   }
   return {
     wiped: true,
-    balance: clientNet + Math.max(profileXp, boardBal)
+    balance: clientNet
   };
 }
 
@@ -1353,23 +1447,26 @@ async function restoreWipedXpIfNeeded(user, rowsLedger) {
   user = normUser(user);
   var row = await loadProfileXpRow(user);
   var profileXp = row && row.xp != null ? Math.max(0, Number(row.xp) || 0) : 0;
-  var boardBal = sharedLedgerBalance(rowsLedger, user);
+  var eventsNow = ledgerEvents(rowsLedger, user);
+  var durableBal = balanceFromLedger(eventsNow);
   var hist = { xp: 0, events: 0, days: 0 };
   try { hist = await loadClientXpHistory(user); } catch (eHist) {}
   var spends = 0;
   try { spends = await knownXpSpends(user); } catch (eSpend) {}
   var decision = wipedXpRestoreAmount({
     profileXp: profileXp,
-    boardBal: boardBal,
+    boardBal: durableBal,
+    durableBal: durableBal,
     clientXp: hist.xp,
     clientDays: hist.days,
-    spends: spends
+    spends: spends,
+    hasRedeem: ledgerHasRedeem(eventsNow)
   });
   if (!decision.wiped || decision.balance <= profileXp) {
     return {
       restored: false,
       profile_xp: profileXp,
-      board_xp: boardBal,
+      board_xp: durableBal,
       client_xp: hist.xp,
       client_days: hist.days,
       spends: spends
@@ -1380,52 +1477,124 @@ async function restoreWipedXpIfNeeded(user, rowsLedger) {
     restored: true,
     profile_xp: decision.balance,
     previous_xp: profileXp,
-    board_xp: boardBal,
+    board_xp: durableBal,
     client_xp: hist.xp,
     client_days: hist.days,
     spends: spends
   };
 }
 
+async function appendRepairEvent(rowsLedger, user, action, amount, eventId, meta) {
+  amount = Number(amount) || 0;
+  if (!user || !eventId || !amount) return null;
+  if (findLedgerEvent(rowsLedger, eventId)) return { reused: true };
+  var events = ledgerEvents(rowsLedger, user);
+  var before = balanceFromLedger(events);
+  var after = Math.max(0, before + amount);
+  var ev = {
+    kind: 'xp_event',
+    event_id: String(eventId).slice(0, 160),
+    id: String(eventId).slice(0, 160),
+    username: user,
+    user: user,
+    action: String(action || 'xp_repair').slice(0, 80),
+    amount: amount,
+    balance_before: before,
+    balance_after: after,
+    day_key: dayKeyBogota(),
+    ref_id: meta && meta.ref_id ? String(meta.ref_id).slice(0, 120) : null,
+    status: 'applied',
+    meta: meta || {},
+    at: Date.now()
+  };
+  await writeLedgerEvent(ev);
+  rowsLedger.push({ message: JSON.stringify(ev), from_username: user });
+  return { ok: true, event: ev, balance: after };
+}
+
 /**
- * Lifetime XP = max(profiles.xp, durable ledger). Restores accounts whose
- * profile total was overwritten by the truncated shared ledger.
+ * Undo XP that a redeem minted back through wipe-restore / profile rollback.
+ * Safe to run on every status read: repair event ids are stable.
+ */
+async function repairPhantomXpIfNeeded(user, rowsLedger) {
+  user = normUser(user);
+  var events = ledgerEvents(rowsLedger, user);
+  var plan = phantomXpRepairPlan(events);
+  if (!plan.reverse.length && !plan.refund.length) {
+    return { repaired: false, balance: balanceFromLedger(events) };
+  }
+  var wrote = 0;
+  for (var i = 0; i < plan.reverse.length; i++) {
+    var boot = plan.reverse[i];
+    var bootId = String(boot.event_id || boot.id || '');
+    var revId = ('xp_repair:reverse:' + bootId).slice(0, 160);
+    if (findLedgerEvent(rowsLedger, revId)) continue;
+    await appendRepairEvent(rowsLedger, user, 'xp_repair_reverse', -Math.abs(Number(boot.amount) || 0), revId, {
+      ref_id: bootId,
+      note: 'Reverse XP minted after a redeem'
+    });
+    wrote++;
+  }
+  for (var r = 0; r < plan.refund.length; r++) {
+    var debit = plan.refund[r];
+    var debitId = String(debit.event_id || debit.id || '');
+    var refundId = ('xp_repair:refund:' + debitId).slice(0, 160);
+    if (findLedgerEvent(rowsLedger, refundId)) continue;
+    await appendRepairEvent(rowsLedger, user, 'xp_repair_refund', Math.abs(Number(debit.amount) || 0), refundId, {
+      ref_id: debitId,
+      note: 'Refund redeem that only succeeded with minted XP'
+    });
+    wrote++;
+  }
+  var afterEvents = ledgerEvents(rowsLedger, user);
+  var balance = balanceFromLedger(afterEvents);
+  try { await setProfileXpAbsolute(user, balance); } catch (eAbs) {}
+  return { repaired: wrote > 0, balance: balance, reversed: plan.reverse.length, refunded: plan.refund.length };
+}
+
+/**
+ * Durable ledger is the redeemable balance. Profile is a mirror.
+ * A higher profile may top the ledger up only when that gap is real earnings.
  */
 async function resolveUserXp(user, rowsLedger) {
   user = normUser(user);
   rowsLedger = rowsLedger || (await fetchLedgerRows(user));
-  var restore = await restoreWipedXpIfNeeded(user, rowsLedger);
-  var boot = await ensureLedgerMatchesProfile(rowsLedger, user);
-  var events = ledgerEvents(rowsLedger, user);
+  var lockKey = 'xp.resolve|' + user;
+  var locked = withLock(lockKey, 8000);
   try {
-    events = mergeLedgerEvents(events, await loadLedgerFromSupabase(user, 200));
-  } catch (eSb) {}
-  var ledgerBal = balanceFromLedger(events);
-  var profileXp = restore && restore.profile_xp != null
-    ? Math.max(0, Number(restore.profile_xp) || 0)
-    : (boot && boot.profile_xp != null ? Math.max(0, Number(boot.profile_xp) || 0) : 0);
-  // Re-read after restore/bootstrap so a case-split profile cannot stay behind.
-  try {
-    var freshRow = await loadProfileXpRow(user);
-    if (freshRow && freshRow.xp != null) profileXp = Math.max(profileXp, Math.max(0, Number(freshRow.xp) || 0));
-  } catch (eFresh) {}
-  if (boot && boot.balance != null) ledgerBal = Math.max(ledgerBal, Number(boot.balance) || 0);
-  var balance = Math.max(ledgerBal, profileXp);
-  if (balance !== profileXp) {
+    if (locked) {
+      try {
+        var freshRows = await fetchLedgerRows(user);
+        rowsLedger.length = 0;
+        (freshRows || []).forEach(function (row) { rowsLedger.push(row); });
+      } catch (eReload) {}
+    }
+    var repair = null;
+    try { repair = await repairPhantomXpIfNeeded(user, rowsLedger); } catch (eRepair) { repair = { repaired: false, error: String(eRepair && eRepair.message || eRepair) }; }
+    var restore = await restoreWipedXpIfNeeded(user, rowsLedger);
+    var boot = await ensureLedgerMatchesProfile(rowsLedger, user);
+    var events = ledgerEvents(rowsLedger, user);
+    try {
+      events = mergeLedgerEvents(events, await loadLedgerFromSupabase(user, 200));
+    } catch (eSb) {}
+    var ledgerBal = balanceFromLedger(events);
+    if (boot && boot.balance != null) ledgerBal = Math.max(0, Number(boot.balance) || 0);
+    // Ledger wins. A stale higher profile must not become spendable XP again.
+    var balance = ledgerBal;
     try { await syncProfileXpRows(user, balance); } catch (eSyncBal) {}
-    profileXp = balance;
-  } else {
-    try { await syncProfileXpRows(user, balance); } catch (eSyncSame) {}
+    return {
+      balance: balance,
+      profile_xp: balance,
+      ledger_xp: ledgerBal,
+      boot: boot,
+      restore: restore,
+      repair: repair,
+      events: events,
+      rows: rowsLedger
+    };
+  } finally {
+    if (locked) unlock(lockKey);
   }
-  return {
-    balance: balance,
-    profile_xp: profileXp,
-    ledger_xp: ledgerBal,
-    boot: boot,
-    restore: restore,
-    events: events,
-    rows: rowsLedger
-  };
 }
 
 /**
@@ -1452,6 +1621,48 @@ async function ensureLedgerMatchesProfile(rowsLedger, user) {
     };
   }
   var delta = profileXp - ledgerBal;
+  if (!profileTopUpAllowed(profileXp, ledgerBal, events)) {
+    try { await syncProfileXpRows(user, ledgerBal); } catch (eRefuse) {}
+    return {
+      ok: true,
+      bootstrapped: false,
+      refused_topup: true,
+      balance: ledgerBal,
+      profile_xp: ledgerBal,
+      ledger_xp: ledgerBal,
+      username_canon: canon
+    };
+  }
+  try {
+    var freshLed = await fetchLedgerRows(user);
+    rowsLedger.length = 0;
+    (freshLed || []).forEach(function (row) { rowsLedger.push(row); });
+  } catch (eRefetch) {}
+  events = ledgerEvents(rowsLedger, user);
+  ledgerBal = balanceFromLedger(events);
+  if (profileXp <= ledgerBal) {
+    return {
+      ok: true,
+      bootstrapped: false,
+      balance: ledgerBal,
+      profile_xp: profileXp,
+      ledger_xp: ledgerBal,
+      username_canon: canon
+    };
+  }
+  delta = profileXp - ledgerBal;
+  if (!profileTopUpAllowed(profileXp, ledgerBal, events)) {
+    try { await syncProfileXpRows(user, ledgerBal); } catch (eRefuse2) {}
+    return {
+      ok: true,
+      bootstrapped: false,
+      refused_topup: true,
+      balance: ledgerBal,
+      profile_xp: ledgerBal,
+      ledger_xp: ledgerBal,
+      username_canon: canon
+    };
+  }
   var eventId = 'profile_sync:' + user + ':' + profileXp;
   var grant = await grantXpServer(rowsLedger, user, 'bootstrap_profile_xp', delta, eventId, {
     ref_id: 'profiles.xp',
@@ -1550,11 +1761,6 @@ async function debitXpServer(rowsLedger, user, action, amount, eventId, meta) {
   }
   var events = ledgerEvents(rowsLedger, user);
   var before = balanceFromLedger(events);
-  try {
-    var profDebit = await loadProfileXpRow(user);
-    var profileBefore = profDebit && profDebit.xp != null ? Math.max(0, Number(profDebit.xp) || 0) : 0;
-    if (profileBefore > before) before = profileBefore;
-  } catch (eProfDebit) {}
   if (before < amount) return { ok: false, error: 'insufficient_xp', balance: before, need: amount };
   var after = before - amount;
   var ev = {
@@ -1575,6 +1781,8 @@ async function debitXpServer(rowsLedger, user, action, amount, eventId, meta) {
   };
   await writeLedgerEvent(ev);
   rowsLedger.push({ message: JSON.stringify(ev), from_username: user });
+  // Force every casing of the profile down to the post-spend ledger.
+  try { await syncProfileXpRows(user, after); } catch (eDebitSync) {}
   return { ok: true, event: ev, balance: after, xp_before: before };
 }
 
@@ -2841,3 +3049,6 @@ module.exports.prevDayKeyBogota = prevDayKeyBogota;
 module.exports.wipedXpRestoreAmount = wipedXpRestoreAmount;
 module.exports.userXpBoard = userXpBoard;
 module.exports.pickProfileXpRow = pickProfileXpRow;
+module.exports.profileTopUpAllowed = profileTopUpAllowed;
+module.exports.phantomXpRepairPlan = phantomXpRepairPlan;
+module.exports.ledgerHasRedeem = ledgerHasRedeem;

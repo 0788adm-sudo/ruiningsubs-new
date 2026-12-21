@@ -1,6 +1,6 @@
 {
-  "build": "202612210135",
+  "build": "202612210325",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Unify XP totals and keep the Print men/women package"
+  "note": "Keep PIN spends deducted and stop XP from being minted back"
 }
