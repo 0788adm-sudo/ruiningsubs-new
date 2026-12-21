@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210135 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210135';
+/* Ruinexpose app bundle build 202612210325 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210325';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -11626,13 +11626,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210135';
         if(j&&j.ok){
           j._at=Date.now();
           __rsGames2Cache=j;
-          // Unified balance: server status.xp is the redeemable+profile-synced total.
-          // Never let a short ledger window shrink a higher saved total.
+          // Unified balance: server status.xp is the redeemable ledger total.
           try{
             if(j.xp!=null && typeof applyXpFromServer==='function'){
-              applyXpFromServer(j.xp);
+              applyXpFromServer(j.xp,{allowDecrease:true});
             }else if(j.xp!=null && typeof setUserXp==='function'){
-              setUserXp(Math.max(getUserXp(), Number(j.xp)||0));
+              setUserXp(Math.max(0, Number(j.xp)||0));
             }
           }catch(e){}
           try{
@@ -11900,7 +11899,7 @@ function games2HistoryHtml(st){
       return html+'</div>';
     }
     function games2HeroStatsHtml(st, fallbackXp){
-      var xp=Math.max(Number(fallbackXp)||0, st&&st.xp!=null?Number(st.xp)||0:0);
+      var xp=st&&st.xp!=null?Math.max(0, Number(st.xp)||0):Math.max(0, Number(fallbackXp)||0);
       var done=st&&st.tasks_completed!=null?st.tasks_completed:0;
       var total=st&&st.tasks_total!=null?st.tasks_total:10;
       var next=st&&st.next_reward;
@@ -32082,13 +32081,11 @@ function profileStatsHtml(userPosts, extra){
       }catch(e){return 0}
     }
     function applyXpFromServer(n, opts){
-      // Status/task responses used to overwrite lifetime XP with the short
-      // shared-ledger window. Only a confirmed spend may lower the saved total.
+      // Server status is the durable ledger total, including a confirmed spend
+      // or a repair. Keeping a higher local total wrote the pre-spend XP back
+      // onto profiles.xp and minted it again.
       opts=opts||{};
       n=Math.max(0,Number(n)||0);
-      var local=0;
-      try{local=getUserXp()}catch(eL){local=0}
-      if(!opts.allowDecrease && local>n) return local;
       setUserXp(n);
       return n;
     }
@@ -32706,7 +32703,7 @@ function profileStatsHtml(userPosts, extra){
       var xp=getUserXp();
       var st=getStreakState(currentUser.name);
       try{
-        if(__rsGames2Cache&&__rsGames2Cache.xp!=null) xp=Math.max(xp, Math.max(0, Number(__rsGames2Cache.xp)||0));
+        if(__rsGames2Cache&&__rsGames2Cache.xp!=null) xp=Math.max(0, Number(__rsGames2Cache.xp)||0);
         if(__rsGames2Cache&&__rsGames2Cache.login){
           var lg=__rsGames2Cache.login;
           st={
@@ -32739,11 +32736,10 @@ function profileStatsHtml(userPosts, extra){
       try{
         var r=await sb.from('profiles').select('xp').eq('username',currentUser.name).maybeSingle();
         if(r.data&&r.data.xp!=null){
-          var local=getUserXp();
           var remote=Number(r.data.xp)||0;
-          // Prefer higher total to avoid clobbering cross-device progress; ledger blocks re-grants.
-          if(remote>local)setUserXp(remote);
-          else if(local>remote){try{await sb.from('profiles').update({xp:local}).eq('username',currentUser.name)}catch(e){}}
+          // Profile XP is written by the server ledger. A higher local total
+          // must not be pushed back after a PIN spend.
+          setUserXp(remote);
         }
       }catch(e){}
       try{tickDailyRetention();paintProfileRetention()}catch(e){}
@@ -33287,7 +33283,7 @@ function profileStatsHtml(userPosts, extra){
           try{renderChallengesHub()}catch(eR){}
           return;
         }
-        try{ if(j.xp!=null && typeof applyXpFromServer==='function') applyXpFromServer(j.xp); else if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(getUserXp(), Number(j.xp)||0)); }catch(eX){}
+        try{ if(j.xp!=null && typeof applyXpFromServer==='function') applyXpFromServer(j.xp,{allowDecrease:true}); else if(j.xp!=null && typeof setUserXp==='function') setUserXp(Math.max(0, Number(j.xp)||0)); }catch(eX){}
         // Mark local anti-farm ledger claimed WITHOUT adding XP again (server already credited).
         try{
           var gate=canGrantXp('daily_reward', rsDayKey());

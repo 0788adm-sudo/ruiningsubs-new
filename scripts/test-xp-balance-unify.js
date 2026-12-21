@@ -35,7 +35,7 @@ ok(/bootstrap_profile_xp/.test(api), 'bootstrap action name');
 ok(/dry_run|dryRun|simulate/.test(api), 'dry-run redeem supported');
 ok(/Never overwrite with ledger-only balance_after|Sync profiles\.xp by DELTA/.test(api), 'no clobber profiles.xp');
 ok(/Available XP:/.test(app), 'Rewards UI labels Available XP');
-ok(/function applyXpFromServer/.test(app) && /applyXpFromServer\(j\.xp\)/.test(app), 'client mirrors server XP without shrinking a higher saved total');
+ok(/function applyXpFromServer/.test(app) && /applyXpFromServer\(j\.xp,\{allowDecrease:true\}\)/.test(app), 'client mirrors the server XP total, including a spend');
 ok(/__rsXpRedeemDryRun/.test(app), 'client dry-run flag');
 
 // Pure balance helpers (reimplemented)
