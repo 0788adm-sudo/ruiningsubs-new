@@ -1,6 +1,6 @@
 {
-  "build": "202612210437",
+  "build": "202612210448",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Anonymous photo logos show the public Sub name"
+  "note": "Publish title box wraps so the full task stays readable"
 }
