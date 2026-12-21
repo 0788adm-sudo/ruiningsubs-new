@@ -1,6 +1,6 @@
 {
-  "build": "202612210448",
+  "build": "202612210454",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Publish title box wraps so the full task stays readable"
+  "note": "Profile actions use split capsule buttons"
 }
