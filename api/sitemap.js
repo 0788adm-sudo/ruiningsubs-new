@@ -64,7 +64,8 @@ const STATIC_PAGES = [
   { path: '/public-exposure-printing', changefreq: 'weekly', priority: '0.8' },
   { path: '/custom-exposure-prints', changefreq: 'weekly', priority: '0.8' },
   { path: '/print-your-humiliation', changefreq: 'weekly', priority: '0.8' },
-  { path: '/public-ruin-photos', changefreq: 'weekly', priority: '0.8' }
+  { path: '/public-ruin-photos', changefreq: 'weekly', priority: '0.8' },
+  { path: '/exposure-hub', changefreq: 'weekly', priority: '0.7' }
 ];
 
 function xmlEsc(s) {

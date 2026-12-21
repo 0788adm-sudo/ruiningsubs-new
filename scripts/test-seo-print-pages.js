@@ -54,4 +54,17 @@ pages.forEach(function (page) {
   assert(sources.indexOf('/' + slug) >= 0, slug + ' has a Vercel rewrite');
 });
 
+var hub = fs.readFileSync(path.join(root, 'exposure-hub', 'index.html'), 'utf8');
+assert(hub.includes('<title>Exposure Hub | Public Exposure Alternative</title>'), 'exposure hub title');
+assert(hub.includes('Looking for Exposure Hub? Check RuiningSubs for public exposure, findom, and custom prints.'), 'exposure hub description');
+assert(hub.includes('<h1>Exposure Hub</h1>'), 'exposure hub H1');
+assert(hub.includes('https://exposurehub.net'), 'exposure hub names the searched site');
+assert(hub.includes('Go to RuiningSubs'), 'exposure hub has the homepage button');
+assert(hub.includes('href="/"'), 'exposure hub button goes to the homepage');
+assert(!/http-equiv=["']refresh["']/i.test(hub) && !/setTimeout\([\s\S]{0,80}location/.test(hub), 'exposure hub does not auto-redirect');
+assert(hub.includes('property="og:title"'), 'exposure hub has Open Graph tags');
+assert(sitemap.includes("'/exposure-hub'"), 'exposure hub is in the sitemap');
+assert(robots.includes('Allow: /exposure-hub'), 'exposure hub is allowed in robots.txt');
+assert((vercel.rewrites || []).some(function (r) { return r.source === '/exposure-hub'; }), 'exposure hub has a Vercel rewrite');
+
 console.log('\nOK · seo-print-pages');
