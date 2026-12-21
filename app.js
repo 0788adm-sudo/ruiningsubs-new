@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210325 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210325';
+/* Ruinexpose app bundle build 202612210350 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210350';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -9327,53 +9327,113 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210325';
     }
 
 
-    /* ========== RUIN ROULETTE (40) ========== */
+    /* ========== RUIN ROULETTE (100) ========== */
     var rouletteAngle=0;
     var rouletteSpinning=false;
     var lastRouletteOpt=null;
     var lastRoulettePlayId=null;
     var PAY10_URL=(typeof THRONE_PACK_10!=='undefined'?THRONE_PACK_10:'https://throne.com/mastersan/item/13E99487-F711-43D2-9845-BEF75A3F8CCB');
     var ROULETTE_OPTIONS = [
-      {title:'Public toilet', desc:'Kneel naked, open your mouth and say: “I am a public toilet, piss on my face.” 20 seconds. Publish the video.', pay:false, color:'#5b21b6', requireMedia:true},
-      {title:'SMALL DICK', desc:'Write “SMALL DICK” on your chest and “PROUD TO BE USELESS” on your stomach. Clear photo with face visible.', pay:false, color:'#4c1d95', requireMedia:true},
-      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
-      {title:'Soft dick photo', desc:'Take a clear photo of your soft dick and publish it with the text: “I am proud of how small I am.”', pay:false, color:'#ae3ec9', requireMedia:true},
-      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
-      {title:'Face slap video', desc:'Record 20 seconds slapping your face while saying “Deserved for having such a ridiculous dick.”', pay:false, color:'#c2255c', requireMedia:true},
-      {title:'PISS PIG', desc:'Write “PISS PIG” on your chest and “SHIT SLUT” on your stomach. Photo.', pay:false, color:'#4263eb', requireMedia:true},
-      {title:'Beg for laughs', desc:'Kneel and beg on camera: “Please laugh at me — I am a walking punchline.” 20s.', pay:false, color:'#7048e8', requireMedia:true},
-      {title:'Walking joke', desc:'Kneel, stick out your tongue and say: “Use me as a joke, I am a walking punchline.” 15s.', pay:false, color:'#e03131', requireMedia:true},
-      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
-      {title:'Laugh at me', desc:'20s video confessing that you like people laughing at how small you are.', pay:false, color:'#c92a2a', requireMedia:true},
-      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
-      {title:'Pig ass pose', desc:'Photo on your knees with your forehead on the floor and your ass up. Text: “Use this pig ass.”', pay:false, color:'#1c7ed6', requireMedia:true},
-      {title:'PUBLIC MOCKERY', desc:'Write “PUBLIC MOCKERY” on your forehead. Selfie.', pay:false, color:'#0ca678', requireMedia:true},
-      {title:'LOSER mark', desc:'Write “LOSER” on your chest and “EXPOSE ME” on your stomach. Clear photo with face.', pay:false, color:'#e8590c', requireMedia:true},
-      {title:'Floor lick', desc:'Record 15 seconds licking the floor while saying “I deserve to be here for being useless.”', pay:false, color:'#37b24d', requireMedia:true},
-      {title:'Tiny joke dick', desc:'Take a photo of your dick and write on it (or in the text): “So small it only serves for laughs.”', pay:false, color:'#74b816', requireMedia:true},
-      {title:'You win 10 coins', desc:'You win 10 coins. Tap Claim to credit them to your account immediately.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10'},
-      {title:'Urinal mouth', desc:'Kneel and say: “My dick is a joke. My mouth is a urinal.” 20s.', pay:false, color:'#5b21b6', requireMedia:true},
-      {title:'Compare & confess', desc:'Photo of your soft dick next to a common object for scale, caption: “This is all I am.”', pay:false, color:'#9c36b5', requireMedia:true},
-      {title:'Laughingstock', desc:'Video confessing that it turns you on to be everyone else’s laughingstock.', pay:false, color:'#4c1d95', requireMedia:true},
-      {title:'PISS ON ME', desc:'Write “PISS ON ME” and “RIDICULOUS DICK” on your torso. Photo.', pay:false, color:'#7048e8', requireMedia:true},
-      {title:'Tiny slap', desc:'Record 20 seconds slapping your face twice and saying “For being a fucking small one.”', pay:false, color:'#ae3ec9', requireMedia:true},
-      {title:'Beg for mockery', desc:'20s video begging strangers to mock your size in the comments.', pay:false, color:'#f08c00', requireMedia:true},
-      {title:'Toilet + joke', desc:'Photo showing your ass and face with the text “This is a toilet + a joke.”', pay:false, color:'#c2255c', requireMedia:true},
-      {title:'Piss + laugh', desc:'Say on video: “I want people to laugh at me while they piss on my face.” 20s.', pay:false, color:'#4263eb', requireMedia:true},
-      {title:'SHIT PIG', desc:'Write “SHIT PIG” on your forehead and “SMALL” on your chest. Selfie.', pay:false, color:'#e03131', requireMedia:true},
-      {title:'Pathetic pride', desc:'Kneel and say slowly: “I am proud of how pathetic and small I am.”', pay:false, color:'#c92a2a', requireMedia:true},
-      {title:'Silent kneel', desc:'15s silent video on your knees, just breathing and looking down.', pay:false, color:'#1c7ed6', requireMedia:true},
-      {title:'Pinned publication', desc:'You win a pinned publication', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication'},
-      {title:'Confession 31', desc:'Tell the exact moment you realized you were inferior… and what you were doing.', pay:false, color:'#5b21b6', loss_task:'confess_something', confession:true, questionText:'Tell the exact moment you realized you were inferior… and what you were doing.', requireMedia:false},
-      {title:'Confession 32', desc:'Confess the first time it turned you on to be treated like trash. No sugarcoating.', pay:false, color:'#4c1d95', loss_task:'confess_something', confession:true, questionText:'Confess the first time it turned you on to be treated like trash. No sugarcoating.', requireMedia:false},
-      {title:'Confession 33', desc:'Say how much you have spent on findom and what it made you feel to pay like a loser.', pay:false, color:'#7048e8', loss_task:'confess_something', confession:true, questionText:'Say how much you have spent on findom and what it made you feel to pay like a loser.', requireMedia:false},
-      {title:'Confession 34', desc:'Tell the filthiest / most embarrassing fetish you have and how long it has controlled you.', pay:false, color:'#ae3ec9', loss_task:'confess_something', confession:true, questionText:'Tell the filthiest / most embarrassing fetish you have and how long it has controlled you.', requireMedia:false},
-      {title:'Confession 35', desc:'Describe the time you almost got caught and how the fear of being exposed turned you on.', pay:false, color:'#c2255c', loss_task:'confess_something', confession:true, questionText:'Describe the time you almost got caught and how the fear of being exposed turned you on.', requireMedia:false},
-      {title:'Confession 36', desc:'Confess what would make you feel more ruined: being seen, being ordered, or having your money taken.', pay:false, color:'#4263eb', loss_task:'confess_something', confession:true, questionText:'Confess what would make you feel more ruined: being seen, being ordered, or having your money taken.', requireMedia:false},
-      {title:'Confession 37', desc:'Tell about a time you obeyed something humiliating… and regretted it, but would do it again.', pay:false, color:'#e03131', loss_task:'confess_something', confession:true, questionText:'Tell about a time you obeyed something humiliating… and regretted it, but would do it again.', requireMedia:false},
-      {title:'Confession 38', desc:'Say when you accepted that you are not a “fake dominant”: you are the one who pays and swallows the humiliation.', pay:false, color:'#c92a2a', loss_task:'confess_something', confession:true, questionText:'Say when you accepted that you are not a “fake dominant”: you are the one who pays and swallows the humiliation.', requireMedia:false},
-      {title:'Confession 39', desc:'Confess which part of you you want exposed first so everyone knows what kind of loser you are.', pay:false, color:'#1c7ed6', loss_task:'confess_something', confession:true, questionText:'Confess which part of you you want exposed first so everyone knows what kind of loser you are.', requireMedia:false},
-      {title:'Confession 40', desc:'Write the most degrading phrase they could say that leaves you hard… even if you are ashamed to admit it.', pay:false, color:'#0ca678', loss_task:'confess_something', confession:true, questionText:'Write the most degrading phrase they could say that leaves you hard… even if you are ashamed to admit it.', requireMedia:false}
+      {title:'Pin a public post for free', desc:'You win a free pin. Publish a new public post and it pins with no coin cost.', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication', requireMedia:true},
+      {title:'Pin a public post for free', desc:'You win a free pin. Publish a new public post and it pins with no coin cost.', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication', requireMedia:true},
+      {title:'Pin a public post for free', desc:'You win a free pin. Publish a new public post and it pins with no coin cost.', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication', requireMedia:true},
+      {title:'Pin a public post for free', desc:'You win a free pin. Publish a new public post and it pins with no coin cost.', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication', requireMedia:true},
+      {title:'Pin a public post for free', desc:'You win a free pin. Publish a new public post and it pins with no coin cost.', pay:false, color:'#f5c518', pin:true, pin_prize:true, rewardKind:'pin_new_publication', requireMedia:true},
+      {title:'Claim 10 coins', desc:'You win 10 coins. They are added to your balance.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10', requireMedia:false},
+      {title:'Claim 10 coins', desc:'You win 10 coins. They are added to your balance.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10', requireMedia:false},
+      {title:'Claim 10 coins', desc:'You win 10 coins. They are added to your balance.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10', requireMedia:false},
+      {title:'Claim 10 coins', desc:'You win 10 coins. They are added to your balance.', pay:false, color:'#f5c518', coins:10, coins_prize:true, rewardKind:'coins_10', requireMedia:false},
+      {title:'Win free verification', desc:'You win free verification. The verified badge is granted to your account.', pay:false, color:'#22c55e', verification:true, verification_prize:true, rewardKind:'verification', requireMedia:false},
+      {title:'Confess your dirtiest adult diaper fantasy', desc:'Confess your dirtiest adult diaper fantasy', pay:false, color:'#e8590c', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your dirtiest adult diaper fantasy', taskKind:'confess', requireMedia:false},
+      {title:'Confess that you love drinking piss', desc:'Confess that you love drinking piss', pay:false, color:'#37b24d', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess that you love drinking piss', taskKind:'confess', requireMedia:false},
+      {title:'Confess how small and pathetic your dick is', desc:'Confess how small and pathetic your dick is', pay:false, color:'#9c36b5', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess how small and pathetic your dick is', taskKind:'confess', requireMedia:false},
+      {title:'Confess you\'re a complete cuckold loser', desc:'Confess you\'re a complete cuckold loser', pay:false, color:'#f08c00', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess you\'re a complete cuckold loser', taskKind:'confess', requireMedia:false},
+      {title:'Confess your foot fetish in graphic detail', desc:'Confess your foot fetish in graphic detail', pay:false, color:'#74b816', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your foot fetish in graphic detail', taskKind:'confess', requireMedia:false},
+      {title:'Confess you love wearing dirty socks for days', desc:'Confess you love wearing dirty socks for days', pay:false, color:'#5b21b6', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess you love wearing dirty socks for days', taskKind:'confess', requireMedia:false},
+      {title:'Confess you shit yourself and get off on it', desc:'Confess you shit yourself and get off on it', pay:false, color:'#4c1d95', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess you shit yourself and get off on it', taskKind:'confess', requireMedia:false},
+      {title:'Confess your most humiliating bathroom moment', desc:'Confess your most humiliating bathroom moment', pay:false, color:'#7048e8', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your most humiliating bathroom moment', taskKind:'confess', requireMedia:false},
+      {title:'Confess you\'re a sissy who worships feet and socks', desc:'Confess you\'re a sissy who worships feet and socks', pay:false, color:'#ae3ec9', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess you\'re a sissy who worships feet and socks', taskKind:'confess', requireMedia:false},
+      {title:'Confess your scat play desires', desc:'Confess your scat play desires', pay:false, color:'#c2255c', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your scat play desires', taskKind:'confess', requireMedia:false},
+      {title:'Confess your micropenis humiliation', desc:'Confess your micropenis humiliation', pay:false, color:'#4263eb', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your micropenis humiliation', taskKind:'confess', requireMedia:false},
+      {title:'Confess you get hard being publicly exposed', desc:'Confess you get hard being publicly exposed', pay:false, color:'#e03131', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess you get hard being publicly exposed', taskKind:'confess', requireMedia:false},
+      {title:'Confess your cuckold fantasy involving your girlfriend', desc:'Confess your cuckold fantasy involving your girlfriend', pay:false, color:'#c92a2a', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your cuckold fantasy involving your girlfriend', taskKind:'confess', requireMedia:false},
+      {title:'Confess you piss yourself at work or in public', desc:'Confess you piss yourself at work or in public', pay:false, color:'#1c7ed6', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess you piss yourself at work or in public', taskKind:'confess', requireMedia:false},
+      {title:'Confess your ultimate humiliation fantasy', desc:'Confess your ultimate humiliation fantasy', pay:false, color:'#0ca678', loss_task:'confess_something', confession:true, wall_confessions:true, questionText:'Confess your ultimate humiliation fantasy', taskKind:'confess', requireMedia:false},
+      {title:'Take a photo of your dirty socks and post it', desc:'Take a photo of your dirty socks and post it', pay:false, color:'#e8590c', requireMedia:true},
+      {title:'Write "I have a tiny dick" on your body and post proof', desc:'Write "I have a tiny dick" on your body and post proof', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Post a video sniffing your own dirty feet', desc:'Post a video sniffing your own dirty feet', pay:false, color:'#9c36b5', requireMedia:true},
+      {title:'Wear an adult diaper and post a photo of it', desc:'Wear an adult diaper and post a photo of it', pay:false, color:'#f08c00', requireMedia:true},
+      {title:'Record yourself saying "I\'m a worthless cuck" and post it', desc:'Record yourself saying "I\'m a worthless cuck" and post it', pay:false, color:'#74b816', requireMedia:true},
+      {title:'Post a clear photo of your small penis', desc:'Post a clear photo of your small penis', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Lick your dirty socks on camera and post the video', desc:'Lick your dirty socks on camera and post the video', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'Take a piss selfie in the bathroom and post it', desc:'Take a piss selfie in the bathroom and post it', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Write a humiliating caption on a photo of yourself and post it', desc:'Write a humiliating caption on a photo of yourself and post it', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Post a photo of your feet after a long day (dirty)', desc:'Post a photo of your feet after a long day (dirty)', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Post a video of you begging for foot worship', desc:'Post a video of you begging for foot worship', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Post a photo of your dirty underwear', desc:'Post a photo of your dirty underwear', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Take a bathroom photo showing how small your cock is', desc:'Take a bathroom photo showing how small your cock is', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Record a video saying "I\'m a marica with a micro penis"', desc:'Record a video saying "I\'m a marica with a micro penis"', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Post a photo of yourself in an adult diaper', desc:'Post a photo of yourself in an adult diaper', pay:false, color:'#0ca678', requireMedia:true},
+      {title:'Sniff your own piss-soaked socks on camera', desc:'Sniff your own piss-soaked socks on camera', pay:false, color:'#e8590c', requireMedia:true},
+      {title:'Write "tiny dick loser" on your forehead and post a selfie', desc:'Write "tiny dick loser" on your forehead and post a selfie', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Post a video of you smelling your own shit-stained underwear', desc:'Post a video of you smelling your own shit-stained underwear', pay:false, color:'#9c36b5', requireMedia:true},
+      {title:'Take a photo of your feet in dirty socks and post it', desc:'Take a photo of your feet in dirty socks and post it', pay:false, color:'#f08c00', requireMedia:true},
+      {title:'Record yourself confessing you\'re a cuck while looking at the camera', desc:'Record yourself confessing you\'re a cuck while looking at the camera', pay:false, color:'#74b816', requireMedia:true},
+      {title:'Post a photo of your small dick next to a ruler', desc:'Post a photo of your small dick next to a ruler', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Wear dirty socks for 24h and post a close-up', desc:'Wear dirty socks for 24h and post a close-up', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'Post a video of you drinking your own piss', desc:'Post a video of you drinking your own piss', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Write "I\'m a pathetic diaper pig" on paper and hold it while posting', desc:'Write "I\'m a pathetic diaper pig" on paper and hold it while posting', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Post a photo of your face with "cuck" written on it', desc:'Post a photo of your face with "cuck" written on it', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Record a video of you licking the floor or something dirty', desc:'Record a video of you licking the floor or something dirty', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Post a photo of your ass in a diaper', desc:'Post a photo of your ass in a diaper', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Take a photo of your feet and say "worship these" in the caption', desc:'Take a photo of your feet and say "worship these" in the caption', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Post a video of you saying "I love being a sissy loser"', desc:'Post a video of you saying "I love being a sissy loser"', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Write "small dick" on your cock and post a photo', desc:'Write "small dick" on your cock and post a photo', pay:false, color:'#0ca678', requireMedia:true},
+      {title:'Post a photo of your dirty socks with "sniff me" written', desc:'Post a photo of your dirty socks with "sniff me" written', pay:false, color:'#e8590c', requireMedia:true},
+      {title:'Record yourself begging to be exposed more', desc:'Record yourself begging to be exposed more', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Post a photo of yourself pissing in a diaper', desc:'Post a photo of yourself pissing in a diaper', pay:false, color:'#9c36b5', requireMedia:true},
+      {title:'Take a close-up of your micropenis and post it', desc:'Take a close-up of your micropenis and post it', pay:false, color:'#f08c00', requireMedia:true},
+      {title:'Post a video of you smelling your own feet for 30 seconds', desc:'Post a video of you smelling your own feet for 30 seconds', pay:false, color:'#74b816', requireMedia:true},
+      {title:'Write "I\'m a cornudo" 10 times on paper and post the photo', desc:'Write "I\'m a cornudo" 10 times on paper and post the photo', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Post a photo of your bathroom with your dirty underwear on the floor', desc:'Post a photo of your bathroom with your dirty underwear on the floor', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'Record a video of you saying "my dick is useless"', desc:'Record a video of you saying "my dick is useless"', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Post a photo of your feet after stepping on something dirty', desc:'Post a photo of your feet after stepping on something dirty', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Take a photo of your face while wearing a diaper', desc:'Take a photo of your face while wearing a diaper', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Post a video of you licking dirty socks', desc:'Post a video of you licking dirty socks', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Write "piss pig" on your body and post proof', desc:'Write "piss pig" on your body and post proof', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Post a photo of your small cock in a bathroom mirror', desc:'Post a photo of your small cock in a bathroom mirror', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Record yourself saying "I deserve to be ruined"', desc:'Record yourself saying "I deserve to be ruined"', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Post a photo of your dirty socks with cum on them (or pretend)', desc:'Post a photo of your dirty socks with cum on them (or pretend)', pay:false, color:'#0ca678', requireMedia:true},
+      {title:'Take a photo of your ass and say "cuck me"', desc:'Take a photo of your ass and say "cuck me"', pay:false, color:'#e8590c', requireMedia:true},
+      {title:'Post a video of you confessing your scat fetish', desc:'Post a video of you confessing your scat fetish', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Write "diaper baby" on your chest and post a selfie', desc:'Write "diaper baby" on your chest and post a selfie', pay:false, color:'#9c36b5', requireMedia:true},
+      {title:'Post a photo of your feet in used socks', desc:'Post a photo of your feet in used socks', pay:false, color:'#f08c00', requireMedia:true},
+      {title:'Record a video of you pissing yourself', desc:'Record a video of you pissing yourself', pay:false, color:'#74b816', requireMedia:true},
+      {title:'Post a photo of your face with "tiny dick faggot" written', desc:'Post a photo of your face with "tiny dick faggot" written', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Take a photo of your dirty underwear after wearing it for days', desc:'Take a photo of your dirty underwear after wearing it for days', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'Post a video of you begging for more humiliation', desc:'Post a video of you begging for more humiliation', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Write "I\'m a loser with a micro penis" and hold it up', desc:'Write "I\'m a loser with a micro penis" and hold it up', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Post a photo of your feet and toes close-up', desc:'Post a photo of your feet and toes close-up', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Record yourself saying "I love being a cuckold"', desc:'Record yourself saying "I love being a cuckold"', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Post a photo of yourself in a bathroom looking pathetic', desc:'Post a photo of yourself in a bathroom looking pathetic', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Take a photo of your small dick and post it with a humiliating caption', desc:'Take a photo of your small dick and post it with a humiliating caption', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Post a video of you sniffing your own dirty socks', desc:'Post a video of you sniffing your own dirty socks', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Write "exposed forever" on your body and post it', desc:'Write "exposed forever" on your body and post it', pay:false, color:'#0ca678', requireMedia:true},
+      {title:'Post a photo of your ass in dirty underwear', desc:'Post a photo of your ass in dirty underwear', pay:false, color:'#e8590c', requireMedia:true},
+      {title:'Record a video of you saying "my girlfriend would laugh at my dick"', desc:'Record a video of you saying "my girlfriend would laugh at my dick"', pay:false, color:'#37b24d', requireMedia:true},
+      {title:'Post a photo of your feet after a long day of work', desc:'Post a photo of your feet after a long day of work', pay:false, color:'#9c36b5', requireMedia:true},
+      {title:'Take a photo of your face while pissing or in the bathroom', desc:'Take a photo of your face while pissing or in the bathroom', pay:false, color:'#f08c00', requireMedia:true},
+      {title:'Post a video of you licking your own feet', desc:'Post a video of you licking your own feet', pay:false, color:'#74b816', requireMedia:true},
+      {title:'Write "I\'m a pathetic sissy" on paper and post the photo', desc:'Write "I\'m a pathetic sissy" on paper and post the photo', pay:false, color:'#5b21b6', requireMedia:true},
+      {title:'Post a photo of your dirty socks with "worship these"', desc:'Post a photo of your dirty socks with "worship these"', pay:false, color:'#4c1d95', requireMedia:true},
+      {title:'Record yourself confessing you get off on being ruined', desc:'Record yourself confessing you get off on being ruined', pay:false, color:'#7048e8', requireMedia:true},
+      {title:'Post a photo of your micropenis with a measuring tape', desc:'Post a photo of your micropenis with a measuring tape', pay:false, color:'#ae3ec9', requireMedia:true},
+      {title:'Take a photo of your diapered ass and post it', desc:'Take a photo of your diapered ass and post it', pay:false, color:'#c2255c', requireMedia:true},
+      {title:'Post a video of you saying "I deserve public exposure"', desc:'Post a video of you saying "I deserve public exposure"', pay:false, color:'#4263eb', requireMedia:true},
+      {title:'Write "cuck loser" on your forehead and take a selfie', desc:'Write "cuck loser" on your forehead and take a selfie', pay:false, color:'#e03131', requireMedia:true},
+      {title:'Post a photo of your feet in the dirtiest socks you have', desc:'Post a photo of your feet in the dirtiest socks you have', pay:false, color:'#c92a2a', requireMedia:true},
+      {title:'Record a video of you begging to be treated like a toilet', desc:'Record a video of you begging to be treated like a toilet', pay:false, color:'#1c7ed6', requireMedia:true},
+      {title:'Post a photo of yourself looking as pathetic as possible with a humiliating caption', desc:'Post a photo of yourself looking as pathetic as possible with a humiliating caption', pay:false, color:'#0ca678', requireMedia:true}
     ];
     window.ROULETTE_OPTIONS=ROULETTE_OPTIONS;
     var FC_PACKS = [
@@ -9527,7 +9587,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210325';
       if(kind==='pin_new_publication'||kind==='pin_new'||kind==='pin_publication') return true;
       if(task.autoPin||task.auto_pin) return true;
       var title=String(task.title||'').toUpperCase();
-      return title.indexOf('PIN A NEW PUBLICATION')>=0 || title.indexOf('PINNED 48')>=0;
+      return title.indexOf('PIN A NEW PUBLICATION')>=0 || title.indexOf('PINNED 48')>=0 || title.indexOf('PIN A PUBLIC POST')>=0;
     }
     function isCoinsRewardTask(task){
       if(!task) return false;
@@ -9535,7 +9595,19 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210325';
       if(kind==='coins_10'||kind==='coins'||kind==='coin_prize') return true;
       if(task.coins_prize||task.coinsPrize) return true;
       var title=String(task.title||'').toLowerCase();
-      return title.indexOf('win 10 coins')>=0 || (title.indexOf('10 coins')>=0 && title.indexOf('win')>=0);
+      return title.indexOf('win 10 coins')>=0 || title.indexOf('claim 10 coins')>=0 || (title.indexOf('10 coins')>=0 && title.indexOf('win')>=0);
+    }
+    function isVerificationRewardTask(task){
+      if(!task) return false;
+      var kind=String(task.rewardKind||task.reward_kind||'').toLowerCase();
+      if(kind==='verification'||kind==='verified'||kind==='verified_badge') return true;
+      if(task.verification_prize||task.verificationPrize||task.verification) return true;
+      var title=String(task.title||'').toLowerCase();
+      return title.indexOf('free verification')>=0 || title.indexOf('win verification')>=0;
+    }
+    function isRouletteConfessionOpt(opt){
+      if(!opt) return false;
+      return !!(opt.confession||opt.wall_confessions||String(opt.loss_task||'')==='confess_something'||String(opt.taskKind||'')==='confess');
     }
     function rouletteCoinsAmount(optOrTask){
       var n=Number((optOrTask&&(optOrTask.coins!=null?optOrTask.coins:optOrTask.coin_amount))||10);
@@ -10852,9 +10924,9 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210325';
     function renderConfessSomethingLossTaskPanel(task){
       if(!task||!isConfessSomethingLossTask(task)) return;
       task=ensureConfessSomethingAssignment(task);
-      // Roulette confessions stay inside the game UI — never redirect to Games/Challenges.
+      // Roulette confessions open the existing Wall Confessions panel, not a normal task flow.
       if(isRouletteConfessTask(task)){
-        renderRouletteConfessionComposer(task);
+        openRouletteWallConfessionPanel(task);
         return;
       }
       var done=String(task.status)==='completed';
@@ -12810,7 +12882,7 @@ window.redeemGames2Reward=redeemGames2Reward;
           if(isPin) ctaTxt='Publish & pin';
           else if(isCoins) ctaTxt='Claim';
           else if(isCmt) ctaTxt='Open · '+commentPostsProgressLabel(t);
-          else if(isConfess) ctaTxt='Write confession';
+          else if(isConfess) ctaTxt=String(t.gameId||game||'')==='roulette'?'Open Confessions':'Write confession';
           else if(isHum) ctaTxt='Answer question';
           else if(isSelf) ctaTxt='Open challenge';
           return '<div class="'+cls+'" data-assigned-task="'+esc(t.id)+'">'
@@ -15597,6 +15669,7 @@ async function claimPayPalPack(p){
       if(!wheel) return;
       wheel.innerHTML = '';
       var n = ROULETTE_OPTIONS.length;
+      try{wheel.classList.toggle('is-dense', n>60)}catch(eDense){}
       var seg = 360 / n;
       var stops = [];
       for(var i=0;i<n;i++){
@@ -15613,10 +15686,17 @@ async function claimPayPalPack(p){
         var t = ROULETTE_OPTIONS[j].title || '';
         // Compact wheel labels: keep enough characters to tell prizes/confessions apart.
         var compact=t.replace(/^[^\w]+/,'');
-        if(/^confession\s*\d+$/i.test(compact)) compact=compact.replace(/confession\s*/i,'C');
-        else if(/pinned publication/i.test(compact)) compact='PIN';
-        else if(/you win 10 coins/i.test(compact)) compact='+10🪙';
-        span.textContent = compact.slice(0,16);
+        if(n>60){
+          if(/^pin a public post/i.test(compact)) compact='PIN';
+          else if(/claim 10 coins/i.test(compact)) compact='+10';
+          else if(/free verification/i.test(compact)) compact='VER';
+          else if(/^confess/i.test(compact)) compact='C'+(j+1);
+          else compact=String(j+1);
+        }else if(/^confession\s*\d+$/i.test(compact)) compact=compact.replace(/confession\s*/i,'C');
+        else if(/pinned publication/i.test(compact)||/^pin a public post/i.test(compact)) compact='PIN';
+        else if(/you win 10 coins/i.test(compact)||/claim 10 coins/i.test(compact)) compact='+10🪙';
+        span.textContent = n>60 ? compact : compact.slice(0,16);
+        if(n>60) span.style.fontSize='7px';
         label.appendChild(span);
         wheel.appendChild(label);
       }
@@ -17226,6 +17306,9 @@ function pendingRouletteTasks(){
               extend_10d:!!saved.extend_10d,
               coins:Number(saved.coins)||0,
               coins_prize:!!(saved.coins_prize||saved.coins),
+              verification:!!(saved.verification||saved.verification_prize),
+              verification_prize:!!(saved.verification||saved.verification_prize),
+              rewardKind:saved.rewardKind||'',
               confession:!!saved.confession,
               questionText:saved.questionText||'',
               loss_task:saved.loss_task||null
@@ -17283,7 +17366,8 @@ function pendingRouletteTasks(){
       if(descEl) descEl.textContent=opt.desc||'';
       if(payBox) payBox.style.display='none';
       var isCoinsPrize=!!(opt.coins_prize||opt.coins||(opt.rewardKind==='coins_10'));
-      var isPrize=!!(opt.pin||opt.pin_prize||opt.extend_10d||isCoinsPrize);
+      var isVerifyPrize=!!(opt.verification||opt.verification_prize||opt.rewardKind==='verification');
+      var isPrize=!!(opt.pin||opt.pin_prize||opt.extend_10d||isCoinsPrize||isVerifyPrize);
       var lossId=String(opt.loss_task||window.__pendingRouletteChallengeId||'');
       var isSelfUi=lossId.indexOf('move_')===0||lossId.indexOf('wear_')===0;
       var isCmtUi=lossId==='comment_on_3_random_posts';
@@ -17291,11 +17375,11 @@ function pendingRouletteTasks(){
       var isHumUi=lossId==='answer_humiliating_question';
       if(pubBtn){
         pubBtn.style.display=isPrize?'none':'block';
-        pubBtn.textContent=isPrize?'':(opt.permanent?'Publish PERMANENT proof':(opt.free_delete?'Publish (free delete)':(isCmtUi?'Open comment task':(isConfessUi?'Write confession':(isHumUi?'Answer question':(isSelfUi?'Open challenge':'Publish proof'))))));
+        pubBtn.textContent=isPrize?'':(opt.permanent?'Publish PERMANENT proof':(opt.free_delete?'Publish (free delete)':(isCmtUi?'Open comment task':(isConfessUi?'Open Confessions':(isHumUi?'Answer question':(isSelfUi?'Open challenge':'Publish proof'))))));
       }
       if(acceptBtn){
         acceptBtn.style.display=isPrize?'none':'block';
-        acceptBtn.textContent=isSelfUi||isCmtUi||isConfessUi||isHumUi?'Open challenge':'I accept — do it';
+        acceptBtn.textContent=isSelfUi||isCmtUi||isConfessUi||isHumUi?(isConfessUi?'Open Confessions':'Open challenge'):'I accept — do it';
       }
       if(claimBtn){
         var claimedUi=false;
@@ -17306,6 +17390,14 @@ function pendingRouletteTasks(){
         claimBtn.style.display=isCoinsPrize?'block':'none';
         claimBtn.disabled=!!claimedUi;
         claimBtn.textContent=claimedUi?'Claimed':'Claim';
+      }
+      var verifyBtn=document.getElementById('btn-roulette-claim-verification');
+      if(verifyBtn){
+        var verifiedUi=false;
+        try{verifiedUi=!!(currentUser&&currentUser.name&&typeof isVerifiedUser==='function'&&isVerifiedUser(currentUser.name))}catch(eVu){}
+        verifyBtn.style.display=isVerifyPrize?'block':'none';
+        verifyBtn.disabled=!!verifiedUi;
+        verifyBtn.textContent=verifiedUi?'Verified':'Claim verification';
       }
       if(resBox){
         resBox.classList.add('show');
@@ -17499,12 +17591,12 @@ function pendingRouletteTasks(){
           play_id:playId,
           force_paid:!useFree,
           paid:!useFree,
-          option_count:ROULETTE_OPTIONS.length||40,
+          option_count:ROULETTE_OPTIONS.length||100,
           prize_indices:(function(){
             var idxs=[];
             for(var pi=0;pi<(ROULETTE_OPTIONS||[]).length;pi++){
               var o=ROULETTE_OPTIONS[pi];
-              if(o&&(o.pin||o.pin_prize||o.extend_10d||o.coins_prize||o.coins)) idxs.push(pi);
+              if(o&&(o.pin||o.pin_prize||o.extend_10d||o.coins_prize||o.coins||o.verification||o.verification_prize)) idxs.push(pi);
             }
             return idxs;
           })(),
@@ -17521,6 +17613,14 @@ function pendingRouletteTasks(){
             for(var ci=0;ci<(ROULETTE_OPTIONS||[]).length;ci++){
               var co=ROULETTE_OPTIONS[ci];
               if(co&&(co.coins_prize||co.coins||co.rewardKind==='coins_10')) idxs.push(ci);
+            }
+            return idxs;
+          })(),
+          verification_indices:(function(){
+            var idxs=[];
+            for(var vi=0;vi<(ROULETTE_OPTIONS||[]).length;vi++){
+              var vo=ROULETTE_OPTIONS[vi];
+              if(vo&&(vo.verification||vo.verification_prize||vo.rewardKind==='verification')) idxs.push(vi);
             }
             return idxs;
           })(),
@@ -17599,6 +17699,8 @@ function pendingRouletteTasks(){
           extend_10d:!!opt.extend_10d,
           coins:Number(opt.coins)||0,
           coins_prize:!!(opt.coins_prize||opt.coins),
+          verification:!!(opt.verification||opt.verification_prize),
+          verification_prize:!!(opt.verification||opt.verification_prize),
           confession:!!opt.confession,
           questionText:opt.questionText||'',
           loss_task:opt.loss_task||null
@@ -17618,7 +17720,8 @@ function pendingRouletteTasks(){
           payLink.textContent = 'Buy Coins ($5 → 60 Coins)';
         }
         var isCoinsPrize=!!(opt && (opt.coins_prize || opt.coins));
-        var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d || isCoinsPrize));
+        var isVerifyPrize=!!(opt && (opt.verification || opt.verification_prize || opt.rewardKind==='verification'));
+        var isPrize=!!(opt && (opt.pin || opt.pin_prize || opt.extend_10d || isCoinsPrize || isVerifyPrize));
         var lossIdSpin=String((opt&&opt.loss_task)||'');
         var isSelfSpin=lossIdSpin.indexOf('move_')===0||lossIdSpin.indexOf('wear_')===0;
         var isCmtSpin=lossIdSpin==='comment_on_3_random_posts';
@@ -17626,11 +17729,11 @@ function pendingRouletteTasks(){
         var isHumSpin=lossIdSpin==='answer_humiliating_question';
         if(pubBtn){
           pubBtn.style.display = isPrize ? 'none' : 'block';
-          pubBtn.textContent = opt && opt.permanent ? 'Publish PERMANENT proof' : (opt && opt.free_delete ? 'Publish (free delete)' : (isCmtSpin?'Open comment task':(isConfessSpin?'Write confession':(isHumSpin?'Answer question':(isSelfSpin?'Open challenge':'Publish proof')))));
+          pubBtn.textContent = opt && opt.permanent ? 'Publish PERMANENT proof' : (opt && opt.free_delete ? 'Publish (free delete)' : (isCmtSpin?'Open comment task':(isConfessSpin?'Open Confessions':(isHumSpin?'Answer question':(isSelfSpin?'Open challenge':'Publish proof')))));
         }
         if(acceptBtn){
           acceptBtn.style.display = isPrize ? 'none' : 'block';
-          acceptBtn.textContent = (isSelfSpin||isCmtSpin||isConfessSpin||isHumSpin)?'Open challenge':'I accept — do it';
+          acceptBtn.textContent = (isSelfSpin||isCmtSpin||isConfessSpin||isHumSpin)?(isConfessSpin?'Open Confessions':'Open challenge'):'I accept — do it';
         }
         if(claimBtn){
           var alreadyClaimed=false;
@@ -17642,12 +17745,22 @@ function pendingRouletteTasks(){
           claimBtn.disabled = !!alreadyClaimed;
           claimBtn.textContent = alreadyClaimed ? 'Claimed' : 'Claim';
         }
+        var verifyBtnSpin=document.getElementById('btn-roulette-claim-verification');
+        if(verifyBtnSpin){
+          var verifiedAlready=false;
+          try{verifiedAlready=!!(currentUser&&currentUser.name&&typeof isVerifiedUser==='function'&&isVerifiedUser(currentUser.name))}catch(eVs){}
+          verifyBtnSpin.style.display = isVerifyPrize ? 'block' : 'none';
+          verifyBtnSpin.disabled = !!verifiedAlready;
+          verifyBtnSpin.textContent = verifiedAlready ? 'Verified' : 'Claim verification';
+        }
         if(resBox) resBox.classList.add('show');
         try{ resBox.scrollIntoView({behavior:'smooth', block:'nearest'}); }catch(e){}
         if(opt && (opt.pin || opt.pin_prize)){
-          toast('📌 PIN A NEW PUBLICATION unlocked — open it from Your Tasks anytime');
+          toast('📌 Free pin unlocked — publish a new public post and it pins with no coin cost');
         }else if(isCoinsPrize){
-          toast('🪙 You win '+rouletteCoinsAmount(opt)+' coins — tap Claim');
+          toast('🪙 You win '+rouletteCoinsAmount(opt)+' coins — crediting your balance');
+        }else if(isVerifyPrize){
+          toast('✅ Free verification — granting your verified badge');
         }else if(opt && opt.extend_10d){
           try{grantRouletteExtendReward(playId, opt)}catch(e){console.warn(e)}
           toast('📅 +10 DAYS — pick a timed post to extend');
@@ -17656,7 +17769,7 @@ function pendingRouletteTasks(){
         }else if(opt && opt.free_delete){
           toast('🗑️ FREE DELETE — pick the task & publish proof');
         }else if(isConfessSpin){
-          toast('Confession ready — write it with Wall text format');
+          toast('Confession — opening the Confessions panel');
         }else{
           toast('Challenge ready — open it from Your Tasks');
         }
@@ -17687,10 +17800,13 @@ function pendingRouletteTasks(){
             }else if(isCoinsPrize){
               unlockCoinsReward('roulette', playId, {
                 badge:'roulette',
-                title:opt.title||'You win 10 coins',
+                title:opt.title||'Claim 10 coins',
                 desc:opt.desc||'',
                 coins:rouletteCoinsAmount(opt)
               });
+              try{claimRouletteCoinsReward(playId, opt)}catch(eAutoCoins){}
+            }else if(isVerifyPrize){
+              try{claimRouletteVerificationReward(playId, opt)}catch(eAutoVer){}
             }else{
               var rouTaskOpts={
                 gameId:'roulette',
@@ -17707,7 +17823,9 @@ function pendingRouletteTasks(){
                 rewardKind:'',
                 autoPin:false,
                 confession:!!opt.confession,
-                questionText:opt.questionText||(opt.confession?opt.desc:'')||''
+                taskKind:opt.confession?'confess':'',
+                proof_type:opt.confession?'confession':'',
+                questionText:opt.questionText||(opt.confession?(opt.title||opt.desc):'')||''
               };
               // Shared loss-task pool: comment / confess / humiliating question (and existing defs).
               try{
@@ -17715,8 +17833,14 @@ function pendingRouletteTasks(){
                   rouTaskOpts=enrichLossTaskOptsFromSpawn(rouTaskOpts, spawnId);
                 }
               }catch(eCmtRou){}
+              if(opt.confession){
+                rouTaskOpts.confession=true;
+                rouTaskOpts.taskKind='confess';
+                rouTaskOpts.questionText=opt.questionText||opt.title||opt.desc||rouTaskOpts.questionText;
+                rouTaskOpts.requireMedia=false;
+              }
               var rouAssigned=registerProgressivePlayTask('roulette', playId, rouTaskOpts);
-              // Open the landed task immediately inside Roulette / Games play — no hub bounce.
+              // Open the landed task immediately. Confessions open the Wall Confessions panel.
               // assignGameTask is session-idempotent, so this never duplicates the same spin.
               if(rouAssigned){
                 try{
@@ -17732,7 +17856,10 @@ function pendingRouletteTasks(){
                   window.__composerReturn='roulette';
                   try{localStorage.setItem('rs_composer_return','roulette')}catch(eCrR){}
                   setTimeout(function(){
-                    try{openGameTaskPublish(rouAssigned)}catch(eAutoRou){}
+                    try{
+                      if(opt.confession||isRouletteConfessionOpt(opt)) openRouletteWallConfessionPanel(rouAssigned);
+                      else openGameTaskPublish(rouAssigned);
+                    }catch(eAutoRou){}
                   }, 0);
                 }catch(eOpenRou){}
               }
@@ -17920,6 +18047,90 @@ function pendingRouletteTasks(){
     }
     window.claimGameCoinsReward=claimGameCoinsReward;
     window.claimRouletteCoinsReward=claimRouletteCoinsReward;
+    function openRouletteWallConfessionPanel(taskOrOpt){
+      taskOrOpt=taskOrOpt||{};
+      var q=String(taskOrOpt.questionText||taskOrOpt.desc||taskOrOpt.title||'').trim();
+      if(!q) q='Confess something.';
+      try{
+        if(taskOrOpt.id){
+          window.__activeConfessTaskId=taskOrOpt.id;
+          window.__pendingConfessTaskId=taskOrOpt.id;
+          window.__activeGameTaskId=taskOrOpt.id;
+          try{localStorage.setItem('rs_active_confess_task', JSON.stringify({id:taskOrOpt.id,at:Date.now()}))}catch(eA){}
+          try{acceptGameTask(taskOrOpt.id)}catch(eAcc){}
+        }
+      }catch(eMark){}
+      window.__rouletteConfessionPrompt=q;
+      try{showPanel('wall')}catch(eP){}
+      try{setWallFilter('text')}catch(eF){}
+      try{syncWallConfessionsComposer(true)}catch(eC){}
+      try{
+        wallConfessionComposerMode='question';
+        wallConfessionActiveQuestion=q;
+        wallConfessionQuestionQueue=[q];
+        wallConfessionQuestionPos=0;
+      }catch(eMode){}
+      try{expandWallConfessionComposer({keepMode:true})}catch(eX){}
+      try{syncWallConfessionComposerModeUI()}catch(eUi){}
+      try{
+        var prompt=document.getElementById('wall-confessions-prompt');
+        if(prompt) prompt.textContent=q;
+      }catch(ePr){}
+      try{
+        var host=document.getElementById('wall-confessions-composer');
+        if(host){
+          host.hidden=false;
+          host.classList.add('is-on');
+          host.style.display='block';
+          host.scrollIntoView({behavior:'smooth',block:'center'});
+        }
+      }catch(eH){}
+      try{
+        var ta=document.getElementById('wall-confession-status');
+        if(ta) ta.focus();
+      }catch(eT){}
+      try{toast('Confessions opened — write and publish')}catch(eToast){}
+      return true;
+    }
+    window.openRouletteWallConfessionPanel=openRouletteWallConfessionPanel;
+    async function claimRouletteVerificationReward(playId, opt){
+      opt=opt||lastRouletteOpt||{};
+      playId=String(playId||lastRoulettePlayId||'').trim();
+      if(!playId){
+        try{
+          var saved=JSON.parse(localStorage.getItem('rs_roulette_last_challenge')||'null');
+          if(saved&&saved.playId){ playId=String(saved.playId); opt=Object.assign({},opt,saved); }
+        }catch(eS){}
+      }
+      if(!playId){toast('Spin first to claim verification');return null}
+      if(typeof isAnonPlayer==='function' && isAnonPlayer()){
+        toast('Register to claim verification');
+        return null;
+      }
+      var btn=document.getElementById('btn-roulette-claim-verification');
+      if(btn){btn.disabled=true;btn.textContent='Claiming…'}
+      var j=null;
+      try{
+        j=await apiGamePlay({
+          game:'roulette',
+          action:'claim_verification',
+          play_id:playId,
+          user:coinUserId(),
+          result:{title:(opt&&opt.title)||'Win free verification',verification:true,verification_prize:true}
+        });
+      }catch(e){j=null}
+      if(j&&j.ok&&(j.verified||j.verified_badge)){
+        try{if(currentUser&&currentUser.name) markXpVerified(currentUser.name, true)}catch(eM){}
+        try{if(__rsGames2Cache) __rsGames2Cache.verified_badge=true}catch(eC){}
+        if(btn){btn.disabled=true;btn.textContent='Verified'}
+        toast(j.reused?'Already verified':'Verification granted');
+        return j;
+      }
+      if(btn){btn.disabled=false;btn.textContent='Claim verification'}
+      toast((j&&(j.message||j.error))||'Could not grant verification — try again');
+      return j;
+    }
+    window.claimRouletteVerificationReward=claimRouletteVerificationReward;
     async function grantRoulettePinReward(playId, opt){
       if(isAnonPlayer()){toast('Register to claim the pin reward on your post');return null}
       var mine=(posts||[]).concat(normalFeedPosts||[]).filter(function(p){
@@ -18615,7 +18826,7 @@ function pendingRouletteTasks(){
         try{if(ev){ev.preventDefault();ev.stopPropagation()}}catch(e){}
         if(!acceptRouletteChallenge()) return;
         var isConfess=!!(lastRouletteOpt&&(lastRouletteOpt.confession||String(lastRouletteOpt.loss_task||'')==='confess_something'));
-        toast(isConfess?'Write your confession below — stay in Roulette':'Challenge accepted — upload proof and publish to Roulette');
+        toast(isConfess?'Opening Confessions':'Challenge accepted — upload proof and publish to Roulette');
         try{ publishRouletteToFeed(); }catch(e){}
       };
       var pub = document.getElementById('btn-roulette-publish');

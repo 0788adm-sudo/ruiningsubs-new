@@ -72,7 +72,7 @@ function classify(o) {
 var roulette = extractOptions('ROULETTE_OPTIONS').map(classify);
 var triki = extractOptions('TRIKI_OPTIONS').map(classify);
 
-assert(roulette.length === 40, 'Roulette exactly 40 (got ' + roulette.length + ')');
+assert(roulette.length === 100, 'Roulette exactly 100 (got ' + roulette.length + ')');
 assert(triki.length === 40, 'Triki exactly 40 (got ' + triki.length + ')');
 
 function rewardSlots(list) {
@@ -85,24 +85,20 @@ function rewardSlots(list) {
 
 var r = rewardSlots(roulette);
 var t = rewardSlots(triki);
-assert(r.coins.join(',') === '3,10,18', 'Roulette coins at 3,10,18');
-assert(r.pins.join(',') === '5,8,12,15,20,24,30', 'Roulette pins at 5,8,12,15,20,24,30');
-assert(r.confess.join(',') === '31,32,33,34,35,36,37,38,39,40', 'Roulette confessions 31–40');
+assert(r.coins.join(',') === '6,7,8,9', 'Roulette coins at 6-9');
+assert(r.pins.join(',') === '1,2,3,4,5', 'Roulette pins at 1-5');
+assert(r.confess.join(',') === '11,12,13,14,15,16,17,18,19,20,21,22,23,24,25', 'Roulette confessions 11–25');
 assert(t.coins.join(',') === '3,10,18', 'Triki coins at 3,10,18');
-assert(t.pins.join(',') === '5,8,12,15,20,24,30', 'Triki pins at 5,8,12,15,20,24,30');
+assert(t.pins.join(',') === '5,12,30', 'Triki pins at 5,12,30');
 assert(t.confess.join(',') === '31,32,33,34,35,36,37,38,39,40', 'Triki confessions 31–40');
 
 // Semantic locks from official Spanish lists (English translations)
-assert(/public toilet/i.test(roulette[0].text), 'R1 public toilet');
-assert(/SMALL DICK/i.test(roulette[1].text) && /USELESS/i.test(roulette[1].text), 'R2 SMALL DICK / USELESS');
-assert(/You win 10 coins/i.test(roulette[2].text), 'R3 coins');
-assert(/pinned publication/i.test(roulette[4].text), 'R5 pin');
-assert(/PISS PIG/i.test(roulette[6].text) && /SHIT SLUT/i.test(roulette[6].text), 'R7 PISS PIG / SHIT SLUT');
-assert(/floor/i.test(roulette[15].text) && /lick/i.test(roulette[15].text), 'R16 floor lick');
-assert(/urinal/i.test(roulette[18].text), 'R19 urinal');
-assert(/inferior/i.test(roulette[30].text), 'R31 inferior confession');
-assert(/findom/i.test(roulette[32].text), 'R33 findom confession');
-assert(/degrading phrase/i.test(roulette[39].text), 'R40 degrading phrase');
+assert(/Pin a public post for free/i.test(roulette[0].text), 'R1 free pin');
+assert(/Claim 10 coins/i.test(roulette[5].text), 'R6 coins');
+assert(/Win free verification/i.test(roulette[9].text), 'R10 verification');
+assert(/dirtiest adult diaper fantasy/i.test(roulette[10].text), 'R11 confession');
+assert(/dirty socks and post it/i.test(roulette[25].text), 'R26 proof task');
+assert(/humiliating caption/i.test(roulette[99].text), 'R100 proof task');
 
 assert(/SMALL DICK/i.test(triki[0].text) && /PUBLIC MOCKERY/i.test(triki[0].text), 'T1 SMALL DICK + PUBLIC MOCKERY');
 assert(/Win or lose|walking joke/i.test(triki[1].text), 'T2 win/lose walking joke');
@@ -120,12 +116,12 @@ assert(app.indexOf('var ROULETTE_OPTIONS = [') !== app.indexOf('var TRIKI_OPTION
 assert(!/var ROULETTE_OPTIONS = \[[\s\S]{0,200}TRIKI_OPTIONS/.test(app), 'roulette array does not alias triki');
 
 // UI labels must say 40, not 30
-assert(/40 tasks on the wheel/.test(html), 'roulette panel says 40 tasks');
-assert(/Ruin Roulette[\s\S]{0,120}40 tasks/.test(html), 'menu roulette 40 tasks');
+assert(/100 tasks on the wheel/.test(html), 'roulette panel says 100 tasks');
+assert(/Ruin Roulette[\s\S]{0,120}100 tasks/.test(html), 'menu roulette 100 tasks');
 assert(/Triki[\s\S]{0,80}40 tasks/.test(html), 'menu Triki 40 tasks');
 assert(!/30 tasks on the wheel/.test(html), 'no 30-tasks wheel copy');
 assert(!/30 tasks · 3 spins a day/.test(html), 'no legacy 30 spins/day menu copy');
-assert(/option_count:ROULETTE_OPTIONS\.length\|\|40/.test(app), 'roulette option_count defaults to 40');
+assert(/option_count:ROULETTE_OPTIONS\.length\|\|100/.test(app), 'roulette option_count defaults to 100');
 assert(/option_count:\(TRIKI_OPTIONS&&TRIKI_OPTIONS\.length\)\|\|40/.test(app), 'triki option_count defaults to 40');
 
 console.log('\nOK · official 40+40 lists locked (Roulette 40/40 · Triki 40/40)');
