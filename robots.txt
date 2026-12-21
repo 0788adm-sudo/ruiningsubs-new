@@ -12,6 +12,11 @@ Allow: /spotlight
 Allow: /explore
 Allow: /goontok
 Allow: /videos
+Allow: /print
+Allow: /public-exposure-printing
+Allow: /custom-exposure-prints
+Allow: /print-your-humiliation
+Allow: /public-ruin-photos
 Allow: /sitemap.xml
 
 Disallow: /admin
@@ -33,6 +38,11 @@ User-agent: Googlebot
 Allow: /
 Allow: /post/
 Allow: /p/
+Allow: /print
+Allow: /public-exposure-printing
+Allow: /custom-exposure-prints
+Allow: /print-your-humiliation
+Allow: /public-ruin-photos
 Disallow: /admin
 Disallow: /api/
 Disallow: /login

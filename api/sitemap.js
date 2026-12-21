@@ -60,7 +60,11 @@ const STATIC_PAGES = [
   { path: '/spotlight', changefreq: 'hourly', priority: '0.8' },
   { path: '/explore', changefreq: 'daily', priority: '0.7' },
   { path: '/goontok', changefreq: 'hourly', priority: '0.7' },
-  { path: '/videos', changefreq: 'daily', priority: '0.6' }
+  { path: '/videos', changefreq: 'daily', priority: '0.6' },
+  { path: '/public-exposure-printing', changefreq: 'weekly', priority: '0.8' },
+  { path: '/custom-exposure-prints', changefreq: 'weekly', priority: '0.8' },
+  { path: '/print-your-humiliation', changefreq: 'weekly', priority: '0.8' },
+  { path: '/public-ruin-photos', changefreq: 'weekly', priority: '0.8' }
 ];
 
 function xmlEsc(s) {
