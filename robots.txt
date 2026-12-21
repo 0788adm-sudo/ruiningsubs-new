@@ -4,6 +4,11 @@
 
 User-agent: *
 Allow: /
+Allow: /favicon.ico
+Allow: /favicon-32x32.png
+Allow: /favicon-48x48.png
+Allow: /apple-touch-icon.png
+Allow: /icon.svg
 Allow: /post/
 Allow: /p/
 Allow: /extend
@@ -41,6 +46,11 @@ Sitemap: https://www.ruinexpose.com/sitemap.xml
 
 User-agent: Googlebot
 Allow: /
+Allow: /favicon.ico
+Allow: /favicon-32x32.png
+Allow: /favicon-48x48.png
+Allow: /apple-touch-icon.png
+Allow: /icon.svg
 Allow: /post/
 Allow: /p/
 Allow: /print
@@ -62,6 +72,11 @@ Disallow: /profile
 
 User-agent: Googlebot-Image
 Allow: /
+Allow: /favicon.ico
+Allow: /favicon-32x32.png
+Allow: /favicon-48x48.png
+Allow: /apple-touch-icon.png
+Allow: /icon.svg
 Allow: /post/
 Disallow: /admin
 Disallow: /api/
