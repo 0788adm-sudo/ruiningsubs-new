@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612200544 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
+/* Ruinexpose app bundle build 202612210110 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210110';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -807,6 +807,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
     var THRONE_PACK_50='https://throne.com/mastersan/item/8808A465-B36A-4530-8D16-828F9C694C8A';
     var THRONE_PACK_99='https://throne.com/mastersan/item/d7ae9529-3014-4403-954b-69a47d289e02';
     var THRONE_PRINT='https://throne.com/mastersan/item/01F215C1-ABE2-4A81-A582-49A7AFCA9C9E';
+    var THRONE_PRINT_WOMEN='https://throne.com/mastersan/item/4F85B442-94E8-410D-9504-BCF80A6289B7';
     var THRONE_CUSTOM_GAME=THRONE_PACK_25; // $25 custom roulette/dice (30 options)
     var THRONE_REMOVE=THRONE_PACK_5;
     var THRONE_PAGE=THRONE_PACK_99;
@@ -7187,9 +7188,33 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
       return !!(window.__peProofData) || window.__printPayMethod==='fc';
     }
     var PRINT_PACKAGES={
-      normal:{id:'normal',label:'NORMAL',price:40,coins:350,title:'Normal'},
-      premium:{id:'premium',label:'PREMIUM',price:50,coins:450,title:'Premium'}
+      normal:{id:'normal',label:'NORMAL',price:40,coins:350,title:'Normal',audience:'men'},
+      premium:{id:'premium',label:'PREMIUM',price:50,coins:450,title:'Premium',audience:'men'},
+      women:{id:'women',label:'WOMEN',price:80,coins:700,title:'Women',audience:'women'}
     };
+    function getPrintAudience(){
+      var v=((document.getElementById('pe-exposed-by')&&document.getElementById('pe-exposed-by').value)||'').trim().toLowerCase();
+      if(v==='men'||v==='women') return v;
+      return '';
+    }
+    function printThroneUrl(){
+      if(getPrintAudience()==='women') return (typeof THRONE_PRINT_WOMEN!=='undefined'?THRONE_PRINT_WOMEN:'https://throne.com/mastersan/item/4F85B442-94E8-410D-9504-BCF80A6289B7');
+      return 'https://throne.com/mastersan';
+    }
+    function syncPrintAudiencePackages(){
+      var audience=getPrintAudience();
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-pack-grid .pe-pack-card'),function(btn){
+        var want=String(btn.getAttribute('data-pe-audience')||'men');
+        var show=audience ? want===audience : want==='men';
+        btn.hidden=!show;
+      });
+      var note=document.getElementById('pe-pack-note');
+      if(note){
+        note.textContent=audience==='women'
+          ?'Women package: $80. Women will print your photos and expose you in public in front of more girls. Pay on the Throne link for this option.'
+          :'Men: 350 Coins pays Normal ($40). 450 pays Premium ($50). All packages can appear in reaction compilations only if you authorize it.';
+      }
+    }
     function getSelectedPrintPackage(){
       var id=((document.getElementById('pe-package')&&document.getElementById('pe-package').value)||'').trim().toLowerCase();
       return PRINT_PACKAGES[id]||null;
@@ -7231,17 +7256,20 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
     }
     function syncPrintPackagePayLabels(){
       // Print Throne CTA stays price-free: users pick the option on Throne itself.
-      var throneUrl='https://throne.com/mastersan';
+      var throneUrl=printThroneUrl();
       var throneTop=document.getElementById('pe-pay-throne-top');
       var throneLink=document.getElementById('pe-pay-link');
       var opt=throneTop&&throneTop.closest?throneTop.closest('.pe-pay-opt'):null;
+      var womenPay=getPrintAudience()==='women';
       if(opt){
         var lab=opt.querySelector('.pe-pay-label');
         var pr=opt.querySelector('.pe-pay-price');
         var desc=opt.querySelector('.pe-pay-desc');
-        if(lab) lab.textContent='Throne';
-        if(pr){ pr.textContent=''; pr.style.display='none'; }
-        if(desc) desc.textContent='Visit Throne, complete your payment, and choose the option you prefer.';
+        if(lab) lab.textContent=womenPay?'Throne · $80':'Throne';
+        if(pr){ pr.textContent=womenPay?'$80':''; pr.style.display=womenPay?'block':'none'; }
+        if(desc) desc.textContent=womenPay
+          ?'Pay $80 on Throne for the women exposure package, then upload your payment screenshot.'
+          :'Visit Throne, complete your payment, and choose the option you prefer.';
       }
       if(throneTop){
         throneTop.textContent='Go to Throne';
@@ -7261,17 +7289,45 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
       if(price) price.textContent=pack?(cost+' Coins · '+pack.title+' $'+pack.price):'350 or 450 Coins';
       if(desc){
         desc.textContent=pack
-          ?(pack.id==='premium'
+          ?(pack.id==='women'
+            ?'700 Coins is the $80 Women option. Server saves the order, then charges 700 Coins.'
+            :pack.id==='premium'
             ?'450 Coins is the $50 Premium option. Server saves the order, then charges 450 Coins.'
             :'350 Coins is the $40 Normal option. Server saves the order, then charges 350 Coins.')
-          :'350 Coins = Normal $40. 450 Coins = Premium $50. Server saves the order, then charges the selected package.';
+          :'350 Coins = Normal $40. 450 Coins = Premium $50. 700 Coins = Women $80. Server saves the order, then charges the selected package.';
       }
       if(coinsBtn && !window.__printSubmitting) coinsBtn.textContent=printCoinsPayLabel(pack);
+    }
+    function selectPrintAudience(value){
+      value=String(value||'').toLowerCase();
+      if(value!=='men'&&value!=='women') return;
+      var el=document.getElementById('pe-exposed-by');
+      if(el) el.value=value;
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-audience-grid .pe-choice'),function(btn){
+        var on=String(btn.getAttribute('data-pe-audience')||'')===value;
+        btn.classList.toggle('is-selected',on);
+        btn.setAttribute('aria-pressed',on?'true':'false');
+      });
+      syncPrintAudiencePackages();
+      var current=getSelectedPrintPackage();
+      if(value==='women') selectPrintPackage('women');
+      else if(current && current.audience==='women'){
+        if(document.getElementById('pe-package')) document.getElementById('pe-package').value='';
+        if(document.getElementById('pe-package-price')) document.getElementById('pe-package-price').value='';
+        Array.prototype.forEach.call(document.querySelectorAll('#pe-pack-grid .pe-pack-card'),function(btn){
+          btn.classList.remove('is-selected');
+          btn.setAttribute('aria-pressed','false');
+        });
+        syncPrintPackagePayLabels();
+      }else syncPrintPackagePayLabels();
+      try{refreshPrintPayStatus()}catch(e){}
     }
     function selectPrintPackage(packId){
       packId=String(packId||'').toLowerCase();
       var pack=PRINT_PACKAGES[packId];
       if(!pack) return;
+      var audience=getPrintAudience();
+      if(audience && pack.audience && pack.audience!==audience) return;
       var packEl=document.getElementById('pe-package');
       var priceEl=document.getElementById('pe-package-price');
       if(packEl) packEl.value=pack.id;
@@ -7301,6 +7357,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
       try{
         if(document.getElementById('pe-package')) document.getElementById('pe-package').value='';
         if(document.getElementById('pe-package-price')) document.getElementById('pe-package-price').value='';
+        if(document.getElementById('pe-exposed-by')) document.getElementById('pe-exposed-by').value='';
+        Array.prototype.forEach.call(document.querySelectorAll('#pe-audience-grid .pe-choice'),function(btn){
+          btn.classList.remove('is-selected');
+          btn.setAttribute('aria-pressed','false');
+        });
+        syncPrintAudiencePackages();
         if(document.getElementById('pe-publish-public')) document.getElementById('pe-publish-public').value='';
         if(document.getElementById('pe-contact-email')) document.getElementById('pe-contact-email').value='';
         if(document.getElementById('pe-contact-telegram')) document.getElementById('pe-contact-telegram').value='';
@@ -7321,7 +7383,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
       var missing=[];
       var pack=getSelectedPrintPackage();
       var pref=getPrintPublishPreference();
-      if(!pack) missing.push('select a package (Normal / Premium)');
+      if(!getPrintAudience()) missing.push('choose men or women');
+      if(!pack) missing.push(getPrintAudience()==='women'?'select the Women $80 package':'select a package (Normal / Premium)');
       if(!pref) missing.push('choose public or private publication');
       if(pref==='no' && !printPrivateContactReady()) missing.push('add email, Telegram, or another contact for private delivery');
       return missing;
@@ -7378,6 +7441,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
       }
     }
     window.selectPrintPackage=selectPrintPackage;
+    window.selectPrintAudience=selectPrintAudience;
     window.selectPrintPublishPreference=selectPrintPublishPreference;
     function syncPrintOrderCodeUI(){
       var code=ensurePrintOrderCode();
@@ -8052,6 +8116,12 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
           selectPrintPackage(btn.getAttribute('data-pe-pack'));
         });
       });
+      Array.prototype.forEach.call(document.querySelectorAll('#pe-audience-grid .pe-choice'),function(btn){
+        btn.addEventListener('click', function(){
+          selectPrintAudience(btn.getAttribute('data-pe-audience'));
+        });
+      });
+      try{syncPrintAudiencePackages()}catch(eAud){}
       Array.prototype.forEach.call(document.querySelectorAll('#pe-publish-grid .pe-choice'),function(btn){
         btn.addEventListener('click', function(){
           selectPrintPublishPreference(btn.getAttribute('data-pe-publish'));
@@ -8166,6 +8236,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612200544';
             package_id:pack.id,
             package_label:pack.label,
             package_price:pack.price,
+            exposed_by:getPrintAudience()||pack.audience||'',
             publish_public:publishPref,
             publication_preference:publishPref,
             contact_email:publishPref==='no'?contacts.email:'',
@@ -15073,7 +15144,7 @@ async function claimPayPalPack(p){
         return;
       }
       if(!pack || !(coinCost>=350)){
-        toast('Select Normal ($40 · 350 Coins) or Premium ($50 · 450 Coins)');
+        toast('Select Men Normal/Premium or the Women $80 package');
         return;
       }
       if(!requireConsent('consent-pe')) return;
@@ -47608,7 +47679,7 @@ async function onIdFace(e){
         var amtMatch=String(r.amount||'').match(/(\d+)\s*Coins/i);
         if(amtMatch) fcCoins=Number(amtMatch[1])||0;
       }
-      if(!fcCoins) fcCoins=Number(r.package_price)===50?450:350;
+      if(!fcCoins) fcCoins=Number(r.package_price)===80?700:(Number(r.package_price)===50?450:350);
       var viaLabel=via==='fc'?('Coins ('+fcCoins+')'):(via==='throne_proof'?'Throne + screenshot':(via==='manual'?'Manual / unverified':(via||'unverified')));
       // Never treat Throne screenshot upload as automatic payment verification.
       var needsVerify=via==='throne_proof' && raw!=='payment_verified' && raw!=='approved' && raw!=='printing' && raw!=='completed' && raw!=='pending';
@@ -47695,7 +47766,7 @@ async function onIdFace(e){
           try{when=r.at?new Date(r.at).toLocaleString():''}catch(e){when=r.at?ago(r.at):''}
           var proofHtml=r.payment_proof
             ?('<div style="margin:8px 0;padding:8px;border:1px solid #f5c518;border-radius:10px;background:rgba(245,197,24,.08)"><div style="font-size:11px;font-weight:800;color:#f5c518;margin-bottom:6px">Payment screenshot · open to review</div><a href="'+esc(r.payment_proof)+'" target="_blank" rel="noopener"><img src="'+esc(r.payment_proof)+'" loading="lazy" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000"/></a></div>')
-            :(String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment ('+(Number(r.package_coins||0)||(Number(r.package_price)===50?450:350))+') — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
+            :(String(r.paid_via)==='fc'?'<div style="font-size:12px;color:#22c55e;margin:8px 0">Coins payment ('+(Number(r.package_coins||0)||(Number(r.package_price)===80?700:(Number(r.package_price)===50?450:350)))+') — screenshot not required</div>':'<div style="font-size:12px;color:#f87171;margin:8px 0">No payment screenshot · unpaid / unverified</div>');
           var actions='';
           if(st.needsVerify){
             actions='<button class="btn btn-primary btn-sm" type="button" data-admin="print-verify" data-id="'+esc(String(r.id))+'">Approve payment</button>'
