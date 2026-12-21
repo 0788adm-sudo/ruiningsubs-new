@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210400 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210400';
+/* Ruinexpose app bundle build 202612210403 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210403';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -13440,13 +13440,18 @@ window.redeemGames2Reward=redeemGames2Reward;
       window.__composerReturn=String(task.gameId||badgeKey||'');
       try{localStorage.setItem('rs_composer_return', window.__composerReturn)}catch(e){}
       var isPinReward=isPinPublicationTask(task);
+      // Roulette proof tasks stay in the challenge note. Title and description are the public post.
+      var rouletteProof=String(task.gameId||'')==='roulette' && !isPinReward;
+      var rouletteTaskText=String(task.title||task.desc||'Roulette task').trim();
       window.__pendingComposerPrefill={
-        title:isPinReward?'PIN A NEW PUBLICATION':task.title,
-        desc:isPinReward?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()):caption,
+        title:isPinReward?'PIN A NEW PUBLICATION':(rouletteProof?'':task.title),
+        desc:isPinReward?('PIN A NEW PUBLICATION\n'+pinPublicationPublicCopy()):(rouletteProof?'':caption),
         tags:tags.join(', '),
         note:isPinReward
           ?('Reward · <strong>PIN A NEW PUBLICATION</strong> · choose duration, upload a NEW photo or video, then Publish. Your new post pins automatically for 48 hours and appears in Feed to Extend + WALL → GAMES. Selecting this does not use another spin, roll, or game.')
-          :('Challenge proof · <strong>'+esc((badge.emoji?badge.emoji+' ':'')+badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed to Extend + WALL → GAMES with the same timer. Editable — stays pending until you publish.'),
+          :(rouletteProof
+            ?('Challenge · <strong>Roulette</strong> · '+esc(rouletteTaskText)+' · choose duration, add media, write your own title and description, then Publish. Stays pending until you publish.')
+            :('Challenge proof · <strong>'+esc((badge.emoji?badge.emoji+' ':'')+badge.label)+'</strong> · choose duration, add media, review, then Publish. Appears in Feed to Extend + WALL → GAMES with the same timer. Editable — stays pending until you publish.')),
         btn:isPinReward?'Publish & pin':'Publish',
         requireMedia:!!task.requireMedia
       };
@@ -17862,7 +17867,14 @@ function pendingRouletteTasks(){
                 challengeId:spawnId||null,
                 title:(opt.title||'Roulette task'),
                 desc:(opt.desc||''),
-                instructions:('Roulette task: '+(opt.title||'')+((opt.desc)?('\n'+opt.desc):'')+(isPrize?'\n\n(Prize outcome — still counts as your play challenge.)':'')),
+                instructions:(function(){
+                  var t=String(opt.title||'').trim();
+                  var d=String(opt.desc||'').trim();
+                  var bodyText=t;
+                  if(d && d!==t) bodyText=t+'\n'+d;
+                  if(isPrize) bodyText+='\n\n(Prize outcome — still counts as your play challenge.)';
+                  return bodyText;
+                })(),
                 badge:'roulette',
                 requireMedia:opt.requireMedia!==false && !opt.confession,
                 permanent:!!opt.permanent,
@@ -19015,7 +19027,8 @@ function pendingRouletteTasks(){
       var cleanTitle = String(opt.title||'').replace(/^[^\w]+/,'').trim();
       if(cleanTitle.length>60) cleanTitle = cleanTitle.slice(0,57)+'…';
       var body = String(opt.desc||'').trim();
-      var caption = 'Roulette task: '+(opt.title||'')+(body?'\n'+body:'');
+      var caption = String(opt.title||'').trim();
+      if(body && body!==caption) caption = caption+'\n'+body;
       if(caption.length>280) caption = caption.slice(0,277)+'…';
       // Shown spin owns the action type — ignore stale globals from earlier spins/tasks.
       var challengeId=(opt.loss_task!=null && String(opt.loss_task)) ? String(opt.loss_task) : null;
