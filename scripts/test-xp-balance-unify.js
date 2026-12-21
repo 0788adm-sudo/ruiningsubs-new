@@ -20,6 +20,14 @@ var api = fs.readFileSync(path.join(root, 'api/game-xp.js'), 'utf8');
 var app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 
 ok(/function loadProfileXpRow\(/.test(api), 'case-insensitive profile XP loader');
+ok(/function loadProfileXpRows\(/.test(api), 'loads every case variant of a profile');
+ok(api.indexOf('select=username,xp,created_at,updated_at') < 0, 'profile XP lookup does not select missing created_at');
+ok(/function syncProfileXpRows\(/.test(api), 'case-split profile rows are written to one XP total');
+var gxPick = require(path.join(root, 'api/game-xp.js'));
+ok(gxPick.pickProfileXpRow([
+  { username: 'mastersan', xp: 250, updated_at: '2026-12-20T19:29:27Z' },
+  { username: 'MasterSan', xp: 496, updated_at: '2026-12-20T23:05:51Z' }
+]).xp === 496, 'duplicate profile rows resolve to the higher lifetime XP');
 ok(/function adjustProfileXp\(/.test(api), 'delta-based profile XP adjust');
 ok(/function ensureLedgerMatchesProfile\(/.test(api), 'ledger↔profile sync');
 ok(/profile_sync:/.test(api), 'watermark sync event ids');

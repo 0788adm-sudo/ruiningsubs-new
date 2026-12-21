@@ -1138,37 +1138,71 @@ async function requireRegisteredXpUser(req, body, opts) {
  * Resolve profiles.xp with case-insensitive username match.
  * Live DB stores casing like MasterSan while the Games ledger keys are lowercased.
  */
-async function loadProfileXpRow(user) {
+async function loadProfileXpRows(user) {
   user = normUser(user);
-  if (!user) return null;
-  try {
-    var exact = await sbRest(
-      '/rest/v1/profiles?username=eq.' +
-        encodeURIComponent(user) +
-        '&select=username,xp,created_at,updated_at&limit=1'
-    );
-    if (exact.ok && Array.isArray(exact.data) && exact.data[0]) return exact.data[0];
-  } catch (e0) {}
+  if (!user) return [];
+  // profiles has no created_at. Selecting it makes PostgREST return 400, and
+  // Games then ignores the real profile total (MasterSan 496 vs ledger 250).
   try {
     var soft = await sbRest(
       '/rest/v1/profiles?username=ilike.' +
         encodeURIComponent(user) +
-        '&select=username,xp,created_at,updated_at&limit=5'
+        '&select=username,xp,updated_at&limit=8'
     );
-    if (soft.ok && Array.isArray(soft.data)) {
-      for (var i = 0; i < soft.data.length; i++) {
-        if (normUser(soft.data[i].username) === user) return soft.data[i];
-      }
-      if (soft.data[0]) return soft.data[0];
+    if (!soft.ok || !Array.isArray(soft.data)) return [];
+    return soft.data.filter(function (row) {
+      return row && normUser(row.username) === user;
+    });
+  } catch (e1) {
+    return [];
+  }
+}
+
+function pickProfileXpRow(rows) {
+  var best = null;
+  (rows || []).forEach(function (row) {
+    if (!row) return;
+    if (!best) {
+      best = row;
+      return;
     }
-  } catch (e1) {}
-  return null;
+    var xp = Math.max(0, Number(row.xp) || 0);
+    var bestXp = Math.max(0, Number(best.xp) || 0);
+    if (xp > bestXp) best = row;
+    else if (xp === bestXp && String(row.updated_at || '') > String(best.updated_at || '')) best = row;
+  });
+  return best;
+}
+
+async function loadProfileXpRow(user) {
+  return pickProfileXpRow(await loadProfileXpRows(user));
+}
+
+async function syncProfileXpRows(user, xp) {
+  xp = Math.max(0, Number(xp) || 0);
+  var rows = await loadProfileXpRows(user);
+  if (!rows.length) {
+    await setProfileXpAbsolute(user, xp);
+    return;
+  }
+  for (var i = 0; i < rows.length; i++) {
+    var name = rows[i] && rows[i].username;
+    if (!name) continue;
+    if (Math.max(0, Number(rows[i].xp) || 0) === xp) continue;
+    try {
+      await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(name), {
+        method: 'PATCH',
+        body: JSON.stringify({ xp: xp, updated_at: new Date().toISOString() })
+      });
+    } catch (eSync) {}
+  }
 }
 
 async function adjustProfileXp(user, delta, absoluteFloor) {
   delta = Number(delta) || 0;
   if (!delta) return null;
-  var row = await loadProfileXpRow(user);
+  var rows = await loadProfileXpRows(user);
+  var row = pickProfileXpRow(rows);
   var canon = (row && row.username) || user;
   var before = row && row.xp != null ? Math.max(0, Number(row.xp) || 0) : null;
   var after;
@@ -1179,12 +1213,8 @@ async function adjustProfileXp(user, delta, absoluteFloor) {
     after = Math.max(0, before + delta);
   }
   try {
-    if (row) {
-      await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(canon), {
-        method: 'PATCH',
-        body: JSON.stringify({ xp: after, updated_at: new Date().toISOString() })
-      });
-    } else {
+    if (rows.length) await syncProfileXpRows(user, after);
+    else {
       await sbRest('/rest/v1/profiles', {
         method: 'POST',
         prefer: 'resolution=merge-duplicates,return=representation',
@@ -1295,14 +1325,19 @@ function wipedXpRestoreAmount(opts) {
 
 async function setProfileXpAbsolute(user, xp) {
   xp = Math.max(0, Number(xp) || 0);
-  var row = await loadProfileXpRow(user);
+  var rows = await loadProfileXpRows(user);
+  var row = pickProfileXpRow(rows);
   var canon = (row && row.username) || normUser(user);
   try {
-    if (row) {
-      await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(canon), {
-        method: 'PATCH',
-        body: JSON.stringify({ xp: xp, updated_at: new Date().toISOString() })
-      });
+    if (rows.length) {
+      for (var i = 0; i < rows.length; i++) {
+        var name = rows[i] && rows[i].username;
+        if (!name) continue;
+        await sbRest('/rest/v1/profiles?username=eq.' + encodeURIComponent(name), {
+          method: 'PATCH',
+          body: JSON.stringify({ xp: xp, updated_at: new Date().toISOString() })
+        });
+      }
     } else {
       await sbRest('/rest/v1/profiles', {
         method: 'POST',
@@ -1369,8 +1404,19 @@ async function resolveUserXp(user, rowsLedger) {
   var profileXp = restore && restore.profile_xp != null
     ? Math.max(0, Number(restore.profile_xp) || 0)
     : (boot && boot.profile_xp != null ? Math.max(0, Number(boot.profile_xp) || 0) : 0);
+  // Re-read after restore/bootstrap so a case-split profile cannot stay behind.
+  try {
+    var freshRow = await loadProfileXpRow(user);
+    if (freshRow && freshRow.xp != null) profileXp = Math.max(profileXp, Math.max(0, Number(freshRow.xp) || 0));
+  } catch (eFresh) {}
   if (boot && boot.balance != null) ledgerBal = Math.max(ledgerBal, Number(boot.balance) || 0);
   var balance = Math.max(ledgerBal, profileXp);
+  if (balance !== profileXp) {
+    try { await syncProfileXpRows(user, balance); } catch (eSyncBal) {}
+    profileXp = balance;
+  } else {
+    try { await syncProfileXpRows(user, balance); } catch (eSyncSame) {}
+  }
   return {
     balance: balance,
     profile_xp: profileXp,
@@ -2794,3 +2840,4 @@ module.exports.streakFromDayKeys = streakFromDayKeys;
 module.exports.prevDayKeyBogota = prevDayKeyBogota;
 module.exports.wipedXpRestoreAmount = wipedXpRestoreAmount;
 module.exports.userXpBoard = userXpBoard;
+module.exports.pickProfileXpRow = pickProfileXpRow;
