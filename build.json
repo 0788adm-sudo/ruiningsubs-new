@@ -1,6 +1,6 @@
 {
-  "build": "202612210403",
+  "build": "202612210415",
   "session_epoch": "202611292230",
   "app": "ruinexpose",
-  "note": "Keep roulette task text out of the publish title and description"
+  "note": "Keep the roulette task in the title and leave description empty"
 }

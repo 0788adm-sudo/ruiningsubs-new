@@ -3,7 +3,7 @@
 /**
  * Ruin Roulette 100-position catalog.
  * Slots 1-5 free pin, 6-9 claim 10 coins, 10 verification,
- * 11-25 confessions that open the Wall Confessions panel,
+ * 11-25 confessions that open an inline text box on the roulette panel,
  * 26-100 proof tasks.
  */
 var fs = require('fs');
@@ -162,8 +162,9 @@ assert(/100 tasks on the wheel/.test(html), 'roulette panel says 100 tasks');
 assert(/Ruin Roulette[\s\S]{0,120}100 tasks/.test(html), 'menu roulette 100 tasks');
 assert(html.includes('id="btn-roulette-claim-verification"'), 'verification claim button exists');
 assert(html.includes('id="wall-confessions-composer"'), 'Wall Confessions panel exists');
-assert(app.includes('function openRouletteWallConfessionPanel'), 'roulette opens Wall Confessions panel');
-assert(app.includes('openRouletteWallConfessionPanel(rouAssigned)'), 'landing a confession opens the panel');
+assert(app.includes('function renderRouletteConfessionComposer'), 'roulette confession composer stays on the wheel');
+assert(app.includes('renderRouletteConfessionComposer(rouAssigned)'), 'landing a confession opens the inline text box');
+assert(!app.includes('openRouletteWallConfessionPanel(rouAssigned)'), 'landing a confession does not leave roulette');
 assert(app.includes('function claimRouletteVerificationReward'), 'verification claim helper');
 assert(app.includes('claimRouletteCoinsReward(playId, opt)'), 'coin prize credits on land');
 assert(app.includes('unlockPinPublicationReward(\'roulette\''), 'pin prize uses free pin publication flow');

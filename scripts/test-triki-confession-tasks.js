@@ -48,6 +48,6 @@ assert(
 assert(app.includes("title:'Confess your dirtiest adult diaper fantasy'"), 'roulette confession slot 11 retained');
 assert(app.includes("title:'Confess your ultimate humiliation fantasy'"), 'roulette confession slot 25 retained');
 assert(app.includes("loss_task:'confess_something'") && app.includes('questionText:'), 'roulette confession mapping retained');
-assert(app.includes('openRouletteWallConfessionPanel'), 'roulette confessions open the Wall Confessions panel');
+assert(app.includes('renderRouletteConfessionComposer(rouAssigned)'), 'roulette confessions open an inline text box');
 
 console.log('\nOK · triki-confession-tasks');
