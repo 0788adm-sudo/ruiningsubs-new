@@ -106,6 +106,13 @@ assert(html.includes('rs-games-stack') && html.includes('data-open-game='), 'Gam
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'ID/PEA tools');
 assert(html.includes('btn-explore-print') && html.includes('btn-explore-randomcam'), 'Print + RandomCam');
 assert(html.includes('btn-explore-goontok') && html.includes('btn-explore-videos'), 'GoonTok + Videos tools');
+var exploreTools = html.slice(html.indexOf('class="explore-tools-grid"'), html.indexOf('id="btn-explore-doms"'));
+assert(exploreTools.includes('id="btn-explore-public-ia"') && exploreTools.includes('Public IA Generador'), 'Explore Public IA featured card');
+assert(exploreTools.includes('id="btn-explore-print"') && exploreTools.includes('>Print Public<'), 'Explore Print Public featured card');
+assert(/id="btn-explore-print"[^>]*grid-column:1\/-1/.test(exploreTools), 'Explore Print Public spans full tool row');
+assert(exploreTools.indexOf('id="btn-explore-public-ia"') < exploreTools.indexOf('id="btn-explore-print"') && exploreTools.indexOf('id="btn-explore-print"') < exploreTools.indexOf('id="btn-explore-idcard"'), 'Print Public featured beside Public IA, before compact tools');
+assert(exploreTools.includes('Upload photos · printed in public · reaction videos'), 'Explore Print Public subtitle');
+assert(/id="btn-explore-goontok"[^>]*grid-column:1\/-1/.test(exploreTools), 'Explore GoonTok spans leftover last row');
 assert(html.includes('id="home-random-strip"') && html.includes('btn-go-public') && html.includes('id="featured-slot"'), 'EXTENDED keeps Stories · GO PUBLIC · Spotlight');
 
 // —— Videos catalog (not GoonTok) ——
