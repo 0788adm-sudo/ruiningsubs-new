@@ -15,7 +15,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612210534"/>
+  <meta name="rs-app-build" content="202612230645"/>
   <title>RuiningSubs | Public Exposure, Findom &amp; Custom Prints</title>
   <meta name="description" content="Public exposure, financial domination, and custom printed humiliation photos. Send tributes, play games, and get your exposure printed."/>
   <meta name="keywords" content="RuiningSubs, ruinexpose.com, ruiningsubs, public exposure, findom, custom prints, public exposure printing, humiliation prints"/>
@@ -66,7 +66,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612210534';
+  window.__RS_APP_BUILD='202612230645';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -627,7 +627,7 @@
     #posts-container .empty,#explore-normal-posts .empty,#explore-normal-posts .normal-feed-empty,#videos-grid .empty{grid-column:1/-1}
     
     .pinned-badge{position:absolute;top:8px;left:8px;z-index:2;background:linear-gradient(135deg,#ffd700,#ffb347,#ff8c00);color:#1a1200;font-size:10px;font-weight:800;padding:4px 9px;border-radius:8px;border:1px solid rgba(255,236,140,.7);box-shadow:0 1px 8px rgba(255,215,0,.42),0 0 12px rgba(255,179,71,.28);letter-spacing:.02em}
-    .pinned-badge.roulette-won{left:8px;right:auto;max-width:calc(100% - 16px);white-space:normal;line-height:1.25;background:linear-gradient(135deg,#ffd700,#ffb347,#ff8c00);color:#1a1200;border-color:rgba(255,236,140,.75);box-shadow:0 1px 8px rgba(255,215,0,.42),0 0 12px rgba(255,179,71,.28)}
+    .pinned-badge.roulette-won,.pinned-badge.xp-redeemed{left:8px;right:auto;max-width:calc(100% - 16px);white-space:normal;line-height:1.25;background:linear-gradient(135deg,#ffd700,#ffb347,#ff8c00);color:#1a1200;border-color:rgba(255,236,140,.75);box-shadow:0 1px 8px rgba(255,215,0,.42),0 0 12px rgba(255,179,71,.28)}
     .pin-status-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 10px 8px;position:relative;z-index:2}
     .pin-status-row .pinned-badge{position:static;display:inline-flex;align-items:center;top:auto;left:auto;max-width:100%;line-height:1.25;white-space:normal}
     #featured-slot .pin-status-row{padding:2px 10px 10px}
@@ -5545,7 +5545,7 @@ header{border-bottom:1px solid #1c1c1c!important;backdrop-filter:none!important}
 .logo .site-mark,header .logo .site-mark{box-shadow:none!important;outline:1px solid #2a2a2a}
 .av{background:#1a1a1a!important;color:#f2f2f2!important;border:1px solid #2a2a2a!important}
 #hdr-fc,#hdr-fc-n{white-space:nowrap!important}
-.featured-label,.pinned-badge,.pinned-badge.roulette-won{
+.featured-label,.pinned-badge,.pinned-badge.roulette-won,.pinned-badge.xp-redeemed{
   background:#111!important;color:#f2f2f2!important;border:1px solid #2a2a2a!important;
   border-radius:6px!important;box-shadow:none!important;
 }
@@ -7635,7 +7635,7 @@ header{border-bottom:1px solid #1c1c1c!important;backdrop-filter:none!important}
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612210534';
+    window.__RS_APP_BUILD='202612230645';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -7692,8 +7692,8 @@ header{border-bottom:1px solid #1c1c1c!important;backdrop-filter:none!important}
      4) Cold first impression: prefetch Supabase posts + R2 thumbs WHILE chunks download,
         and preload chunk URLs so sequential execute hits warm cache. */
   (function(){
-    var BUILD='202612210534';
-    var CHUNKS=["/dice-modes.js", "/app.202612210534.p0.js", "/app.202612210534.p1.js", "/app.202612210534.p2.js", "/app.202612210534.p3.js", "/app.202612210534.p4.js", "/app.202612210534.p5.js", "/app.202612210534.p6.js", "/app.202612210534.p7.js", "/app.202612210534.p8.js", "/app.202612210534.p9.js"];
+    var BUILD='202612230645';
+    var CHUNKS=["/dice-modes.js", "/app.202612230645.p0.js", "/app.202612230645.p1.js", "/app.202612230645.p2.js", "/app.202612230645.p3.js", "/app.202612230645.p4.js", "/app.202612230645.p5.js", "/app.202612230645.p6.js", "/app.202612230645.p7.js", "/app.202612230645.p8.js", "/app.202612230645.p9.js"];
     var EARLY_SB='https://snlpdolzhzcbbdyxqlnb.supabase.co';
     var EARLY_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
     var EARLY_R2='https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev';

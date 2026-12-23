@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612210534 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210534';
+/* Ruinexpose app bundle build 202612230645 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612230645';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -2778,6 +2778,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210534';
         var won=JSON.parse(localStorage.getItem('rs_roulette_won_pins')||'{}')||{};
         if(won[id]){delete won[id];localStorage.setItem('rs_roulette_won_pins',JSON.stringify(won))}
       }catch(e){}
+      try{
+        var redeemed=JSON.parse(localStorage.getItem('rs_xp_redeemed_pins')||'{}')||{};
+        if(redeemed[id]){delete redeemed[id];localStorage.setItem('rs_xp_redeemed_pins',JSON.stringify(redeemed))}
+      }catch(eR){}
+      try{if(window.__xpRedeemedPins) delete window.__xpRedeemedPins[id]}catch(eM){}
       try{clearFeaturedForPost(id)}catch(e){}
       try{retirePinBoardNotifs(id).catch(function(){})}catch(e){}
       try{
@@ -3824,6 +3829,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612210534';
         // Game origin is shown via badge, not raw #tags
         if(/^game_badge_/i.test(t)||/^game_origin:/i.test(t)||/^game_task:/i.test(t))return false;
         if(/^feat:/i.test(t)||t==='feat_game_extend_v1'||t==='game_extend_v1')return false;
+        if(/^pin:/i.test(t)||t==='xp_redeemed_pin')return false;
         if(/^challenge_id:/i.test(t)||/^play:/i.test(t))return false;
         if(/^account:/i.test(t)||/^anon_id:/i.test(t))return false;
         // Never show internal UUIDs / account ids / confession plumbing as hashtags
@@ -12256,7 +12262,17 @@ function games2HistoryHtml(st){
         }
         __rsGames2Cache=null;
         var stLabel=String(j.status||((j.request&&j.request.status)||'')).toUpperCase();
-        toast(((j.request&&j.request.reward_name)||rewardId)+' · '+ (stLabel||'OK') +' · XP updated');
+        var pinRedeemed=!!(pick && (rewardId==='pin' || (j.request&&j.request.reward_kind==='pin') || (card&&card.kind==='pin')));
+        if(pinRedeemed && stLabel==='APPROVED'){
+          try{
+            var untilPin=Number(j.fulfillment&&j.fulfillment.until)||(Date.now()+48*60*60*1000);
+            rememberXpRedeemedPin(String(pick.id), untilPin, j.request||j);
+          }catch(ePinMem){}
+          try{await loadPublicPins({force:true})}catch(ePins){}
+          toast('Canjeada · PIN activo');
+        }else{
+          toast(((j.request&&j.request.reward_name)||rewardId)+' · '+ (stLabel||'OK') +' · XP updated');
+        }
         try{await loadGames2Status(true)}catch(eL){}
         try{renderChallengesHub()}catch(e){}
         try{paintProfileRetention()}catch(eP){}
@@ -18348,8 +18364,173 @@ function pendingRouletteTasks(){
       }catch(e){}
       return false;
     }
+    var XP_REDEEMED_PIN_LABEL='Canjeada';
+    function postTagsOf(post){
+      var tags=(post&&post.tags)||[];
+      if(typeof tags==='string'){try{tags=JSON.parse(tags)}catch(e){tags=[]}}
+      return Array.isArray(tags)?tags:[];
+    }
+    function postHasXpRedeemTag(post){
+      var tags=postTagsOf(post);
+      for(var i=0;i<tags.length;i++){
+        var t=String(tags[i]||'').toLowerCase().replace(/^#/,'');
+        if(t==='pin:xp_redeem'||t==='xp_redeemed_pin') return true;
+      }
+      return false;
+    }
+    function rememberXpRedeemedPin(postId, until, meta){
+      postId=String(postId||'');
+      if(!postId)return;
+      var untilN=Number(until)||0;
+      try{
+        var map=JSON.parse(localStorage.getItem('rs_xp_redeemed_pins')||'{}')||{};
+        map[postId]={
+          postId:postId,
+          until:untilN,
+          source:'xp_pin',
+          badge:'xp_pin',
+          label:XP_REDEEMED_PIN_LABEL,
+          at:Date.now(),
+          request_id:(meta&&(meta.id||meta.request_id))||''
+        };
+        localStorage.setItem('rs_xp_redeemed_pins', JSON.stringify(map));
+      }catch(e){}
+      try{
+        window.__xpRedeemedPins=window.__xpRedeemedPins||{};
+        window.__xpRedeemedPins[postId]={until:untilN,source:'xp_pin',badge:'xp_pin',label:XP_REDEEMED_PIN_LABEL};
+      }catch(eW){}
+      try{
+        (posts||[]).forEach(function(p){if(String(p.id)===postId){p.pinSource='xp_pin';p.xpRedeemed=true;p.pinBadge='xp_pin'}});
+        (normalFeedPosts||[]).forEach(function(p){if(String(p.id)===postId){p.pinSource='xp_pin';p.xpRedeemed=true;p.pinBadge='xp_pin'}});
+        (window.__pinBoard||[]).forEach(function(p){if(p&&String(p.id)===postId){p.pinSource='xp_pin';p.xpRedeemed=true;p.pinBadge='xp_pin'}});
+      }catch(eP){}
+    }
+    function xpRedeemRecord(postId){
+      postId=String(postId||'');
+      if(!postId) return null;
+      try{
+        var live=window.__xpRedeemedPins&&window.__xpRedeemedPins[postId];
+        if(live) return live;
+      }catch(e){}
+      try{
+        var map=JSON.parse(localStorage.getItem('rs_xp_redeemed_pins')||'{}')||{};
+        if(map[postId]) return map[postId];
+      }catch(e2){}
+      return null;
+    }
+    function isXpRedeemedPin(post){
+      if(!post) return false;
+      if(post.xpRedeemed || post.pinSource==='xp_pin' || post.pinSource==='xp_reward' || post.pinBadge==='xp_pin') return true;
+      if(postHasXpRedeemTag(post)) return true;
+      var id=String(post.id||post.post_id||'');
+      var rec=xpRedeemRecord(id);
+      if(rec){
+        if(rec.until && Number(rec.until)<Date.now()) return false;
+        try{
+          var pinUntil=typeof getPinUntil==='function'?getPinUntil(post):Number(post.featuredUntil||0);
+          if(rec.until && pinUntil && pinUntil>(Number(rec.until)+2*60*60*1000)) return false;
+        }catch(eUntil){}
+        return true;
+      }
+      try{
+        var board=window.__pinBoard||[];
+        for(var i=0;i<board.length;i++){
+          var b=board[i];
+          if(!b) continue;
+          if(String(b.id||b.post_id)!==id) continue;
+          if(b.xpRedeemed || b.pinSource==='xp_pin' || b.pinSource==='xp_reward' || b.pinBadge==='xp_pin' || postHasXpRedeemTag(b)) return true;
+        }
+      }catch(eB){}
+      return false;
+    }
+    function pinKindLabel(post){
+      if(isXpRedeemedPin(post)) return XP_REDEEMED_PIN_LABEL;
+      if(typeof isRouletteWonPin==='function' && isRouletteWonPin(post)) return '🏆 Fijada ganada en la ruleta';
+      return '';
+    }
+    function pinSpotlightLabel(post, left, suffix){
+      suffix=suffix||'';
+      var kind=pinKindLabel(post);
+      if(kind) return kind+' · '+fmt(left)+' left'+suffix;
+      return 'Pinned · '+fmt(left)+' left'+suffix;
+    }
+    async function loadXpRedeemedPinMap(){
+      var map=window.__xpRedeemedPins||{};
+      try{
+        var local=JSON.parse(localStorage.getItem('rs_xp_redeemed_pins')||'{}')||{};
+        Object.keys(local).forEach(function(id){
+          var row=local[id];
+          if(!row) return;
+          if(row.until && Number(row.until)<Date.now()) return;
+          map[String(id)]=row;
+        });
+      }catch(eL){}
+      function ingestReward(msg, n){
+        if(!msg) return;
+        var kind=String(msg.reward_kind||msg.kind||n&&n.type||'').toLowerCase();
+        var status=String(msg.status||'').toLowerCase();
+        var src=String(msg.source||'').toLowerCase();
+        var badge=String(msg.badge||'').toLowerCase();
+        var isPin=kind==='pin' || kind==='xp_pin_reward' || src==='xp_pin' || src==='xp_reward' || badge==='xp_pin' || String(n&&n.type||'')==='xp_pin_reward';
+        if(!isPin) return;
+        if(status && status!=='approved' && status!=='ok') return;
+        var id=String(msg.post_id||msg.id||(n&&n.post_id)||'');
+        if(!id || id==='null') return;
+        var until=Number((msg.fulfillment&&msg.fulfillment.until)||msg.until||0)||0;
+        if(until && until<Date.now()) return;
+        map[id]={until:until,source:'xp_pin',badge:'xp_pin',label:XP_REDEEMED_PIN_LABEL};
+      }
+      async function pull(board){
+        for(var attempt=0;attempt<3;attempt++){
+          try{
+            var r=await fetchWithTimeout(CF_API+'/notifs?to='+encodeURIComponent(board),{cache:'no-store'},12000);
+            if(!r || r.ok===false) throw new Error('pin_map_http');
+            var j=await r.json().catch(function(){return{}});
+            ((j&&j.notifs)||[]).forEach(function(n){
+              var msg={};
+              try{msg=JSON.parse(n.message||'{}')||{}}catch(e){msg={}}
+              ingestReward(msg, n);
+            });
+            return true;
+          }catch(eF){
+            if(attempt<2){
+              try{await new Promise(function(res){setTimeout(res, 400*(attempt+1))})}catch(eW){}
+            }
+          }
+        }
+        return false;
+      }
+      var apiOk=false;
+      try{
+        var apiRes=await fetchWithTimeout('/api/game-xp?action=pin_sources',{cache:'no-store'},12000);
+        var apiJson=await apiRes.json().catch(function(){return{}});
+        if(apiJson && apiJson.ok && Array.isArray(apiJson.pins)){
+          apiJson.pins.forEach(function(row){
+            ingestReward({
+              reward_kind:'pin',
+              status:'approved',
+              post_id:row&&row.post_id,
+              until:row&&row.until,
+              source:'xp_pin',
+              badge:'xp_pin'
+            }, {type:'xp_pin_reward', post_id:row&&row.post_id});
+          });
+          apiOk=true;
+        }
+      }catch(eApi){}
+      var pulled=await Promise.all([pull('__GAME_XP_REWARD_REQS__'), pull('__PIN_REWARDS__')]);
+      window.__xpRedeemedPins=map;
+      if(apiOk || pulled[0] || pulled[1]){
+        try{localStorage.setItem('rs_xp_redeemed_pins', JSON.stringify(map))}catch(eSave){}
+        try{window.__xpRedeemedPinsLoaded=1}catch(eLd){}
+      }
+      return map;
+    }
     function pinBadgeHtml(post, feat){
       if(!feat) return '';
+      if(isXpRedeemedPin(post)){
+        return '<div class="pinned-badge xp-redeemed">'+XP_REDEEMED_PIN_LABEL+'</div>';
+      }
       if(isRouletteWonPin(post)){
         return '<div class="pinned-badge roulette-won">🏆 Fijada ganada en la ruleta</div>';
       }
@@ -18358,6 +18539,11 @@ function pendingRouletteTasks(){
     }
     window.grantRoulettePinReward=grantRoulettePinReward;
     window.isRouletteWonPin=isRouletteWonPin;
+    window.rememberXpRedeemedPin=rememberXpRedeemedPin;
+    window.isXpRedeemedPin=isXpRedeemedPin;
+    window.pinKindLabel=pinKindLabel;
+    window.pinSpotlightLabel=pinSpotlightLabel;
+    window.loadXpRedeemedPinMap=loadXpRedeemedPinMap;
     window.pinBadgeHtml=pinBadgeHtml;
 
 
@@ -20866,7 +21052,7 @@ function pendingRouletteTasks(){
           var timerTxt=timerExp?fmt(timerExp-Date.now()):'—';
           var pinHtml=pinUntil>Date.now()?'<span style="color:var(--orange);font-weight:800">Pinned · '+fmt(pinUntil-Date.now())+'</span>':'';
           // jsId quotes UUID/CF ids — bare openDetail(+p.id) throws for hyphenated ids and freezes navigation.
-          return '<div class="post explore-search-hit" role="button" tabindex="0" style="cursor:pointer;padding:10px" data-pid="'+String(p.id).replace(/"/g,'&quot;')+'" onclick="event.preventDefault();event.stopPropagation();window.__suppressDetailOpen=0;openDetail('+jsId(p.id)+')"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><div class="post-title">'+esc(p.title)+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user):p.user)+' · '+(p.tags||[]).map(function(tg){return '#'+tg}).join(' ')+'</div><div class="post-stats" style="padding:8px 0 0;border:0"><span>👀 '+displayViews(p.views)+'</span><span>❤️ '+(p.likes||0)+'</span><span>⏱ '+timerTxt+'</span>'+(pinHtml?' · '+pinHtml:'')+'</div></div></div></div>';
+          return '<div class="post explore-search-hit" role="button" tabindex="0" style="cursor:pointer;padding:10px" data-pid="'+String(p.id).replace(/"/g,'&quot;')+'" onclick="event.preventDefault();event.stopPropagation();window.__suppressDetailOpen=0;openDetail('+jsId(p.id)+')"><div style="display:flex;gap:10px;align-items:flex-start">'+postThumb(p)+'<div style="flex:1;min-width:0"><div class="post-title">'+esc(p.title)+(genderLabel(postGender(p))?' <span class="post-gender">'+genderLabel(postGender(p))+'</span>':'')+'</div><div class="post-desc">@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user):p.user)+' · '+((typeof publicTags==='function'?publicTags(p.tags):(p.tags||[])).map(function(tg){return '#'+tg}).join(' '))+'</div><div class="post-stats" style="padding:8px 0 0;border:0"><span>👀 '+displayViews(p.views)+'</span><span>❤️ '+(p.likes||0)+'</span><span>⏱ '+timerTxt+'</span>'+(pinHtml?' · '+pinHtml:'')+'</div></div></div></div>';
         }).join('');
       }
       box.innerHTML=html;
@@ -29882,9 +30068,11 @@ function pendingRouletteTasks(){
       try{
         var PIN_CACHE_MS=90000;
         if(!opts.force && window.__pinBoardCacheAt && (Date.now()-Number(window.__pinBoardCacheAt||0))<PIN_CACHE_MS && Array.isArray(window.__pinBoard)&&window.__pinBoard.length){
+          try{if(typeof loadXpRedeemedPinMap==='function' && !window.__xpRedeemedPinsLoaded) await loadXpRedeemedPinMap()}catch(eMap){}
           try{renderPosts()}catch(e){}
           return window.__pinBoard;
         }
+        try{if(typeof loadXpRedeemedPinMap==='function') await loadXpRedeemedPinMap()}catch(eXpMap){}
         // CF /notifs can take 8s+ even on 200 — never block Spotlight/boot on it.
         var r=await fetchWithTimeout(CF_API+'/notifs?to=__PIN_BOARD__',{cache:'no-store'},4500);
         var j=await r.json().catch(function(){return{}});
@@ -29938,8 +30126,14 @@ function pendingRouletteTasks(){
             extensions:Math.max(Number(live&&live.extensions)||0, Number(data.extensions)||0),
             extendAmount:Number(live&&live.extendAmount)||Number(data.extendAmount)||360,
             pinSource:data.source||'',rouletteWon:!!(data.rouletteWon||data.source==='roulette'||data.badge==='roulette_won'),
-            pinBadge:(data.badge||(data.source==='roulette'?'roulette_won':''))
+            pinBadge:(data.badge||(data.source==='roulette'?'roulette_won':'')),
+            xpRedeemed:!!(data.source==='xp_pin'||data.source==='xp_reward'||data.badge==='xp_pin'||(window.__xpRedeemedPins&&window.__xpRedeemedPins[String(id)]))
           };
+          if(row.xpRedeemed){
+            row.pinSource=row.pinSource||'xp_pin';
+            row.pinBadge=row.pinBadge||'xp_pin';
+            try{rememberXpRedeemedPin(String(id), until, data)}catch(eXp){}
+          }
           if(row.rouletteWon){
             try{rememberRouletteWonPin(String(id), until, data)}catch(e){}
           }
@@ -29970,8 +30164,13 @@ function pendingRouletteTasks(){
                 views:Number(row.views)||0,likes:Number(row.likes_count)||0,tags:tags,
                 created:row.created_at?new Date(row.created_at).getTime():Date.now(),
                 extensions:Number(row.extensions_count)||0,extendAmount:(function(){var n=0;try{n=resolveExtendAmountMinutes(row,row.tags)}catch(e){n=Number(row.extend_amount)||0}return n>0?n:360})(),
-                pinSource:'supabase'
+                pinSource:(window.__xpRedeemedPins&&window.__xpRedeemedPins[String(row.id)])?'xp_pin':'supabase',
+                pinBadge:(window.__xpRedeemedPins&&window.__xpRedeemedPins[String(row.id)])?'xp_pin':'',
+                xpRedeemed:!!((window.__xpRedeemedPins&&window.__xpRedeemedPins[String(row.id)])||(Array.isArray(tags)&&tags.indexOf('pin:xp_redeem')>=0))
               });
+              if(window.__xpRedeemedPins&&window.__xpRedeemedPins[String(row.id)]){
+                try{rememberXpRedeemedPin(String(row.id), until, window.__xpRedeemedPins[String(row.id)])}catch(eXpSb){}
+              }
             });
           }
         }catch(e){}
@@ -36649,6 +36848,19 @@ function profileStatsHtml(userPosts, extra){
         if(snap.image && !out.image) out.image=snap.image;
         if(snap.images&&snap.images.length && !(out.images&&out.images.length)) out.images=snap.images;
       }
+      try{
+        if(pinRow){
+          if(pinRow.pinSource && (!out.pinSource || out.pinSource==='supabase')) out.pinSource=pinRow.pinSource;
+          if(pinRow.pinBadge && !out.pinBadge) out.pinBadge=pinRow.pinBadge;
+          if(pinRow.xpRedeemed) out.xpRedeemed=true;
+          if(pinRow.rouletteWon) out.rouletteWon=true;
+        }
+        if(typeof isXpRedeemedPin==='function' && isXpRedeemedPin(out)){
+          out.xpRedeemed=true;
+          out.pinSource=out.pinSource&&out.pinSource!=='supabase'?out.pinSource:'xp_pin';
+          out.pinBadge=out.pinBadge||'xp_pin';
+        }
+      }catch(ePinSrc){}
       return out;
     }
     function postFeaturedUntil(p){
@@ -37581,7 +37793,9 @@ function postCardHtml(p, compact){
             var hasT=(typeof postHasActiveTimer==='function')?postHasActiveTimer(hp):(Number(hp.expires||0)>Date.now());
             var pst='';
             try{pst=typeof videoPosterOf==='function'?videoPosterOf(hp, hp.media_url||hp.video||hp.image): (hp.poster||hp.thumb_url||'')}catch(e){}
-            return String(hp.id)+':'+(Number(hp.expires)||0)+':'+(Number(hp.extensions)||0)+':'+(hasT?1:0)+':'+(pst?1:0);
+            var kind='';
+            try{kind=typeof pinKindLabel==='function'?pinKindLabel(hp):''}catch(eK){}
+            return String(hp.id)+':'+(Number(hp.expires)||0)+':'+(Number(hp.extensions)||0)+':'+(hasT?1:0)+':'+(pst?1:0)+':'+(kind||'pin');
           }).join(',');
           if(featBox.getAttribute('data-feat-sig')===featSig && featBox.querySelector('#feat-carousel') && featBox.querySelector('.lazy-video .lv-player, .lazy-video video')){
             featuredList.forEach(function(item,i){
@@ -37589,7 +37803,8 @@ function postCardHtml(p, compact){
               if(lab){
                 var left=item.fu-Date.now();
                 var featProf=typeof isFeaturedProfile==='function'&&isFeaturedProfile((item.p&&item.p.user)||'');
-                lab.textContent=(featProf?'Featured profile':'Pinned · '+fmt(left)+' left')+(featuredList.length>1?(' · '+(i+1)+'/'+featuredList.length):'');
+                var suf=featuredList.length>1?(' · '+(i+1)+'/'+featuredList.length):'';
+                lab.textContent=featProf?'Featured profile':(typeof pinSpotlightLabel==='function'?pinSpotlightLabel(item.p,left,suf):('Pinned · '+fmt(left)+' left'+suf));
                 lab.setAttribute('data-pin-exp', String(item.fu));
               }
               // Keep exposure hourglass + Extend count in sync while the carousel DOM is reused.
@@ -37619,7 +37834,7 @@ function postCardHtml(p, compact){
             var slides=featuredList.map(function(item,i){
               var left=item.fu-Date.now();
               var featProf=typeof isFeaturedProfile==='function'&&isFeaturedProfile((item.p&&item.p.user)||'');
-              var featLab=featProf?'Featured profile':((typeof isRouletteWonPin==='function'&&isRouletteWonPin(item.p))?'🏆 Fijada ganada en la ruleta · '+fmt(left)+' left':('Pinned · '+fmt(left)+' left'));
+              var featLab=featProf?'Featured profile':(typeof pinSpotlightLabel==='function'?pinSpotlightLabel(item.p,left,''):('Pinned · '+fmt(left)+' left'));
               // No outer onclick — open only from the inner card (user tap). Carousel swipes must not open.
               return '<div class="feat-slide" data-fi="'+i+'" data-pid="'+String(item.p.id).replace(/"/g,'')+'"><div class="featured-label" data-pin-exp="'+item.fu+'">'+featLab+(featuredList.length>1?(' · '+(i+1)+'/'+featuredList.length):'')+'</div><div class="featured-wrap">'+postCardHtml(item.p,true)+'</div></div>';
             }).join('');
@@ -49133,7 +49348,8 @@ async function onIdFace(e){
           if(snapExp && snapExp<=Date.now()) snapExp=0;
           var pinSrc='';
           try{
-            if(isRouletteWonPin(snap)||isRouletteWonPin({id:id})) pinSrc='roulette';
+            if(typeof isXpRedeemedPin==='function' && (isXpRedeemedPin(snap)||isXpRedeemedPin({id:id}))) pinSrc='xp_pin';
+            else if(isRouletteWonPin(snap)||isRouletteWonPin({id:id})) pinSrc='roulette';
             else if(snap&&snap.pinSource) pinSrc=String(snap.pinSource);
           }catch(e){}
           var boardRes=await fetch(CF_API+'/notifs',{
@@ -49160,8 +49376,9 @@ async function onIdFace(e){
                 likes:snap.likes||0,
                 source:pinSrc||'admin',
                 rouletteWon:pinSrc==='roulette',
-                badge:pinSrc==='roulette'?'roulette_won':'',
-                label:pinSrc==='roulette'?'🏆 Fijada ganada en la ruleta':''
+                xpRedeemed:pinSrc==='xp_pin',
+                badge:pinSrc==='roulette'?'roulette_won':(pinSrc==='xp_pin'?'xp_pin':''),
+                label:pinSrc==='roulette'?'🏆 Fijada ganada en la ruleta':(pinSrc==='xp_pin'?'Canjeada':'')
               })
             })
           });
@@ -49289,9 +49506,12 @@ async function onIdFace(e){
         var total=featSlides||0;
         var suffix=(total>1 && fi!=null)?(' · '+(Number(fi)+1)+'/'+total):'';
         var pid=slide&&slide.getAttribute('data-pid');
-        var roulette=false;
-        try{roulette=typeof isRouletteWonPin==='function'&&isRouletteWonPin({id:pid})}catch(e){}
-        var next=(roulette?'🏆 Fijada ganada en la ruleta · ':'Pinned · ')+fmt(left)+' left'+suffix;
+        var next='';
+        try{
+          var pinPost={id:pid};
+          try{pinPost=(window.__pinBoard||[]).filter(function(p){return p&&String(p.id)===String(pid)})[0]||pinPost}catch(eB){}
+          next=typeof pinSpotlightLabel==='function'?pinSpotlightLabel(pinPost,left,suffix):(('Pinned · ')+fmt(left)+' left'+suffix);
+        }catch(eLab){next='Pinned · '+fmt(left)+' left'+suffix}
         if(lab.textContent!==next) lab.textContent=next;
       });
       // When a pin expires, drop Spotlight board rows (keep original post) and rebuild.
