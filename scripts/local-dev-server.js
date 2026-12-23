@@ -59,6 +59,7 @@ function readJson(req) {
 
 var apiMap = {
   '/api/game-play': '../api/game-play.js',
+  '/api/game-xp': '../api/game-xp.js',
   '/api/fc-spend': '../api/fc-spend.js',
   '/api/admin-request': '../api/admin-request.js',
   '/api/delete-post': '../api/delete-post.js',

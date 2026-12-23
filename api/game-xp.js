@@ -1832,9 +1832,30 @@ async function patchFeatured(postId, untilMs, meta) {
   return { cfOk: cfOk, sbOk: sbOk, until: featuredUntil };
 }
 
+async function stampXpRedeemedPinTag(postId) {
+  // Persist provenance on the post so Spotlight can label XP-redeemed pins
+  // even after the CF pin board window rolls over.
+  try {
+    var sb = await sbRest('/rest/v1/posts?id=eq.' + encodeURIComponent(String(postId)) + '&select=id,tags&limit=1');
+    if (!(sb.ok && Array.isArray(sb.data) && sb.data[0])) return;
+    var tags = sb.data[0].tags || [];
+    if (typeof tags === 'string') {
+      try { tags = JSON.parse(tags); } catch (eParse) { tags = []; }
+    }
+    if (!Array.isArray(tags)) tags = [];
+    if (tags.indexOf('pin:xp_redeem') >= 0) return;
+    tags.push('pin:xp_redeem');
+    await sbRest('/rest/v1/posts?id=eq.' + encodeURIComponent(String(postId)), {
+      method: 'PATCH',
+      body: JSON.stringify({ tags: tags })
+    });
+  } catch (eStamp) {}
+}
+
 async function activatePin(user, postId, source) {
   var until = Date.now() + PIN_HOURS * 60 * 60 * 1000;
   var pin = await patchFeatured(postId, until, { source: source || 'xp_pin' });
+  try { await stampXpRedeemedPinTag(postId); } catch (eTag) {}
   var boardOk = false;
   try {
     var br = await postBoard(BOARD_PIN, user, 'pin', postId, {
@@ -1843,7 +1864,7 @@ async function activatePin(user, postId, source) {
       user: user,
       source: source || 'xp_pin',
       badge: 'xp_pin',
-      label: '📌 PIN · XP reward',
+      label: 'Canjeada',
       at: Date.now()
     });
     boardOk = !!(br && br.ok);
@@ -1853,6 +1874,8 @@ async function activatePin(user, postId, source) {
       user: user,
       post_id: postId,
       source: source || 'xp_pin',
+      badge: 'xp_pin',
+      label: 'Canjeada',
       until: until,
       at: Date.now(),
       granted: !!(pin.sbOk || pin.cfOk || boardOk)
@@ -2347,6 +2370,24 @@ module.exports = async function handler(req, res) {
   var user = normUser(body.user || body.username || query.user || query.username || '');
 
   try {
+    // Public provenance for Spotlight labels. Only post id + pin window.
+    if (action === 'pin_sources' || action === 'xp_pin_sources') {
+      var srcRows = await fetchBoard(BOARD_REQS);
+      var approved = rewardRequests(srcRows, { status: 'approved' });
+      var pins = [];
+      var seenPin = {};
+      approved.forEach(function (reqRow) {
+        if (String(reqRow.reward_kind || '') !== 'pin') return;
+        var pid = String(reqRow.post_id || '');
+        if (!pid || seenPin[pid]) return;
+        var until = Number((reqRow.fulfillment && reqRow.fulfillment.until) || 0) || 0;
+        if (until && until < Date.now()) return;
+        seenPin[pid] = 1;
+        pins.push({ post_id: pid, until: until, source: 'xp_pin', badge: 'xp_pin', label: 'Canjeada' });
+      });
+      return json(res, 200, { ok: true, pins: pins });
+    }
+
     // —— Status / history (user) ——
     if (action === 'status' || action === 'sync' || action === 'dashboard' || action === 'ping_login') {
       var regSt = await requireRegisteredXpUser(req, body, { action: action });
