@@ -565,6 +565,10 @@ async function handler(req, res) {
     var copy = humanPostCopy(post);
     var rawTitle = copy.rawTitle;
     var rawDesc = copy.rawDesc;
+    // Christmas Spotlight caption for pinned post 694883, through 26 Dec 2026 Bogota.
+    if (String(post.id) === '694883' && Date.now() < Date.parse('2026-12-27T05:00:00.000Z')) {
+      rawTitle = 'The biggest loser of the year.';
+    }
     var title = clip((user ? user + ': ' : '') + (rawTitle || 'Exposure post'), 90);
     var desc = clip(rawDesc || rawTitle || 'Open this exposure on ruinexpose.com', 180);
     var image = pickImage(post);
