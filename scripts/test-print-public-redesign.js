@@ -101,7 +101,7 @@ ok('fillPrintVideos delegates', /function fillPrintVideos\(\)\{[\s\S]*?loadPrint
 ok('no fake view boost in fillPrintVideos', app.indexOf('var boost=1200+(typeof seedHash') < 0);
 ok('preload none until interact', app.indexOf('pe-job-video" playsinline webkit-playsinline preload="none"') >= 0 || app.indexOf("preload=\"none\"") >= 0);
 ok('view-all toggle', app.indexOf('window.togglePrintJobsViewAll') >= 0);
-ok('print public allowlist ids', app.indexOf("var PRINT_PUBLIC_POST_IDS=['402611','169199','3235','37602','4685','4416','59996']") >= 0);
+ok('print public allowlist ids', app.indexOf("var PRINT_PUBLIC_POST_IDS=['549704','402611','169199','3235','37602','4685','4416','59996']") >= 0);
 ok('print public uses filtered API', app.indexOf("/api/videos?print_public=1") >= 0);
 ok('no heuristic print dump', app.indexOf('function looksLikePrint') < 0 || app.indexOf('looksLikePrint(it)') < 0);
 ok('VIP removed from client packages', app.indexOf("vip:{id:'vip'") < 0 && app.indexOf("label:'VIP',price:60") < 0);
@@ -121,7 +121,7 @@ ok('print jobs rail + next arrow', app.indexOf('pe-jobs-rail') >= 0 && app.index
 ok('print jobs newest first sort', app.indexOf('printJobCreatedMs(b)-printJobCreatedMs(a)') >= 0);
 
 var videosApi = read('api/videos.js');
-ok('videos API has print public allowlist', videosApi.indexOf('PRINT_PUBLIC_POST_IDS') >= 0 && videosApi.indexOf('402611') >= 0 && videosApi.indexOf('169199') >= 0 && videosApi.indexOf('3235') >= 0 && videosApi.indexOf('37602') >= 0 && videosApi.indexOf('59996') >= 0);
+ok('videos API has print public allowlist', videosApi.indexOf('PRINT_PUBLIC_POST_IDS') >= 0 && videosApi.indexOf('549704') >= 0 && videosApi.indexOf('402611') >= 0 && videosApi.indexOf('169199') >= 0 && videosApi.indexOf('3235') >= 0 && videosApi.indexOf('37602') >= 0 && videosApi.indexOf('59996') >= 0);
 ok('videos API collectPrintPublic', videosApi.indexOf('function collectPrintPublic') >= 0);
 ok('videos API wantsPrintPublic', videosApi.indexOf('function wantsPrintPublic') >= 0);
 

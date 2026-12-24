@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612230645 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612230645';
+/* Ruinexpose app bundle build 202612240555 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612240555';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -1026,34 +1026,100 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612230645';
     // Lean public feed columns — never request missing columns (HTTP 400 empties the feed).
     var SB_FEED_COLS='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
     /** Anon-key PostgREST read — immune to poison user JWT / session lock hangs. */
-    async function fetchPublicSbPosts(extraQs, limit, cols){
-      try{
-        if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return [];
-        var qs='select='+encodeURIComponent(cols||SB_FEED_COLS);
-        if(extraQs) qs+='&'+extraQs;
-        qs+='&limit='+encodeURIComponent(String(limit||120));
-        var r=await fetchWithTimeout(SUPABASE_URL+'/rest/v1/posts?'+qs,{
-          headers:{
-            apikey:SUPABASE_KEY,
-            Authorization:'Bearer '+SUPABASE_KEY,
-            Accept:'application/json'
-          },
-          cache:'no-store'
-        },7000);
-        if(!r||!r.ok){
-          if(r&&(r.status===401||r.status===403)){
-            try{if(typeof recoverBadSupabaseJwt==='function') recoverBadSupabaseJwt('anon-feed-'+r.status)}catch(eR){}
+    async function fetchPublicSbPostsPack(extraQs, limit, cols, tries){
+      tries=Math.max(1, Math.min(3, Number(tries)||3));
+      // Distinguishes a real empty page from a timeout/500 so Wall paging can retry
+      // instead of treating the feed as finished.
+      if(typeof supabaseLikelyDown==='function' && supabaseLikelyDown()) return {ok:false, rows:[]};
+      var qs='select='+encodeURIComponent(cols||SB_FEED_COLS);
+      if(extraQs) qs+='&'+extraQs;
+      qs+='&limit='+encodeURIComponent(String(limit||120));
+      var lastErr=null;
+      for(var attempt=0; attempt<tries; attempt++){
+        try{
+          var r=await fetchWithTimeout(SUPABASE_URL+'/rest/v1/posts?'+qs,{
+            headers:{
+              apikey:SUPABASE_KEY,
+              Authorization:'Bearer '+SUPABASE_KEY,
+              Accept:'application/json'
+            },
+            cache:'no-store'
+          },8000);
+          if(!r||!r.ok){
+            if(r&&(r.status===401||r.status===403)){
+              try{if(typeof recoverBadSupabaseJwt==='function') recoverBadSupabaseJwt('anon-feed-'+r.status)}catch(eR){}
+              return {ok:false, rows:[]};
+            }
+            // Statement timeouts (57014) and other 5xx are often transient under load.
+            if(r && r.status>=500 && attempt<tries-1){
+              await new Promise(function(res){setTimeout(res, 280*(attempt+1))});
+              continue;
+            }
+            return {ok:false, rows:[]};
           }
-          return [];
+          var j=await r.json().catch(function(){return null});
+          if(!Array.isArray(j)) return {ok:false, rows:[]};
+          return {ok:true, rows:j};
+        }catch(e){
+          lastErr=e;
+          if(attempt<tries-1){
+            await new Promise(function(res){setTimeout(res, 280*(attempt+1))});
+            continue;
+          }
         }
-        var j=await r.json().catch(function(){return []});
-        return Array.isArray(j)?j:[];
-      }catch(e){
-        try{if(typeof noteSupabaseOutage==='function') noteSupabaseOutage(e)}catch(e2){}
-        return [];
       }
+      try{if(lastErr && typeof noteSupabaseOutage==='function') noteSupabaseOutage(lastErr)}catch(e2){}
+      return {ok:false, rows:[]};
+    }
+    window.fetchPublicSbPostsPack=fetchPublicSbPostsPack;
+    async function fetchPublicSbPosts(extraQs, limit, cols){
+      var pack=await fetchPublicSbPostsPack(extraQs, limit, cols);
+      return (pack&&pack.rows)||[];
     }
     window.fetchPublicSbPosts=fetchPublicSbPosts;
+    /**
+     * Page every timeless confession with a created_at cursor.
+     * Offset pages past the first window currently statement-timeout, which froze
+     * WALL → CONFESSIONS on the newest ~20 cards ("Loading more…" forever).
+     */
+    async function fetchWallConfessionsPaged(opts){
+      opts=opts||{};
+      var cols=opts.cols||SB_FEED_COLS;
+      var pageSize=Math.max(12, Math.min(40, Number(opts.pageSize)||24));
+      var maxPages=Math.max(1, Math.min(20, Number(opts.maxPages)||16));
+      var cursor=String(opts.cursor||'');
+      var out=[];
+      var seen={};
+      var complete=false;
+      var okAny=false;
+      for(var page=0; page<maxPages; page++){
+        var qs='tags=cs.%7Bconfession%7D&expires_at=is.null&order=created_at.desc';
+        if(cursor) qs+='&created_at=lt.'+encodeURIComponent(cursor);
+        var pack=await fetchPublicSbPostsPack(qs, pageSize, cols);
+        if(!pack||!pack.ok){
+          return {rows:out, complete:false, ok:okAny, cursor:cursor};
+        }
+        okAny=true;
+        var rows=pack.rows||[];
+        rows.forEach(function(r){
+          if(!r||r.id==null)return;
+          var k=String(r.id);
+          if(seen[k])return;
+          seen[k]=1;
+          out.push(r);
+        });
+        if(rows.length){
+          var last=rows[rows.length-1];
+          cursor=String(last.created_at||cursor||'');
+        }
+        if(rows.length<pageSize){
+          complete=true;
+          break;
+        }
+      }
+      return {rows:out, complete:complete, ok:okAny||complete, cursor:cursor};
+    }
+    window.fetchWallConfessionsPaged=fetchWallConfessionsPaged;
     /**
      * Page through every Supabase post matching any of the given tags.
      * Replaces hard per-tag caps that truncated ID archives (~124 rows) and Wall ID/PEA.
@@ -6617,7 +6683,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612230645';
     async function fetchSbPostsForAccount(username, opts){
       opts=opts||{};
       var limit=Number(opts.limit||120)||120;
-      if(!sb) return [];
+      if(!sb && typeof fetchPublicSbPostsPack!=='function') return [];
       try{await refreshUsernameAliasMap(false)}catch(e){}
       var names=aliasesForUsername(username);
       var rows=[];
@@ -6635,55 +6701,121 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612230645';
       // Cap aliases and fetch in parallel — sequential per-alias awaits stacked
       // multi-second waits on every authenticated profile hydrate.
       names=(names||[]).filter(Boolean).slice(0,4);
-      try{
-        var cols2=cols+',user_id';
-        var parts=names.map(function(nm){
-          return sbQueryTimeout(
-            sb.from('posts').select(cols2).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
-            5000,
-            {data:null,error:null}
-          ).then(function(r){
-            if(r&&r.error&&/user_id/i.test(String(r.error.message||''))){
-              return sbQueryTimeout(
-                sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
-                5000,
-                {data:null,error:null}
-              );
-            }
-            return r;
-          }).catch(function(){return {data:null,error:null}});
-        });
-        var settled=await Promise.all(parts);
-        settled.forEach(function(r){ if(r&&!r.error) absorb(r.data); });
-      }catch(e){
-        try{
-          var parts2=names.map(function(nm){
-            return sbQueryTimeout(
-              sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
-              5000,
+      // posts.user_id is not a live column. username=ilike without a usable plan
+      // statement-timeouts and emptied profile galleries ("No publications yet").
+      // Equality + created_at order uses the username index and returns quickly.
+      async function fetchAccountName(nm){
+        var eqQs='username=eq.'+encodeURIComponent(nm)+'&order=created_at.desc';
+        if(typeof fetchPublicSbPostsPack==='function'){
+          // One try: a timing-out username lookup should not burn the profile budget.
+          var pack=await fetchPublicSbPostsPack(eqQs, limit, cols, 1);
+          if(pack&&pack.ok) return pack.rows||[];
+        }
+        if(typeof sb!=='undefined' && sb){
+          try{
+            var r=await sbQueryTimeout(
+              sb.from('posts').select(cols).eq('username', nm).order('created_at',{ascending:false}).limit(limit),
+              4000,
               {data:null,error:null}
             );
-          });
-          var settled2=await Promise.all(parts2);
-          settled2.forEach(function(r2){ if(r2&&!r2.error) absorb(r2.data); });
-        }catch(e2){}
+            if(r&&!r.error&&Array.isArray(r.data)) return r.data;
+          }catch(eEq){}
+          try{
+            var rLike=await sbQueryTimeout(
+              sb.from('posts').select(cols).ilike('username', nm).order('created_at',{ascending:false}).limit(limit),
+              4000,
+              {data:null,error:null}
+            );
+            if(rLike&&!rLike.error&&Array.isArray(rLike.data)) return rLike.data;
+          }catch(eLike){}
+        }
+        return [];
       }
+      var accountHits=0;
+      var confP=Promise.resolve(null);
+      try{
+        if(typeof fetchWallConfessionsPaged==='function'){
+          confP=fetchWallConfessionsPaged({cols:cols,pageSize:24,maxPages:8});
+        }
+      }catch(eConfStart){confP=Promise.resolve(null)}
+      try{
+        var parts=names.map(function(nm){ return fetchAccountName(nm); });
+        var settled=await Promise.all(parts);
+        settled.forEach(function(list){
+          accountHits += (list&&list.length)||0;
+          absorb(list);
+        });
+      }catch(e){}
+      // Username equality can statement-timeout. Confession cursor pages stay fast.
+      try{
+        var confPack=await confP;
+        var confRows=((confPack&&confPack.rows)||[]).filter(function(row){
+          var who=String(row&&row.username||'').replace(/^@/,'').toLowerCase();
+          return names.some(function(nm){return who===String(nm||'').replace(/^@/,'').toLowerCase()});
+        });
+        absorb(confRows);
+      }catch(eConf){}
+      // If the username lookup failed, recover recent publications with a short created_at walk.
+      if(!accountHits){
+        try{
+          var cursor='';
+          for(var pg=0; pg<6; pg++){
+            var recentQs='order=created_at.desc';
+            if(cursor) recentQs+='&created_at=lt.'+encodeURIComponent(cursor);
+            var recentPack=typeof fetchPublicSbPostsPack==='function'
+              ? await fetchPublicSbPostsPack(recentQs, 40, cols, 1)
+              : {ok:false, rows:[]};
+            if(!recentPack||!recentPack.ok) break;
+            var recentRows=recentPack.rows||[];
+            absorb(recentRows.filter(function(row){
+              var who=String(row&&row.username||'').replace(/^@/,'').toLowerCase();
+              return names.some(function(nm){return who===String(nm||'').replace(/^@/,'').toLowerCase()});
+            }));
+            if(recentRows.length) cursor=String(recentRows[recentRows.length-1].created_at||cursor||'');
+            if(recentRows.length<40) break;
+          }
+        }catch(eWalk){}
+      }
+      // If the account query timed out, keep publications already loaded on Wall/Feed.
+      try{
+        var mem=[].concat(posts||[], (typeof normalFeedPosts!=='undefined'?normalFeedPosts:[])||[]);
+        mem.forEach(function(p){
+          if(!p||p.id==null)return;
+          var who=p.user||p.username||'';
+          var hit=false;
+          try{hit=typeof sameAccountPost==='function'?sameAccountPost(p, username):false}catch(eS){hit=false}
+          if(!hit){
+            hit=names.some(function(nm){return String(who).replace(/^@/,'').toLowerCase()===String(nm).replace(/^@/,'').toLowerCase()});
+          }
+          if(!hit)return;
+          absorb([{
+            id:p.id,
+            username:who,
+            title:p.title||'',
+            description:p.desc||p.description||'',
+            tags:p.tags||[],
+            image_url:p.image||p.image_url||p.media_url||'',
+            expires_at:p.expires?new Date(Number(p.expires)).toISOString():null,
+            created_at:p.created_at||(p.created?new Date(Number(p.created)).toISOString():null),
+            views:p.views||0,
+            likes_count:p.likes||p.likes_count||0,
+            extensions_count:p.extensions||0,
+            extend_amount:p.extendAmount||p.extend_amount||0,
+            featured_until:p.featuredUntil||p.featured_until||null
+          }]);
+        });
+      }catch(eMem){}
       // Also match permanent anon_id tag when known for this account
       try{
         var uid=null;
         var local=loadLocalUsernameAliases();
         var key=normUserKey(username);
         uid=(local[key]&&local[key].user_id)||(__usernameAliasMap[key]&&__usernameAliasMap[key].user_id)||null;
-        if(uid && String(uid).indexOf('anon_')===0){
+        if(sb && uid && String(uid).indexOf('anon_')===0){
           var anon=String(uid).replace(/^anon_/,'');
           var tag='anon_id:'+anon;
           var tr=await sbQueryTimeout(sb.from('posts').select(cols).contains('tags',[tag]).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:{message:'timeout'}});
           if(tr && !tr.error) absorb(tr.data);
-        } else if(uid){
-          try{
-            var ur=await sbQueryTimeout(sb.from('posts').select(cols+',user_id').eq('user_id',uid).order('created_at',{ascending:false}).limit(limit),7000,{data:null,error:null});
-            if(ur && !ur.error) absorb(ur.data);
-          }catch(e3){}
         }
       }catch(e){}
       return rows.map(function(row){
@@ -7991,7 +8123,7 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612230645';
     }
     // Exact Print Public completed jobs (MasterSan). Backend /api/videos?print_public=1
     // returns only these IDs — no heuristic expansion of other completed work.
-    var PRINT_PUBLIC_POST_IDS=['402611','169199','3235','37602','4685','4416','59996'];
+    var PRINT_PUBLIC_POST_IDS=['549704','402611','169199','3235','37602','4685','4416','59996'];
     function printPublicRowToItem(row){
       if(!row||row.id==null)return null;
       // Stories must never appear in Print Public completed jobs.
@@ -27282,7 +27414,8 @@ function pendingRouletteTasks(){
         syncWallPrintsPublic(f==='prints');
       }catch(e){}
       // Instant client filter — remount this category only (do not keep previous tab cards).
-      window.__wallVisible=12;
+      // Confessions are short text rows, so start with a deeper window than photo chips.
+      window.__wallVisible=(f==='text')?24:12;
       window.__wallPaintSig='';
       window.__wallPaintIds='';
       try{cancelFeedScrollRestore()}catch(e){}
@@ -27335,8 +27468,11 @@ function pendingRouletteTasks(){
             ensureWallCategoryCorpus(f,{force:true}).then(function(){
               try{
                 if(wallFilter===f){
-                  window.__wallVisible=12;
-                  renderNormalFeed({force:true});
+                  // Keep any depth the reader already scrolled. Resetting to 12 made
+                  // CONFESSIONS snap back to the newest day while older pages were in memory.
+                  var floor=f==='text'?36:12;
+                  window.__wallVisible=Math.max(Number(window.__wallVisible)||0, floor);
+                  renderNormalFeed({force:true, keepVisible:true});
                 }
               }catch(eRenCat){}
             });
@@ -27427,7 +27563,7 @@ function pendingRouletteTasks(){
           try{
             if(wallFilter==='id_pea' || wallFilter==='all'){
               var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12 || wallFilter==='all';
-              if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
+              if(!keep) window.__wallVisible=Math.min(wallFilter==='text'?24:12, normalFeedPosts.length||12);
               renderNormalFeed({force:!!paintForce && !keep && wallFilter==='id_pea', keepVisible:keep});
             }
           }catch(eRen){}
@@ -27473,7 +27609,7 @@ function pendingRouletteTasks(){
       var loadKey=kind==='tasks'?'__gamesCorpusLoading':(kind==='normal'?'__postsCorpusLoading':'__confessCorpusLoading');
       var atKey=kind==='tasks'?'__gamesCorpusAt':(kind==='normal'?'__postsCorpusAt':'__confessCorpusAt');
       if(window[loadKey]) return window[loadKey];
-      if(!force && window[atKey] && (Date.now()-window[atKey])<60000){
+      if(!force && window[atKey] && (Date.now()-window[atKey])<60000 && !(kind==='text' && !window.__confessDone)){
         try{
           if(wallFilter===kind || wallFilter==='all' || (kind==='normal' && wallFilter==='videos')){
             renderNormalFeed({keepVisible:true});
@@ -27487,12 +27623,20 @@ function pendingRouletteTasks(){
           ? ['normal_feed','profile_gallery','profile_only']
           : ['confession','confessions','wall_text','confession_post']);
       var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
-      var pageSize=kind==='normal'?80:100;
-      var maxPages=kind==='text'?20:(kind==='normal'?25:20);
+      var pageSize=kind==='normal'?40:40;
+      var maxPages=kind==='text'?16:(kind==='normal'?25:20);
+      var textPack=null;
       window[loadKey]=Promise.resolve(
-        typeof fetchSbPostsByTagsPaged==='function'
-          ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:pageSize,maxPages:maxPages})
-          : []
+        kind==='text' && typeof fetchWallConfessionsPaged==='function'
+          ? fetchWallConfessionsPaged({cols:cols,pageSize:24,maxPages:maxPages}).then(function(pack){
+              textPack=pack||{rows:[],complete:false,ok:false};
+              if(textPack.cursor) window.__confessCursor=textPack.cursor;
+              if(textPack.complete) window.__confessDone=true;
+              return textPack.rows||[];
+            })
+          : (typeof fetchSbPostsByTagsPaged==='function'
+            ? fetchSbPostsByTagsPaged(tags,{cols:cols,pageSize:pageSize,maxPages:maxPages})
+            : [])
       ).then(function(rows){
         var mapped=[];
         try{
@@ -27523,7 +27667,13 @@ function pendingRouletteTasks(){
           normalFeedPosts.push(p);
           added++;
         });
-        window[atKey]=Date.now();
+        // Stamp confession corpus only after the cursor walk reached the last page.
+        // A timeout mid-walk must stay retryable so older days keep loading.
+        if(kind!=='text' || (textPack && textPack.complete)){
+          window[atKey]=Date.now();
+        }else if(kind==='text'){
+          try{window[atKey]=0}catch(eAt){}
+        }
         if(added>0 || force){
           try{
             if(typeof pinBrandNewFirst==='function' && typeof wallRankScore==='function'){
@@ -27537,7 +27687,7 @@ function pendingRouletteTasks(){
             var shouldPaint=wallFilter===kind || wallFilter==='all' || (kind==='normal' && wallFilter==='videos') || (kind==='text' && wallFilter==='all');
             if(shouldPaint){
               var keep=!!opts.keepVisible || (Number(window.__wallVisible)||0)>12 || wallFilter==='all';
-              if(!keep) window.__wallVisible=Math.min(12, normalFeedPosts.length||12);
+              if(!keep) window.__wallVisible=Math.min(wallFilter==='text'?24:12, normalFeedPosts.length||12);
               renderNormalFeed({force:!!force && !keep && wallFilter===kind, keepVisible:keep});
             }
           }catch(eRen){}
@@ -27551,6 +27701,55 @@ function pendingRouletteTasks(){
       return window[loadKey];
     }
     window.ensureWallCategoryCorpus=ensureWallCategoryCorpus;
+    async function loadMoreWallConfessions(){
+      if(window.__confessDone) return 0;
+      if(window.__confessPaging) return 0;
+      window.__confessPaging=true;
+      var added=0;
+      try{
+        var cols='id,username,title,description,tags,image_url,expires_at,created_at,views,likes_count,extensions_count,extend_amount,extenders,liked_by,featured_until,saves_count,downloads_count,reactions';
+        var cursor=String(window.__confessCursor||'');
+        var pack=await fetchWallConfessionsPaged({cols:cols,pageSize:24,maxPages:2,cursor:cursor});
+        if(pack && pack.cursor) window.__confessCursor=pack.cursor;
+        if(pack && pack.complete) window.__confessDone=true;
+        var rows=(pack&&pack.rows)||[];
+        if(!Array.isArray(normalFeedPosts)) normalFeedPosts=[];
+        var seen={};
+        normalFeedPosts.forEach(function(p){if(p&&p.id!=null)seen[String(p.id)]=1});
+        rows.forEach(function(r){
+          var mapped=null;
+          try{mapped=typeof cfRowToFeed==='function'?cfRowToFeed(r):r}catch(e){mapped=null}
+          if(!mapped||mapped.id==null)return;
+          if(typeof isWallTextPost==='function' && !isWallTextPost(mapped))return;
+          var k=String(mapped.id);
+          if(seen[k])return;
+          seen[k]=1;
+          normalFeedPosts.push(mapped);
+          added++;
+        });
+        if(added){
+          try{window.__wallRest=null}catch(eR){}
+          try{renderNormalFeed({keepVisible:true})}catch(eRen){}
+        }
+        if(!(pack&&pack.ok) && !window.__confessDone){
+          var now=Date.now();
+          if(!window.__confessRetryAt || now-window.__confessRetryAt>1200){
+            window.__confessRetryAt=now;
+            setTimeout(function(){
+              try{
+                if((wallFilter==='text'||wallFilter==='confessions') && !window.__confessDone) appendWallPage();
+              }catch(eRetry){}
+            }, 900);
+          }
+        }
+      }catch(e){
+        added=0;
+      }finally{
+        window.__confessPaging=false;
+      }
+      return added;
+    }
+    window.loadMoreWallConfessions=loadMoreWallConfessions;
     function syncWallDominantsMode(){
       var on=wallFilter==='dominants';
       var wrap=document.getElementById('explore-normal-wrap');
@@ -28365,6 +28564,10 @@ function pendingRouletteTasks(){
       if(vis<listLen){
         return '<div id="wall-more-sentinel" style="padding:16px 0 28px;text-align:center;color:var(--muted);font-size:12px">Loading more…</div>';
       }
+      // CONFESSIONS keeps paging older days even after the in-memory window is painted.
+      if((wallFilter==='text'||wallFilter==='confessions'||wallFilter==='confession') && !window.__confessDone){
+        return '<div id="wall-more-sentinel" style="padding:16px 0 28px;text-align:center;color:var(--muted);font-size:12px">Loading more…</div>';
+      }
       if(!window.__wallDone){
         return '<div style="padding:12px 0 20px;text-align:center"><button class="btn btn-primary" type="button" onclick="loadNormalFeed(true)">Load more</button></div>';
       }
@@ -28413,6 +28616,23 @@ function pendingRouletteTasks(){
       window.__wallRest=list;
       var shown=Number(window.__wallVisible)||12;
       if(shown>=list.length){
+        // CONFESSIONS: keep walking older created_at pages. The mixed Wall window
+        // only covers the newest day or two, which looked like the feed ended.
+        if((wallFilter==='text'||wallFilter==='confessions'||wallFilter==='confession') && !window.__confessDone && typeof loadMoreWallConfessions==='function'){
+          loadMoreWallConfessions().then(function(added){
+            try{
+              window.__wallRest=null;
+              var nextConf=buildWallFilteredList();
+              if((added||0)>0 || nextConf.length>shown) appendWallPage();
+              else if(!window.__confessDone){
+                try{bindWallInfiniteScroll()}catch(eB){}
+              }else{
+                try{renderNormalFeed({keepVisible:true})}catch(eEnd){}
+              }
+            }catch(eConfMore){}
+          });
+          return;
+        }
         // Category corpus may still be paging in — refresh once before treating as end.
         if(wallFilter==='id_pea' && typeof ensureIdPeaWallCorpus==='function' && !window.__idPeaCorpusAt){
           ensureIdPeaWallCorpus({force:true,keepVisible:true}).then(function(){
@@ -28427,7 +28647,7 @@ function pendingRouletteTasks(){
         if((wallFilter==='tasks'||wallFilter==='text'||wallFilter==='normal'||wallFilter==='videos') && typeof ensureWallCategoryCorpus==='function'){
           var corpusKind=wallFilter==='videos'?'normal':wallFilter;
           var catAt=corpusKind==='tasks'?window.__gamesCorpusAt:(corpusKind==='normal'?window.__postsCorpusAt:window.__confessCorpusAt);
-          if(!catAt){
+          if(!catAt || (corpusKind==='text' && !window.__confessDone)){
             ensureWallCategoryCorpus(corpusKind,{force:true,keepVisible:true}).then(function(){
               try{
                 window.__wallRest=null;
@@ -28445,7 +28665,8 @@ function pendingRouletteTasks(){
       window.__wallInfAt=now;
       try{
         if(window.__wallIO){try{window.__wallIO.disconnect()}catch(e){}}
-        var next=Math.min(list.length, shown+8);
+        var step=(wallFilter==='text'||wallFilter==='confessions'||wallFilter==='confession')?16:8;
+        var next=Math.min(list.length, shown+step);
         var boxes=['explore-normal-posts','normal-feed-posts'].map(function(id){return document.getElementById(id)}).filter(Boolean);
         if(!boxes.length)return;
         // Rebuild grouped rows for the full visible slice so photo pairs stay intact
@@ -28510,7 +28731,7 @@ function pendingRouletteTasks(){
         window.__wallSig=wallSig;
         window.__wallPaintSig='';
         window.__wallPaintIds='';
-        if(!opts.keepVisible) window.__wallVisible=12;
+        if(!opts.keepVisible) window.__wallVisible=(wallFilter==='text')?24:12;
       }
       var vis=Math.max(8, Number(window.__wallVisible)||12);
       if(!list.length){
@@ -28539,7 +28760,7 @@ function pendingRouletteTasks(){
         generated:'No generated IDs / PEAs yet.',
         tasks:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
         roulette:'No game publications yet. Play Roulette, Dice or Tic-Tac-Toe and publish your proof.',
-        text:'No confessions yet. Complete a Confessions task to publish here.',
+        text:(window.__confessDone?'No confessions yet. Complete a Confessions task to publish here.':'Loading confessions…'),
         prints:''
       };
       var emptyLabel=Object.prototype.hasOwnProperty.call(emptyLabels, wallFilter)
@@ -28588,6 +28809,19 @@ function pendingRouletteTasks(){
       });
       window.__wallPaintIds=paintIds;
       window.__wallPaintSig=paintSig;
+      if((wallFilter==='text'||wallFilter==='confessions') && !list.length && !window.__confessDone){
+        var retryAt=Date.now();
+        if(!window.__confessEmptyRetryAt || retryAt-window.__confessEmptyRetryAt>1500){
+          window.__confessEmptyRetryAt=retryAt;
+          setTimeout(function(){
+            try{
+              if(wallFilter!=='text' && wallFilter!=='confessions') return;
+              if(typeof loadMoreWallConfessions==='function') loadMoreWallConfessions();
+              else if(typeof ensureWallCategoryCorpus==='function') ensureWallCategoryCorpus('text',{force:true,keepVisible:true});
+            }catch(eRetry){}
+          }, 800);
+        }
+      }
       if(sigChanged){
         try{cancelFeedScrollRestore()}catch(e){}
       }
@@ -31180,7 +31414,7 @@ function pendingRouletteTasks(){
         }
         if(more) window.__wallVisible=Math.min(normalFeedPosts.length, (window.__wallVisible||8)+8);
         else if(quiet) window.__wallVisible=Math.min(normalFeedPosts.length, Math.max(Number(window.__wallVisible)||8, 8));
-        else window.__wallVisible=Math.min(12, normalFeedPosts.length);
+        else window.__wallVisible=Math.min(wallFilter==='text'?24:12, normalFeedPosts.length);
         // Never poison rs_wall_cache with an empty CF response — CF /feed is often
         // empty while Supabase still has the wall. Writing [] made cold /wall visits
         // stick on "No posts yet" (and wallCacheFresh served that empty forever).
@@ -32467,6 +32701,38 @@ function pendingRouletteTasks(){
       });
     }
     // Complete publication history for a profile — same records as global feeds (no copies).
+    function isProfileTextPublication(p){
+      if(!p) return false;
+      try{if(typeof isStoryPost==='function'&&isStoryPost(p)) return false}catch(e){}
+      try{if(typeof isConfessionTaggedPost==='function'&&isConfessionTaggedPost(p)) return true}catch(e){}
+      try{if(typeof isWallTextPost==='function'&&isWallTextPost(p)) return true}catch(e){}
+      try{
+        if(typeof wallPostHasMedia==='function' && !wallPostHasMedia(p)) return true;
+      }catch(e){}
+      return false;
+    }
+    window.isProfileTextPublication=isProfileTextPublication;
+    function profileConfessionCardHtml(p){
+      if(!p||p.id==null) return '';
+      var title=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
+      var desc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||p.description||''):(p.desc||p.description||'');
+      var q='';
+      try{q=typeof parseConfessionQuestion==='function'?parseConfessionQuestion(title):''}catch(e){q=''}
+      var answer=String(desc||'').trim();
+      if(!answer) answer=String(title||'').trim();
+      if(q && answer && answer===q) answer=String(desc||'').trim()||answer;
+      var who=typeof shortDisplayUser==='function'?shortDisplayUser(p.user||p.username||''):(p.user||p.username||'');
+      var when='';
+      try{when=typeof ago==='function'?ago(p.created):''}catch(e){when=''}
+      var pid=String(p.id).replace(/"/g,'');
+      return '<article class="profile-confession-card" data-pid="'+pid+'" role="button" tabindex="0" onclick="openDetail('+((typeof jsId==='function')?jsId(p.id):("'"+pid+"'"))+')">'
+        +'<div class="profile-confession-kicker">CONFESSION</div>'
+        +'<div class="profile-confession-meta">@'+esc(who)+(when?(' · '+esc(when)):'')+'</div>'
+        +(q?'<div class="profile-confession-q">'+esc(q)+'</div>':'')
+        +'<div class="profile-confession-text">'+esc(answer||'Confession')+'</div>'
+        +'</article>';
+    }
+    window.profileConfessionCardHtml=profileConfessionCardHtml;
     function profilePublicationsHtml(items, opts){
       opts=opts||{};
       var mine=!!opts.mine;
@@ -32492,7 +32758,10 @@ function pendingRouletteTasks(){
         html+='<div class="gallery-section" style="border-top:0;padding-top:0;margin-top:4px">'
           +'<div class="gallery-head"><h3>Publications</h3><span class="gallery-count">'+history.length+'</span></div>'
           +'<div class="user-posts-grid">'+history.map(function(p){
-            try{return postCardHtml(p,true)}catch(e){return ''}
+            try{
+              if(isProfileTextPublication(p)) return profileConfessionCardHtml(p);
+              return postCardHtml(p,true);
+            }catch(e){return ''}
           }).filter(Boolean).join('')+'</div></div>';
       }
       if(galleryOnly.length){
@@ -38458,7 +38727,11 @@ function postCardHtml(p, compact){
       if(upBox){
         if(ups.length){
           // Instant local posts so search→profile never looks frozen while SB/CF load.
-          upBox.innerHTML='<div class="user-posts-grid">'+ups.slice(0,24).map(function(p){return postCardHtml(p,true)}).join('')+'</div>';
+          // Confessions must use the full-width text card here too, or the square
+          // "Photo unavailable" tile stays on screen if the gallery refresh is slow.
+          upBox.innerHTML=typeof profilePublicationsHtml==='function'
+            ? profilePublicationsHtml(ups,{mine:false,empty:'No publications yet'})
+            : '<div class="user-posts-grid">'+ups.slice(0,24).map(function(p){return postCardHtml(p,true)}).join('')+'</div>';
         }else{
           upBox.innerHTML='<div class="gallery-empty">Loading gallery…</div>';
         }
@@ -38552,7 +38825,7 @@ function postCardHtml(p, compact){
         var uname=normUserKey(username);
         var galleryTimedOut=false;
         try{
-          var sbRows=await sbQueryTimeout(Promise.resolve(fetchSbPostsForAccount(username,{limit:120})).catch(function(){return[]}),10000,null);
+          var sbRows=await sbQueryTimeout(Promise.resolve(fetchSbPostsForAccount(username,{limit:120})).catch(function(){return[]}),28000,null);
           if(sbRows==null){ galleryTimedOut=true; sbRows=[]; }
           (sbRows||[]).forEach(function(item){
             if(!item)return;
@@ -38587,6 +38860,15 @@ function postCardHtml(p, compact){
           });
         }catch(e){}
         if(!gallery.length) gallery=(ups||[]).filter(function(pp){return !!pp});
+        try{
+          (normalFeedPosts||[]).forEach(function(item){
+            if(!item||item.id==null)return;
+            var who=String(item.user||item.username||'');
+            if(!accountNamesMatch(who, username) && normUserKey(who)!==uname) return;
+            if(!gallery.some(function(g){return String(g.id)===String(item.id)})) gallery.push(item);
+          });
+        }catch(eMemGal){}
+        if(gallery.length) galleryTimedOut=false;
         window.__profileGalleryItems=gallery;
         try{setupProfileFeedTabs()}catch(e){}
         if(gCount) gCount.textContent=gallery.length?(gallery.length+' posts'):'';
