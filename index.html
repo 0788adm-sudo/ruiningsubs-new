@@ -15,7 +15,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Build id for soft update detection (paired with /build.json, Cache-Control: no-store). -->
-  <meta name="rs-app-build" content="202612230645"/>
+  <meta name="rs-app-build" content="202612240555"/>
   <title>RuiningSubs | Public Exposure, Findom &amp; Custom Prints</title>
   <meta name="description" content="Public exposure, financial domination, and custom printed humiliation photos. Send tributes, play games, and get your exposure printed."/>
   <meta name="keywords" content="RuiningSubs, ruinexpose.com, ruiningsubs, public exposure, findom, custom prints, public exposure printing, humiliation prints"/>
@@ -66,7 +66,7 @@
        a painted SPA (Safari freeze). Blank documents have no JS → no ACK → SW
        navigates them once to the real network HTML. -->
   <script>
-  window.__RS_APP_BUILD='202612230645';
+  window.__RS_APP_BUILD='202612240555';
   window.__rsBootTrace=[];
   window.__rsTrace=function(step, extra){
     try{
@@ -661,6 +661,31 @@
     }
     .user-posts-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
     .user-posts-grid .post{margin:0}
+    .user-posts-grid > .profile-confession-card{
+      grid-column:1/-1;
+      width:100%;
+      box-sizing:border-box;
+      margin:0;
+      padding:12px 14px 14px;
+      border-radius:14px;
+      border:1px solid rgba(167,139,250,.28);
+      background:linear-gradient(165deg,#14141c 0%,#0e0e14 100%);
+      cursor:pointer;
+      text-align:left;
+    }
+    .profile-confession-kicker{
+      font-size:10px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;
+      color:#c4b5fd;margin:0 0 4px;
+    }
+    .profile-confession-meta{font-size:12px;color:#9a9aa6;margin:0 0 8px}
+    .profile-confession-q{
+      font-size:14px;font-weight:800;line-height:1.4;color:#f3e8ff;
+      white-space:normal;word-break:break-word;margin:0 0 6px;
+    }
+    .profile-confession-text{
+      font-size:14px;line-height:1.5;color:#ececf1;
+      white-space:pre-wrap;word-break:break-word;margin:0;
+    }
     .btn-dl{background:var(--elev);color:var(--text);border:1px solid var(--border)}
 
     .post{background:var(--card);border:1px solid var(--border);border-radius:16px;margin-bottom:0;overflow:hidden;display:flex;flex-direction:column}
@@ -2779,6 +2804,7 @@
     .user-posts-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .user-posts-grid .post{margin:0;border-radius:14px}
     .user-posts-grid .post-compact .post-media{aspect-ratio:1/1}
+    .user-posts-grid > .profile-confession-card{grid-column:1/-1;width:100%}
     .gallery-empty{text-align:center;color:var(--muted);padding:28px 12px;font-size:14px}
     .prof-media-tabs{display:flex;gap:4px;margin:10px 14px 0;padding:4px;background:#141418;border:1px solid rgba(255,255,255,.08);border-radius:999px}
     .prof-media-tabs button{flex:1;border:0;border-radius:999px;padding:9px 6px;background:transparent;color:#9a9aa6;font:700 12px inherit;cursor:pointer}
@@ -4057,6 +4083,7 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
     grid-template-columns:repeat(3,minmax(0,1fr))!important;
     gap:10px!important;
   }
+  .user-posts-grid > .profile-confession-card{grid-column:1/-1!important;width:100%!important}
   #explore-normal-posts:not(.wall-text-mode){
     display:grid!important;
     grid-template-columns:repeat(4,minmax(0,1fr))!important;
@@ -7635,7 +7662,7 @@ header{border-bottom:1px solid #1c1c1c!important;backdrop-filter:none!important}
        a hung jsDelivr left returning Safari/Chrome on a stuck progress bar, and
        document-write after a failed load can wipe the document (classic white screen). -->
   <script>
-    window.__RS_APP_BUILD='202612230645';
+    window.__RS_APP_BUILD='202612240555';
     try{if(typeof window.__rsTrace==='function') window.__rsTrace('cdn-loader')}catch(e){}
     (function(){
       function loadScript(url){
@@ -7692,8 +7719,8 @@ header{border-bottom:1px solid #1c1c1c!important;backdrop-filter:none!important}
      4) Cold first impression: prefetch Supabase posts + R2 thumbs WHILE chunks download,
         and preload chunk URLs so sequential execute hits warm cache. */
   (function(){
-    var BUILD='202612230645';
-    var CHUNKS=["/dice-modes.js", "/app.202612230645.p0.js", "/app.202612230645.p1.js", "/app.202612230645.p2.js", "/app.202612230645.p3.js", "/app.202612230645.p4.js", "/app.202612230645.p5.js", "/app.202612230645.p6.js", "/app.202612230645.p7.js", "/app.202612230645.p8.js", "/app.202612230645.p9.js"];
+    var BUILD='202612240555';
+    var CHUNKS=["/dice-modes.js", "/app.202612240555.p0.js", "/app.202612240555.p1.js", "/app.202612240555.p2.js", "/app.202612240555.p3.js", "/app.202612240555.p4.js", "/app.202612240555.p5.js", "/app.202612240555.p6.js", "/app.202612240555.p7.js", "/app.202612240555.p8.js", "/app.202612240555.p9.js"];
     var EARLY_SB='https://snlpdolzhzcbbdyxqlnb.supabase.co';
     var EARLY_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubHBkb2x6aHpjYmJkeXhxbG5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1NTg0OTYsImV4cCI6MjEwMjEzNDQ5Nn0.sWbn1sLgG6vi6wzKxpW5-1Td47awaxhwA-4ixKXZN-E';
     var EARLY_R2='https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev';
