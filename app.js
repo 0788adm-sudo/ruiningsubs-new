@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612240555 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612240555';
+/* Ruinexpose app bundle build 202612241752 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612241752';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -37272,7 +37272,23 @@ function profileStatsHtml(userPosts, extra){
       if(isVid) return extBtn + hotBtn;
       return extBtn;
     }
-function postCardHtml(p, compact){
+    var CHRISTMAS_SPOTLIGHT_POST_ID='694883';
+    var CHRISTMAS_SPOTLIGHT_TITLE='The biggest loser of the year.';
+    // Through the end of 26 Dec 2026 in America/Bogota (UTC-5).
+    var CHRISTMAS_SPOTLIGHT_UNTIL=Date.parse('2026-12-27T05:00:00.000Z');
+    function christmasSpotlightActive(){
+      return Date.now()<CHRISTMAS_SPOTLIGHT_UNTIL;
+    }
+    function isChristmasSpotlightPost(id){
+      return christmasSpotlightActive() && String(id||'')===CHRISTMAS_SPOTLIGHT_POST_ID;
+    }
+    function christmasSpotlightTitle(id, fallback){
+      return isChristmasSpotlightPost(id)?CHRISTMAS_SPOTLIGHT_TITLE:fallback;
+    }
+    window.isChristmasSpotlightPost=isChristmasSpotlightPost;
+    window.christmasSpotlightTitle=christmasSpotlightTitle;
+
+    function postCardHtml(p, compact){
       // Same pin/exposure source as Spotlight — never leave stubs at expires:0 while pinned.
       try{if(typeof hydratePinnedPost==='function') p=hydratePinnedPost(p)}catch(e){}
       var pinUntil=0;
@@ -37316,7 +37332,7 @@ function postCardHtml(p, compact){
       var pinHtml=feat?(typeof pinBadgeHtml==='function'?pinBadgeHtml(p,true):'<div class="pinned-badge">Pinned</div>'):'';
       var rankHtml=(!feat && rank)?'<div class="rank-badge">#'+rank+'</div>':'';
       var pinRow=pinHtml?'<div class="pin-status-row">'+pinHtml+'</div>':'';
-      var cls='post'+(compact?' post-compact':'')+(feat?' featured-card':'');
+      var cls='post'+(compact?' post-compact':'')+(feat?' featured-card':'')+(isChristmasSpotlightPost(p.id)?' christmas-spotlight':'');
       var saved=isSaved(p.id);
       var displayName=isVerifiedUser(p.user)?nameWithVerified(p.user):('@'+esc(typeof shortDisplayUser==='function'?shortDisplayUser(p.user):p.user));
       var myR=getMyReaction(p);
@@ -37330,6 +37346,7 @@ function postCardHtml(p, compact){
       }
       var perma=(typeof postPath==='function'?postPath(p.id):('/post/'+encodeURIComponent(String(p.id))));
       var safeCardTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.title||''):(p.title||'');
+      safeCardTitle=christmasSpotlightTitle(p.id, safeCardTitle);
       var safeCardDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(p.desc||''):(p.desc||'');
       var titleLink='<a class="post-permalink" href="'+esc(perma)+'" onclick="event.preventDefault();event.stopPropagation();openDetail('+jsId(p.id)+')">'+esc(safeCardTitle)+'</a>';
       // Game / Public IA badge must NOT live inside .post-user — compact Feed ellipsizes that cell and hides it.
@@ -38051,6 +38068,17 @@ function postCardHtml(p, compact){
         });
       }catch(e){}
       featuredList.sort(function(a,b){return b.fu-a.fu});
+      // Christmas Spotlight: keep post 694883 in first place for the whole day.
+      if(typeof christmasSpotlightActive==='function' && christmasSpotlightActive()){
+        var xmasAt=-1;
+        for(var xi=0;xi<featuredList.length;xi++){
+          if(String(featuredList[xi]&&featuredList[xi].p&&featuredList[xi].p.id)===CHRISTMAS_SPOTLIGHT_POST_ID){xmasAt=xi;break}
+        }
+        if(xmasAt>0){
+          var xmasItem=featuredList.splice(xmasAt,1)[0];
+          featuredList.unshift(xmasItem);
+        }
+      }
       featuredList=featuredList.slice(0,10);
       var featured=featuredList[0]?featuredList[0].p:null;
       if(featBox){
@@ -38105,7 +38133,8 @@ function postCardHtml(p, compact){
               var featProf=typeof isFeaturedProfile==='function'&&isFeaturedProfile((item.p&&item.p.user)||'');
               var featLab=featProf?'Featured profile':(typeof pinSpotlightLabel==='function'?pinSpotlightLabel(item.p,left,''):('Pinned · '+fmt(left)+' left'));
               // No outer onclick — open only from the inner card (user tap). Carousel swipes must not open.
-              return '<div class="feat-slide" data-fi="'+i+'" data-pid="'+String(item.p.id).replace(/"/g,'')+'"><div class="featured-label" data-pin-exp="'+item.fu+'">'+featLab+(featuredList.length>1?(' · '+(i+1)+'/'+featuredList.length):'')+'</div><div class="featured-wrap">'+postCardHtml(item.p,true)+'</div></div>';
+              var xmasSlide=(typeof isChristmasSpotlightPost==='function'&&isChristmasSpotlightPost(item.p.id))?' christmas-spotlight':'';
+              return '<div class="feat-slide'+xmasSlide+'" data-fi="'+i+'" data-pid="'+String(item.p.id).replace(/"/g,'')+'"><div class="featured-label" data-pin-exp="'+item.fu+'">'+featLab+(featuredList.length>1?(' · '+(i+1)+'/'+featuredList.length):'')+'</div><div class="featured-wrap">'+postCardHtml(item.p,true)+'</div></div>';
             }).join('');
             var dots=featuredList.length>1?('<div class="feat-dots">'+featuredList.map(function(_,i){return '<button type="button" class="feat-dot'+(i===0?' on':'')+'" data-fi="'+i+'" aria-label="Pinned post '+(i+1)+'"></button>'}).join('')+'</div>'):'';
             var arrows=featuredList.length>1
@@ -38604,7 +38633,10 @@ function postCardHtml(p, compact){
         +'<div><div class="n">'+neonChip('saves','')+'<b>'+postSaveCount(post)+'</b></div><em>saves</em></div>'
         +'</div>';
       var detailTitle=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.title||''):(post.title||'');
+      detailTitle=typeof christmasSpotlightTitle==='function'?christmasSpotlightTitle(post.id, detailTitle):detailTitle;
       var detailDesc=typeof sanitizePublicPostText==='function'?sanitizePublicPostText(post.desc||''):(post.desc||'');
+      var detailXmas=typeof isChristmasSpotlightPost==='function'&&isChristmasSpotlightPost(post.id);
+      if(detailXmas) detailTitle=CHRISTMAS_SPOTLIGHT_TITLE;
       // Same Wall/Feed identity badge — Public IA / game route navigation.
       var detailGameBadge='';
       try{
@@ -38619,7 +38651,7 @@ function postCardHtml(p, compact){
       var showTechId=false;
       try{showTechId=typeof isAdmin==='function'&&isAdmin()}catch(eAdm){showTechId=false}
       var techIdHtml=showTechId?('<p style="font-size:11px;color:var(--muted);text-align:center;margin-top:10px">Post ID: '+esc(String(post.id))+'</p>'):'';
-      document.getElementById('detail-content').innerHTML='<div class="post"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+detailDisplayName+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+detailHeadEnd+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" autocomplete="off" enterkeyhint="send" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" id="cmt-send" data-post-id="'+esc(String(post.id))+'" onclick="try{addComment('+jsId(post.id)+')}catch(e){console.error(e)}">Send</button></div><div class="cmt-list">'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
+      document.getElementById('detail-content').innerHTML='<div class="post'+(detailXmas?' christmas-spotlight':'')+'"><div class="post-h"><div class="av">'+avatarHtml(post.user)+'</div><div class="post-meta"><div class="'+uCls+'" '+uClick+'>'+detailDisplayName+'</div><div class="post-time">'+ago(post.created)+'</div></div>'+detailHeadEnd+'</div><div class="post-b"><div class="dx-title">'+esc(detailTitle)+(tierBadgeDetail?' '+tierBadgeDetail:'')+'</div>'+(detailDesc?'<div class="dx-desc">'+esc(detailDesc)+'</div>':'')+'<div class="tags">'+publicTags(post.tags||[]).map(function(t){return '<span class="tag">#'+esc(t)+'</span>'}).join('')+'</div></div>'+media+((!permanent && rem>0 && rem<4*3600000)?'<div style="margin:8px 14px;background:rgba(255,59,48,.14);border:1px solid rgba(255,59,48,.4);color:#ff8a8a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px"><i class="neon-ico ico-hourglass st-ico"></i> '+fmt(rem)+' left · extend or he’s gone</div>':'')+dxStats+reactBarHtml(post)+'<div style="padding:12px 14px">'+acts+contactNotice+'</div>'+extHtml+'<div class="cmt-box" style="padding:0 14px 14px"><div class="cmt-in"><input type="text" id="cmt-in" autocomplete="off" enterkeyhint="send" placeholder="Say it to '+esc(who)+'…"/><button class="btn btn-primary btn-sm" type="button" id="cmt-send" data-post-id="'+esc(String(post.id))+'" onclick="try{addComment('+jsId(post.id)+')}catch(e){console.error(e)}">Send</button></div><div class="cmt-list">'+(comments.map(function(c,ci){return commentCardHtml(post,c,ci)}).join('')||'<div class="cmt">Nobody has spoken to him yet.</div>')+'</div>'+techIdHtml+'</div></div>';
       showPanel('detail');
       window.__blockFeedTap=Date.now()+500;
       function pinDetailTop(){
