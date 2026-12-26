@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612252345 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612252345';
+/* Ruinexpose app bundle build 202612260554 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260554';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -39169,7 +39169,17 @@ function profileStatsHtml(userPosts, extra){
       return out;
     }
     
-    var idFaceImg=null,idBodyImg=null,idCardDataUrl='',idShareBusy=false;
+    var idFaceImg=null,idBodyImg=null,idExtraImgs=[],idCardDataUrl='',idShareBusy=false;
+    var idBrandMark=null,idBrandMarkLoading=false;
+    var ID_ORANGE='#ff6a00',ID_YELLOW='#ffd400',ID_HEAD='Oswald, Impact, Arial Narrow, sans-serif',ID_BODY='Inter, system-ui, -apple-system, Arial, sans-serif';
+    function loadIdBrandMark(){
+      if(idBrandMark||idBrandMarkLoading)return;
+      idBrandMarkLoading=true;
+      var img=new Image();
+      img.onload=function(){idBrandMark=img;idBrandMarkLoading=false};
+      img.onerror=function(){idBrandMarkLoading=false};
+      img.src='/logo-mark.png';
+    }
     function loadIdImage(file){
       return new Promise(function(resolve){
         if(!file){resolve(null);return}
@@ -39195,24 +39205,114 @@ function profileStatsHtml(userPosts, extra){
       ctx.closePath();
     }
     function drawIdPhoto(ctx,img,x,y,w,h){
-      if(!img){
-        ctx.fillStyle='#141414';
-        idRoundRect(ctx,x,y,w,h,12);ctx.fill();
-        ctx.strokeStyle='#333';ctx.lineWidth=2;
-        idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
-        ctx.fillStyle='#555';ctx.font='14px sans-serif';ctx.textAlign='center';
-        ctx.fillText('PHOTO',x+w/2,y+h/2);
-        return;
-      }
+      drawCoverPhoto(ctx,img,x,y,w,h,12,'PHOTO');
+    }
+    function drawCoverPhoto(ctx,img,x,y,w,h,r,tag){
       ctx.save();
-      idRoundRect(ctx,x,y,w,h,12);ctx.clip();
-      var ir=img.width/img.height,br=w/h,dw,dh,dx,dy;
-      if(ir>br){dh=h;dw=h*ir;dx=x-(dw-w)/2;dy=y;}
-      else{dw=w;dh=w/ir;dx=x;dy=y-(dh-h)/2;}
-      ctx.drawImage(img,dx,dy,dw,dh);
+      idRoundRect(ctx,x,y,w,h,r||12);ctx.clip();
+      ctx.fillStyle='#111';ctx.fillRect(x,y,w,h);
+      if(img){
+        try{
+          var iw=img.width||1,ih=img.height||1,scale=Math.max(w/iw,h/ih);
+          ctx.drawImage(img,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);
+        }catch(e){}
+      }else{
+        ctx.fillStyle='#8a8a8a';ctx.font='800 14px '+ID_BODY;ctx.textAlign='center';
+        ctx.fillText(tag||'PHOTO',x+w/2,y+h/2+5);
+      }
       ctx.restore();
-      ctx.strokeStyle='rgba(124,58,237,0.5)';ctx.lineWidth=2;
-      idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
+      ctx.strokeStyle=ID_ORANGE;ctx.lineWidth=3;
+      idRoundRect(ctx,x,y,w,h,r||12);ctx.stroke();
+      if(tag){
+        ctx.fillStyle='rgba(0,0,0,0.72)';
+        idRoundRect(ctx,x+8,y+h-30,Math.min(w-16,78),22,7);ctx.fill();
+        ctx.fillStyle=ID_YELLOW;ctx.font='800 11px '+ID_BODY;ctx.textAlign='left';
+        ctx.fillText(tag,x+16,y+h-14);
+      }
+    }
+    function idPublicHandle(social){
+      var h=String(social||'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig,'').replace(/\d{6,}/g,'').trim();
+      if(!h) return 'Anonymous';
+      h=h.replace(/^@+/,'');
+      return ('@'+h).slice(0, 24);
+    }
+    function idPublicCity(raw){
+      var s=String(raw||'').trim();
+      if(!s) return '—';
+      if(/\d{3}[-.\s]?\d{3}/.test(s) || /\b(street|st\.|avenue|ave\.|road|rd\.|blvd|lane|ln\.|drive|dr\.|apt|suite|address)\b/i.test(s) || /^\d+\s/.test(s)){
+        var parts=s.split(',').map(function(x){return x.trim()}).filter(Boolean);
+        var city=parts.length>1?parts[parts.length-1]:'';
+        if(city && !/^\d/.test(city) && !/\d{3}/.test(city)) return city.slice(0, 28);
+        return 'City only';
+      }
+      return s.split(',')[0].replace(/\d+/g,'').trim().slice(0, 28) || '—';
+    }
+    function idCardPhotoList(){
+      var list=[];
+      if(idFaceImg) list.push({img:idFaceImg,tag:'FACE'});
+      if(idBodyImg) list.push({img:idBodyImg,tag:'BODY'});
+      (idExtraImgs||[]).forEach(function(img,i){
+        if(img) list.push({img:img,tag:'SHOT '+(i+1)});
+      });
+      return list;
+    }
+    function drawCardWatermark(ctx,W,H){
+      ctx.save();
+      ctx.globalAlpha=0.11;
+      ctx.fillStyle=ID_ORANGE;
+      ctx.font='800 42px '+ID_HEAD;
+      ctx.textAlign='center';
+      ctx.translate(W/2,H/2);
+      ctx.rotate(-Math.PI/7);
+      for(var row=-3;row<=3;row++){
+        for(var col=-2;col<=2;col++){
+          ctx.fillText('ruinexpose.com',col*280,row*150);
+        }
+      }
+      ctx.restore();
+    }
+    function drawThickOrangeFrame(ctx,W,H){
+      ctx.strokeStyle=ID_ORANGE;ctx.lineWidth=14;
+      idRoundRect(ctx,16,16,W-32,H-32,28);ctx.stroke();
+      ctx.strokeStyle='#1a1a1a';ctx.lineWidth=2;
+      idRoundRect(ctx,28,28,W-56,H-56,22);ctx.stroke();
+    }
+    function drawRuiningSubsLogo(ctx,cx,y,size){
+      var mark=idBrandMark;
+      ctx.font='800 '+size+'px '+ID_HEAD;
+      var s1='Ruining',s2='Subs';
+      var w1=ctx.measureText(s1).width,w2=ctx.measureText(s2).width;
+      var markS=mark?Math.round(size*1.05):0;
+      var chipPad=Math.max(8,Math.round(size*0.16));
+      var total=markS+(markS?12:0)+w1+10+w2+chipPad*2;
+      var x=cx-total/2;
+      if(mark){
+        try{
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x+markS/2,y-size*0.38,markS/2,0,Math.PI*2);
+          ctx.clip();
+          ctx.drawImage(mark,x,y-size*0.38-markS/2,markS,markS);
+          ctx.restore();
+        }catch(e){}
+        x+=markS+12;
+      }
+      ctx.textAlign='left';
+      ctx.fillStyle='#fff';ctx.fillText(s1,x,y);
+      var chipX=x+w1+10,chipH=Math.round(size*0.82),chipY=y-size*0.74;
+      ctx.fillStyle=ID_ORANGE;
+      idRoundRect(ctx,chipX,chipY,w2+chipPad*2,chipH,7);ctx.fill();
+      ctx.fillStyle='#111';ctx.fillText(s2,chipX+chipPad,y-1);
+      return total;
+    }
+    function drawFitText(ctx,text,x,y,maxW,weight,size,minSize){
+      var fs=size;
+      ctx.font=weight+' '+fs+'px '+ID_BODY;
+      while(fs>minSize && ctx.measureText(text).width>maxW){
+        fs-=1;
+        ctx.font=weight+' '+fs+'px '+ID_BODY;
+      }
+      ctx.fillText(text,x,y);
     }
     var idRenderMode = 'id';
 
@@ -39224,107 +39324,97 @@ function profileStatsHtml(userPosts, extra){
     function renderIdCardLayout(){
       var c=document.getElementById('id-canvas');
       if(!c)return;
-      c.width=1080;c.height=680;
+      loadIdBrandMark();
+      c.width=1080;c.height=1440;
       var ctx=c.getContext('2d');
       var W=c.width,H=c.height;
       var loc=(document.getElementById('id-loc')||{}).value||'';
       var social=(document.getElementById('id-social')||{}).value||'';
       var fileNo='RS-'+String(Date.now()).slice(-6);
-      function publicHandle(){
-        var h=String(social||'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig,'').replace(/\d{6,}/g,'').trim();
-        if(!h) return 'Anonymous';
-        h=h.replace(/^@+/,'');
-        return ('@'+h).slice(0, 24);
-      }
-      function publicCity(raw){
-        var s=String(raw||'').trim();
-        if(!s) return '—';
-        if(/\d{3}[-.\s]?\d{3}/.test(s) || /\b(street|st\.|avenue|ave\.|road|rd\.|blvd|lane|ln\.|drive|dr\.|apt|suite|address)\b/i.test(s) || /^\d+\s/.test(s)){
-          var parts=s.split(',').map(function(x){return x.trim()}).filter(Boolean);
-          var city=parts.length>1?parts[parts.length-1]:'';
-          if(city && !/^\d/.test(city) && !/\d{3}/.test(city)) return city.slice(0, 28);
-          return 'City only';
-        }
-        return s.split(',')[0].replace(/\d+/g,'').trim().slice(0, 28) || '—';
-      }
+      var photos=idCardPhotoList();
+      var main=photos[0]||null;
+      var bodyShot=idBodyImg?{img:idBodyImg,tag:'BODY'}:(photos[1]||null);
 
-      var bg=ctx.createLinearGradient(0,0,W,H);
-      bg.addColorStop(0,'#12081c');bg.addColorStop(0.45,'#1a0b28');bg.addColorStop(1,'#0b0612');
+      ctx.fillStyle='#050505';ctx.fillRect(0,0,W,H);
+      var bg=ctx.createLinearGradient(0,0,0,H);
+      bg.addColorStop(0,'#141414');bg.addColorStop(0.5,'#0a0a0a');bg.addColorStop(1,'#050505');
       ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
-      var glow=ctx.createRadialGradient(W*0.78,80,20,W*0.7,120,420);
-      glow.addColorStop(0,'rgba(255,122,24,0.22)');glow.addColorStop(1,'rgba(0,0,0,0)');
+      var glow=ctx.createRadialGradient(W*0.5,70,10,W*0.5,90,420);
+      glow.addColorStop(0,'rgba(255,106,0,0.28)');glow.addColorStop(1,'rgba(0,0,0,0)');
       ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle='#ff7a18';ctx.lineWidth=6;
-      idRoundRect(ctx,18,18,W-36,H-36,28);ctx.stroke();
-      ctx.strokeStyle='rgba(168,85,247,0.55)';ctx.lineWidth=2;
-      idRoundRect(ctx,28,28,W-56,H-56,22);ctx.stroke();
+      drawCardWatermark(ctx,W,H);
+      drawThickOrangeFrame(ctx,W,H);
 
+      ctx.fillStyle='#000';
+      ctx.fillRect(36,36,W-72,124);
+      ctx.fillStyle=ID_ORANGE;ctx.fillRect(36,154,W-72,8);
       ctx.textAlign='center';
-      ctx.font='700 18px system-ui,-apple-system,Arial';
-      ctx.fillStyle='#ffb067';
-      ctx.fillText('✦  IDENTIFICATION CARD  ✦',W/2,62);
-      ctx.font='900 42px system-ui,-apple-system,Arial';
-      var s1='Ruining',s2='Subs';
-      var w1=ctx.measureText(s1).width,w2=ctx.measureText(s2).width,bx=(W-w1-w2-6)/2;
-      ctx.textAlign='left';
-      ctx.fillStyle='#fff';ctx.fillText(s1,bx,108);
-      ctx.fillStyle='#ff7a18';ctx.fillText(s2,bx+w1+6,108);
-      ctx.font='700 13px system-ui';ctx.fillStyle='#c4b5fd';
-      ctx.fillText('FILED PUBLIC · CANNOT BE ERASED FOR FREE',bx,132);
+      ctx.fillStyle=ID_YELLOW;
+      ctx.font='800 52px '+ID_HEAD;
+      ctx.fillText('IDENTIFICATION CARD',W/2,102);
+      ctx.fillStyle=ID_ORANGE;
+      ctx.font='800 16px '+ID_BODY;
+      ctx.fillText('PUBLIC FILE  ·  '+fileNo+'  ·  RUINEXPOSE',W/2,138);
+
+      drawRuiningSubsLogo(ctx,W/2,214,58);
+      ctx.textAlign='center';
+      ctx.fillStyle='#d8d8d8';ctx.font='800 14px '+ID_BODY;
+      ctx.fillText('E X P O S U R E   H A R D',W/2,242);
+
+      ctx.fillStyle=ID_ORANGE;
+      idRoundRect(ctx,48,258,W-96,54,10);ctx.fill();
+      ctx.fillStyle='#111';ctx.font='800 22px '+ID_BODY;ctx.textAlign='center';
+      ctx.fillText('FILED PUBLIC  ·  CANNOT BE ERASED FOR FREE',W/2,294);
+
+      drawCoverPhoto(ctx,main&&main.img,48,330,508,560,16,'FACE');
+      drawCoverPhoto(ctx,bodyShot&&bodyShot.img,572,330,460,276,16,'BODY');
+
+      var thumbs=photos.slice(0,6);
+      while(thumbs.length<4) thumbs.push({img:null,tag:'SHOT'});
+      var cols=thumbs.length>4?3:2;
+      var rows=Math.ceil(thumbs.length/cols);
+      var gridX=572,gridY=620,gridW=460,gridH=270,gap=10;
+      var tw=(gridW-gap*(cols-1))/cols,th=(gridH-gap*(rows-1))/rows;
+      thumbs.forEach(function(item,i){
+        var col=i%cols,row=Math.floor(i/cols);
+        drawCoverPhoto(ctx,item.img,gridX+col*(tw+gap),gridY+row*(th+gap),tw,th,10,item.img?item.tag:'');
+      });
 
       function chip(x,y,w,h,label,val){
-        ctx.fillStyle='rgba(255,255,255,0.04)';
+        ctx.fillStyle='#101010';
         idRoundRect(ctx,x,y,w,h,14);ctx.fill();
-        ctx.strokeStyle='rgba(255,122,24,0.28)';ctx.lineWidth=1.5;
+        ctx.strokeStyle='rgba(255,106,0,0.85)';ctx.lineWidth=2;
         idRoundRect(ctx,x,y,w,h,14);ctx.stroke();
         ctx.textAlign='left';
-        ctx.fillStyle='#ff9a4a';ctx.font='700 11px system-ui';
-        ctx.fillText(label,x+14,y+22);
-        ctx.fillStyle='#fff';ctx.font='800 20px system-ui';
-        var t=String(val||'—');
-        while(ctx.measureText(t).width>w-28){var fs=parseInt((ctx.font.match(/(\d+)px/)||[0,'20'])[1],10)-1;if(fs<13)break;ctx.font='800 '+fs+'px system-ui';}
-        ctx.fillText(t,x+14,y+48);
+        ctx.fillStyle=ID_ORANGE;ctx.font='800 12px '+ID_BODY;
+        ctx.fillText(label,x+16,y+24);
+        ctx.fillStyle='#fff';
+        drawFitText(ctx,String(val||'—'),x+16,y+54,w-32,'800',26,14);
       }
-      var left=48,top=168,cw=430;
-      chip(left,top,cw,72,'PUBLIC HANDLE',publicHandle());
-      chip(left,top+88,cw,72,'CITY',publicCity(loc));
-      chip(left,top+176,cw,72,'CONSENT','Shared by choice');
+      chip(48,908,312,90,'PUBLIC HANDLE',idPublicHandle(social));
+      chip(376,908,312,90,'CITY',idPublicCity(loc));
+      chip(704,908,328,90,'CONSENT','Shared by choice');
 
-      function photo(img,x,y,w,h,tag){
-        ctx.save();
-        idRoundRect(ctx,x,y,w,h,18);ctx.clip();
-        ctx.fillStyle='#140c1c';ctx.fillRect(x,y,w,h);
-        if(img){
-          try{
-            var iw=img.width||1,ih=img.height||1,scale=Math.max(w/iw,h/ih);
-            ctx.drawImage(img,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);
-          }catch(e){}
-        }else{
-          ctx.fillStyle='#6b5b7a';ctx.font='700 14px system-ui';ctx.textAlign='center';
-          ctx.fillText(tag,x+w/2,y+h/2);
-        }
-        ctx.restore();
-        ctx.strokeStyle='#ff7a18';ctx.lineWidth=3;
-        idRoundRect(ctx,x,y,w,h,18);ctx.stroke();
-        ctx.fillStyle='rgba(0,0,0,0.55)';
-        idRoundRect(ctx,x+10,y+h-34,72,22,8);ctx.fill();
-        ctx.fillStyle='#ffb067';ctx.font='800 11px system-ui';ctx.textAlign='left';
-        ctx.fillText(tag,x+22,y+h-19);
-      }
-      photo(typeof idFaceImg!=='undefined'?idFaceImg:null,510,158,250,370,'FACE');
-      photo(typeof idBodyImg!=='undefined'?idBodyImg:null,776,158,250,370,'BODY');
-
-      ctx.fillStyle='rgba(255,122,24,0.12)';
-      idRoundRect(ctx,48,H-92,W-96,52,16);ctx.fill();
-      ctx.strokeStyle='rgba(255,122,24,0.45)';ctx.lineWidth=1.5;
-      idRoundRect(ctx,48,H-92,W-96,52,16);ctx.stroke();
-      ctx.font='800 18px system-ui';ctx.textAlign='left';
-      ctx.fillStyle='#fff';ctx.fillText('EXPOSED ON',70,H-58);
-      var mid=ctx.measureText('EXPOSED ON ').width;
-      ctx.fillStyle='#fff';ctx.fillText('Ruining',70+mid,H-58);
-      ctx.fillStyle='#ff7a18';ctx.fillText('Subs',70+mid+ctx.measureText('Ruining').width,H-58);
-      ctx.fillStyle='#c4b5fd';ctx.font='700 13px system-ui';ctx.textAlign='right';
-      ctx.fillText(fileNo+'  ·  ruiningsubs.com',W-70,H-58);
+      ctx.fillStyle='#000';
+      ctx.fillRect(36,1020,W-72,384);
+      ctx.fillStyle=ID_ORANGE;ctx.fillRect(36,1020,W-72,8);
+      ctx.textAlign='center';
+      ctx.fillStyle='#fff';ctx.font='800 20px '+ID_BODY;
+      ctx.fillText('EXPOSED ON',W/2,1072);
+      ctx.font='800 62px '+ID_HEAD;
+      var r1='Ruin',r2='Expose';
+      var rw1=ctx.measureText(r1).width,rw2=ctx.measureText(r2).width;
+      var rx=(W-rw1-rw2-18)/2;
+      ctx.textAlign='left';
+      ctx.fillStyle='#fff';ctx.fillText(r1,rx,1140);
+      idRoundRect(ctx,rx+rw1+10,1096,rw2+24,54,8);ctx.fillStyle=ID_ORANGE;ctx.fill();
+      ctx.fillStyle='#111';ctx.fillText(r2,rx+rw1+22,1140);
+      drawRuiningSubsLogo(ctx,W/2,1236,64);
+      ctx.textAlign='center';
+      ctx.fillStyle=ID_YELLOW;ctx.font='800 44px '+ID_HEAD;
+      ctx.fillText('ruinexpose.com',W/2,1310);
+      ctx.fillStyle='#cfcfcf';ctx.font='700 15px '+ID_BODY;
+      ctx.fillText('Screenshot  ·  Share  ·  ruinexpose.com',W/2,1350);
 
       try{idCardDataUrl=c.toDataURL('image/jpeg',0.93);}catch(e){idCardDataUrl=null;}
       var act=document.getElementById('id-actions');if(act)act.style.display='block';
@@ -39334,149 +39424,67 @@ function profileStatsHtml(userPosts, extra){
     function renderPeaCard(){
       var c=document.getElementById('id-canvas');
       if(!c)return;
-      // Clean full-width PEA, large side-by-side photos, minimal empty space
-      c.width=900;c.height=1280;
+      loadIdBrandMark();
+      // Vertical 3:4 PEA — photos dominate, consent stays secondary
+      c.width=1080;c.height=1440;
       var ctx=c.getContext('2d');
       var W=c.width,H=c.height;
-
-      ctx.fillStyle='#0a0202';ctx.fillRect(0,0,W,H);
-      var g1=ctx.createRadialGradient(W*0.5,H*0.18,30,W*0.5,H*0.45,850);
-      g1.addColorStop(0,'#5c1010');g1.addColorStop(0.45,'#2a0808');g1.addColorStop(0.8,'#140404');g1.addColorStop(1,'#050101');
-      ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle='rgba(90,25,25,0.4)';ctx.lineWidth=4;
-      for(var side=0;side<2;side++){
-        var cx=side?W-16:16;
-        for(var k=0;k<40;k++){ctx.beginPath();ctx.ellipse(cx,28+k*31,8,12,0,0,Math.PI*2);ctx.stroke();}
-      }
-
-      ctx.textAlign='left';
-      ctx.font='bold 28px system-ui,Arial,sans-serif';
-      var brandY=40;
-      var rW=ctx.measureText('RUINING').width;
-      ctx.fillStyle='#fff';ctx.fillText('RUINING',38,brandY);
-      var boxX=38+rW+7,boxY=brandY-19,boxH=25,boxPad=8;
-      ctx.font='bold 19px system-ui,Arial,sans-serif';
-      var subW=ctx.measureText('SUB$').width;
-      ctx.fillStyle='#5b21b6';ctx.fillRect(boxX,boxY,subW+boxPad*2,boxH);
-      ctx.fillStyle='#0a0a0a';ctx.fillText('SUB$',boxX+boxPad,brandY-1);
-      ctx.strokeStyle='#5b21b6';ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(38,brandY+8);ctx.lineTo(38+rW+subW+boxPad*2+10,brandY+8);ctx.stroke();
-      ctx.font='700 10px system-ui,Arial,sans-serif';
-      ctx.fillStyle='#ccc';ctx.fillText('E X P O S U R E',38,brandY+22);
-      ctx.fillStyle='#5b21b6';ctx.fillText('H A R D',38+ctx.measureText('E X P O S U R E ').width,brandY+22);
-
-      ctx.font='bold 30px system-ui,Arial,sans-serif';
-      var ty=86;
-      var a='PUBLIC ',b='EXPOSURE ',d='AGREEMENT';
-      var total=ctx.measureText(a).width+ctx.measureText(b).width+ctx.measureText(d).width;
-      var sx=(W-total)/2;
-      ctx.fillStyle='#7c6ab5';ctx.fillText(a,sx,ty);
-      ctx.fillStyle='#ff2d2d';ctx.fillText(b,sx+ctx.measureText(a).width,ty);
-      ctx.fillStyle='#7c6ab5';ctx.fillText(d,sx+ctx.measureText(a).width+ctx.measureText(b).width,ty);
-
       var loc=(document.getElementById('id-loc')||{}).value||'';
       var social=(document.getElementById('id-social')||{}).value||'';
-      function publicHandle(){
-        var h=String(social||'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig,'').replace(/\d{6,}/g,'').trim();
-        if(!h) return 'Anonymous';
-        return ('@'+h.replace(/^@+/,'')).slice(0, 24);
+
+      ctx.fillStyle='#050505';ctx.fillRect(0,0,W,H);
+      var g1=ctx.createLinearGradient(0,0,0,H);
+      g1.addColorStop(0,'#16110a');g1.addColorStop(0.35,'#0b0b0b');g1.addColorStop(1,'#050505');
+      ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
+      var glow=ctx.createRadialGradient(W*0.5,40,20,W*0.5,80,520);
+      glow.addColorStop(0,'rgba(255,106,0,0.3)');glow.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+      drawCardWatermark(ctx,W,H);
+      drawThickOrangeFrame(ctx,W,H);
+
+      ctx.fillStyle='#000';
+      ctx.fillRect(36,36,W-72,132);
+      ctx.fillStyle=ID_ORANGE;ctx.fillRect(36,162,W-72,8);
+      ctx.textAlign='center';
+      ctx.fillStyle=ID_YELLOW;ctx.font='800 42px '+ID_HEAD;
+      ctx.fillText('PUBLIC EXPOSURE AGREEMENT',W/2,98);
+      ctx.fillStyle=ID_ORANGE;ctx.font='800 15px '+ID_BODY;
+      ctx.fillText('SIGNED IN PUBLIC  ·  RUINEXPOSE',W/2,136);
+
+      function peaChip(x,y,w,h,label,val){
+        ctx.fillStyle='#101010';
+        idRoundRect(ctx,x,y,w,h,12);ctx.fill();
+        ctx.strokeStyle='rgba(255,106,0,0.55)';ctx.lineWidth=1.5;
+        idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
+        ctx.textAlign='left';
+        ctx.fillStyle=ID_ORANGE;ctx.font='800 11px '+ID_BODY;
+        ctx.fillText(label,x+12,y+18);
+        ctx.fillStyle='#fff';
+        drawFitText(ctx,String(val||'—'),x+12,y+42,w-24,'800',18,12);
       }
-      function publicCity(raw){
-        var s=String(raw||'').trim();
-        if(!s) return '—';
-        if(/\d{3}[-.\s]?\d{3}/.test(s) || /\b(street|st\.|avenue|ave\.|road|rd\.|blvd|lane|ln\.|drive|dr\.|apt|suite|address)\b/i.test(s) || /^\d+\s/.test(s)){
-          var parts=s.split(',').map(function(x){return x.trim()}).filter(Boolean);
-          var city=parts.length>1?parts[parts.length-1]:'';
-          if(city && !/^\d/.test(city) && !/\d{3}/.test(city)) return city.slice(0, 28);
-          return 'City only';
-        }
-        return s.split(',')[0].replace(/\d+/g,'').trim().slice(0, 28) || '—';
-      }
-
-      var clauses=[
-        'I am publishing this card myself and I confirm I am an adult.',
-        'The public card shows a handle and city only. Street addresses, phone numbers, dates of birth, and identity documents are not printed.',
-        'Content is shown only with this consent. Unauthorized personal information can be reported for removal.'
-      ];
-
-      var y=108;
-      ctx.textAlign='left';
-      clauses.forEach(function(cl){
-        ctx.fillStyle='#7c6ab5';ctx.font='15px system-ui,Arial,sans-serif';
-        ctx.fillText('\u2713',38,y+13);
-        var words=cl.split(' '),line='',lx=58,maxW=W-100;
-        ctx.fillStyle='#b7a8d4';ctx.font='15px system-ui,Arial,sans-serif';
-        words.forEach(function(w){
-          var test=line?line+' '+w:w;
-          if(ctx.measureText(test).width>maxW){ctx.fillText(line,lx,y+13);y+=18;line=w;}
-          else line=test;
-        });
-        if(line){ctx.fillText(line,lx,y+13);y+=18;}
-        y+=6;
-      });
-
-      y+=4;
-      ctx.strokeStyle='rgba(124,58,237,0.5)';ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.moveTo(38,y);ctx.lineTo(W-38,y);ctx.stroke();
-      y+=16;
-
-      var pairs=[['HANDLE:',publicHandle()],['CITY:',publicCity(loc)],['CONSENT:','Shared by choice']];
-      var colW=(W-90)/2;
-      pairs.forEach(function(pair,i){
-        var col=i%2,row=Math.floor(i/2);
-        var fx=38+col*(colW+20),fy=y+row*36;
-        ctx.fillStyle='#5b21b6';ctx.font='700 12px system-ui,Arial,sans-serif';
-        ctx.fillText(pair[0],fx,fy);
-        ctx.fillStyle='#fff';ctx.font='bold 17px system-ui,Arial,sans-serif';
-        var v=String(pair[1]);
-        if(ctx.measureText(v).width>colW-10)ctx.font='bold 14px system-ui,Arial,sans-serif';
-        ctx.fillText(v,fx,fy+20);
-      });
-      y+=3*36+12;
-
-      // Large side-by-side photos
-      var gap=14,phW=(W-76-gap)/2,phH=340;
-      function photoBox(img,xx){
-        ctx.fillStyle='#111';ctx.fillRect(xx,y,phW,phH);
-        ctx.strokeStyle='rgba(124,58,237,0.75)';ctx.lineWidth=2.5;ctx.strokeRect(xx,y,phW,phH);
-        if(img){
-          try{
-            var iw=img.width||1,ih=img.height||1;
-            var scale=Math.min(phW/iw,phH/ih);
-            var dw=iw*scale,dh=ih*scale;
-            ctx.drawImage(img,xx+(phW-dw)/2,y+(phH-dh)/2,dw,dh);
-          }catch(e){}
-        } else {
-          ctx.fillStyle='#666';ctx.font='16px system-ui';ctx.textAlign='center';
-          ctx.fillText('PHOTO',xx+phW/2,y+phH/2);ctx.textAlign='left';
-        }
-      }
-      photoBox(typeof idFaceImg!=='undefined'?idFaceImg:null,38);
-      photoBox(typeof idBodyImg!=='undefined'?idBodyImg:null,38+phW+gap);
-      y+=phH+22;
+      peaChip(48,186,312,58,'HANDLE',idPublicHandle(social));
+      peaChip(376,186,312,58,'CITY',idPublicCity(loc));
+      peaChip(704,186,328,58,'CONSENT','Shared by choice');
 
       ctx.textAlign='center';
-      ctx.font='bold 28px system-ui,Arial,sans-serif';
-      var f1='SHAME ',f2='AND ',f3='DEGRADE';
-      var fw=ctx.measureText(f1).width+ctx.measureText(f2).width+ctx.measureText(f3).width;
-      var fxs=(W-fw)/2;
-      ctx.textAlign='left';
-      ctx.fillStyle='#ff2d2d';ctx.fillText(f1,fxs,y);
-      ctx.fillStyle='#fff';ctx.fillText(f2,fxs+ctx.measureText(f1).width,y);
-      ctx.fillStyle='#ff2d2d';ctx.fillText(f3,fxs+ctx.measureText(f1).width+ctx.measureText(f2).width,y);
-      ctx.textAlign='center';
-      ctx.fillStyle='#7c6ab5';ctx.font='bold 17px system-ui,Arial,sans-serif';
-      ctx.fillText('RUININGSUBS.COM',W/2,y+26);
-      ctx.fillStyle='rgba(255,180,70,0.75)';ctx.font='12px system-ui,Arial,sans-serif';
-      ctx.fillText('Signed voluntarily \u00b7 public domain \u00b7 no reversal',W/2,y+46);
+      ctx.fillStyle='#8d8d8d';ctx.font='600 12px '+ID_BODY;
+      ctx.fillText('Adult · self-published · handle and city only · no street address, phone, birth date, or ID documents',W/2,264);
 
-      // Trim empty bottom so it doesn't look sparse
-      var finalH=Math.min(H, y+58);
-      if(finalH<H-20){
-        var imgData=ctx.getImageData(0,0,W,finalH);
-        c.height=finalH;
-        ctx.putImageData(imgData,0,0);
-      }
+      var gap=14,phW=(W-96-gap)/2,phH=880,phY=278;
+      drawCoverPhoto(ctx,idFaceImg,48,phY,phW,phH,16,'FACE');
+      drawCoverPhoto(ctx,idBodyImg,48+phW+gap,phY,phW,phH,16,'BODY');
+
+      ctx.fillStyle='#000';
+      ctx.fillRect(36,1174,W-72,230);
+      ctx.fillStyle=ID_ORANGE;ctx.fillRect(36,1174,W-72,8);
+      drawRuiningSubsLogo(ctx,W/2,1260,60);
+      ctx.textAlign='center';
+      ctx.fillStyle=ID_YELLOW;ctx.font='800 48px '+ID_HEAD;
+      ctx.fillText('ruinexpose.com',W/2,1326);
+      ctx.fillStyle='#fff';ctx.font='800 18px '+ID_BODY;
+      ctx.fillText('EXPOSED ON RuinExpose',W/2,1360);
+      ctx.fillStyle='#9a9a9a';ctx.font='600 12px '+ID_BODY;
+      ctx.fillText('Signed voluntarily  ·  public  ·  no reversal',W/2,1388);
 
       try{idCardDataUrl=c.toDataURL('image/jpeg',0.92);}catch(e){idCardDataUrl=null;}
       var act=document.getElementById('id-actions');if(act)act.style.display='block';
@@ -39486,10 +39494,22 @@ function profileStatsHtml(userPosts, extra){
 async function onIdFace(e){
       idFaceImg=await loadIdImage(e.target.files&&e.target.files[0]);
       toast(idFaceImg?'Face loaded':'Face failed');
+      try{if(idFaceImg)renderIdCard()}catch(err){}
     }
     async function onIdBody(e){
       idBodyImg=await loadIdImage(e.target.files&&e.target.files[0]);
       toast(idBodyImg?'Body loaded':'Body failed');
+      try{if(idBodyImg)renderIdCard()}catch(err){}
+    }
+    async function onIdExtra(e){
+      var files=[].slice.call((e.target&&e.target.files)||[],0,4);
+      idExtraImgs=[];
+      for(var i=0;i<files.length;i++){
+        var img=await loadIdImage(files[i]);
+        if(img)idExtraImgs.push(img);
+      }
+      toast(idExtraImgs.length?(idExtraImgs.length+' collage photo'+(idExtraImgs.length===1?'':'s')+' loaded'):'Collage photos failed');
+      try{if(idExtraImgs.length)renderIdCard()}catch(err){}
     }
     function downloadIdCard(){
       if(!idCardDataUrl)renderIdCard();
@@ -39501,9 +39521,9 @@ async function onIdFace(e){
         var sheet=document.createElement('div');
         sheet.id='id-save-sheet';
         sheet.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
-        sheet.innerHTML='<p style="color:#5b21b6;font-family:system-ui;font-weight:700;margin:0 0 10px;text-align:center">Hold the image → Save to Photos</p>'
-          +'<img src="'+idCardDataUrl+'" alt="ID" style="max-width:100%;max-height:70vh;border-radius:12px;border:2px solid #5b21b6"/>'
-          +'<button type="button" style="margin-top:14px;padding:12px 20px;border-radius:12px;border:0;background:#5b21b6;color:#000;font-weight:800;width:100%;max-width:320px">Close</button>';
+        sheet.innerHTML='<p style="color:#ff6a00;font-family:system-ui;font-weight:700;margin:0 0 10px;text-align:center">Hold the image → Save to Photos</p>'
+          +'<img src="'+idCardDataUrl+'" alt="ID" style="max-width:100%;max-height:70vh;border-radius:12px;border:2px solid #ff6a00"/>'
+          +'<button type="button" style="margin-top:14px;padding:12px 20px;border-radius:12px;border:0;background:#ff6a00;color:#000;font-weight:800;width:100%;max-width:320px">Close</button>';
         sheet.querySelector('button').onclick=function(){sheet.remove()};
         sheet.addEventListener('click',function(ev){if(ev.target===sheet)sheet.remove()});
         document.body.appendChild(sheet);
@@ -39975,6 +39995,12 @@ async function onIdFace(e){
         });
       }catch(e){}
       var act=document.getElementById('id-actions');if(act)act.style.display='none';
+      var panel=document.getElementById('panel-idcard');
+      if(panel){
+        if(idRenderMode==='pea') panel.classList.add('pea-mode');
+        else panel.classList.remove('pea-mode');
+      }
+      try{loadIdBrandMark()}catch(e){}
       var h2=document.querySelector('#panel-idcard .panel-h h2');
       if(h2)h2.textContent=(idRenderMode==='pea'?'PEA Generator':'ID Generator');
       var archTitle=document.querySelector('#id-public-archive > div');
@@ -39993,6 +40019,8 @@ async function onIdFace(e){
       var bIdBack=document.getElementById('btn-idcard-back');if(bIdBack)bIdBack.onclick=function(){showPanel('wall')};
       var bIdFace=document.getElementById('id-face');if(bIdFace)bIdFace.onchange=onIdFace;
       var bIdBody=document.getElementById('id-body');if(bIdBody)bIdBody.onchange=onIdBody;
+      var bIdExtra=document.getElementById('id-extra');if(bIdExtra)bIdExtra.onchange=onIdExtra;
+      try{loadIdBrandMark()}catch(e){}
       var bIdRen=document.getElementById('btn-id-render');if(bIdRen)bIdRen.onclick=renderIdCard;
       var bIdDl=document.getElementById('btn-id-download');if(bIdDl)bIdDl.onclick=downloadIdCard;
       var bIdShare=document.getElementById('btn-id-share-here');if(bIdShare)bIdShare.onclick=idCardShareHere;
