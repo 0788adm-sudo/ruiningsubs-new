@@ -8,25 +8,27 @@
 const fs = require('fs');
 const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const client = html + '\n' + app;
 
 function assert(c, m) {
   if (!c) throw new Error(m);
   console.log('PASS · ' + m);
 }
 
-assert(!/media_url\.ilike\.%\.mp4%/.test(html), 'no media_url.ilike in fetchVideoPosts');
-assert(html.includes('image_url=ilike.*.mp4*') || html.includes("ilike('image_url','%.mp4%')"), 'primary REST scan is *.mp4* (working path)');
-assert(html.includes('tags=cs.%7Bvideo%7D') || html.includes('tags=cs.%7Bgoontok%7D'), 'tags cs filter URL-encodes braces');
-assert(html.includes('Narrow select') || html.includes('sbCols='), 'uses narrow column select (not select=*)');
-assert(html.includes('posts.media_url does NOT exist') || html.includes('media_url does NOT exist'), 'documents why media_url is avoided');
-assert(html.includes('GT_TARGET=80') && html.includes('GT_PAGE=24'), 'GoonTok loads pages of 24 toward 80');
-assert(html.includes('sbPaths') || html.includes('sbRest') || html.includes('primaryMp4'), 'SB REST video scans present');
-assert(html.includes('window.collectVideos=collectVideos'), 'collectVideos exported for diagnostics');
-assert(html.includes('unpackAlbumTags'), 'album tags unpacked when resolving video rows');
-assert(html.includes("/api/videos"), 'prefers same-origin /api/videos catalog');
-assert(html.includes('CF_MEDIA') && html.includes('r2.dev'), 'rewrites playback to Cloudflare R2');
-assert(html.includes('primaryMp4') || html.includes('*.mp4*'), 'client leads with primary mp4 scan');
-assert(html.includes("tags.push('goontok')") || html.includes('tags.push("goontok")'), 'video publish tags goontok');
+assert(!/media_url\.ilike\.%\.mp4%/.test(client), 'no media_url.ilike in fetchVideoPosts');
+assert(client.includes('image_url=ilike.*.mp4*') || client.includes("ilike('image_url','%.mp4%')"), 'primary REST scan is *.mp4* (working path)');
+assert(client.includes('tags=cs.%7Bvideo%7D') || client.includes('tags=cs.%7Bgoontok%7D'), 'tags cs filter URL-encodes braces');
+assert(client.includes('Narrow select') || client.includes('sbCols='), 'uses narrow column select (not select=*)');
+assert(client.includes('posts.media_url does NOT exist') || client.includes('media_url does NOT exist'), 'documents why media_url is avoided');
+assert(client.includes('GT_TARGET=80') && client.includes('GT_PAGE=24'), 'GoonTok loads pages of 24 toward 80');
+assert(client.includes('sbPaths') || client.includes('sbRest') || client.includes('primaryMp4'), 'SB REST video scans present');
+assert(client.includes('window.collectVideos=collectVideos'), 'collectVideos exported for diagnostics');
+assert(client.includes('unpackAlbumTags'), 'album tags unpacked when resolving video rows');
+assert(client.includes("/api/videos"), 'prefers same-origin /api/videos catalog');
+assert(client.includes('CF_MEDIA') && client.includes('r2.dev'), 'rewrites playback to Cloudflare R2');
+assert(client.includes('primaryMp4') || client.includes('*.mp4*'), 'client leads with primary mp4 scan');
+assert(client.includes("tags.push('goontok')") || client.includes('tags.push("goontok")'), 'video publish tags goontok');
 
 const apiVideos = fs.readFileSync(path.join(__dirname, '..', 'api', 'videos.js'), 'utf8');
 assert(apiVideos.includes('cloudflare-r2') || apiVideos.includes('CF_MEDIA'), 'api/videos serves R2-rewritten catalog');

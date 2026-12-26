@@ -20,15 +20,38 @@ const COLS = 'id,username,title,tags,image_url,created_at,expires_at,views,likes
 // Do not expand heuristically — Print Public must return exactly these rows.
 const PRINT_PUBLIC_POST_IDS = [549704, 402611, 169199, 3235, 37602, 4685, 4416, 59996];
 
-function json(res, code, body) {
+/** Public catalog only — never user-specific. Short CDN TTL cuts repeat /api/videos invocations. */
+var PUBLIC_CATALOG_CACHE = 'public, s-maxage=30, stale-while-revalidate=60';
+
+function json(res, code, body, cachePublic) {
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  if (cachePublic && code === 200) {
+    res.setHeader('Cache-Control', PUBLIC_CATALOG_CACHE);
+    res.setHeader('CDN-Cache-Control', PUBLIC_CATALOG_CACHE);
+    res.setHeader('Cloudflare-CDN-Cache-Control', PUBLIC_CATALOG_CACHE);
+  } else {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Vary', 'Origin');
   res.end(JSON.stringify(body));
+}
+
+function rowIsPublicCatalogVideo(row) {
+  if (!row) return false;
+  var tags = normalizeTags(row.tags);
+  for (var i = 0; i < tags.length; i++) {
+    var t = String(tags[i] || '');
+    if (t === 'admin_hidden' || t === 'deleted' || t === 'private' || t === 'removed') return false;
+  }
+  if (row.expires_at) {
+    var exp = new Date(row.expires_at).getTime();
+    if (exp && exp <= Date.now()) return false;
+  }
+  return true;
 }
 
 function publicMediaUrl(u) {
@@ -120,6 +143,7 @@ function parseVthumbTag(tags) {
 
 function rowToVideo(row) {
   if (!row || row.id == null) return null;
+  if (!rowIsPublicCatalogVideo(row)) return null;
   var tags = normalizeTags(row.tags);
   var imgs = parseImages(row.image_url || '');
   unpackAlbumTags(tags).forEach(function (u) {
@@ -263,6 +287,7 @@ async function collectFromCf() {
     var out = [];
     posts.forEach(function (row) {
       if (!row) return;
+      if (!rowIsPublicCatalogVideo(row)) return;
       var media = publicMediaUrl(row.media_url || '');
       var thumb = publicMediaUrl(row.thumb_url || '');
       if (!(row.media_type === 'video' || isVideoUrl(media))) return;
@@ -459,7 +484,7 @@ module.exports = async function handler(req, res) {
         count: printPosts.length,
         source: 'print-public-allowlist',
         ids: PRINT_PUBLIC_POST_IDS.slice(),
-      });
+      }, printPosts.length > 0);
     }
     var sbRows = await collectFromSb();
     var cfRows = await collectFromCf();
@@ -477,7 +502,7 @@ module.exports = async function handler(req, res) {
       posts: posts,
       count: posts.length,
       source: 'cloudflare-r2+supabase-index',
-    });
+    }, posts.length > 0);
   } catch (e) {
     return json(res, 500, { error: 'videos_failed', message: String(e && e.message ? e.message : e) });
   }

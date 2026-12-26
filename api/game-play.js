@@ -391,10 +391,14 @@ async function loadAnonSubBoard(opts) {
     return __anonSubBoardCache;
   }
   var rows = [];
+  var fetchOk = false;
   try {
-    rows = await fetchBoard(BOARD_ANON_SUBS);
+    var fetched = await cfFetch('/notifs?to=' + encodeURIComponent(BOARD_ANON_SUBS));
+    fetchOk = !!(fetched && fetched.ok);
+    rows = (fetched && fetched.json && fetched.json.notifs) || [];
   } catch (e) {
     rows = [];
+    fetchOk = false;
   }
   var byId = {};
   var max = 0;
@@ -407,9 +411,12 @@ async function loadAnonSubBoard(opts) {
     if (!byId[id] || num < byId[id]) byId[id] = num;
     if (num > max) max = num;
   });
-  var board = { byId: byId, max: max };
-  __anonSubBoardCache = board;
-  __anonSubBoardCacheAt = now;
+  var board = { byId: byId, max: max, fetchOk: fetchOk };
+  // Do not remember a failed board fetch — a later CDN cache of [] would hide every Sub name.
+  if (fetchOk) {
+    __anonSubBoardCache = board;
+    __anonSubBoardCacheAt = now;
+  }
   return board;
 }
 
@@ -469,7 +476,23 @@ async function handleAnonSubs(req, res, body, query) {
       };
     });
     subs.sort(function (a, b) { return a.sub_number - b.sub_number; });
-    return json(res, 200, { ok: true, subs: subs, max: board.max || 0 });
+    // Public Sub registry — identical for every visitor. GET only; never cache writes or a failed fetch.
+    var cachePublic =
+      String((req && req.method) || 'GET').toUpperCase() === 'GET' &&
+      !!board.fetchOk &&
+      subs.length > 0;
+    return json(
+      res,
+      200,
+      { ok: true, subs: subs, max: board.max || 0 },
+      cachePublic
+        ? {
+            'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+            'CDN-Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+            'Cloudflare-CDN-Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60'
+          }
+        : null
+    );
   }
   var rawIds = body.anon_ids || body.ids || body.anonymous_user_ids || query.anon_ids || '';
   var ids = Array.isArray(rawIds)

@@ -8,6 +8,7 @@
     started:false,closed:false,facing:'user',muted:false,
     iceServers:[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}],
     remoteStream:null,channel:null,seenIce:{},pendingIce:[],poll:null,hb:null,lobbyPoll:null,
+    iceOut:[],iceFlushT:null,
     connectTimer:null,offerAt:0,appliedOffer:false,appliedAnswer:false,msgs:[],seenChat:{},
     signalChain:Promise.resolve(),remoteReady:false,soundOn:false,lobby:{searching:0,live:0,online:0}
   };
@@ -47,6 +48,7 @@
 
   async function refreshLobby(){
     if(rc.lobbyBusy) return;
+    try{ if(typeof document!=='undefined' && document.hidden) return; }catch(eH){}
     rc.lobbyBusy=true;
     var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
     var t=ctrl?setTimeout(function(){try{ctrl.abort()}catch(e){}},8000):null;
@@ -319,6 +321,7 @@
         if(args.p_kind!=null) extra.kind=args.p_kind;
         if(args.p_sdp!=null) extra.sdp=args.p_sdp;
         if(args.p_candidate!=null) extra.candidate=args.p_candidate;
+        if(args.p_candidates!=null) extra.candidates=args.p_candidates;
         if(args.p_reported_user!=null) extra.reportedUser=args.p_reported_user;
         if(args.p_reason!=null) extra.reason=args.p_reason;
         if(args.p_end_match!=null) extra.endMatch=args.p_end_match;
@@ -431,7 +434,7 @@
         };
       }
       if(!payload.candidate)return;
-      rpc('randomcam_add_ice',{p_match_id:rc.match.id,p_candidate:payload}).catch(function(){});
+      queueIce(payload);
       try{
         if(rc.channel){
           rc.channel.send({type:'broadcast',event:'ice',payload:{from:rc.uid,candidate:payload}});
@@ -660,10 +663,48 @@
     await handleMatchRow(m);
   }
 
+  function queueIce(payload){
+    if(!payload||!rc.match)return;
+    rc.iceOut=(rc.iceOut||[]).concat([payload]);
+    if(rc.iceFlushT)return;
+    rc.iceFlushT=setTimeout(function(){ flushIce(); },400);
+  }
+
+  function flushIce(){
+    rc.iceFlushT=null;
+    var batch=(rc.iceOut||[]).splice(0,(rc.iceOut||[]).length);
+    if(!batch.length||!rc.match)return;
+    var mid=rc.match.id;
+    if(rc.guest){
+      rpc('randomcam_add_ice',{p_match_id:mid,p_candidates:batch}).catch(function(){});
+      return;
+    }
+    batch.forEach(function(cand){
+      rpc('randomcam_add_ice',{p_match_id:mid,p_candidate:cand}).catch(function(){});
+    });
+  }
+
+  function statusPollMs(){
+    var hidden=false;
+    try{ hidden=!!(typeof document!=='undefined' && document.hidden); }catch(e){}
+    if(rc.match) return hidden ? 12000 : 6000;
+    return hidden ? 8000 : 2000;
+  }
+
+  function scheduleStatusPoll(){
+    clearTimeout(rc.poll);rc.poll=null;
+    if(!rc.started||rc.closed)return;
+    rc.poll=setTimeout(function(){
+      Promise.resolve(pollStatus()).then(scheduleStatusPoll, scheduleStatusPoll);
+    }, statusPollMs());
+  }
+
   function stopTimers(){
-    clearInterval(rc.poll);rc.poll=null;
+    clearTimeout(rc.poll);rc.poll=null;
     clearInterval(rc.hb);rc.hb=null;
     clearTimeout(rc.connectTimer);rc.connectTimer=null;
+    clearTimeout(rc.iceFlushT);rc.iceFlushT=null;
+    try{ flushIce(); }catch(eF){}
   }
 
   async function pollStatus(){
@@ -758,8 +799,9 @@
         return;
       }
       stopTimers();
-      rc.poll=setInterval(pollStatus,2000);
+      scheduleStatusPoll();
       rc.hb=setInterval(function(){
+        try{ if(typeof document!=='undefined' && document.hidden) return; }catch(eHb){}
         rpc('randomcam_heartbeat').then(function(j){
           if(j&&(j.searching!=null||j.online!=null||j.live!=null)) updateLobbyUI(j);
         }).catch(function(){});
@@ -973,4 +1015,12 @@
   window.addEventListener('beforeunload',function(){
     try{if(rc.started){rpc('randomcam_leave',{p_end_match:true})}}catch(e){}
   });
+
+  try{
+    document.addEventListener('visibilitychange', function(){
+      if(document.hidden) return;
+      try{ if(rc.lobbyPoll) refreshLobby(); }catch(eV){}
+      try{ if(rc.started && !rc.closed) pollStatus(); }catch(eV2){}
+    });
+  }catch(eVis){}
 })();

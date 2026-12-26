@@ -704,18 +704,21 @@ module.exports = async function handler(req, res) {
     if (action === 'add_ice') {
       var mid2 = String(body.matchId || body.p_match_id || '');
       var cand = body.candidate || body.p_candidate;
+      var batch = Array.isArray(body.candidates) ? body.candidates : cand ? [cand] : [];
       var cur2 = await activeFor(uid);
       if (!cur2 || cur2.id !== mid2) {
         json(res, 404, { ok: false, error: 'match_not_found' });
         return;
       }
-      if (!cand) {
+      if (!batch.length) {
         json(res, 200, { ok: true, skipped: true });
         return;
       }
       var field = uid === cur2.user_a ? 'ice_a' : 'ice_b';
       var list = Array.isArray(cur2[field]) ? cur2[field].slice() : [];
-      list.push(cand);
+      for (var ci = 0; ci < batch.length; ci++) {
+        if (batch[ci]) list.push(batch[ci]);
+      }
       if (list.length > 40) list = list.slice(-40);
       var icePatch = {};
       icePatch[field] = list;
@@ -723,7 +726,7 @@ module.exports = async function handler(req, res) {
         method: 'PATCH',
         body: icePatch,
       });
-      json(res, 200, { ok: true });
+      json(res, 200, { ok: true, added: batch.length });
       return;
     }
 

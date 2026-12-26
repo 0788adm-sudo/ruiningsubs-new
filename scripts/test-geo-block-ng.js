@@ -27,10 +27,10 @@ assert(
   'middleware returns Access Denied for hard-blocked countries'
 );
 assert(
-  mw.indexOf('shouldBlockHardCountry') < mw.indexOf('shouldBlockColombia'),
+  mw.indexOf('if (shouldBlockHardCountry(request))') < mw.indexOf('if (shouldBlockColombia(request))'),
   'NG hard country check before CO allowlist geo'
 );
-assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockHardCountry'), 'banned IP before NG geo');
+assert(mw.indexOf('if (await shouldBlockBannedIp(request))') < mw.indexOf('if (shouldBlockHardCountry(request))'), 'banned IP before NG geo');
 assert(mw.indexOf('Access Denied') >= 0, 'Access Denied copy');
 assert(/status:\s*403/.test(mw), 'HTTP 403');
 assert(mw.indexOf('cf-ipcountry') >= 0, 'reads cf-ipcountry');
