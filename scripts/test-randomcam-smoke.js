@@ -7,29 +7,33 @@ var assert = require('assert');
 
 var root = path.join(__dirname, '..');
 var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+var client = fs.readFileSync(path.join(root, 'randomcam.js'), 'utf8');
+var src = html + '\n' + client;
 var migration = fs.readFileSync(path.join(root, 'migrations/20261213_randomcam.sql'), 'utf8');
 var turnApi = fs.readFileSync(path.join(root, 'api/randomcam-turn.js'), 'utf8');
 var vercel = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
+var flag = require(path.join(root, 'lib/randomcam/enabled.js'));
 
 assert(html.includes('id="panel-randomcam"'), 'panel-randomcam exists');
 assert(html.includes('id="rc-age-gate"'), 'RandomCam 18+ gate');
+assert(html.includes('id="rc-paused-gate"'), 'RandomCam paused gate');
 assert(html.includes('id="rc-report"'), 'Report button');
-assert(html.includes("rpc('randomcam_join'"), 'join RPC wired');
-assert(html.includes("rpc('randomcam_next'"), 'next RPC wired');
-assert(html.includes("rpc('randomcam_report'"), 'report RPC wired');
-assert(html.includes('/api/randomcam-turn'), 'TURN API client call');
-assert(html.includes('RC_ALLOW_GUESTS=true'), 'guest mode on for cold start');
-assert(html.includes('sendChatPayload'), 'chat DC + realtime broadcast');
-assert(html.includes("event:'chat'"), 'realtime chat listener');
-assert(html.includes("event:'sdp'"), 'realtime sdp listener');
-assert(html.includes('randomcam_leave'), 'leave before rejoin clears zombies');
-assert(html.includes('/api/randomcam'), 'randomcam API client call');
-assert(html.includes('pendingIce'), 'ICE candidate buffer before remote SDP');
-assert(html.includes('enqueueSignal'), 'serialized signaling queue');
-assert(html.includes('sessionStorage.getItem(\'rs_rc_guest\')'), 'per-tab guest id');
+assert(src.includes("rpc('randomcam_join'"), 'join RPC wired');
+assert(src.includes("rpc('randomcam_next'"), 'next RPC wired');
+assert(src.includes("rpc('randomcam_report'"), 'report RPC wired');
+assert(src.includes('/api/randomcam-turn'), 'TURN API client call');
+assert(src.includes('RC_ALLOW_GUESTS=true'), 'guest mode on for cold start');
+assert(src.includes('sendChatPayload'), 'chat DC + realtime broadcast');
+assert(src.includes("event:'chat'"), 'realtime chat listener');
+assert(src.includes("event:'sdp'"), 'realtime sdp listener');
+assert(src.includes('randomcam_leave'), 'leave before rejoin clears zombies');
+assert(src.includes('/api/randomcam'), 'randomcam API client call');
+assert(src.includes('pendingIce'), 'ICE candidate buffer before remote SDP');
+assert(src.includes('enqueueSignal'), 'serialized signaling queue');
+assert(src.includes('sessionStorage.getItem(\'rs_rc_guest\')'), 'per-tab guest id');
 assert(html.includes('id="rc-lobby-count"'), 'lobby people counter');
 assert(html.includes('rc-icon-btn'), 'icon control buttons');
-assert(html.includes('action:\'lobby\''), 'client polls lobby counts');
+assert(src.includes('action:\'lobby\''), 'client polls lobby counts');
 var api = fs.readFileSync(path.join(root, 'api/randomcam.js'), 'utf8');
 assert(api.includes('matchLooksAlive'), 'server drops zombie matches');
 assert(api.includes('offer_sdp=is.null'), 'purge matches with no offer');
@@ -42,13 +46,17 @@ assert(api.includes('AbortController'), 'sb fetch abort/timeout');
 assert(api.includes('count=exact'), 'lobby uses exact counts not full table scan');
 assert(api.includes('maybePurge'), 'stale purge is throttled');
 assert(!/async function lobbyCounts\(\)[\s\S]{0,200}maybePurge|async function lobbyCounts\(\)[\s\S]{0,200}purgeStale/.test(api), 'lobby counts skip purge');
-assert(html.includes('setInterval(refreshLobby,12000)'), 'idle lobby poll is 12s');
-assert(html.includes('setInterval(pollStatus,2000)'), 'status poll is 2s not 700ms');
-assert(!html.includes('setInterval(pollStatus,700)'), 'old 700ms status poll removed');
-assert(html.includes('RTCPeerConnection'), 'native WebRTC');
-assert(!html.includes('RC_COMING_SOON=true'), 'coming-soon gate removed');
+assert(src.includes('setInterval(refreshLobby,12000)'), 'idle lobby poll is 12s');
+assert(src.includes('setInterval(pollStatus,2000)'), 'status poll is 2s not 700ms');
+assert(!src.includes('setInterval(pollStatus,700)'), 'old 700ms status poll removed');
+assert(src.includes('RTCPeerConnection'), 'native WebRTC');
+assert(!src.includes('RC_COMING_SOON=true'), 'coming-soon gate removed');
+assert(flag.RANDOM_CAM_ENABLED === false, 'RandomCam is paused');
+assert(html.includes('window.RANDOM_CAM_ENABLED=false'), 'client pause flag');
+assert(api.includes('RANDOM_CAM.RANDOM_CAM_ENABLED'), 'API reads pause flag');
+assert(turnApi.includes('RANDOM_CAM.RANDOM_CAM_ENABLED'), 'TURN API reads pause flag');
 assert(fs.existsSync(path.join(root, 'api/randomcam.js')), 'randomcam guest API exists');
-assert(!/openrelay\.metered\.ca/.test(html.match(/<script id="randomcam-client">[\s\S]*?<\/script>/)[0]), 'no metered openrelay TURN');
+assert(!/openrelay\.metered\.ca/.test(client), 'no metered openrelay TURN');
 
 assert(migration.includes('CREATE TABLE IF NOT EXISTS public.waiting_queue'), 'waiting_queue');
 assert(migration.includes('CREATE TABLE IF NOT EXISTS public.active_matches'), 'active_matches');
@@ -67,6 +75,9 @@ require('child_process').execFileSync(process.execPath, ['--check', path.join(ro
   stdio: 'inherit',
 });
 require('child_process').execFileSync(process.execPath, ['--check', path.join(root, 'api/randomcam.js')], {
+  stdio: 'inherit',
+});
+require('child_process').execFileSync(process.execPath, ['--check', path.join(root, 'randomcam.js')], {
   stdio: 'inherit',
 });
 

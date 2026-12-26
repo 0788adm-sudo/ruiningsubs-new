@@ -23,6 +23,8 @@ global.fetch = function hungFetch(url, opts) {
   });
 };
 
+var flag = require(path.join(__dirname, '..', 'lib', 'randomcam', 'enabled.js'));
+flag.RANDOM_CAM_ENABLED = true;
 var handler = require(path.join(__dirname, '..', 'api', 'randomcam.js'));
 
 function invoke(body, method) {

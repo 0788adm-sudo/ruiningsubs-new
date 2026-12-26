@@ -2,6 +2,7 @@
   // RandomCam — Supabase RPC matching + WebRTC + Cloudflare TURN
   var RC_AGE_KEY='rs_rc_age_ok';
   var RC_ALLOW_GUESTS=true; // cold start: guests can join without login
+  function randomCamPaused(){ return window.RANDOM_CAM_ENABLED===false; }
   var rc={
     pc:null,dc:null,local:null,match:null,uid:null,username:'',
     started:false,closed:false,facing:'user',muted:false,
@@ -167,7 +168,11 @@
   }
 
   function showGate(which){
-    var age=el('rc-age-gate'),login=el('rc-login-gate');
+    var age=el('rc-age-gate'),login=el('rc-login-gate'),paused=el('rc-paused-gate');
+    if(paused){
+      paused.hidden=which!=='paused';
+      paused.style.display=which==='paused'?'flex':'none';
+    }
     if(age){
       age.hidden=which!=='age';
       age.style.display=which==='age'?'':'none';
@@ -291,6 +296,9 @@
   }
 
   async function rpc(name, args){
+    if(randomCamPaused() && name!=='randomcam_leave'){
+      throw new Error('paused');
+    }
     if(rc.guest){
       var map={
         randomcam_join:'join',
@@ -765,10 +773,25 @@
     });
   }
 
-  window.startRandomCam=connect;
+  window.startRandomCam=function(){
+    if(randomCamPaused()){
+      showGate('paused');
+      status('Paused');
+      setButtons(false,false);
+      return;
+    }
+    return connect();
+  };
 
   window.openRandomCam=function(){
     showPanel('randomcam');
+    if(randomCamPaused()){
+      try{ closeRandomCam(); }catch(e){}
+      showGate('paused');
+      status('Paused');
+      setButtons(false,false);
+      return;
+    }
     startLobbyPoll();
     if(!ageOk()){
       showGate('age');

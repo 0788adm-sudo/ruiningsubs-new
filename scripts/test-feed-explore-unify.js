@@ -81,7 +81,8 @@ assert(/PLAY/i.test(html) && (/GAMES/i.test(html) || html.includes('openChalleng
 assert(!html.includes('btn-explore-roulette') && !html.includes('btn-explore-dice'), 'Explore PLAY chips removed');
 assert(html.includes('rs-games-stack') && html.includes('data-open-game='), 'Games hub vertical stack');
 assert(html.includes('ID Generator') && html.includes('PEA Generator'), 'Tools generators');
-assert(html.includes('Random Video Chat'), 'More tools retained');
+assert(html.includes('Random Video Chat'), 'Random Video Chat markup retained for relaunch');
+assert(html.includes('window.RANDOM_CAM_ENABLED=false'), 'Random Video Chat is paused');
 assert(html.includes('btn-explore-videos'), 'Videos accessible from Explore TOOLS');
 
 // Videos: no Download in catalog cards
