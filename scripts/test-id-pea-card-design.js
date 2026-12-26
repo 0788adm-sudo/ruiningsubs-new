@@ -35,7 +35,8 @@ assert(idStart > 0 && peaStart > idStart && dlStart > peaStart, 'ID and PEA rend
 var idFn = app.slice(idStart, peaStart);
 var peaFn = app.slice(peaStart, dlStart);
 
-assert(idFn.indexOf('c.width=1080;c.height=1440') >= 0, 'ID canvas is 1080x1440');
+assert(idFn.indexOf('c.width=1200;c.height=756') >= 0, 'ID canvas is landscape card size 1200x756');
+assert(idFn.indexOf('c.height=1440') < 0, 'ID canvas is not 3:4');
 assert(peaFn.indexOf('c.width=1080;c.height=1440') >= 0, 'PEA canvas is 3:4 1080x1440');
 assert(idFn.indexOf('IDENTIFICATION CARD') >= 0, 'ID header title present');
 assert(idFn.indexOf('FILED PUBLIC  ·  CANNOT BE ERASED FOR FREE') >= 0, 'FILED PUBLIC banner present');
@@ -60,7 +61,8 @@ var builtApp = path.join(root, 'app.' + build.build + '.js');
 if (fs.existsSync(builtApp)) {
   var built = fs.readFileSync(builtApp, 'utf8');
   assert(built.indexOf('FILED PUBLIC  ·  CANNOT BE ERASED FOR FREE') >= 0, 'versioned bundle includes redesigned ID card');
-  assert(built.indexOf('c.width=1080;c.height=1440') >= 0, 'versioned bundle uses 3:4 card canvases');
+  assert(built.indexOf('c.width=1200;c.height=756') >= 0, 'versioned bundle uses landscape ID card size');
+  assert(built.indexOf('c.width=1080;c.height=1440') >= 0, 'versioned bundle keeps PEA 3:4');
 }
 
 console.log('OK · ID / PEA card design guards');

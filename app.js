@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612260625 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260625';
+/* Ruinexpose app bundle build 202612260630 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260630';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -39351,7 +39351,8 @@ function profileStatsHtml(userPosts, extra){
       var c=document.getElementById('id-canvas');
       if(!c)return;
       loadIdBrandMark();
-      c.width=1080;c.height=1440;
+      // Landscape identification-card size (ID-1), not 3:4.
+      c.width=1200;c.height=756;
       var ctx=c.getContext('2d');
       var W=c.width,H=c.height;
       var loc=(document.getElementById('id-loc')||{}).value||'';
@@ -39362,85 +39363,95 @@ function profileStatsHtml(userPosts, extra){
       var bodyShot=idBodyImg?{img:idBodyImg,tag:'BODY'}:(photos[1]||null);
 
       ctx.fillStyle='#050505';ctx.fillRect(0,0,W,H);
-      var bg=ctx.createLinearGradient(0,0,0,H);
+      var bg=ctx.createLinearGradient(0,0,W,H);
       bg.addColorStop(0,'#141414');bg.addColorStop(0.5,'#0a0a0a');bg.addColorStop(1,'#050505');
       ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
-      var glow=ctx.createRadialGradient(W*0.5,70,10,W*0.5,90,420);
+      var glow=ctx.createRadialGradient(W*0.5,40,10,W*0.5,60,360);
       glow.addColorStop(0,'rgba(255,106,0,0.28)');glow.addColorStop(1,'rgba(0,0,0,0)');
       ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
       drawCardWatermark(ctx,W,H);
       drawThickOrangeFrame(ctx,W,H);
 
       ctx.fillStyle='#000';
-      ctx.fillRect(36,36,W-72,124);
-      ctx.fillStyle=ID_ORANGE;ctx.fillRect(36,154,W-72,8);
+      ctx.fillRect(28,26,W-56,78);
+      ctx.fillStyle=ID_ORANGE;ctx.fillRect(28,100,W-56,6);
       ctx.textAlign='center';
       ctx.fillStyle=ID_YELLOW;
-      ctx.font='800 52px '+ID_HEAD;
-      ctx.fillText('IDENTIFICATION CARD',W/2,102);
+      ctx.font='800 36px '+ID_HEAD;
+      ctx.fillText('IDENTIFICATION CARD',W/2,64);
       ctx.fillStyle=ID_ORANGE;
-      ctx.font='800 16px '+ID_BODY;
-      ctx.fillText('PUBLIC FILE  ·  '+fileNo+'  ·  RUINEXPOSE',W/2,138);
+      ctx.font='800 13px '+ID_BODY;
+      ctx.fillText('PUBLIC FILE  ·  '+fileNo+'  ·  RUINEXPOSE',W/2,88);
 
-      drawRuiningSubsLogo(ctx,W/2,214,58);
+      drawRuiningSubsLogo(ctx,W/2,136,32);
       ctx.textAlign='center';
-      ctx.fillStyle='#d8d8d8';ctx.font='800 14px '+ID_BODY;
-      ctx.fillText('E X P O S U R E   H A R D',W/2,242);
+      ctx.fillStyle='#d8d8d8';ctx.font='800 11px '+ID_BODY;
+      ctx.fillText('E X P O S U R E   H A R D',W/2,154);
 
       ctx.fillStyle=ID_ORANGE;
-      idRoundRect(ctx,48,258,W-96,54,10);ctx.fill();
-      ctx.fillStyle='#111';ctx.font='800 22px '+ID_BODY;ctx.textAlign='center';
-      ctx.fillText('FILED PUBLIC  ·  CANNOT BE ERASED FOR FREE',W/2,294);
+      idRoundRect(ctx,36,164,W-72,34,8);ctx.fill();
+      ctx.fillStyle='#111';ctx.font='800 16px '+ID_BODY;ctx.textAlign='center';
+      ctx.fillText('FILED PUBLIC  ·  CANNOT BE ERASED FOR FREE',W/2,187);
 
-      drawCoverPhoto(ctx,main&&main.img,48,330,508,560,16,'FACE');
-      drawCoverPhoto(ctx,bodyShot&&bodyShot.img,572,330,460,276,16,'BODY');
+      drawCoverPhoto(ctx,main&&main.img,36,210,368,392,14,'FACE');
+      drawCoverPhoto(ctx,bodyShot&&bodyShot.img,416,210,300,188,12,'BODY');
 
       var thumbs=photos.slice(0,6);
       while(thumbs.length<4) thumbs.push({img:null,tag:'SHOT'});
       var cols=thumbs.length>4?3:2;
       var rows=Math.ceil(thumbs.length/cols);
-      var gridX=572,gridY=620,gridW=460,gridH=270,gap=10;
+      var gridX=416,gridY=408,gridW=300,gridH=194,gap=8;
       var tw=(gridW-gap*(cols-1))/cols,th=(gridH-gap*(rows-1))/rows;
       thumbs.forEach(function(item,i){
         var col=i%cols,row=Math.floor(i/cols);
-        drawCoverPhoto(ctx,item.img,gridX+col*(tw+gap),gridY+row*(th+gap),tw,th,10,item.img?item.tag:'');
+        drawCoverPhoto(ctx,item.img,gridX+col*(tw+gap),gridY+row*(th+gap),tw,th,8,item.img?item.tag:'');
       });
 
       function chip(x,y,w,h,label,val){
         ctx.fillStyle='#101010';
-        idRoundRect(ctx,x,y,w,h,14);ctx.fill();
+        idRoundRect(ctx,x,y,w,h,12);ctx.fill();
         ctx.strokeStyle='rgba(255,106,0,0.85)';ctx.lineWidth=2;
-        idRoundRect(ctx,x,y,w,h,14);ctx.stroke();
+        idRoundRect(ctx,x,y,w,h,12);ctx.stroke();
         ctx.textAlign='left';
-        ctx.fillStyle=ID_ORANGE;ctx.font='800 12px '+ID_BODY;
-        ctx.fillText(label,x+16,y+24);
+        ctx.fillStyle=ID_ORANGE;ctx.font='800 11px '+ID_BODY;
+        ctx.fillText(label,x+14,y+22);
         ctx.fillStyle='#fff';
-        drawFitText(ctx,String(val||'—'),x+16,y+54,w-32,'800',26,14);
+        drawFitText(ctx,String(val||'—'),x+14,y+50,w-28,'800',22,13);
       }
-      chip(48,908,312,90,'PUBLIC HANDLE',idPublicHandle(social));
-      chip(376,908,312,90,'CITY',idPublicCity(loc));
-      chip(704,908,328,90,'CONSENT','Shared by choice');
+      chip(728,210,436,78,'PUBLIC HANDLE',idPublicHandle(social));
+      chip(728,298,436,78,'CITY',idPublicCity(loc));
+      chip(728,386,436,78,'CONSENT','Shared by choice');
 
-      ctx.fillStyle='#000';
-      ctx.fillRect(36,1020,W-72,384);
-      ctx.fillStyle=ID_ORANGE;ctx.fillRect(36,1020,W-72,8);
+      ctx.fillStyle='#101010';
+      idRoundRect(ctx,728,474,436,128,12);ctx.fill();
+      ctx.strokeStyle='rgba(255,106,0,0.7)';ctx.lineWidth=2;
+      idRoundRect(ctx,728,474,436,128,12);ctx.stroke();
       ctx.textAlign='center';
-      ctx.fillStyle='#fff';ctx.font='800 20px '+ID_BODY;
-      ctx.fillText('EXPOSED ON',W/2,1072);
-      ctx.font='800 62px '+ID_HEAD;
+      ctx.fillStyle='#fff';ctx.font='800 13px '+ID_BODY;
+      ctx.fillText('EXPOSED ON',946,500);
+      ctx.font='800 28px '+ID_HEAD;
       var r1='Ruin',r2='Expose';
       var rw1=ctx.measureText(r1).width,rw2=ctx.measureText(r2).width;
-      var rx=(W-rw1-rw2-18)/2;
+      var rx=946-(rw1+rw2+12)/2;
       ctx.textAlign='left';
-      ctx.fillStyle='#fff';ctx.fillText(r1,rx,1140);
-      idRoundRect(ctx,rx+rw1+10,1096,rw2+24,54,8);ctx.fillStyle=ID_ORANGE;ctx.fill();
-      ctx.fillStyle='#111';ctx.fillText(r2,rx+rw1+22,1140);
-      drawRuiningSubsLogo(ctx,W/2,1236,64);
+      ctx.fillStyle='#fff';ctx.fillText(r1,rx,534);
+      idRoundRect(ctx,rx+rw1+6,512,rw2+14,28,6);ctx.fillStyle=ID_ORANGE;ctx.fill();
+      ctx.fillStyle='#111';ctx.fillText(r2,rx+rw1+13,534);
       ctx.textAlign='center';
-      ctx.fillStyle=ID_YELLOW;ctx.font='800 44px '+ID_HEAD;
-      ctx.fillText('ruinexpose.com',W/2,1310);
-      ctx.fillStyle='#cfcfcf';ctx.font='700 15px '+ID_BODY;
-      ctx.fillText('Screenshot  ·  Share  ·  ruinexpose.com',W/2,1350);
+      ctx.fillStyle=ID_YELLOW;ctx.font='800 22px '+ID_HEAD;
+      ctx.fillText('ruinexpose.com',946,572);
+      ctx.fillStyle='#cfcfcf';ctx.font='700 11px '+ID_BODY;
+      ctx.fillText('Screenshot  ·  Share',946,592);
+
+      ctx.fillStyle='#000';
+      ctx.fillRect(28,618,W-56,110);
+      ctx.fillStyle=ID_ORANGE;ctx.fillRect(28,618,W-56,5);
+      drawRuiningSubsLogo(ctx,W/2,668,34);
+      ctx.textAlign='center';
+      ctx.fillStyle=ID_YELLOW;ctx.font='800 26px '+ID_HEAD;
+      ctx.fillText('ruinexpose.com',W/2,704);
+      ctx.fillStyle='#cfcfcf';ctx.font='700 12px '+ID_BODY;
+      ctx.fillText('EXPOSED ON RuinExpose  ·  ruinexpose.com',W/2,722);
 
       try{idCardDataUrl=c.toDataURL('image/jpeg',0.93);}catch(e){idCardDataUrl=null;}
       var act=document.getElementById('id-actions');if(act)act.style.display='block';
