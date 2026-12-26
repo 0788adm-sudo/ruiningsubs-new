@@ -2,6 +2,16 @@
 
 Live random video chat at `/randomcam` — Supabase matching + native WebRTC + Cloudflare TURN.
 
+## Pause / relaunch
+
+Random Video Chat is **paused**. The Explore card is hidden, `/randomcam` shows a paused screen, and matching APIs refuse new joins.
+
+To relaunch:
+
+1. Set `RANDOM_CAM_ENABLED: true` in `lib/randomcam/enabled.js`
+2. Set `window.RANDOM_CAM_ENABLED=true` in `index.html`
+3. Deploy
+
 > This repo is a **Vercel SPA** (`index.html` + `api/*`), not a Next.js App Router project. RandomCam is integrated into that stack so deploy stays one project.
 
 ## What shipped

@@ -12,6 +12,8 @@
  * Types: see lib/randomcam/types.ts (TurnCredentialsResponse)
  */
 
+const RANDOM_CAM = require('../lib/randomcam/enabled.js');
+
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -123,6 +125,10 @@ async function cloudflareIceServers(ttl) {
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     json(res, 204, { ok: true, iceServers: [] });
+    return;
+  }
+  if (!RANDOM_CAM.RANDOM_CAM_ENABLED) {
+    json(res, 503, { ok: false, iceServers: [], error: 'paused', paused: true });
     return;
   }
   if (req.method !== 'GET' && req.method !== 'POST') {

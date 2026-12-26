@@ -104,7 +104,8 @@ assert(html.includes('explore-games-card') && html.includes('openChallengesHub')
 assert(!html.includes('btn-explore-roulette') && !html.includes('btn-explore-dice') && !html.includes('btn-explore-triki'), 'Explore PLAY quick chips removed');
 assert(html.includes('rs-games-stack') && html.includes('data-open-game='), 'Games hub vertical stack with PLAY');
 assert(html.includes('btn-explore-idcard') && html.includes('btn-explore-pea'), 'ID/PEA tools');
-assert(html.includes('btn-explore-print') && html.includes('btn-explore-randomcam'), 'Print + RandomCam');
+assert(html.includes('btn-explore-print') && html.includes('btn-explore-randomcam'), 'Print + RandomCam markup');
+assert(html.includes('window.RANDOM_CAM_ENABLED=false'), 'RandomCam paused until relaunch');
 assert(html.includes('btn-explore-goontok') && html.includes('btn-explore-videos'), 'GoonTok + Videos tools');
 var exploreTools = html.slice(html.indexOf('class="explore-tools-grid"'), html.indexOf('id="btn-explore-doms"'));
 assert(exploreTools.includes('id="btn-explore-public-ia"') && exploreTools.includes('Public IA Generador'), 'Explore Public IA featured card');

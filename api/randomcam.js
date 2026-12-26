@@ -7,6 +7,8 @@
  * Authorization: Bearer <supabase jwt> optional
  */
 
+const RANDOM_CAM = require('../lib/randomcam/enabled.js');
+
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -459,6 +461,10 @@ async function cloudflareIceServers(ttl) {
   return data.iceServers;
 }
 
+function randomCamPaused() {
+  return !RANDOM_CAM.RANDOM_CAM_ENABLED;
+}
+
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     json(res, 204, { ok: true });
@@ -478,6 +484,25 @@ module.exports = async function handler(req, res) {
   }
 
   var action = String(body.action || (req.query && req.query.action) || 'status').toLowerCase();
+
+  if (randomCamPaused()) {
+    // Leave still works so anyone already in a call can drop cleanly.
+    if (action !== 'leave') {
+      if (action === 'lobby') {
+        json(res, 200, {
+          ok: true,
+          paused: true,
+          searching: 0,
+          live: 0,
+          online: 0,
+          connected: 0,
+        });
+        return;
+      }
+      json(res, 503, { ok: false, error: 'paused', paused: true });
+      return;
+    }
+  }
 
   // Public lobby counter — no auth required (service role preferred for accurate counts).
   if (action === 'lobby') {
