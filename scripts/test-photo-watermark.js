@@ -81,6 +81,10 @@ async function orangePixels(buf) {
   assert.equal(stampUsername('Sub6482'), 'Sub6482');
   assert.equal(layoutWatermark(1280, 860, 'anon_amxwrgrflrkwsuxis').userLabel, '');
   assert.equal(layoutWatermark(1280, 860, 'Sub6482').userLabel, '@Sub6482');
+  var compact = layoutWatermark(1280, 860, 'mastersan');
+  assert.ok(compact.brandSize <= 42, 'photo logo stays compact, brandSize=' + compact.brandSize);
+  assert.ok(compact.blockW <= 320, 'photo logo covers less width, blockW=' + compact.blockW);
+  assert.ok(compact.blockH <= 90, 'photo logo covers less height, blockH=' + compact.blockH);
   assert.equal(syncPublicWatermarkName('mastersan'), 'mastersan');
   assert.equal(syncPublicWatermarkName('Sub6482'), 'Sub6482');
   assert.equal(syncPublicWatermarkName('guest'), 'Sub0');
