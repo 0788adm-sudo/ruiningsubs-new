@@ -5382,8 +5382,8 @@ body.gt-on .nav-center .nav-vid-lab{display:block;font-size:9px;font-weight:900;
 #panel-randomcam{position:fixed;inset:0 0 82px 0;z-index:85;background:#050507;display:none;overflow:hidden}
 #panel-randomcam.active{display:flex!important;flex-direction:column}
 html.rc-paused #btn-explore-randomcam{display:none!important}
-html.rc-paused #rc-paused-gate{display:flex!important}
-html.rc-paused #rc-age-gate,html.rc-paused #rc-login-gate{display:none!important}
+html.rc-paused #rc-paused-gate{display:flex!important;background:#050507}
+html.rc-paused #rc-age-gate,html.rc-paused #rc-login-gate,html.rc-paused #rc-lobby,html.rc-paused .rc-video-wrap,html.rc-paused .rc-chat{display:none!important}
 .rc-head{height:58px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;border-bottom:1px solid #202028;background:rgba(5,5,7,.96);flex:0 0 58px}
 .rc-head-main{min-width:0;flex:1}.rc-head h2{margin:0;font-size:17px;font-weight:900}.rc-status{font-size:11px;color:#9a9aa3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc-lobby{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(18,18,24,.92)}
@@ -6377,7 +6377,7 @@ header{border-bottom:1px solid #1c1c1c!important;backdrop-filter:none!important}
           <button class="back" type="button" onclick="closeRandomCam();showPanel('explore')" aria-label="Back">←</button>
           <div class="rc-head-main">
             <h2>Random Video Chat</h2>
-            <div class="rc-status" id="rc-status">18+ · guests allowed</div>
+            <div class="rc-status" id="rc-status">Paused</div>
           </div>
           <div class="rc-lobby" id="rc-lobby" title="Total people connected (searching + in a call)">
             <span class="rc-lobby-dot idle" id="rc-lobby-dot" aria-hidden="true"></span>
