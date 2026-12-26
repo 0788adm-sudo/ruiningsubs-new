@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612260554 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260554';
+/* Ruinexpose app bundle build 202612260625 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260625';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -691,8 +691,8 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260554';
     }
     var CF_API='https://ruiningsubs-api.0788adm.workers.dev';
     var SITE_CANONICAL='https://www.ruinexpose.com';
-    var DEFAULT_DOC_TITLE='RuiningSubs | Public Exposure, Findom & Custom Prints';
-    var DEFAULT_DOC_DESC='Public exposure, financial domination, and custom printed humiliation photos. Send tributes, play games, and get your exposure printed.';
+    var DEFAULT_DOC_TITLE='Public Exposure Humiliation | RuiningSubs ruinexpose.com';
+    var DEFAULT_DOC_DESC='Public exposure humiliation, ruin, and exposed photos on ruinexpose.com. Findom, sissy exposure, and custom humiliation prints.';
     var SECTION_SEO={
       feed:{path:'/extend',title:'Extend Public Exposure | RuiningSubs',desc:'Keep a public exposure timer running. Browse the extend feed, send tributes, and stay visible on RuiningSubs.'},
       wall:{path:'/wall',title:'Public Exposure Wall | RuiningSubs',desc:'Browse the public exposure wall: photos, videos, and posts from the RuiningSubs gallery.'},
@@ -743,6 +743,29 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260554';
         el.setAttribute('href',href);
       }catch(e){}
     }
+    function stripPreviewContacts(s){
+      s=String(s||'');
+      s=s.replace(/\b(?:https?:\/\/)?t\.me\/[^\s]+/gi,' ');
+      s=s.replace(/\b(?:telegram|tlg|whats?app|phone|tel|mobile|ig|instagram|snap(?:chat)?)\b\s*[:\-]?\s*@?[+\w./-]{2,}/gi,' ');
+      s=s.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,' ');
+      s=s.replace(/(?:\+|00)?\d[\d\s().-]{6,}\d/g,' ');
+      s=s.replace(/(^|\s)@[A-Za-z0-9_]{3,}/g,' ');
+      return s.replace(/\s+/g,' ').trim();
+    }
+    function buildTelegramPreviewCopy(user, rawTitle, rawDesc){
+      var who=String(user||'Sub').replace(/^@/,'').trim()||'Sub';
+      var titleBit=stripPreviewContacts(rawTitle);
+      var descBit=stripPreviewContacts(rawDesc);
+      if(/^(exposure post|story|photo|video|untitled|published id|published pea)$/i.test(titleBit)) titleBit='';
+      var title=titleBit?(who+' publicly exposed: '+titleBit+' | humiliation'):(who+' publicly exposed — humiliation ruin');
+      if(title.length>90) title=title.slice(0,89).trim()+'…';
+      var desc='Public exposure humiliation of '+who+' on ruinexpose.com. '+who+' ruined, exposed, and posted for public humiliation.';
+      var extra=descBit||titleBit;
+      if(extra && desc.toLowerCase().indexOf(extra.toLowerCase())<0) desc+=' '+extra;
+      desc+=' Search public exposure, humiliation, ruin, exposed.';
+      if(desc.length>220) desc=desc.slice(0,219).trim()+'…';
+      return {title:title,desc:desc};
+    }
     function applyPostSeoMeta(post){
       if(!post||post.id==null)return;
       // Same public alias as the post page (@SubN) — never leak anon_* into OG/meta.
@@ -751,8 +774,11 @@ window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260554';
       if(/^anon[_:]/i.test(String(user)) || user==='anon' || user==='guest') user='Sub…';
       var rawTitle=String(post.title||'').replace(/\s+/g,' ').trim();
       var rawDesc=String(post.desc||post.description||'').replace(/\s+/g,' ').trim();
-      var title=((user?user+': ':'')+(rawTitle||'Exposure post')).slice(0,90);
-      var desc=(rawDesc||rawTitle||'Open this exposure on ruinexpose.com').slice(0,180);
+      var preview=(typeof buildTelegramPreviewCopy==='function')
+        ?buildTelegramPreviewCopy(user, rawTitle, rawDesc)
+        :{title:((user?user+': ':'')+(rawTitle||'Exposure post')).slice(0,90),desc:(rawDesc||rawTitle||'Open this exposure on ruinexpose.com').slice(0,180)};
+      var title=preview.title;
+      var desc=preview.desc;
       var url=postPermalink(post.id);
       var img='';
       try{
@@ -46420,46 +46446,49 @@ async function onIdFace(e){
       var lines;
       if(vid){
         lines=[
-          'Press play. '+who+' is on camera and it is already public.',
-          who+' filmed this. Screenshot it before they pay to hide.',
-          'New clip. '+who+' cannot take this back for free.',
-          'Watch '+who+' get ruined on camera. Link below.'
+          'Public exposure humiliation clip. '+who+' ruined on camera.',
+          who+' exposed and humiliated on video. Public exposure.',
+          'Humiliation video: '+who+' cannot take this ruin back for free.',
+          'Watch '+who+' get ruined. Public exposure humiliation.'
         ];
       }else if(idCard){
         lines=[
-          'Name + face. '+who+' filed an ID on RuiningSubs.',
-          'ID unlocked. Screenshot '+who+' before they pay to delete.',
-          who+' put real info on the board. Open it.',
-          'This ID is public. '+who+' wanted it seen.'
+          'Public exposure ID. '+who+' filed for humiliation on ruinexpose.com.',
+          who+' exposed ID card. Humiliation ruin, screenshot it.',
+          'Humiliation file: '+who+' publicly exposed on the board.',
+          who+' wanted this public exposure. ID humiliation is live.'
         ];
       }else if(pinned){
         lines=[
-          'Pinned at the top. The whole site sees '+who+' first.',
-          who+' paid to stay on Spotlight. Look while it lasts.',
-          'Featured pig: '+who+'. Don’t scroll past this.',
-          who+' bought the top of the feed. Open it.'
+          'Pinned public exposure. The whole site sees '+who+' humiliated first.',
+          who+' paid to stay exposed on Spotlight. Public humiliation.',
+          'Featured humiliation: '+who+' ruined at the top.',
+          who+' bought the top of public exposure. Open the ruin.'
         ];
       }else if(timed){
         lines=[
-          'Timer running. '+who+' disappears if nobody extends.',
-          'Open it before zero. '+who+' is live right now.',
-          who+' is on a countdown. Watch or it’s gone.',
-          'Clock is eating '+who+'. Share it before they hide.'
+          'Timed public exposure. '+who+' stays humiliated until the clock dies.',
+          'Humiliation timer on '+who+'. Public exposure, open it.',
+          who+' is on a ruin countdown. Exposed humiliation live.',
+          'Clock eating '+who+'. Share this public exposure humiliation.'
         ];
       }else{
         lines=[
-          who+' is public. They can pay to delete — or you share this.',
-          'Caught. '+who+' is on the board. Open the link.',
-          'Don’t scroll past '+who+'. Exposed and live.',
-          'New drop: '+who+' on RuiningSubs. Send it around.'
+          who+' publicly exposed for humiliation. Public exposure on ruinexpose.com.',
+          'Humiliation drop: '+who+' ruined and exposed. Open the link.',
+          who+' is ruined in public. Public exposure humiliation.',
+          'Exposed: '+who+' humiliation post on RuiningSubs. Send it around.'
         ];
       }
       var n=0;
       try{String(post&&post.id||'x').split('').forEach(function(ch){n+=ch.charCodeAt(0)})}catch(e){}
       var hook=lines[n%lines.length];
-      if(title && title.length>3 && title.length<70 && !/exposed pig|ruining/i.test(title)){
-        hook=title+' — '+hook;
+      var cleanTitle=(typeof stripPreviewContacts==='function')?stripPreviewContacts(title):title;
+      if(cleanTitle && cleanTitle.length>3 && cleanTitle.length<70 && !/exposed pig|ruining|public exposure/i.test(cleanTitle)){
+        hook=cleanTitle+' — '+hook;
       }
+      if(!/humiliation/i.test(hook)) hook+=' Humiliation.';
+      if(!/public exposure/i.test(hook)) hook+=' Public exposure.';
       return hook;
     }
     async function sharePost(id){
@@ -46481,7 +46510,7 @@ async function onIdFace(e){
       var hook=shareHookFor(post);
       var img='';
       try{img=(post&&post.images&&post.images[0])||(post&&post.image)||''; if(Array.isArray(img))img=img[0]||''; img=String(img||''); if(img.indexOf('http')!==0)img=''}catch(e){img=''}
-      var pack=hook+'\n'+url+'\n@ruiningsubscom';
+      var pack=hook+'\nPublic exposure humiliation · ruin · exposed · ruinexpose.com\n'+url+'\n@ruiningsubscom';
       var shareData={title:'Ruining Subs',text:pack};
       if(navigator.share){
         try{

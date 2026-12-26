@@ -39,4 +39,17 @@ assertTrue(og.isStoryPost({ tags: ['__story__'] }) === true, 'detects story tag'
 assertTrue(og.isIndexablePost({ id: 1, tags: ['__story__'] }) === false, 'stories not indexable');
 assertTrue(og.isIndexablePost({ id: 2, tags: ['exposed'] }) === true, 'normal posts indexable');
 
+assertTrue(typeof og.buildTelegramPreviewCopy === 'function', 'buildTelegramPreviewCopy exported');
+var preview = og.buildTelegramPreviewCopy(
+  'Sub12',
+  'Finnish faggot',
+  'Need humiliation. Ruin me. Phone +1 555 010 9988 telegram @someoneelse'
+);
+assertTrue(/publicly exposed/i.test(preview.title), 'preview title carries public exposure keyword');
+assertTrue(/humiliation/i.test(preview.title), 'preview title carries humiliation keyword');
+assertTrue(preview.title.indexOf('Sub12') >= 0, 'preview title keeps public handle');
+assertTrue(/public exposure/i.test(preview.desc) && /humiliation/i.test(preview.desc) && /ruin/i.test(preview.desc), 'preview description carries Telegram search keywords');
+assertTrue(preview.desc.indexOf('555') < 0 && preview.desc.indexOf('telegram') < 0 && preview.desc.indexOf('@someoneelse') < 0, 'preview description strips contact details');
+assertTrue(/Need humiliation/i.test(preview.desc), 'preview keeps the humiliating caption');
+
 console.log('OK · og copy tests');
