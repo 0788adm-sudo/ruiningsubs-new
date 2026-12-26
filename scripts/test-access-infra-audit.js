@@ -33,6 +33,8 @@ ok(/RS_SW_ACK',\s*v:8/.test(html) || /RS_SW_ACK', v:8/.test(html), 'HTML ACK v8'
 ok(fs.existsSync(path.join(root, 'manifest.webmanifest')), 'manifest.webmanifest exists');
 ok(fs.existsSync(path.join(root, 'icon-192.png')), 'icon-192.png exists');
 ok(fs.existsSync(path.join(root, 'api/access-health.js')), 'access-health API exists');
+var healthSrc = fs.readFileSync(path.join(root, 'api/access-health.js'), 'utf8');
+ok(healthSrc.indexOf("site + '/'") < 0 && healthSrc.indexOf("site + '/build.json'") < 0, 'access-health does not re-fetch origin HTML/build.json');
 ok(fs.existsSync(path.join(root, 'workers/WORKER_LATENCY_PATCH.md')), 'Worker latency patch doc');
 ok(/^20\d{10}$/.test(String(build.build || '')), 'build id stamped');
 

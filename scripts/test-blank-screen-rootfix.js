@@ -67,13 +67,18 @@ assert(html.indexOf('content="' + build.build + '"') >= 0, 'meta build matches b
 
 var rootHdr = (vercel.headers || []).find(function (h) { return h.source === '/'; });
 assert(!!rootHdr, 'vercel / headers exist');
-var csd = (rootHdr.headers || []).some(function (h) {
-  return /clear-site-data/i.test(h.key || '') && /cache/i.test(h.value || '');
+var htmlNoStore = (rootHdr.headers || []).some(function (h) {
+  return /cache-control/i.test(h.key || '') && /no-store/i.test(h.value || '');
 });
-assert(csd, 'Clear-Site-Data: cache on HTML (not storage — sessions kept)');
+assert(htmlNoStore, 'HTML stays no-store so deploys are visible');
 assert(!(rootHdr.headers || []).some(function (h) {
-  return /clear-site-data/i.test(h.key || '') && /storage/i.test(h.value || '');
-}), 'Clear-Site-Data must NOT clear storage/sessions');
+  return /clear-site-data/i.test(h.key || '');
+}), 'HTML must not send Clear-Site-Data (hashed JS can stay cached)');
+assert(!(vercel.headers || []).some(function (block) {
+  return (block.headers || []).some(function (h) {
+    return /clear-site-data/i.test(h.key || '');
+  });
+}), 'no route sends Clear-Site-Data');
 
 console.log('\nStatic blank-screen guards passed.\n');
 

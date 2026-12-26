@@ -75,10 +75,10 @@ assert(
   /if\s*\(\s*await\s+shouldBlockBannedIp\s*\(\s*request\s*\)\s*\)\s*return\s+accessDeniedResponse\s*\(\s*\)/.test(mw),
   'middleware returns Access Denied for banned IPs before SPA'
 );
-assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockColombia'), 'banned IP check before CO geo');
+assert(mw.indexOf('if (await shouldBlockBannedIp(request))') < mw.indexOf('if (shouldBlockColombia(request))'), 'banned IP check before CO geo');
 assert(mw.indexOf('shouldBlockHardCountry') >= 0, 'middleware has NG hard country gate');
-assert(mw.indexOf('shouldBlockBannedIp') < mw.indexOf('shouldBlockHardCountry'), 'banned IP check before NG geo');
-assert(mw.indexOf('shouldBlockHardCountry') < mw.indexOf('shouldBlockColombia'), 'NG hard geo before CO geo');
+assert(mw.indexOf('if (await shouldBlockBannedIp(request))') < mw.indexOf('if (shouldBlockHardCountry(request))'), 'banned IP check before NG geo');
+assert(mw.indexOf('if (shouldBlockHardCountry(request))') < mw.indexOf('if (shouldBlockColombia(request))'), 'NG hard geo before CO geo');
 assert(api.includes('HARD_BLOCKED_COUNTRIES') && api.includes('isHardBlockedCountry'), 'API hard-blocks countries (NG)');
 assert(api.includes('country_banned'), 'API country_banned deny');
 

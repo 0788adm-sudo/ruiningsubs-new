@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612241752 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612241752';
+/* Ruinexpose app bundle build 202612252345 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612252345';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -30613,8 +30613,6 @@ function pendingRouletteTasks(){
 
     try{fillHomePostStrip()}catch(e){}
     try{setTimeout(fillHomePostStrip,1200)}catch(e){}
-    try{setTimeout(fillHomeRandomStrip,2500)}catch(e){}
-    try{setTimeout(fillHomeRandomStrip,6000)}catch(e){}
     function findPostAnywhere(id){
       // Keep video caches so GoonTok / Videos Hot and detail lookup never miss.
       id=String(id||'');

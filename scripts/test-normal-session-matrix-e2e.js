@@ -87,8 +87,7 @@ var server = http.createServer(function (req, res) {
     }
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Clear-Site-Data': '"cache"'
+      'Cache-Control': 'no-store'
     });
     res.end(HTML);
     return;

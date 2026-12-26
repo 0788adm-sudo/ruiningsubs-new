@@ -4,6 +4,10 @@
  * failures without opening the Cloudflare dashboard.
  *
  * GET /api/access-health
+ *
+ * Do not HTTP-fetch this origin (`/` or `/build.json`) from the function.
+ * Those self-probes re-enter Vercel middleware + CDN and inflate Observability events.
+ * A successful response from this handler already proves the origin is reachable.
  */
 const CF_API = process.env.CF_API || 'https://ruiningsubs-api.0788adm.workers.dev';
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://snlpdolzhzcbbdyxqlnb.supabase.co';
@@ -67,9 +71,7 @@ module.exports = async function handler(req, res) {
   }
 
   var site = process.env.SITE_URL || 'https://www.ruinexpose.com';
-  var [html, build, cfHealth, cfFeed, sbPosts] = await Promise.all([
-    probe(site + '/', { method: 'GET', headers: { Accept: 'text/html' }, cache: 'no-store' }, 5000),
-    probe(site + '/build.json', { headers: { Accept: 'application/json' }, cache: 'no-store' }, 4000),
+  var [cfHealth, cfFeed, sbPosts] = await Promise.all([
     probe(CF_API + '/health', { headers: { Origin: site }, cache: 'no-store' }, 2500),
     probe(CF_API + '/feed?limit=1', { headers: { Origin: site }, cache: 'no-store' }, 2500),
     probe(
@@ -89,10 +91,15 @@ module.exports = async function handler(req, res) {
   var cfSlow = !!(cfHealth && (cfHealth.error === 'timeout' || (cfHealth.ms != null && cfHealth.ms > 2000)));
   var cfOk = !!(cfHealth && cfHealth.ok && !cfSlow);
   var sbOk = !!(sbPosts && sbPosts.ok);
-  var siteOk = !!(html && html.ok);
+  // This handler executing means Vercel origin answered. Do not recurse into `/`.
+  var siteOk = true;
+  var skipped = {
+    ok: true,
+    skipped: true,
+    note: 'Origin HTML/build.json are not re-fetched from this function.'
+  };
   var verdict = 'ok';
-  if (!siteOk) verdict = 'site_unreachable';
-  else if (!sbOk && !cfOk) verdict = 'backends_down';
+  if (!sbOk && !cfOk) verdict = 'backends_down';
   else if (!sbOk) verdict = 'supabase_degraded';
   else if (!cfOk) verdict = 'cloudflare_worker_degraded';
 
@@ -100,7 +107,7 @@ module.exports = async function handler(req, res) {
     ok: siteOk && sbOk,
     verdict: verdict,
     checked_at: new Date().toISOString(),
-    site: { html: html, build: build },
+    site: { html: skipped, build: skipped },
     cloudflare_worker: {
       health: cfHealth,
       feed: cfFeed,
@@ -110,7 +117,7 @@ module.exports = async function handler(req, res) {
     },
     supabase: { posts: sbPosts },
     guidance: {
-      france_geo_block: 'Not indicated when site.html.ok — CDG/ARN/IAD PoPs serve the same origin.',
+      france_geo_block: 'Not indicated when this function responds — CDG/ARN/IAD PoPs serve the same origin.',
       vpn_irrelevant:
         'If VPN from multiple countries still fails but /api/access-health is ok, failure is client-side (SW/session), not IP geo.',
       worker_fix: 'See workers/WORKER_LATENCY_PATCH.md — /health and 404s must return in <200ms without D1.'
