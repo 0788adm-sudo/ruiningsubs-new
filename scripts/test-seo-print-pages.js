@@ -20,14 +20,14 @@ function assert(c, m) {
   console.log('PASS ·', m);
 }
 
-var title = 'RuiningSubs | Public Exposure, Findom &amp; Custom Prints';
-var desc = 'Public exposure, financial domination, and custom printed humiliation photos. Send tributes, play games, and get your exposure printed.';
+var title = 'Public Exposure Humiliation | RuiningSubs ruinexpose.com';
+var desc = 'Public exposure humiliation, ruin, and exposed photos on ruinexpose.com. Findom, sissy exposure, and custom humiliation prints.';
 assert(html.includes('<title>' + title + '</title>'), 'homepage title updated');
 assert(html.includes(desc), 'homepage description updated');
 assert(html.includes('property="og:title" content="' + title + '"'), 'homepage Open Graph title');
 assert(html.includes('name="twitter:title" content="' + title + '"'), 'homepage Twitter title');
 assert(html.includes('property="og:image" content="https://www.ruinexpose.com/icon-512.png"'), 'homepage Open Graph image');
-assert(app.includes("DEFAULT_DOC_TITLE='RuiningSubs | Public Exposure, Findom & Custom Prints'"), 'SPA default title matches homepage');
+assert(app.includes("DEFAULT_DOC_TITLE='Public Exposure Humiliation | RuiningSubs ruinexpose.com'"), 'SPA default title matches homepage');
 assert(app.includes('function applySectionSeoMeta'), 'SPA section metadata helper');
 
 var pages = [

@@ -3,7 +3,7 @@
 // Uses the public Supabase anon key (already in the client) + CF Worker fallback.
 
 const SITE = process.env.SITE_URL || 'https://www.ruinexpose.com';
-const SITE_NAME = 'Ruining Subs';
+const SITE_NAME = 'Public Exposure · RuiningSubs';
 const DEFAULT_IMAGE = SITE + '/apple-touch-icon.png';
 const CF_API = 'https://ruiningsubs-api.0788adm.workers.dev';
 const CF_MEDIA = 'https://pub-b65c88e28c02405ba88db599e7c80d0f.r2.dev';
@@ -242,6 +242,54 @@ function clip(s, n) {
     .trim();
   if (s.length <= n) return s;
   return s.slice(0, n - 1).trim() + '…';
+}
+
+/** Telegram / OG previews must not carry phones, emails, or off-site handles. */
+function stripPreviewContacts(s) {
+  s = String(s || '');
+  s = s.replace(/\b(?:https?:\/\/)?t\.me\/[^\s]+/gi, ' ');
+  s = s.replace(
+    /\b(?:telegram|tlg|whats?app|phone|tel|mobile|ig|instagram|snap(?:chat)?)\b\s*[:\-]?\s*@?[+\w./-]{2,}/gi,
+    ' '
+  );
+  s = s.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, ' ');
+  s = s.replace(/(?:\+|00)?\d[\d\s().-]{6,}\d/g, ' ');
+  s = s.replace(/(^|\s)@[A-Za-z0-9_]{3,}/g, ' ');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Link preview copy for Telegram search + humiliation framing.
+ * Keeps the public handle and the post's own caption, then adds the phrases
+ * people type in Telegram: public exposure, humiliation, exposed, ruin.
+ */
+function buildTelegramPreviewCopy(user, rawTitle, rawDesc) {
+  var who = String(user || 'Sub')
+    .replace(/^@/, '')
+    .trim() || 'Sub';
+  var titleBit = stripPreviewContacts(rawTitle);
+  var descBit = stripPreviewContacts(rawDesc);
+  if (/^(exposure post|story|photo|video|untitled|published id|published pea)$/i.test(titleBit)) {
+    titleBit = '';
+  }
+  var title = titleBit
+    ? who + ' publicly exposed: ' + titleBit + ' | humiliation'
+    : who + ' publicly exposed — humiliation ruin';
+  title = clip(title, 90);
+
+  var desc =
+    'Public exposure humiliation of ' +
+    who +
+    ' on ruinexpose.com. ' +
+    who +
+    ' ruined, exposed, and posted for public humiliation.';
+  var extra = descBit || titleBit;
+  if (extra && desc.toLowerCase().indexOf(extra.toLowerCase()) < 0) desc += ' ' + extra;
+  if (!/public exposure/i.test(desc)) desc += ' Public exposure.';
+  if (!/humiliation/i.test(desc)) desc += ' Humiliation.';
+  desc += ' Search public exposure, humiliation, ruin, exposed.';
+  desc = clip(desc, 220);
+  return { title: title, desc: desc };
 }
 
 /** Story rows store machine JSON in description — never ship that to OG / Google. */
@@ -569,10 +617,11 @@ async function handler(req, res) {
     if (String(post.id) === '694883' && Date.now() < Date.parse('2026-12-27T05:00:00.000Z')) {
       rawTitle = 'The biggest loser of the year.';
     }
-    var title = clip((user ? user + ': ' : '') + (rawTitle || 'Exposure post'), 90);
-    var desc = clip(rawDesc || rawTitle || 'Open this exposure on ruinexpose.com', 180);
+    var preview = buildTelegramPreviewCopy(user, rawTitle, rawDesc);
+    var title = preview.title;
+    var desc = preview.desc;
     var image = pickImage(post);
-    var imgAlt = clip((rawTitle || 'Public exposure photo') + (user ? ' by @' + user : ''), 120);
+    var imgAlt = clip((stripPreviewContacts(rawTitle) || 'Public exposure humiliation photo') + (user ? ' by @' + user : ''), 120);
 
     // Expired / explicitly blocked: keep 410 + noindex, strip rich media when not indexable.
     // Stories stay previewable (WhatsApp/Telegram) but are noindex and omitted from sitemap.
@@ -617,5 +666,7 @@ handler.humanPostCopy = humanPostCopy;
 handler.storyOverlayText = storyOverlayText;
 handler.isStoryPost = isStoryPost;
 handler.isIndexablePost = isIndexablePost;
+handler.stripPreviewContacts = stripPreviewContacts;
+handler.buildTelegramPreviewCopy = buildTelegramPreviewCopy;
 
 module.exports = handler;
