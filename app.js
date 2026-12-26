@@ -1,5 +1,5 @@
-/* Ruinexpose app bundle build 202612260630 — fallback monolithic */
-window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260630';
+/* Ruinexpose app bundle build 202612260705 — fallback monolithic */
+window.__RS_APP_BUILD=window.__RS_APP_BUILD||'202612260705';
     function enterSite(){
       // Legacy name — light entry owns the click. Never boot on the click stack.
       try{ if(typeof window.__rsLightEnter==='function'){ window.__rsLightEnter('compat'); return; } }catch(e){}
@@ -39358,9 +39358,8 @@ function profileStatsHtml(userPosts, extra){
       var loc=(document.getElementById('id-loc')||{}).value||'';
       var social=(document.getElementById('id-social')||{}).value||'';
       var fileNo='RS-'+String(Date.now()).slice(-6);
-      var photos=idCardPhotoList();
-      var main=photos[0]||null;
-      var bodyShot=idBodyImg?{img:idBodyImg,tag:'BODY'}:(photos[1]||null);
+      var main=idFaceImg?{img:idFaceImg,tag:'FACE'}:(idBodyImg?{img:idBodyImg,tag:'FACE'}:null);
+      var bodyShot=idBodyImg?{img:idBodyImg,tag:'BODY'}:null;
 
       ctx.fillStyle='#050505';ctx.fillRect(0,0,W,H);
       var bg=ctx.createLinearGradient(0,0,W,H);
@@ -39393,19 +39392,8 @@ function profileStatsHtml(userPosts, extra){
       ctx.fillStyle='#111';ctx.font='800 16px '+ID_BODY;ctx.textAlign='center';
       ctx.fillText('FILED PUBLIC  ·  CANNOT BE ERASED FOR FREE',W/2,187);
 
-      drawCoverPhoto(ctx,main&&main.img,36,210,368,392,14,'FACE');
-      drawCoverPhoto(ctx,bodyShot&&bodyShot.img,416,210,300,188,12,'BODY');
-
-      var thumbs=photos.slice(0,6);
-      while(thumbs.length<4) thumbs.push({img:null,tag:'SHOT'});
-      var cols=thumbs.length>4?3:2;
-      var rows=Math.ceil(thumbs.length/cols);
-      var gridX=416,gridY=408,gridW=300,gridH=194,gap=8;
-      var tw=(gridW-gap*(cols-1))/cols,th=(gridH-gap*(rows-1))/rows;
-      thumbs.forEach(function(item,i){
-        var col=i%cols,row=Math.floor(i/cols);
-        drawCoverPhoto(ctx,item.img,gridX+col*(tw+gap),gridY+row*(th+gap),tw,th,8,item.img?item.tag:'');
-      });
+      drawCoverPhoto(ctx,main&&main.img,36,210,336,392,14,'FACE');
+      drawCoverPhoto(ctx,bodyShot&&bodyShot.img,384,210,332,392,14,'BODY');
 
       function chip(x,y,w,h,label,val){
         ctx.fillStyle='#101010';
